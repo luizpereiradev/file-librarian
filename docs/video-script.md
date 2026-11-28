@@ -32,14 +32,15 @@ and keep the one that holds a viewer.
 - **Filmed** (the table above): the cluttered `before/Downloads` folder in
   Finder. A viewer recognises their own folder, which is the point of the
   scene.
-- **Animated**: an eight-second clip in the icon's style. Sheets of paper pour
-  in, straighten and line up on a shelf beside the cat, with the same caption
-  over it; then cut straight to `flib run`. Shorter, and it looks like the
-  product, but it shows a drawing of the problem rather than the problem.
+- **Animated**: a five-second clip in the icon's style. Sheets of paper keep
+  pouring onto a shelf beside the cat, which blinks and sways its tail, with
+  the same caption over it; then cut straight to `flib run`. It has no ending
+  of its own, so it also loops as a background. Shorter, and it looks like
+  the product, but it shows a drawing of the problem rather than the problem.
 - **Both**: two seconds of the real folder, then the animation.
 
-The animation, a five-second loop of falling paper for backgrounds, the last
-frame as a still for the closing scene, and the thumbnails in English and
+The animation, a still of the finished shelf for the closing scene, and the
+thumbnails in English and
 Portuguese are kept with the project's other artwork, outside the repository:
 they are large binaries, and none of them is needed to build or document flib.
 The thumbnail's caption is laid over a text-free image, so the Portuguese
