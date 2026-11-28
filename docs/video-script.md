@@ -24,6 +24,28 @@ screen.
 
 The English narration is about 150 words: an unhurried pace for 75 seconds.
 
+## Two ways to open
+
+The first scene can be filmed or animated. Both say the same thing; try each
+and keep the one that holds a viewer.
+
+- **Filmed** (the table above): the cluttered `before/Downloads` folder in
+  Finder. A viewer recognises their own folder, which is the point of the
+  scene.
+- **Animated**: a five-second clip in the icon's style. Sheets of paper keep
+  pouring onto a shelf beside the cat, which blinks and sways its tail, with
+  the same caption over it; then cut straight to `flib run`. It has no ending
+  of its own, so it also loops as a background. Shorter, and it looks like
+  the product, but it shows a drawing of the problem rather than the problem.
+- **Both**: two seconds of the real folder, then the animation.
+
+The animation, a still of the finished shelf for the closing scene, and the
+thumbnails in English and
+Portuguese are kept with the project's other artwork, outside the repository:
+they are large binaries, and none of them is needed to build or document flib.
+The thumbnail's caption is laid over a text-free image, so the Portuguese
+version ("Cadê aquele boleto?") shares its picture with the English one.
+
 Left out on purpose: the architecture, the four providers and the
 configuration. Someone interested follows the link; someone who did not see
 their own folder in the first scene would not have stayed for SQLite.
