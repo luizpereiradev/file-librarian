@@ -1,0 +1,99 @@
+# TEMPORARY (#148): the suite in a loop on the runner's Python 3.15, to catch
+# the worker that dies. Never merged: delete before the pull request is merged.
+name: loop 148
+
+on:
+  push:
+    branches: [fix/148-worker-crash]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loop148-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  loop:
+    name: suite x${{ matrix.runs }} (${{ matrix.variant }})
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: coverage-a
+            runs: 6
+          - variant: coverage-b
+            runs: 6
+          - variant: plain
+            runs: 6
+    env:
+      UV_PYTHON: "3.15"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.8"
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked
+      - name: The interpreter
+        run: |
+          uv run python -c "import sys, sysconfig; print(sys.version); print(sys.executable, sys._base_executable); print('gil', sys._is_gil_enabled(), 'jit', getattr(getattr(sys, '_jit', None), 'is_enabled', lambda: None)()); print(sysconfig.get_config_var('CONFIG_ARGS'))"
+          uv run python -c "import sqlite3; print('sqlite', sqlite3.sqlite_version)"
+          sysctl -n hw.ncpu machdep.cpu.brand_string; sw_vers; ulimit -a
+          ls -la "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports 2>&1 | tail -20
+      - name: The suite in a loop
+        env:
+          VARIANT: ${{ matrix.variant }}
+          RUNS: ${{ matrix.runs }}
+        run: |
+          touch "$RUNNER_TEMP/tests-started"
+          crashed=0
+          for i in $(seq 1 "$RUNS"); do
+            export FLIB_TEST_DIAGNOSTICS="$RUNNER_TEMP/test-diagnostics/run-$i"
+            mkdir -p "$FLIB_TEST_DIAGNOSTICS"
+            if [ "$VARIANT" = plain ]; then
+              uv run pytest -p no:cacheprovider > "$FLIB_TEST_DIAGNOSTICS/pytest.log" 2>&1 || true
+            else
+              uv run coverage run -m pytest -p no:cacheprovider > "$FLIB_TEST_DIAGNOSTICS/pytest.log" 2>&1 || true
+            fi
+            echo "run $i: $(tail -1 "$FLIB_TEST_DIAGNOSTICS/pytest.log")"
+            if grep -q "node down" "$FLIB_TEST_DIAGNOSTICS/pytest.log"; then
+              crashed=$((crashed + 1))
+              grep -n "node down\|crashed while\|diagnostics\]" "$FLIB_TEST_DIAGNOSTICS/pytest.log"
+            fi
+            rm -f .coverage .coverage.*
+          done
+          echo "worker deaths: $crashed of $RUNS runs"
+          echo "$crashed" > "$RUNNER_TEMP/test-diagnostics/deaths"
+      - name: Collect the crash reports macOS wrote during the tests
+        if: always()
+        env:
+          DIAGNOSTICS: ${{ runner.temp }}/test-diagnostics
+        run: |
+          mkdir -p "$DIAGNOSTICS/crash-reports"
+          for folder in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            [ -d "$folder" ] || continue
+            find "$folder" -newer "$RUNNER_TEMP/tests-started" \( -name '*.ips' -o -name '*.crash' \) \
+              -exec cp {} "$DIAGNOSTICS/crash-reports/" \; 2>/dev/null || true
+          done
+          ls -la "$DIAGNOSTICS/crash-reports"
+          for f in "$DIAGNOSTICS"/run-*/*.faulthandler "$DIAGNOSTICS"/run-*/controller.log; do
+            [ -s "$f" ] && { echo "=== $f"; head -80 "$f"; }
+          done
+          true
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loop148-${{ matrix.variant }}
+          path: ${{ runner.temp }}/test-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: No worker died
+        run: test "$(cat "$RUNNER_TEMP/test-diagnostics/deaths")" = 0

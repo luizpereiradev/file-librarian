@@ -30,6 +30,12 @@ from file_librarian import i18n
 from file_librarian.config import Config
 from file_librarian.extractors import ocr
 from file_librarian.fsops import CrossVolumeError
+from tests import _diagnostics
+from tests._diagnostics import (  # noqa: F401 - hooks, found by name
+    pytest_runtest_logfinish,
+    pytest_runtest_logstart,
+    pytest_testnodedown,
+)
 from tests._helpers import FakeClaude, FakeProtection, fake_config
 from tests.fake_openai import FakeOpenAI
 
@@ -47,6 +53,7 @@ REAL_TOOLS = ("volumes", "ocr", "notifier", "menu", "browser")
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    _diagnostics.configure(config)
     if hasattr(config, "workerinput"):
         # A worker, measured since it started. Not the processes its tests start
         # (flib's own subprocesses, as in a run without workers).
