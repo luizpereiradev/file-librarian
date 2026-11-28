@@ -41,6 +41,7 @@ from file_librarian.ui import server as ui_server
 from file_librarian.ui.server import CSP, Ui, UiError, check_bind, load_assets, load_pages
 from file_librarian.ui.server import handoff_root as real_handoff_root  # before conftest
 from file_librarian.ui.server import names_resolve as real_names_resolve  # before conftest
+from tests import _diagnostics
 from tests._helpers import REPO_ROOT, UiClient, answer, fake_config, put, wait_for, write_config
 
 runner = CliRunner()
@@ -80,7 +81,9 @@ def no_hang() -> Iterator[None]:
     """A guard, not a timing: every test here takes well under a second. One that
     is stuck prints every thread's stack and exits instead of sitting until CI
     times it out."""
-    faulthandler.dump_traceback_later(HANG_GUARD_SECONDS, exit=True)
+    faulthandler.dump_traceback_later(
+        HANG_GUARD_SECONDS, exit=True, file=_diagnostics.stacks_file()
+    )
     yield
     faulthandler.cancel_dump_traceback_later()
 

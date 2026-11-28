@@ -66,3 +66,56 @@ def test_the_safety_fixtures_outlive_a_monkeypatch_context(
     assert Path(scheduler.LAUNCHCTL) == fake_tools / "launchd" / "launchctl"
     assert os.environ["FAKE_OSASCRIPT_LOG"] == str(fake_osascript)
     assert Path(status.OSASCRIPT) == fake_tools / "osascript" / "osascript"
+
+
+# --- a test server never asks for its own host name (#148) -------------------------------
+
+
+def test_the_stock_http_server_is_refused_because_it_looks_its_name_up() -> None:
+    """``HTTPServer.server_bind`` calls ``socket.getfqdn``: instant on most machines, half
+    a minute on others. Under the guard it fails at once instead of stalling a test."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    with pytest.raises(NetworkBlockedError):
+        ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+
+
+def test_the_test_server_binds_without_a_name_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    from http.server import BaseHTTPRequestHandler
+
+    from tests.fake_openai import LocalHTTPServer
+
+    asked: list[object] = []
+
+    def name(*args: object) -> str:
+        asked.append(args)
+        return "x"
+
+    def reverse(*args: object) -> tuple[str, list[str], list[str]]:
+        asked.append(args)
+        return ("x", [], [])
+
+    monkeypatch.setattr(socket, "getfqdn", name)
+    monkeypatch.setattr(socket, "gethostbyaddr", reverse)
+    server = LocalHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        assert asked == []
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port == server.server_address[1] != 0
+    finally:
+        server.server_close()
+
+
+def test_no_test_starts_a_stock_http_server() -> None:
+    """Every in-process server in the tests derives from ``LocalHTTPServer`` (or is flib's
+    own, which skips the lookup too)."""
+    root = Path(__file__).resolve().parents[1]
+    stock = re.compile(r"\b(?:Threading)?HTTPServer\(\s*\(")
+    found = [
+        f"{path.relative_to(root)}:{n}"
+        for path in sorted(root.rglob("*.py"))
+        if path.name != Path(__file__).name
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if stock.search(line)
+    ]
+    assert found == []
