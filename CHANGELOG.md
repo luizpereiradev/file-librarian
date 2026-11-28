@@ -641,6 +641,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The test worker that "crashed" on CI was a stalled test ended by its own
+  guard (#148). The fake embeddings server was a stock `ThreadingHTTPServer`,
+  whose `server_bind` asks for the machine's host name; that lookup takes half
+  a minute on the macOS runners, and the interface tests' 20-second guard then
+  exited the process with its stack dump sent nowhere. Test servers now bind
+  without the lookup, the tests' network guard refuses the lookup outright,
+  and the guard's stacks are kept and uploaded when a job fails.
+
 - A downloaded file whose name holds an escape sequence, a carriage return, a
   bell or a right-to-left override no longer reaches the terminal raw (#141).
   The name is printed with escapes in every listing: `run`, `simulate`,
