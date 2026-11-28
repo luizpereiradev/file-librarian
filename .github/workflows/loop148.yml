@@ -24,11 +24,11 @@ jobs:
       matrix:
         include:
           - variant: coverage-a
-            runs: 6
+            runs: 9
           - variant: coverage-b
-            runs: 6
+            runs: 9
           - variant: plain
-            runs: 6
+            runs: 9
     env:
       UV_PYTHON: "3.15"
     steps:

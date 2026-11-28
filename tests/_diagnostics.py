@@ -24,6 +24,7 @@ import signal
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import IO, Any
 
@@ -56,6 +57,15 @@ def _folder() -> Path | None:
     return Path(value) if value else None
 
 
+def stacks_file() -> IO[str]:
+    """Where a guard that dumps every thread's stack should write: this process's
+    ``.faulthandler`` file when diagnostics are on, else stderr. An xdist worker's
+    stderr goes nowhere, so a guard that exits the process after dumping there
+    looks like a crash with no cause (#148)."""
+    faults: IO[str] | None = _state.get("faults")
+    return faults if faults is not None else sys.stderr
+
+
 def configure(config: pytest.Config) -> None:
     folder = _folder()
     if folder is None:
@@ -75,6 +85,115 @@ def configure(config: pytest.Config) -> None:
     # The controller of a run with workers only hears of their tests.
     _state["tests"] = hasattr(config, "workerinput") or config.getoption("dist", "no") == "no"
     _arm()
+    if hasattr(config, "workerinput"):
+        _witness_the_connection()
+
+
+TRACE_LINES = 300
+"""The last lines of execnet's own trace kept in memory, written out when the worker's
+connection to the controller ends."""
+
+
+def _witness_the_connection() -> None:
+    """A worker: how its connection to the controller (execnet) ends, and every way out
+    of the process (``os._exit``, an exception no one caught, ``atexit``)."""
+    import atexit
+    import collections
+    import gc
+
+    from execnet import gateway_base
+
+    ring: collections.deque[str] = collections.deque(maxlen=TRACE_LINES)
+    _state["ring"] = ring
+
+    def trace(self: Any, *msg: object) -> None:
+        with suppress(Exception):  # tracing never fails the worker
+            ring.append(
+                f"{time.monotonic():.3f} {threading.current_thread().name} "
+                + " ".join(map(str, (self.id, *msg)))
+            )
+
+    gateway_base.BaseGateway._trace = trace  # type: ignore[method-assign]
+
+    terminate = gateway_base.WorkerGateway._terminate_execution
+
+    def terminate_execution(self: Any) -> None:
+        _testament("the connection to the controller ended (execnet _terminate_execution)")
+        terminate(self)
+
+    gateway_base.WorkerGateway._terminate_execution = terminate_execution  # type: ignore[method-assign]
+
+    real_exit = os._exit
+
+    def _exit(code: int) -> None:
+        _testament(f"os._exit({code})")
+        real_exit(code)
+
+    os._exit = _exit  # type: ignore[assignment]
+
+    previous_hook = threading.excepthook
+
+    def thread_hook(args: Any) -> None:
+        name = getattr(args.thread, "name", "?")
+        _write(f"uncaught in thread {name}: {args.exc_type.__name__}: {args.exc_value!r}")
+        previous_hook(args)
+
+    threading.excepthook = thread_hook
+    previous_sys_hook = sys.excepthook
+
+    def sys_hook(kind: type[BaseException], value: BaseException, tb: Any) -> None:
+        _testament(f"uncaught in the main thread: {kind.__name__}: {value!r}")
+        previous_sys_hook(kind, value, tb)
+
+    sys.excepthook = sys_hook
+    atexit.register(lambda: _testament("atexit"))
+
+    # The pipes to the controller: their numbers and identities, checked at every test.
+    pipes: dict[int, tuple[int, int]] = {}
+    for obj in gc.get_objects():
+        if isinstance(obj, gateway_base.Popen2IO):
+            for stream in (obj.infile, obj.outfile):
+                with suppress(Exception):
+                    fd = stream.fileno()
+                    info = os.fstat(fd)
+                    pipes[fd] = (info.st_dev, info.st_ino)
+    _state["pipes"] = pipes
+    _write(f"execnet pipes: {pipes}")
+
+
+def _pipes_changed() -> str:
+    pipes: dict[int, tuple[int, int]] = _state.get("pipes") or {}
+    changed = []
+    for fd, identity in pipes.items():
+        try:
+            info = os.fstat(fd)
+            now: object = (info.st_dev, info.st_ino)
+        except OSError as exc:
+            now = repr(exc)
+        if now != identity:
+            changed.append(f"fd {fd}: {identity} -> {now}")
+    return "; ".join(changed)
+
+
+def _testament(why: str) -> None:
+    """Everything known as the process goes: why, every thread's stack, the open files
+    and execnet's last trace lines."""
+    faults = _state.get("faults")
+    if faults is None:
+        return
+    with suppress(Exception):
+        _write(f"testament: {why}; pipes changed: {_pipes_changed() or 'no'}")
+        faults.write(f"\n=== {time.strftime('%H:%M:%S')} {why}\n")
+        faults.flush()
+        faulthandler.dump_traceback(file=faults, all_threads=True)
+        faults.write("--- open files\n")
+        for entry in sorted(Path("/dev/fd").iterdir(), key=lambda p: int(p.name)):
+            with suppress(Exception):
+                info = os.fstat(int(entry.name))
+                faults.write(f"{entry.name}: mode={oct(info.st_mode)} ino={info.st_ino}\n")
+        faults.write("--- execnet trace\n")
+        faults.writelines(line + "\n" for line in _state.get("ring", ()))
+        faults.flush()
 
 
 def _arm() -> None:
@@ -118,7 +237,11 @@ def pytest_runtest_logfinish(nodeid: str, location: tuple[str, int | None, str])
     if not _state.get("tests"):
         return
     faulthandler.cancel_dump_traceback_later()
-    _write(f"end {nodeid} fds={_open_files()} threads={threading.active_count()}")
+    changed = _pipes_changed()
+    _write(
+        f"end {nodeid} fds={_open_files()} threads={threading.active_count()}"
+        + (f" PIPES CHANGED: {changed}" if changed else "")
+    )
 
 
 @pytest.hookimpl(optionalhook=True)
