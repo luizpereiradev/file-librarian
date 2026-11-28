@@ -2,6 +2,6 @@
   move    scan_0007.pdf  ->  Finance/2026/2026-11-28_pharmacy-receipt.pdf  (category Finance)
   move    container-networking-notes.pdf  ->  Study/2026-11-28_container-networking-notes.pdf  (category Study, original name kept)
   move    untitled.docx  ->  Contracts/2026-11-28_northbeam-statement-of-work.docx  (category Contracts)
-  (2 item(s) already processed earlier were left alone)
+  (2 items already processed earlier were left alone)
 Simulation: 4 would move, 0 would stay. Nothing changed.
-3 classification(s) reused from the cache at no cost.
+3 classifications reused from the cache at no cost.
