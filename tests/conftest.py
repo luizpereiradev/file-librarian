@@ -113,6 +113,11 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect_ex", guard)
     monkeypatch.setattr(socket, "create_connection", guard)
     monkeypatch.setattr(socket, "getaddrinfo", guard)
+    # Reverse lookups too: ``http.server.HTTPServer`` asks for its own host name when it
+    # binds, which stalls for half a minute where that lookup is slow (#148). A test
+    # server derives from ``tests.fake_openai.LocalHTTPServer``, which does not ask.
+    monkeypatch.setattr(socket, "getfqdn", guard)
+    monkeypatch.setattr(socket, "gethostbyaddr", guard)
 
 
 @pytest.fixture

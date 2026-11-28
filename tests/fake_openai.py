@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import socketserver
 import threading
 import time
 from collections.abc import Iterator
@@ -115,6 +116,25 @@ def error(status: int, message: str = "nope") -> Reply:
     return Reply(status, {"error": {"message": message, "type": "invalid_request_error"}})
 
 
+class LocalHTTPServer(ThreadingHTTPServer):
+    """A test server that binds without asking for its own host name.
+
+    ``HTTPServer.server_bind`` calls ``socket.getfqdn``, a reverse name lookup that
+    answers at once on most machines and takes half a minute on others (the macOS
+    runners of CI, some networks). The first test of a process to start a fake server
+    then stalled, and a stalled interface test was ended by its 20-second guard with
+    nothing to show for it (#148). Every in-process test server derives from this.
+    """
+
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
+
+
 class FakeOpenAI:
     def __init__(self) -> None:
         self.replies: list[Reply] = []
@@ -123,7 +143,7 @@ class FakeOpenAI:
         self.models_reply: Reply | None = None
         self.embeddings_reply: Reply | None = None
         self._lock = threading.Lock()
-        self._server: ThreadingHTTPServer | None = None
+        self._server: LocalHTTPServer | None = None
 
     @property
     def url(self) -> str:
@@ -204,7 +224,7 @@ class FakeOpenAI:
             def log_message(self, *_args: Any) -> None:
                 pass
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = LocalHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         thread = threading.Thread(
             target=self._server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
