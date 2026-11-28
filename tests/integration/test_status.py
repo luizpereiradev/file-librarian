@@ -162,7 +162,7 @@ def test_runs_without_a_recorded_cost_are_counted_neutrally(downloads: Path) -> 
         )
     state = st.collect(cfg)
     lines = st.render(state, cfg)
-    assert "This month: US$ 0.5000 (plus 1 run(s) without a recorded cost)" in lines
+    assert "This month: US$ 0.5000 (plus 1 run without a recorded cost)" in lines
     assert any(
         line.startswith("Last run: ") and line.endswith("; no cost recorded") for line in lines
     )

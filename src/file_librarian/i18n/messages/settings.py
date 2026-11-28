@@ -395,7 +395,7 @@ EN: dict[str, Entry] = {
     ),
     "settings.costs.unlimited": "nothing limits them",
     "settings.costs.files_cap": Plural(
-        one="automatic runs see at most {files} files a day (limits.max_files_per_day)",
+        one="automatic runs see at most {files} file a day (limits.max_files_per_day)",
         other="automatic runs see at most {files} files a day (limits.max_files_per_day)",
         by="files",
     ),

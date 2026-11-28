@@ -54,7 +54,7 @@ from file_librarian.db.store import GROUPS, AmountTotal, Store
 from file_librarian.embeddings import Embedder, EmbeddingError
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.fields import KINDS
-from file_librarian.i18n import Msg, english, formats, t
+from file_librarian.i18n import Msg, counted, english, formats, t
 from file_librarian.i18n.core import core
 from file_librarian.models import FileStatus, OperationStatus
 from file_librarian.search import (
@@ -180,8 +180,8 @@ def money(value: float | None) -> str:
 
 
 def plural(count: int, word: str, many: str | None = None) -> str:
-    """English only: for words not in the catalogue (``i18n``)."""
-    return f"{count} {word}" if count == 1 else f"{count} {many or word + 's'}"
+    """English only: for words not in the catalogue (``i18n.counted``)."""
+    return counted(count, word, many)
 
 
 def sentence(text: str) -> str:

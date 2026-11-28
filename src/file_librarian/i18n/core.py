@@ -113,9 +113,11 @@ _known(
 _known(_FLAG + " " + _QUOTED + r" is not a date like 2026-01-31", "core.search.date_form", _field)
 _known(_FLAG + " " + _QUOTED + r" is not a valid date", "core.search.date_invalid", _field)
 # search.semantic_search's notices
+# (its wording before real plurals, "3 file(s) have ... embeds them", still matches)
 _known(
-    r"(?P<count>[0-9]+) file\(s\) have no up-to-date embedding yet and may be found by words "
-    r"only; the next run or `flib search --reindex` embeds them",
+    r"(?P<count>[0-9]+) (?:file has|files have|file\(s\) have) no up-to-date embedding yet "
+    r"and may be found by words only; the next run or `flib search --reindex` embeds "
+    r"(?:it|them)",
     "core.search.outdated",
     lambda g: {"count": int(g["count"])},
 )

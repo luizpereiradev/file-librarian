@@ -173,7 +173,7 @@ def test_the_summary_can_hide_the_patterns(fake_home: Path) -> None:
     )
     summary = cfg.input_summary(cfg.inputs[0], patterns=False)
     assert "Tax" not in summary
-    assert summary.startswith("only 2 pattern(s);")
+    assert summary.startswith("only 2 patterns;")
     assert "fixed category Finance (no AI), renamed by naming.pattern" in summary
 
 

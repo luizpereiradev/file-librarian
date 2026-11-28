@@ -72,7 +72,7 @@ from file_librarian.extractors.origin import download_origin
 from file_librarian.fields import KINDS, format_decimal
 from file_librarian.fix import FixError, fix_file
 from file_librarian.hashing import file_sha256, unit_manifest
-from file_librarian.i18n import Msg, english, formats, t
+from file_librarian.i18n import Msg, counted, english, formats, t
 from file_librarian.i18n.core import detail, refusal
 from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, Language
 from file_librarian.lock import AlreadyRunningError, holder, instance_lock, reprocess_lock
@@ -816,7 +816,7 @@ def _pipeline(
         if left_to is not None:
             summary.append(t("term.run.left_to", count=len(locked), who=left_to))
         if will_wait:
-            summary.append(catchup.WAITING_LINE.format(hours=hours, count=len(locked)))
+            summary.append(catchup.waiting_line(hours, len(locked)))
         _print_report(
             outcome.report, cfg, skipped, cost, hint, summary, watch=trigger is RunTrigger.WATCH
         )
@@ -3433,9 +3433,11 @@ def eval_command(
                 estimate = harness.estimate(prep, provider)
                 price = f"US$ {estimate.cost_usd:.4f}" if estimate.prices_known else "unknown"
                 _echo(
-                    f"{estimate.to_send} synthetic item(s) to send to {provider.name} "
-                    f"({prep.config.provider.model}): estimated cost {price}, stopping at "
-                    f"US$ {max_cost:.2f}. {estimate.withheld} sensitive item(s) are never sent.",
+                    f"{counted(estimate.to_send, 'synthetic item')} to send to "
+                    f"{provider.name} ({prep.config.provider.model}): estimated cost {price}, "
+                    f"stopping at US$ {max_cost:.2f}. "
+                    f"{counted(estimate.withheld, 'sensitive item')} "
+                    f"{'is' if estimate.withheld == 1 else 'are'} never sent.",
                     err=True,
                 )
                 if not yes and not typer.confirm("Send them?", default=False, err=True):

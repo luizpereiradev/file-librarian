@@ -196,7 +196,7 @@ def test_anthropic_with_a_key_already_in_the_keychain_runs_the_trial(
     assert result.exit_code == 0, result.stderr
     assert "API key: found in the keychain" in result.stdout
     assert KEY not in result.stdout
-    assert seen and "Trial on 1 copies" in result.stdout
+    assert seen and "Trial on 1 copy " in result.stdout
 
 
 def test_claude_code_not_found(
@@ -239,7 +239,7 @@ def test_tiny_downloads_and_a_declined_trial(
     answers = "\n" * 5 + "n\n" + "n\n"  # questions, decline the trial, decline the schedule
     result = runner.invoke(app, ["init", "-c", str(path)], input=answers + MENU_NO)
     assert result.exit_code == 0, result.stdout + result.stderr
-    assert "Try it on copies of your 1 most recent item(s)?" in result.stdout
+    assert "Try it on a copy of your 1 most recent item? It is copied" in result.stdout
     assert classifications(fake_claude) == []
 
 

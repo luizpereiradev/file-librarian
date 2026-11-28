@@ -829,6 +829,182 @@ def test_english_keeps_its_numbers_at_zero() -> None:
     assert t("undo.skipped_count", count=0).text("en") == "0 skipped"
 
 
+# --- real plurals, never "(s)" -----------------------------------------------------------
+
+_HALF_PLURAL = re.compile(r"\((?:s|es|ies)\)")
+"""A plural in brackets: "file(s)", "marcador(es)", "entr(ies)", wherever it is."""
+
+_INVARIANT = "the count names no noun: what follows it reads the same for 1 and for 2"
+SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
+    "en": {
+        **dict.fromkeys(
+            (
+                # "1 organized", "2 to review", "3 would stay", "4 in iCloud only"
+                "activity.organized", "activity.to_review", "activity.failed",
+                "undo.restored", "undo.skipped_count",
+                "menu.failed", "menu.overdue", "menu.due_soon",
+                "term.left_in_place", "term.run.sensitive",
+                "term.skipped.unreadable", "term.skipped.cloud_only", "term.skipped.locked",
+                "notify.locked",
+                "term.simulate.stay", "term.simulate.summary",
+                "term.simulate.summary_duplicates",
+                "term.reconcile.checked", "term.reconcile.moved_by_hand",
+                "term.reconcile.found_again", "term.reconcile.missing_count",
+                "term.reconcile.icloud_count", "term.reconcile.locked_count",
+                "term.reprocess.cached", "term.reprocess.to_ask", "term.reprocess.plan",
+                "term.reprocess.in_place", "term.reprocess.filed",
+                "term.init.option.ollama", "term.init.to_categories", "term.init.to_review",
+                "term.init.stay", "term.init.not_tried",
+            ),
+            _INVARIANT,
+        ),
+        "settings.rules.min_age": "a configuration key and its value, not a counted noun",
+        "review.accept_all_link": "shown only for two files or more (ui.review._group)",
+    },
+    "pt-BR": dict.fromkeys(
+        (
+            # "1 para revisar", "2 com falha", "3 só no iCloud": no noun, nothing agrees
+            "activity.to_review", "activity.failed", "menu.failed",
+            "term.skipped.cloud_only", "term.reconcile.icloud_count",
+            "term.reprocess.to_ask", "term.reprocess.in_place", "term.init.to_review",
+        ),
+        _INVARIANT,
+    ),
+}  # fmt: skip
+"""Plurals whose ``one`` is their ``other``, each with why that is right."""
+
+
+def test_no_message_puts_its_plural_in_brackets() -> None:
+    """ "1 file(s)" is neither singular nor plural: every count has its real forms."""
+    found = [
+        (lang, msg_id, form)
+        for lang in LANGUAGES
+        for msg_id, entry in CATALOGUE[lang].items()
+        for form in forms(entry)
+        if _HALF_PLURAL.search(form)
+    ]
+    assert not found
+
+
+def test_a_plural_says_its_singular_and_its_plural() -> None:
+    """A ``Plural`` with the same text for one and other is a plural not written yet,
+    unless the allow-list says why the two forms are the same."""
+    same = {
+        lang: {
+            msg_id
+            for msg_id, entry in CATALOGUE[lang].items()
+            if isinstance(entry, Plural) and entry.one == entry.other
+        }
+        for lang in LANGUAGES
+    }
+    for lang in LANGUAGES:
+        allowed = set(SAME_FOR_ONE_AND_OTHER.get(lang, {}))
+        assert same[lang] - allowed == set(), (lang, "write the singular and the plural")
+        assert allowed - same[lang] == set(), (lang, "no longer the same: drop it from the list")
+
+
+def test_the_bracket_check_catches_what_it_should() -> None:
+    for text in ("{count} file(s)", "marcador(es) desconhecido(s)", "entr(ies)"):
+        assert _HALF_PLURAL.search(text), text
+    for text in ("{count} files", "(see its log)", "{reason} ({left})"):
+        assert not _HALF_PLURAL.search(text), text
+
+
+@pytest.mark.parametrize(
+    ("msg_id", "params", "one", "two"),
+    [
+        ("term.sum.files", {}, "1 file", "2 files"),
+        ("term.runs", {}, "1 run", "2 runs"),
+        (
+            "term.watch.pending",
+            {"minutes": 10, "who": "the next run"},
+            "1 item is still downloading or changing (no change for 10 min, or 6 h passed); "
+            "the next run picks it up.",
+            "2 items are still downloading or changing (no change for 10 min, or 6 h passed); "
+            "the next run picks them up.",
+        ),
+        (
+            "term.search.outdated",
+            {},
+            "1 file has no up-to-date embedding yet and may be found by words only; the next "
+            "run or `flib search --reindex` embeds it",
+            "2 files have no up-to-date embedding yet and may be found by words only; the next "
+            "run or `flib search --reindex` embeds them",
+        ),
+        (
+            "term.run.known",
+            {},
+            "  (1 item already processed earlier was left alone)",
+            "  (2 items already processed earlier were left alone)",
+        ),
+        (
+            "term.reprocess.issuer_estimate",
+            {"cached": "a", "to_ask": "b", "cost": "c"},
+            "1 file needs its issuer: a, b (estimated c).",
+            "2 files need their issuer: a, b (estimated c).",
+        ),
+        (
+            "term.reprocess.layout_record_question",
+            {},
+            "Record in the index what 1 file is filed by? Nothing moves",
+            "Record in the index what 2 files are filed by? Nothing moves",
+        ),
+        (
+            "term.init.try_question",
+            {"provider": "p", "where": "w"},
+            "Try it on a copy of your 1 most recent item? It is copied to a temporary folder "
+            "and classified with p; nothing in w moves.",
+            "Try it on copies of your 2 most recent items? They are copied to a temporary "
+            "folder and classified with p; nothing in w moves.",
+        ),
+        ("notify.reconcile", {}, "1 waits for `flib reconcile`", "2 wait for `flib reconcile`"),
+        ("term.reprocess.kept", {}, "1 kept as it is", "2 kept as they are"),
+    ],
+)
+def test_english_singular_and_plural_agree(
+    msg_id: str, params: dict[str, object], one: str, two: str
+) -> None:
+    assert t(msg_id, count=1, **params).text("en") == one
+    assert t(msg_id, count=2, **params).text("en") == two
+    assert t(msg_id, count=0, **params).text("en") == two.replace("2", "0", 1)
+
+
+@pytest.mark.parametrize(
+    ("msg_id", "params", "texts"),
+    [
+        (
+            "term.config.pattern_unknown",
+            {"unknown": "{x}", "allowed": "{a}"},
+            (
+                "naming.pattern: marcador desconhecido {x}; use {a}",
+                "naming.pattern: marcadores desconhecidos {x}; use {a}",
+            ),
+        ),
+        (
+            "term.config.layout_unknown",
+            {"segment": "'{x}'", "allowed": "{a}"},
+            (
+                "layout: marcador desconhecido em '{x}'; use {a}",
+                "layout: marcadores desconhecidos em '{x}'; use {a}",
+            ),
+        ),
+    ],
+)
+def test_unknown_placeholders_in_portuguese(
+    msg_id: str, params: dict[str, object], texts: tuple[str, str]
+) -> None:
+    assert (
+        t(msg_id, count=1, **params).text("pt-BR"),
+        t(msg_id, count=2, **params).text("pt-BR"),
+    ) == texts
+
+
+def test_counted_english_outside_the_catalogue() -> None:
+    assert [i18n.counted(n, "file") for n in (0, 1, 2)] == ["0 files", "1 file", "2 files"]
+    assert i18n.counted(1, "match", "matches") == "1 match"
+    assert i18n.counted(3, "match", "matches") == "3 matches"
+
+
 def test_an_attribute_from_a_message_is_plain_text() -> None:
     link = markup.el("a", "x", title=t("frame.footer"), aria_label=t("ended.again"))
     head = link.split(">", 1)[0]

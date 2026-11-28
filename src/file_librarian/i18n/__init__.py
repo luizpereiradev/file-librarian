@@ -195,5 +195,12 @@ def english(value: object) -> str:
     return value_text(DEFAULT, value) if not isinstance(value, BaseException) else str(value)
 
 
+def counted(count: int, word: str, many: str | None = None) -> str:
+    """``count`` with an English noun in the form the count takes ("1 file", "2 files",
+    "0 files"): for the English-only texts outside the catalogue (a run's log,
+    ``flib doctor``, ``flib eval``). ``many`` is the plural when it is not ``word + "s"``."""
+    return f"{count} {word}" if count == 1 else f"{count} {many or word + 's'}"
+
+
 def placeholders(text: str) -> set[str]:
     return set(PLACEHOLDER.findall(text))
