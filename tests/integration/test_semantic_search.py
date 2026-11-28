@@ -298,7 +298,7 @@ def test_new_files_without_a_vector_yet_are_noted(downloads: Path, fake_openai: 
         store.delete_embeddings([next(iter(store.embedding_keys()))])
         result = semantic_search(store, "bill", cfg)
     assert result.semantic is True
-    assert "1 file(s) have no up-to-date embedding yet" in (result.notice or "")
+    assert "1 file has no up-to-date embedding yet" in (result.notice or "")
 
 
 def test_the_task_prefixes_are_sent_for_embeddinggemma(
@@ -325,7 +325,7 @@ def test_a_prefix_change_embeds_everything_again(downloads: Path, fake_openai: F
         # Vectors made with the old prefix are outdated: the search says so...
         stale = semantic_search(store, "bill", unprefixed)
         assert stale.semantic is True
-        assert f"{len(ANSWERS)} file(s) have no up-to-date embedding" in (stale.notice or "")
+        assert f"{len(ANSWERS)} files have no up-to-date embedding" in (stale.notice or "")
         before = len(fake_openai.embedded_texts())
         # ...and the next refresh makes them again, without the prefix.
         report = refresh(store, unprefixed)
@@ -525,14 +525,14 @@ def test_cli_reindex_backfills(downloads: Path, tmp_path: Path, fake_openai: Fak
     assert stored(cfg) == {}
     runner = CliRunner()
     failed = runner.invoke(app, ["search", "--reindex", "-c", str(config)])
-    assert failed.exit_code == 1 and "3 file(s) still without an embedding" in failed.stderr
+    assert failed.exit_code == 1 and "3 files still without an embedding" in failed.stderr
     fake_openai.embeddings_reply = None
     done = runner.invoke(app, ["search", "--reindex", "-c", str(config)])
     assert done.exit_code == 0, done.stderr
-    assert "Embedded 3 file(s) with embeddinggemma (this Mac)." in done.stdout
+    assert "Embedded 3 files with embeddinggemma (this Mac)." in done.stdout
     assert len(stored(cfg)) == len(ANSWERS)
     both = runner.invoke(app, ["search", "bill", "--reindex", "--semantic", "-c", str(config)])
-    assert "Embedded 0 file(s)" in both.stdout and "scan_0042.pdf" in both.stdout
+    assert "Embedded 0 files" in both.stdout and "scan_0042.pdf" in both.stdout
 
 
 def test_cli_reindex_needs_semantic_search_on(downloads: Path, tmp_path: Path) -> None:

@@ -133,9 +133,9 @@ def test_scrub_descriptions_cleans_the_index_and_undo_restores_it(
     assert (
         "scrub   " in result.output and "(description, tags, name choice reason)" in result.output
     )
-    assert "1 cached answer(s) scrubbed." in result.output
-    assert "1 file(s), 3 value(s) changed. `flib undo` reverts it." in result.output
-    assert "1 embedding(s) removed" in result.output
+    assert "1 cached answer scrubbed." in result.output
+    assert "1 file, 3 values changed. `flib undo` reverts it." in result.output
+    assert "1 embedding removed; the next run makes it again." in result.output
 
     row = row_for(cfg, "flyer.txt")
     assert (row.description, row.tags) == (CLEAN, ["bakery"])
@@ -165,9 +165,9 @@ def test_scrub_descriptions_simulates_asks_and_refuses_other_options(
     args = ["reprocess", "--scrub-descriptions", "-c", str(config_file)]
 
     simulated = runner.invoke(app, [*args, "--simulate"])
-    assert "Simulation: 1 file(s) to scrub; nothing changed." in simulated.output
+    assert "Simulation: 1 file to scrub; nothing changed." in simulated.output
     declined = runner.invoke(app, args, input="n\n")
-    assert "Scrub 1 file(s) in the index?" in declined.output
+    assert "Scrub 1 file in the index?" in declined.output
     assert "Nothing changed." in declined.output
     assert row_for(cfg, "flyer.txt").description == RAW.description
 

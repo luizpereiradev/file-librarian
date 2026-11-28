@@ -229,4 +229,4 @@ def test_simulate_and_run_say_why_items_were_skipped(tmp_path: Path, downloads: 
     assert "app (1).dmg  (same content" in run.stdout
     again = runner.invoke(cli.app, ["run", "-c", str(config_file)])
     # The duplicate's content is now known: it is counted, not listed.
-    assert "already processed earlier were left alone" in again.stdout
+    assert "(1 item already processed earlier was left alone)" in again.stdout

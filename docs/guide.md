@@ -95,7 +95,7 @@ inputs:
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `only` | (everything) | Name patterns; an item matching none of them is left alone and only counted (`N item(s) matching none of their input's only were left alone`) |
+| `only` | (everything) | Name patterns; an item matching none of them is left alone and only counted (`N items matching none of their input's only were left alone`) |
 | `ignore` | `[]` | Name patterns left alone in this folder, on top of the global `ignore`. A name matching both `ignore` and `only` is ignored |
 | `min_age_days` | `0` | Take an item only once it is this many days old (below) |
 | `category` | (the AI decides) | A configured category every file from here goes to, with no AI call |

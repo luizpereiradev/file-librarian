@@ -263,7 +263,7 @@ def test_a_folder_with_no_screenshot_says_so_and_defaults_to_no(
     monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", "~/Shots")
     path = tmp_path / "config.yaml"
     result = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
-    assert "(0 item(s) there look like screenshots" in result.stdout
+    assert "(0 items there look like screenshots or screen recordings now)" in result.stdout
     assert "the answer you probably want is no" in result.stdout
     assert "File screenshots too? [y/N]: n" in result.stdout
 

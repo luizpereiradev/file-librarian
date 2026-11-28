@@ -608,6 +608,57 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Real singular and plural forms in English, never "(s)"** (#152). Every
+  English text that said "file(s)", "item(s)" and the like now says "1 file" or
+  "2 files" (zero keeps "0 files"), with the rest of the sentence agreeing.
+  `--json`, CSV, exit codes and the logs' row format are unchanged; flib still
+  reads the old wording in logs written before. For anyone who greps output:
+  - `flib search --sum`: "(1 file)" / "(2 files)" (was "(1 file(s))"); "1
+    matching file states no amount" (was "file(s) state"); `--reindex`:
+    "Embedded 1 file", "2 files still without an embedding".
+  - `flib search` (and the MCP `search` tool's `notice`): "1 file has no
+    up-to-date embedding yet … embeds it" / "2 files have … embeds them" (was
+    "1 file(s) have … embeds them").
+  - `flib run` and `simulate`: "(1 item already processed earlier was left
+    alone)" / "(2 items … were left alone)"; "(1 item matching none of its
+    input's `only` was left alone)"; "3 classifications reused from the cache";
+    "Recovered 1 move interrupted by an earlier crash"; "1 more file waits for
+    the next run" (was "wait"); "1 duplicate to _Duplicates"; "1 input folder
+    could not be read and was skipped"; "1 item has a modification time in the
+    future … it was taken"; "1 file protected while the Mac is locked was left
+    for …"; in watch mode "1 item is still downloading or changing … picks it
+    up"; the run log's "Waiting up to 8 h for the Mac to be unlocked to read 1
+    file protected while it is locked" (was "1 file(s)").
+  - `flib status`: "plus 1 run without a recorded cost" (was "1 run(s)"); "1
+    input folder that could not be read"; "1 too recent for its input's
+    min_age_days" (was "their"); "1 waiting for `flib reconcile` (a copy of a
+    filed file that is not where flib left it)"; "1 file seen" (was "1 files
+    seen"). The periodic summary: "1 waits for `flib reconcile`".
+  - `flib reprocess`: "Move 1 file?", "1 file to reclassify", "1 file needs its
+    issuer" (was "file(s) need their issuer"), "1 file already follows its
+    category's layout", "Move 1 file into its layout?", "Record in the index
+    what 1 file is filed by?", "1 file without fields", "Send 1 file to …?",
+    "1 file was not sent: the cost limit was reached", "1 kept as it is" (was
+    "as they are"), "1 index change" / "2 index changes"; `--scrub-descriptions`:
+    "1 file to scrub", "1 file, 3 values changed", "1 cached answer scrubbed",
+    "1 embedding removed; the next run makes it again".
+  - `flib reconcile`: "1 duplicate of a missing file" (was "duplicate(s) of
+    missing files").
+  - `flib init`: "(1 item there looks like a screenshot or a screen recording
+    now)"; "Try it on a copy of your 1 most recent item? It is copied …";
+    "Classifying 1 copy", "Trial on 1 copy" (was "1 copies").
+  - `flib schedule`: "… arrives in 1 input folder"; `flib check-config`: "first
+    1 page of a scanned PDF"; configuration errors: "unknown placeholder" /
+    "unknown placeholders" (was "placeholder(s)"), "at most 1 level of
+    sub-folders"; in Portuguese "marcador desconhecido" / "marcadores
+    desconhecidos" (was "marcador(es) desconhecido(s)").
+  - `flib doctor`: "watching: 1 input folder", "Last 1 run" / "Last 5 runs";
+    `flib eval`: "18 synthetic items to send", "1 sensitive item is never sent",
+    "Fields over 4 items with gold fields".
+  - The Settings page: "at most 1 file a day".
+  - Tests now fail if a catalogue message holds "(s)", "(es)" or "(ies)", or if
+    a plural's singular is its plural without a reason on a short list.
+
 - **English output of the command line, for anyone who greps it** (#141). The
   words below changed. `--json`, the logs' row format and every machine format
   are unchanged.

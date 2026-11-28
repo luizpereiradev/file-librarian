@@ -127,7 +127,7 @@ def test_a_copy_of_a_library_file_costs_nothing(
         "  dup     bill third.pdf  ->  _Duplicates/bill third.pdf  "
         "(same content as Finance/bill.pdf)" in sim_cli.stdout
     )
-    assert "(1 duplicate(s) to _Duplicates)" in sim_cli.stdout
+    assert "(1 duplicate to _Duplicates)" in sim_cli.stdout
     result = runner.invoke(cli.app, ["run", "-c", str(config_file)])
     assert (
         "  dup     bill third.pdf  ->  _Duplicates/bill third.pdf  "
@@ -606,7 +606,7 @@ def test_reconcile_output_lists_orphans(tmp_path: Path, downloads: Path) -> None
     assert "  orphan  _Duplicates/bill (1).pdf  (its original Other/bill.pdf is missing" in (
         result.stdout
     )
-    assert "1 duplicate(s) of missing files" in result.stdout
+    assert "1 duplicate of a missing file" in result.stdout
 
 
 def test_reprocess_never_reclassifies_duplicates(downloads: Path, cfg: Config) -> None:
@@ -1013,12 +1013,12 @@ def test_status_and_the_summary_count_copies_waiting_for_reconcile(
     (library(downloads) / "Other" / "bill.pdf").unlink()
     put(downloads, "bill (1).pdf", b"same")
     scheduled = runner.invoke(cli.app, ["run", "--trigger", "schedule", "-c", str(config_file)])
-    assert "Summary: 1 wait for `flib reconcile`. Run `flib status` for details." in (
+    assert "Summary: 1 waits for `flib reconcile`. Run `flib status` for details." in (
         scheduled.stdout
     )
     status = runner.invoke(cli.app, ["status", "-c", str(config_file)])
     assert (
-        "1 waiting for `flib reconcile` (copies of filed files that are not where flib left them)"
+        "1 waiting for `flib reconcile` (a copy of a filed file that is not where flib left it)"
         in status.stdout
     )
     data = json.loads(runner.invoke(cli.app, ["status", "--json", "-c", str(config_file)]).stdout)

@@ -550,7 +550,7 @@ def test_activity_reads_the_wait_for_an_unlock_from_the_logs(
     write_log(
         cfg.database,
         filled,
-        [locked, catchup.WAITING_LINE.format(hours=8, count=1), catchup.UNLOCKED_LINE],
+        [locked, catchup.waiting_line(8, 1), catchup.UNLOCKED_LINE],
     )
     text = start(serve, cfg).get("/activity").text
     assert "1 file protected while the Mac is locked skipped" in text
@@ -558,14 +558,32 @@ def test_activity_reads_the_wait_for_an_unlock_from_the_logs(
     assert "photo.jpeg" not in text
 
 
+OLD_WAITING_LINE = (
+    "Waiting up to 2 h for the Mac to be unlocked to read 3 file(s) protected while it is "
+    "locked; then it runs once more."
+)
+"""The line as flib wrote it before real plurals: logs written then stay on disk."""
+
+
+def test_the_waiting_line_says_file_or_files() -> None:
+    assert "to read 1 file protected while it is locked" in catchup.waiting_line(8, 1)
+    assert "to read 3 files protected while it is locked" in catchup.waiting_line(8, 3)
+
+
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
         ([], activity.Unlock()),
         ([catchup.CATCH_UP_LINE], activity.Unlock(catch_up=True)),
-        ([catchup.WAITING_LINE.format(hours=2, count=3)], activity.Unlock(waited="waiting")),
+        ([catchup.waiting_line(2, 1)], activity.Unlock(waited="waiting")),
+        ([catchup.waiting_line(2, 3)], activity.Unlock(waited="waiting")),
+        ([OLD_WAITING_LINE], activity.Unlock(waited="waiting")),
         (
-            [catchup.WAITING_LINE.format(hours=2, count=3), catchup.TIMED_OUT_LINE.format(hours=2)],
+            [catchup.waiting_line(2, 3), catchup.TIMED_OUT_LINE.format(hours=2)],
+            activity.Unlock(waited="timed out"),
+        ),
+        (
+            [OLD_WAITING_LINE, catchup.TIMED_OUT_LINE.format(hours=2)],
             activity.Unlock(waited="timed out"),
         ),
         ([catchup.STOPPED_LINE], activity.Unlock(waited="stopped")),

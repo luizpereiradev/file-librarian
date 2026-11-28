@@ -63,7 +63,7 @@ EN: dict[str, Entry] = {
     "term.this_mac": "this Mac",
     "term.files": Plural(one="{count} file", other="{count} files"),
     "term.documents": Plural(one="{count} document", other="{count} documents"),
-    "term.runs": Plural(one="{count} run(s)", other="{count} run(s)"),
+    "term.runs": Plural(one="{count} run", other="{count} runs"),
     "term.less_than_a_day": "less than a day",
     "term.left_in_place": Plural(one="{count} left in place", other="{count} left in place"),
     "term.minutes": Plural(one="{count} minute", other="{count} minutes"),
@@ -81,12 +81,12 @@ EN: dict[str, Entry] = {
     "term.log": "Log: {path}",
     "term.log_failed": "could not write the run log: {error}",
     "term.recovered": Plural(
-        one="Recovered {count} move(s) interrupted by an earlier crash.",
-        other="Recovered {count} move(s) interrupted by an earlier crash.",
+        one="Recovered {count} move interrupted by an earlier crash.",
+        other="Recovered {count} moves interrupted by an earlier crash.",
     ),
     "term.cached": Plural(
-        one="{count} classification(s) reused from the cache at no cost.",
-        other="{count} classification(s) reused from the cache at no cost.",
+        one="{count} classification reused from the cache at no cost.",
+        other="{count} classifications reused from the cache at no cost.",
     ),
     "term.cost": "Estimated provider cost: {cost}",
     "term.cost_unknown": (
@@ -155,21 +155,21 @@ EN: dict[str, Entry] = {
     "term.skipped.unreadable": Plural(one="{count} unreadable", other="{count} unreadable"),
     "term.skipped.cloud_only": Plural(one="{count} only in iCloud", other="{count} only in iCloud"),
     "term.skipped.not_where_left": Plural(
-        one="{count} waiting for `flib reconcile` "
-        "(copies of filed files that are not where flib left them)",
-        other="{count} waiting for `flib reconcile` "
-        "(copies of filed files that are not where flib left them)",
+        one="{count} waiting for `flib reconcile` (a copy of a filed file that is not where flib "
+        "left it)",
+        other="{count} waiting for `flib reconcile` (copies of filed files that are not where flib "
+        "left them)",
     ),
     "term.skipped.locked": Plural(
         one="{count} protected while the Mac was locked",
         other="{count} protected while the Mac was locked",
     ),
     "term.skipped.input_unreadable": Plural(
-        one="{count} input folder(s) that could not be read",
-        other="{count} input folder(s) that could not be read",
+        one="{count} input folder that could not be read",
+        other="{count} input folders that could not be read",
     ),
     "term.skipped.too_recent": Plural(
-        one="{count} too recent for their input's min_age_days",
+        one="{count} too recent for its input's min_age_days",
         other="{count} too recent for their input's min_age_days",
     ),
     "term.status.skipped": "  skipped: {parts} (see its log)",
@@ -205,7 +205,7 @@ EN: dict[str, Entry] = {
     "term.status.last_watch": "Last watch run: {when}: {organized}, {review}",
     "term.status.last_watch_none": "Last watch run: none yet.",
     "term.status.today_unpriced": Plural(
-        one="Automatic runs today: cost unknown (no prices for {provider}); {seen} files seen",
+        one="Automatic runs today: cost unknown (no prices for {provider}); {seen} file seen",
         other="Automatic runs today: cost unknown (no prices for {provider}); {seen} files seen",
         by="seen",
     ),
@@ -277,7 +277,7 @@ EN: dict[str, Entry] = {
         one="{count} file waits for review", other="{count} files wait for review"
     ),
     "notify.reconcile": Plural(
-        one="{count} wait for `flib reconcile`", other="{count} wait for `flib reconcile`"
+        one="{count} waits for `flib reconcile`", other="{count} wait for `flib reconcile`"
     ),
     "notify.locked": Plural(
         one="{count} could only be read while the Mac is unlocked",
@@ -357,10 +357,10 @@ EN: dict[str, Entry] = {
         "semantic search unavailable ({why}); searched by words only"
     ),
     "term.search.outdated": Plural(
-        one="{count} file(s) have no up-to-date embedding yet and may be found by words "
-        "only; the next run or `flib search --reindex` embeds them",
-        other="{count} file(s) have no up-to-date embedding yet and may be found by words "
-        "only; the next run or `flib search --reindex` embeds them",
+        one="{count} file has no up-to-date embedding yet and may be found by words only; the next "
+        "run or `flib search --reindex` embeds it",
+        other="{count} files have no up-to-date embedding yet and may be found by words only; the "
+        "next run or `flib search --reindex` embeds them",
     ),
     "term.search.group_by": "cannot group by {value} (one of: {groups})",
     "term.search.nothing": (
@@ -387,20 +387,20 @@ EN: dict[str, Entry] = {
     "term.sum.group.category": "category",
     "term.sum.no_group": "(none)",
     "term.sum.row": "  {label}  {amount}  ({files})",
-    "term.sum.files": Plural(one="{count} file(s)", other="{count} file(s)"),
+    "term.sum.files": Plural(one="{count} file", other="{count} files"),
     "term.sum.total": "Total: {overall}",
     "term.sum.without_amount": Plural(
-        one="{count} matching file(s) state no amount; not counted.",
-        other="{count} matching file(s) state no amount; not counted.",
+        one="{count} matching file states no amount; not counted.",
+        other="{count} matching files state no amount; not counted.",
     ),
     "term.reindex.off": "semantic search is off; set search.semantic.enabled: true first",
     "term.reindex.done": Plural(
-        one="Embedded {count} file(s) with {model} ({where}).",
-        other="Embedded {count} file(s) with {model} ({where}).",
+        one="Embedded {count} file with {model} ({where}).",
+        other="Embedded {count} files with {model} ({where}).",
     ),
     "term.reindex.failed": Plural(
-        one="{error}; {count} file(s) still without an embedding",
-        other="{error}; {count} file(s) still without an embedding",
+        one="{error}; {count} file still without an embedding",
+        other="{error}; {count} files still without an embedding",
     ),
     # flib fix
     "term.fix.nothing": "say what to change: a category, a name, or both",
@@ -478,17 +478,17 @@ EN: dict[str, Entry] = {
     "term.skip.too_recent_left": "{reason} ({left})",
     "term.skip.days_left": Plural(one="{count} day left", other="{count} days left"),
     "term.run.known": Plural(
-        one="  ({count} item(s) already processed earlier were left alone)",
-        other="  ({count} item(s) already processed earlier were left alone)",
+        one="  ({count} item already processed earlier was left alone)",
+        other="  ({count} items already processed earlier were left alone)",
     ),
     "term.run.outside_only": Plural(
-        one="  ({count} item(s) matching none of their input's `only` were left alone)",
-        other="  ({count} item(s) matching none of their input's `only` were left alone)",
+        one="  ({count} item matching none of its input's `only` was left alone)",
+        other="  ({count} items matching none of their input's `only` were left alone)",
     ),
     "term.run.inputs_unreadable": Plural(
-        one="{count} input folder(s) could not be read and were skipped; the others were "
-        "organized. `flib schedule` checks folder access.",
-        other="{count} input folder(s) could not be read and were skipped; the others were "
+        one="{count} input folder could not be read and was skipped; the others were organized. "
+        "`flib schedule` checks folder access.",
+        other="{count} input folders could not be read and were skipped; the others were "
         "organized. `flib schedule` checks folder access.",
     ),
     "term.run.access_hint": (
@@ -507,11 +507,11 @@ EN: dict[str, Entry] = {
         other="Simulation: {count} would move ({duplicates}), {stay}. Nothing changed.",
     ),
     "term.simulate.duplicates": Plural(
-        one="{count} duplicate(s) to {folder}", other="{count} duplicate(s) to {folder}"
+        one="{count} duplicate to {folder}", other="{count} duplicates to {folder}"
     ),
     "term.simulate.deferred": Plural(
-        one="{count} more file(s) wait for a later run (file or cost limit).",
-        other="{count} more file(s) wait for a later run (file or cost limit).",
+        one="{count} more file waits for a later run (file or cost limit).",
+        other="{count} more files wait for a later run (file or cost limit).",
     ),
     "term.run.summary": "Run {run}: {organized}, {review}, {duplicates}, {sensitive}, "
     "{failed}, {skipped}.",
@@ -519,8 +519,8 @@ EN: dict[str, Entry] = {
         one="{count} sensitive left in place", other="{count} sensitive left in place"
     ),
     "term.run.deferred": Plural(
-        one="{count} more file(s) wait for the next run.",
-        other="{count} more file(s) wait for the next run.",
+        one="{count} more file waits for the next run.",
+        other="{count} more files wait for the next run.",
     ),
     "term.run.not_again": (
         "Not running again after the unlock: {error}. That run takes care of them."
@@ -530,16 +530,16 @@ EN: dict[str, Entry] = {
     ),
     "term.run.watch_run": "Watch run: something arrived in an input folder.",
     "term.run.future": Plural(
-        one="{count} item(s) have a modification time in the future (a wrong clock, an "
-        "archive, a share); they were taken once they stayed the same for the quiet time.",
-        other="{count} item(s) have a modification time in the future (a wrong clock, an "
-        "archive, a share); they were taken once they stayed the same for the quiet time.",
+        one="{count} item has a modification time in the future (a wrong clock, an archive, a "
+        "share); it was taken once it stayed the same for the quiet time.",
+        other="{count} items have a modification time in the future (a wrong clock, an archive, a "
+        "share); they were taken once they stayed the same for the quiet time.",
     ),
     "term.run.left_to": Plural(
-        one="{count} file(s) protected while the Mac is locked were left for {who} "
-        "(this watch run does not wait for the unlock).",
-        other="{count} file(s) protected while the Mac is locked were left for {who} "
-        "(this watch run does not wait for the unlock).",
+        one="{count} file protected while the Mac is locked was left for {who} (this watch run "
+        "does not wait for the unlock).",
+        other="{count} files protected while the Mac is locked were left for {who} (this watch run "
+        "does not wait for the unlock).",
     ),
     "term.run.embedding_failed": (
         "semantic search: {error}; the files not embedded are retried on the next run "
@@ -547,10 +547,10 @@ EN: dict[str, Entry] = {
     ),
     "term.run.summary_failed": "the periodic summary failed: {error}",
     "term.watch.pending": Plural(
-        one="{count} item(s) are still downloading or changing (no change for {minutes} "
-        "min, or 6 h passed); {who} picks them up.",
-        other="{count} item(s) are still downloading or changing (no change for {minutes} "
-        "min, or 6 h passed); {who} picks them up.",
+        one="{count} item is still downloading or changing (no change for {minutes} min, or 6 h "
+        "passed); {who} picks it up.",
+        other="{count} items are still downloading or changing (no change for {minutes} min, or 6 "
+        "h passed); {who} picks them up.",
     ),
     "term.watch.stopped": "Stopped while waiting for downloads to finish (SIGTERM).",
     "term.watch.next_start": "the watch agent's next start (at most {minutes} min later)",
@@ -632,10 +632,10 @@ EN: dict[str, Entry] = {
     "term.schedule.daily": "Daily run scheduled at {time} ({plist}).",
     "term.schedule.on_wake": "If the Mac is asleep then, it runs on wake.",
     "term.schedule.watch_on": Plural(
-        one="Watch mode on ({plist}): flib runs when something arrives in {count} input "
-        "folder(s), at most once every {minutes} min, once downloads finish.",
-        other="Watch mode on ({plist}): flib runs when something arrives in {count} input "
-        "folder(s), at most once every {minutes} min, once downloads finish.",
+        one="Watch mode on ({plist}): flib runs when something arrives in {count} input folder, at "
+        "most once every {minutes} min, once downloads finish.",
+        other="Watch mode on ({plist}): flib runs when something arrives in {count} input folders, "
+        "at most once every {minutes} min, once downloads finish.",
     ),
     "term.schedule.top_level": (
         "macOS watches the top level of each input folder only, which is all flib organizes anyway."
@@ -782,21 +782,25 @@ EN: dict[str, Entry] = {
     "term.config.env_name": "{option} must be an environment variable name",
     "term.config.unknown_provider": "unknown provider {value} (known: {known})",
     "term.config.pattern_invalid": "naming.pattern is not a valid pattern: {error}",
-    "term.config.pattern_unknown": (
-        "naming.pattern: unknown placeholder(s) {unknown}; use {allowed}"
+    "term.config.pattern_unknown": Plural(
+        one="naming.pattern: unknown placeholder {unknown}; use {allowed}",
+        other="naming.pattern: unknown placeholders {unknown}; use {allowed}",
     ),
     "term.config.pattern_subject": "naming.pattern must contain {name}",
     "term.config.pattern_spec": "naming.pattern placeholders take no format spec or conversion",
     "term.config.pattern_path": "naming.pattern must produce a file name, not a path",
     "term.config.pattern_control": "naming.pattern must not contain control characters",
     "term.config.layout_depth": Plural(
-        one="layout may have at most {levels} levels of sub-folders",
+        one="layout may have at most {levels} level of sub-folders",
         other="layout may have at most {levels} levels of sub-folders",
         by="levels",
     ),
     "term.config.layout_slashes": "layout must not start or end with '/' nor contain '//'",
     "term.config.layout_invalid": "layout is not a valid pattern: {error}",
-    "term.config.layout_unknown": "layout: unknown placeholder(s) in {segment}; use {allowed}",
+    "term.config.layout_unknown": Plural(
+        one="layout: unknown placeholder in {segment}; use {allowed}",
+        other="layout: unknown placeholders in {segment}; use {allowed}",
+    ),
     "term.config.layout_spec": "layout placeholders take no format spec or conversion",
     "term.config.layout_issuer": ("layout: {name} must be a whole sub-folder, alone between '/'"),
     "term.config.layout_separators": (
@@ -930,7 +934,7 @@ EN: dict[str, Entry] = {
         "PDFs are classified with vision if it is on, else from their name and metadata."
     ),
     "term.check.ocr_on": Plural(
-        one="  ocr: on, on this Mac ({languages}; first {count} pages of a scanned PDF)",
+        one="  ocr: on, on this Mac ({languages}; first {count} page of a scanned PDF)",
         other="  ocr: on, on this Mac ({languages}; first {count} pages of a scanned PDF)",
     ),
     "term.check.ocr_languages": "ocr.languages: macOS cannot recognise {unknown}; it can: {known}",
@@ -969,7 +973,7 @@ EN: dict[str, Entry] = {
     "term.local.api": "the Anthropic API",
     "term.local.claude_code": "Anthropic (Claude Code)",
     "term.local.index": "the index's names, tags and descriptions, and search queries",
-    "term.input.patterns": Plural(one="{count} pattern(s)", other="{count} pattern(s)"),
+    "term.input.patterns": Plural(one="{count} pattern", other="{count} patterns"),
     "term.ollama.down": (
         "{error}; is Ollama running? Start it with `ollama serve` or the Ollama app"
     ),
@@ -1002,7 +1006,7 @@ EN: dict[str, Entry] = {
         one="{count} in iCloud only", other="{count} in iCloud only"
     ),
     "term.reconcile.orphans": Plural(
-        one="{count} duplicate(s) of missing files", other="{count} duplicate(s) of missing files"
+        one="{count} duplicate of a missing file", other="{count} duplicates of missing files"
     ),
     "term.reconcile.locked_count": Plural(
         one="{count} could not be read while the Mac is locked; "
@@ -1082,27 +1086,27 @@ EN: dict[str, Entry] = {
         "rename", "category {old} -> {new} in the index (the same folder on macOS)"
     ),
     "term.reprocess.scrub_simulation": Plural(
-        one="Simulation: {count} file(s) to scrub; nothing changed.",
-        other="Simulation: {count} file(s) to scrub; nothing changed.",
+        one="Simulation: {count} file to scrub; nothing changed.",
+        other="Simulation: {count} files to scrub; nothing changed.",
     ),
     "term.reprocess.scrub_question": Plural(
-        one="Scrub {count} file(s) in the index? `flib undo` reverts it",
-        other="Scrub {count} file(s) in the index? `flib undo` reverts it",
+        one="Scrub {count} file in the index? `flib undo` reverts it",
+        other="Scrub {count} files in the index? `flib undo` reverts it",
     ),
     "term.reprocess.nothing_changed": "Nothing changed.",
     "term.reprocess.scrub_cached": Plural(
-        one="{count} cached answer(s) scrubbed.", other="{count} cached answer(s) scrubbed."
+        one="{count} cached answer scrubbed.", other="{count} cached answers scrubbed."
     ),
     "term.reprocess.nothing_to_scrub": (
         "Nothing to scrub: no stored description holds an identifier flib recognizes."
     ),
-    "term.reprocess.scrub_files": Plural(one="{count} file(s)", other="{count} file(s)"),
+    "term.reprocess.scrub_files": Plural(one="{count} file", other="{count} files"),
     "term.reprocess.scrub_values": Plural(
-        one="{count} value(s) changed", other="{count} value(s) changed"
+        one="{count} value changed", other="{count} values changed"
     ),
     "term.reprocess.scrub_embeddings": Plural(
-        one="{count} embedding(s) removed; the next run makes them again.",
-        other="{count} embedding(s) removed; the next run makes them again.",
+        one="{count} embedding removed; the next run makes it again.",
+        other="{count} embeddings removed; the next run makes them again.",
     ),
     "term.reprocess.scrub_done": "Scrub run {run}: {files}, {values}. `flib undo` reverts it.",
     "term.reprocess.scrub_done_embeddings": (
@@ -1116,56 +1120,56 @@ EN: dict[str, Entry] = {
         one="{count} to send to {provider}", other="{count} to send to {provider}"
     ),
     "term.reprocess.fields_estimate": Plural(
-        one="{count} file(s) without fields: {cached}, {to_ask} (estimated {cost}).",
-        other="{count} file(s) without fields: {cached}, {to_ask} (estimated {cost}).",
+        one="{count} file without fields: {cached}, {to_ask} (estimated {cost}).",
+        other="{count} files without fields: {cached}, {to_ask} (estimated {cost}).",
     ),
     "term.reprocess.send_question": Plural(
-        one="Send {count} file(s) to {provider}?", other="Send {count} file(s) to {provider}?"
+        one="Send {count} file to {provider}?", other="Send {count} files to {provider}?"
     ),
     "term.reprocess.nothing_sent": "Nothing sent, nothing changed.",
     "term.reprocess.simulation_nothing_changed": "Simulation: nothing changed.",
     "term.reprocess.nothing_to_record": "Nothing to record.",
     "term.reprocess.fields_question": Plural(
-        one="Record the fields of {count} file(s) in the index? `flib undo` reverts it",
-        other="Record the fields of {count} file(s) in the index? `flib undo` reverts it",
+        one="Record the fields of {count} file in the index? `flib undo` reverts it",
+        other="Record the fields of {count} files in the index? `flib undo` reverts it",
     ),
     "term.reprocess.issuer_estimate": Plural(
-        one="{count} file(s) need their issuer: {cached}, {to_ask} (estimated {cost}).",
-        other="{count} file(s) need their issuer: {cached}, {to_ask} (estimated {cost}).",
+        one="{count} file needs its issuer: {cached}, {to_ask} (estimated {cost}).",
+        other="{count} files need their issuer: {cached}, {to_ask} (estimated {cost}).",
     ),
     "term.reprocess.nothing_sent_issuer": (
         "Nothing sent; files without an issuer stay where they are."
     ),
     "term.reprocess.in_layout": Plural(
-        one="{count} file(s) already follow their category's layout.",
-        other="{count} file(s) already follow their category's layout.",
+        one="{count} file already follows its category's layout.",
+        other="{count} files already follow their category's layout.",
     ),
     "term.reprocess.simulation_nothing_moved": "Simulation: nothing moved or changed.",
     "term.reprocess.layout_nothing": "Nothing to move: the library already follows its layouts.",
     "term.reprocess.layout_question": Plural(
-        one="Move {count} file(s) into their layout? `flib undo` reverts it",
-        other="Move {count} file(s) into their layout? `flib undo` reverts it",
+        one="Move {count} file into its layout? `flib undo` reverts it",
+        other="Move {count} files into their layout? `flib undo` reverts it",
     ),
     "term.reprocess.layout_record_question": Plural(
-        one="Record in the index what {count} file(s) are filed by? Nothing moves",
-        other="Record in the index what {count} file(s) are filed by? Nothing moves",
+        one="Record in the index what {count} file is filed by? Nothing moves",
+        other="Record in the index what {count} files are filed by? Nothing moves",
     ),
     "term.reprocess.rules_nothing": "Nothing to move: the library already follows the rules.",
     "term.reprocess.move_question": Plural(
-        one="Move {count} file(s)? `flib undo` reverts it",
-        other="Move {count} file(s)? `flib undo` reverts it",
+        one="Move {count} file? `flib undo` reverts it",
+        other="Move {count} files? `flib undo` reverts it",
     ),
     "term.reprocess.rename_question": "Rename the category in the index? `flib undo` reverts it",
     "term.reprocess.nothing": "Nothing to reprocess.",
     "term.reprocess.estimate": Plural(
-        one="{count} file(s) to reclassify: {cached}, {to_ask} (estimated {cost}).",
-        other="{count} file(s) to reclassify: {cached}, {to_ask} (estimated {cost}).",
+        one="{count} file to reclassify: {cached}, {to_ask} (estimated {cost}).",
+        other="{count} files to reclassify: {cached}, {to_ask} (estimated {cost}).",
     ),
     "term.reprocess.estimate_cap": Plural(
-        one="{count} file(s) to reclassify: {cached}, {to_ask} "
-        "(estimated {cost}; the limit per run is {cap}).",
-        other="{count} file(s) to reclassify: {cached}, {to_ask} "
-        "(estimated {cost}; the limit per run is {cap}).",
+        one="{count} file to reclassify: {cached}, {to_ask} (estimated {cost}; the limit per run "
+        "is {cap}).",
+        other="{count} files to reclassify: {cached}, {to_ask} (estimated {cost}; the limit per "
+        "run is {cap}).",
     ),
     "term.reprocess.plan": Plural(
         one="Plan: {count} would move, {unchanged}, {kept}.",
@@ -1174,16 +1178,16 @@ EN: dict[str, Entry] = {
     "term.reprocess.in_place": Plural(
         one="{count} already in place", other="{count} already in place"
     ),
-    "term.reprocess.kept": Plural(one="{count} kept as they are", other="{count} kept as they are"),
+    "term.reprocess.kept": Plural(one="{count} kept as it is", other="{count} kept as they are"),
     "term.reprocess.deferred": Plural(
-        one="{count} file(s) were not sent: the cost limit was reached. "
-        "Run `flib reprocess` again to go on.",
-        other="{count} file(s) were not sent: the cost limit was reached. "
-        "Run `flib reprocess` again to go on.",
+        one="{count} file was not sent: the cost limit was reached. Run `flib reprocess` again to "
+        "go on.",
+        other="{count} files were not sent: the cost limit was reached. Run `flib reprocess` again "
+        "to go on.",
     ),
     "term.reprocess.filed": Plural(one="{count} filed", other="{count} filed"),
     "term.reprocess.index_changes": Plural(
-        one="{count} index change(s)", other="{count} index change(s)"
+        one="{count} index change", other="{count} index changes"
     ),
     "term.reprocess.undoable": "`flib undo` reverts it.",
     "term.reprocess.unchanged": "Nothing changed.",
@@ -1279,14 +1283,13 @@ EN: dict[str, Entry] = {
         "(see config.example.yaml)."
     ),
     "term.init.shots": Plural(
-        one="Screenshots are saved in {where} ({count} item(s) there look like screenshots or "
+        one="Screenshots are saved in {where} ({count} item there looks like a screenshot or a "
+        "screen recording now). flib can file those into {category}/<year>/<month> without asking "
+        "the AI (no cost), keeping their names; anything else there, and folders, are left alone.",
+        other="Screenshots are saved in {where} ({count} items there look like screenshots or "
         "screen recordings now). flib can file those into {category}/<year>/<month> without "
-        "asking the AI (no cost), keeping their names; anything else there, and folders, "
-        "are left alone.",
-        other="Screenshots are saved in {where} ({count} item(s) there look like screenshots or "
-        "screen recordings now). flib can file those into {category}/<year>/<month> without "
-        "asking the AI (no cost), keeping their names; anything else there, and folders, "
-        "are left alone.",
+        "asking the AI (no cost), keeping their names; anything else there, and folders, are left "
+        "alone.",
     ),
     "term.init.shots_none": (
         "Nothing there has a name flib knows for a screenshot (in English, Portuguese, "
@@ -1345,18 +1348,18 @@ EN: dict[str, Entry] = {
         "or large items. `flib simulate` shows the plan once files arrive."
     ),
     "term.init.try_question": Plural(
-        one="Try it on copies of your {count} most recent item(s)? They are copied to a "
-        "temporary folder and classified with {provider}; nothing in {where} moves.",
-        other="Try it on copies of your {count} most recent item(s)? They are copied to a "
-        "temporary folder and classified with {provider}; nothing in {where} moves.",
+        one="Try it on a copy of your {count} most recent item? It is copied to a temporary folder "
+        "and classified with {provider}; nothing in {where} moves.",
+        other="Try it on copies of your {count} most recent items? They are copied to a temporary "
+        "folder and classified with {provider}; nothing in {where} moves.",
     ),
     "term.init.classifying": Plural(
-        one="Classifying {count} copies; this can take a minute...",
+        one="Classifying {count} copy; this can take a minute...",
         other="Classifying {count} copies; this can take a minute...",
     ),
     "term.init.trial_stopped": "the trial stopped: {error}",
     "term.init.trial": Plural(
-        one="Trial on {count} copies (destinations are inside {root}):",
+        one="Trial on {count} copy (destinations are inside {root}):",
         other="Trial on {count} copies (destinations are inside {root}):",
     ),
     "term.row.trial_review": _en("review", "{name}  ->  {destination}"),
@@ -2320,8 +2323,9 @@ PT_BR: dict[str, Entry] = {
     "term.config.env_name": "{option} precisa ser o nome de uma variável de ambiente",
     "term.config.unknown_provider": "provedor desconhecido {value} (existentes: {known})",
     "term.config.pattern_invalid": "naming.pattern não é um padrão válido: {error}",
-    "term.config.pattern_unknown": (
-        "naming.pattern: marcador(es) desconhecido(s) {unknown}; use {allowed}"
+    "term.config.pattern_unknown": Plural(
+        one="naming.pattern: marcador desconhecido {unknown}; use {allowed}",
+        other="naming.pattern: marcadores desconhecidos {unknown}; use {allowed}",
     ),
     "term.config.pattern_subject": "naming.pattern precisa conter {name}",
     "term.config.pattern_spec": (
@@ -2339,8 +2343,9 @@ PT_BR: dict[str, Entry] = {
         "o layout não pode começar nem terminar com '/' nem conter '//'"
     ),
     "term.config.layout_invalid": "o layout não é um padrão válido: {error}",
-    "term.config.layout_unknown": (
-        "layout: marcador(es) desconhecido(s) em {segment}; use {allowed}"
+    "term.config.layout_unknown": Plural(
+        one="layout: marcador desconhecido em {segment}; use {allowed}",
+        other="layout: marcadores desconhecidos em {segment}; use {allowed}",
     ),
     "term.config.layout_spec": (
         "os marcadores do layout não aceitam especificação de formato nem conversão"

@@ -84,7 +84,7 @@ em `~/Library/Application Support/file-librarian/logs`:
   nível de cima. Se você mudou `inputs` depois de instalar o agente, ele ainda
   observa as pastas antigas: o `flib status` avisa, e o
   `flib schedule --refresh` corrige.
-- **"N item(s) are still downloading or changing (no change for 10 min, or 6
+- **"N items are still downloading or changing (no change for 10 min, or 6
   h passed)".** O download ficou parado por mais tempo que
   `schedule.watch_settle_minutes` (um download que continua crescendo é
   esperado, por até 6 horas). A partida de reserva do agente de watch (a cada

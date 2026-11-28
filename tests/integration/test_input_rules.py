@@ -393,7 +393,7 @@ def test_status_counts_items_too_recent_in_the_last_run(downloads: Path, desktop
 
     state = st.collect(cfg)
     assert state.skipped is not None and state.skipped["too_recent"] == 1
-    assert "1 too recent for their input's min_age_days" in "\n".join(st.render(state, cfg))
+    assert "1 too recent for its input's min_age_days" in "\n".join(st.render(state, cfg))
 
 
 def test_reprocess_leaves_files_filed_by_rule_alone(downloads: Path, desktop: Path) -> None:

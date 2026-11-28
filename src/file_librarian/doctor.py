@@ -559,7 +559,8 @@ def _schedule(section: Section, r: Redactor, config_path: Path) -> None:
     ]
     if state.watch_paths:
         section.lines.append(
-            f"watching: {len(state.watch_paths)} input folder(s), at most once every "
+            f"watching: {i18n.counted(len(state.watch_paths), 'input folder')}, "
+            "at most once every "
             f"{state.watch_interval_minutes} min"
         )
     scheduled = scheduler.scheduled_config()
@@ -655,7 +656,7 @@ def _database(section: Section, r: Redactor, config: Config | None, runs: int) -
             block.append(
                 f"{run_id:<3} {mode:<9} {trigger:<9} {started:<26} {done:<8} {numbers} {price:>9}"
             )
-        section.blocks.append((f"Last {len(rows)} run(s)", block))
+        section.blocks.append((f"Last {i18n.counted(len(rows), 'run')}", block))
 
 
 def _status(section: Section, r: Redactor, config: Config | None) -> None:

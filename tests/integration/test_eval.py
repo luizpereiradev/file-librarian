@@ -111,7 +111,7 @@ def test_an_oracle_scores_full_marks(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Name kept: precision 100.0%" in result.stdout
     assert "tokens" in result.stdout
     # The structured fields (#88): every gold value given, nothing invented.
-    assert "Fields over 58 item(s) with gold fields" in result.stdout
+    assert "Fields over 58 items with gold fields" in result.stdout
     for name in ("kind", "issuer", "amount", "currency", "document_date", "due_date", "period"):
         [line] = [line for line in result.stdout.splitlines() if line.startswith(f"  {name} ")]
         assert line.count("100.0%") == 2, line
@@ -224,9 +224,9 @@ def test_a_paid_provider_asks_before_sending(monkeypatch: pytest.MonkeyPatch) ->
     use(monkeypatch, paid)
     result = runner.invoke(cli.app, ["eval", "--limit", "20"], input="n\n")
     assert result.exit_code == 0, result.output
-    assert "18 synthetic item(s) to send to fake" in result.stderr
+    assert "18 synthetic items to send to fake" in result.stderr
     assert "estimated cost US$ 0.0180, stopping at US$ 1.00" in result.stderr
-    assert "2 sensitive item(s) are never sent" in result.stderr
+    assert "2 sensitive items are never sent" in result.stderr
     assert "Send them?" in result.stderr
     assert "Nothing sent." in result.stderr
     assert paid.calls == []

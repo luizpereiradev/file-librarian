@@ -109,7 +109,7 @@ def test_accepting_both_adds_conservative_desktop_and_a_screenshots_category(
     assert not screenshots.rename
     assert screenshots.only == list(onboarding.SCREENSHOT_ONLY)
     assert cfg.folders_for(screenshots) == "ignore"
-    assert "0 item(s) there look like screenshots" in result.stdout
+    assert "0 items there look like screenshots" in result.stdout
     assert "warning" not in result.stderr  # no fixed category without `only`
     # The language's default categories are written out, with Screenshots added.
     assert [c.name for c in cfg.categories] == [
@@ -214,7 +214,7 @@ def test_the_offer_says_how_many_items_match(downloads: Path, shots: Path, tmp_p
     put(shots, "Screenshot notes.txt", b"e")
     path = tmp_path / "config.yaml"
     result = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
-    assert "(3 item(s) there look like screenshots" in result.stdout
+    assert "(3 items there look like screenshots" in result.stdout
 
 
 def test_what_init_writes_files_only_screenshots_from_that_folder(
