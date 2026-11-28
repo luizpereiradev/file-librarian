@@ -332,7 +332,7 @@ def test_items_still_pending_are_reported(downloads: Path, tmp_path: Path) -> No
     config = write_config(tmp_path, downloads, extra="schedule: {watch_settle_minutes: 0}\n")
     put(downloads, "movie.mp4.crdownload", b"x", mtime=time.time())
     stdout = triggered(config)
-    assert "1 item(s) are still downloading or changing (no change for 0 min" in stdout
+    assert "1 item is still downloading or changing (no change for 0 min" in stdout
     assert "next start (at most 30 min later)" in stdout
     assert triggers(load_config(config)) == []
 
@@ -422,7 +422,7 @@ def test_status_shows_the_mode_and_the_last_watch_run(
     data = runner.invoke(app, ["status", "-c", str(config), "--json"]).stdout
     assert '"mode": "both"' in data and '"automatic_cost_usd": 0.0' in data
     doctor = runner.invoke(app, ["doctor", "-c", str(config), "--stdout"]).stdout
-    assert "mode: both" in doctor and "watching: 1 input folder(s)" in doctor
+    assert "mode: both" in doctor and "watching: 1 input folder," in doctor
     assert str(downloads) not in doctor
     assert library(downloads).exists()
     assert status_mod.collect(cfg).last_watch is not None

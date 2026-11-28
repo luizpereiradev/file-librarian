@@ -288,3 +288,44 @@ def test_due_json_is_the_same_bytes_in_both_languages(
     data = json.loads(english)
     assert data["items"][0]["relative"] == "2 days ago"
     assert data["items"][0]["amount"] == "1234.56"
+
+
+def test_status_and_sum_json_are_the_same_bytes_in_both_languages(
+    en: Path, tmp_path: Path, downloads: Path
+) -> None:
+    """The real plurals ("1 file", "2 files") are words for people: the machine formats
+    of the commands that print them do not move, in either language."""
+    cfg = load_config(en)
+    pt = write_config(
+        tmp_path,
+        downloads,
+        extra=(
+            f"language: pt-BR\noutput_root: {json.dumps(str(cfg.output_root))}\n"
+            f"review_folder: {cfg.review_folder}\nduplicates_folder: {cfg.duplicates_folder}\n"
+            f"categories: {json.dumps([{'name': c.name} for c in cfg.categories])}\n"
+        ),
+    )
+    bills: dict[str, tuple[bytes, Classification | str]] = {
+        name: (
+            name.encode(),
+            answer("Finance", kind="bill", issuer=issuer, amount=amount, currency="BRL"),
+        )
+        for name, issuer, amount in (
+            ("a.txt", "Northwind", "10.00"),
+            ("b.txt", "Northwind", "5.50"),
+            ("c.txt", "Contoso", "7.25"),
+        )
+    }
+    organize(downloads, load_config(en), bills)
+    for args in (["status", "--json"], ["search", "--sum", "--by", "issuer", "--json"]):
+        english = flib(*args, "-c", str(en))
+        portuguese = flib(*args, "-c", str(pt))
+        assert english.exit_code == 0, english.output
+        assert portuguese.stdout == english.stdout, (args, portuguese.output)
+    summed = json.loads(flib("search", "--sum", "--by", "issuer", "--json", "-c", str(en)).stdout)
+    assert [(g["group"], g["files"]) for g in summed["groups"]] == [
+        ("Northwind", 2),
+        ("Contoso", 1),
+    ]
+    text = flib("search", "--sum", "--by", "issuer", "-c", str(en)).stdout
+    assert "(2 files)" in text and "(1 file)" in text and "(s)" not in text

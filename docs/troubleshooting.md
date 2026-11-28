@@ -76,7 +76,7 @@ and the watch agent active. Then look at `watch.out.log` in
   watches only the top level. If you changed `inputs` since installing it,
   the agent still watches the old folders: `flib status` says so, and `flib
   schedule --refresh` fixes it.
-- **"N item(s) are still downloading or changing (no change for 10 min, or 6
+- **"N items are still downloading or changing (no change for 10 min, or 6
   h passed)".** The download stalled for longer than
   `schedule.watch_settle_minutes` (a download that keeps growing is waited
   for, up to 6 hours). The watch agent's fallback start (every

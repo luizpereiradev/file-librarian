@@ -399,7 +399,7 @@ def test_rename_category_moves_files_index_tags_and_corrections(
         app, ["reprocess", "-c", str(path), "--rename-category", "Docs", "Documents"], input="n\n"
     )
     assert result.exit_code == 0, result.stderr
-    assert "Move 2 file(s)?" in result.stdout and "Nothing changed." in result.stdout
+    assert "Move 2 files?" in result.stdout and "Nothing changed." in result.stdout
     assert (lib / "Docs" / "a.txt").exists()
 
     result = runner.invoke(
@@ -553,7 +553,7 @@ def test_cli_filters_and_bad_combinations(downloads: Path, tmp_path: Path) -> No
     args = ["reprocess", "-c", str(path), "--yes"]
     result = runner.invoke(app, [*args, "--category", "contracts", "--ext", "pdf"])
     assert result.exit_code == 0, result.stderr
-    assert "1 file(s) to reclassify" in result.stdout
+    assert "1 file to reclassify" in result.stdout
     assert where(cfg, "a.txt")[1] == "Finance" and where(cfg, "b.pdf")[1] == "Archive"
     result = runner.invoke(app, [*args, "--since", "2999-01-01"])
     assert "Nothing to reprocess." in result.stdout
@@ -612,7 +612,7 @@ def test_undo_after_a_case_only_rename_reverts_the_index_not_the_earlier_run(
     args = ["reprocess", "-c", str(path), "--rename-category", "docs", "Docs", "--yes"]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.stderr
-    assert "index change(s). `flib undo` reverts it." in result.stdout
+    assert "index changes. `flib undo` reverts it." in result.stdout
     assert where(cfg, "a.txt")[1] == "Docs"
     assert read_tags(lib / "docs" / "a.txt") == ["Docs"]  # the tag follows the new case
     [tagged] = rows(cfg, "SELECT finder_tag FROM operations WHERE finder_tag IS NOT NULL")
@@ -1096,7 +1096,7 @@ def test_reprocess_and_reconcile_finish_an_interrupted_move_first(
                 reprocess(cfg, FakeProvider(default=answer("Contracts")))
         result = runner.invoke(app, [command, "-c", str(path)], input="n\n")
         assert result.exit_code == 0, result.stderr
-        assert "Recovered 1 move(s)" in result.stdout
+        assert "Recovered 1 move interrupted by an earlier crash." in result.stdout
         assert "run `flib reconcile`" not in result.stdout
         assert corrected(cfg) == {}  # flib's own move is not taken for the user's
         with Store.open(cfg.database) as store:

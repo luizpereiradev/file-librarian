@@ -135,7 +135,7 @@ def test_a_scheduled_run_waits_for_the_unlock_and_files_it(
     first, second = run_logs(cfg)
     assert LOCKED_LINE in first
     assert (
-        "Waiting up to 8 h for the Mac to be unlocked to read 1 file(s) protected while it is "
+        "Waiting up to 8 h for the Mac to be unlocked to read 1 file protected while it is "
         "locked; then it runs once more."
     ) in first
     assert any(line.startswith("The Mac was unlocked") for line in first)

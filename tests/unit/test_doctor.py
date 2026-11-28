@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import doctor, keychain, scheduler
+from file_librarian import catchup, doctor, keychain, scheduler
 from file_librarian.cli import ACCESS_HINT, app
 from file_librarian.config import load_config
 from file_librarian.db.store import Store, load_migrations
@@ -115,11 +115,16 @@ def _environment(home: Path, fake: _Fake) -> Path:
             f"  skip    {j}  (protected by macOS while the Mac is locked)",
             f"  skipped {g}  (key {fake.aws_key} found; mail {fake.email}; see {fake.url})",
             f"  organized {h}  (password = {fake.api_key})",
+            # the wording before real plurals (logs stay on disk) and the one after
             "  (3 item(s) already processed earlier were left alone)",
+            "  (1 item already processed earlier was left alone)",
+            "  (2 items already processed earlier were left alone)",
             "Run 90: 1 organized, 1 to review, 1 sensitive left in place, 1 failed, 2 skipped.",
             ACCESS_HINT,
             "Waiting up to 8 h for the Mac to be unlocked to read 1 file(s) protected while it "
             "is locked; then it runs once more.",
+            catchup.waiting_line(8, 1),
+            catchup.waiting_line(8, 2),
             "The Mac was unlocked; running once more for the files skipped while it was locked.",
         ],
     )
@@ -180,6 +185,11 @@ def test_nothing_personal_survives(fake_home: Path, seed: int, fmt: doctor.Forma
         "(unreadable: EPERM Operation not permitted, on read)",
         "(protected by macOS while the Mac is locked)",
         "Waiting up to 8 h for the Mac to be unlocked to read 1 file(s)",
+        "Waiting up to 8 h for the Mac to be unlocked to read 1 file protected while it is locked",
+        "Waiting up to 8 h for the Mac to be unlocked to read 2 files protected while it is locked",
+        "(3 item(s) already processed earlier were left alone)",
+        "(1 item already processed earlier was left alone)",
+        "(2 items already processed earlier were left alone)",
         "[2026-11-20 03:00] Waiting up to 8 h for the Mac to be unlocked (checking every minute).",
         "The Mac was unlocked; running once more",
         "screen locked now: no",
@@ -402,6 +412,7 @@ def test_last_runs_show_their_cost(
     lines = run_lines()
     assert f"schema version: 9 (this flib knows {len(load_migrations())})" in lines
     assert any(line.startswith("1 ") and line.endswith(" unknown") for line in lines)
+    assert "Last 1 run:" in lines
 
     with Store.open(database) as store:
         run_id = store.start_run(RunMode.RUN, RunTrigger.MANUAL)
@@ -411,6 +422,7 @@ def test_last_runs_show_their_cost(
     assert any(line.startswith("2 ") and line.endswith(" 0.0123") for line in lines)
     assert any(line.startswith("3 ") and line.endswith(" -") for line in lines)
     assert any(line.startswith("1 ") and line.endswith(" unknown") for line in lines)
+    assert "Last 3 runs:" in lines
 
 
 def test_the_lock_state_and_the_files_skipped_while_locked(

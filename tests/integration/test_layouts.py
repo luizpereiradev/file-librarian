@@ -910,7 +910,7 @@ def test_cli_asks_for_issuers_with_the_cost_first(downloads: Path, tmp_path: Pat
         input="n\n",
     )
     assert declined.exit_code == 0, declined.output
-    assert "1 file(s) need their issuer" in declined.output
+    assert "1 file needs its issuer" in declined.output
     assert "Nothing sent" in declined.output
     # The fake provider answers with no issuer: c.pdf stays all the same.
     applied = runner.invoke(

@@ -221,6 +221,11 @@ def test_search_errors_from_the_core_are_known(
 
 SAMPLES = {
     # texts as flib's core writes them (search, activity, due, fix, undo, finder_tags)
+    "1 file has no up-to-date embedding yet and may be found by words only; the next run "
+    "or `flib search --reindex` embeds it": "1 arquivo ainda não tem",
+    "3 files have no up-to-date embedding yet and may be found by words only; the next run "
+    "or `flib search --reindex` embeds them": "3 arquivos ainda não têm",
+    # its wording before real plurals
     "1 file(s) have no up-to-date embedding yet and may be found by words only; the next run "
     "or `flib search --reindex` embeds them": "1 arquivo ainda não tem",
     "semantic search is off (search.semantic.enabled: false); searched by words only": "desligada",

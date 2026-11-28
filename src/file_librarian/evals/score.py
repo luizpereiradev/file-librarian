@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from file_librarian.fields import clean_kind, to_minor
+from file_librarian.i18n import counted
 from file_librarian.naming import issuer_key
 
 FORMAT_VERSION = 1
@@ -350,16 +351,18 @@ def report_lines(run: Run, *, worst: int = 8) -> list[str]:
             f"  {c['expected']} -> {c['chosen']}: {c['count']}" for c in cat["confusion"][:worst]
         ]
     lines += [
-        f"Review: {review['reviewed']} item(s) sent to review ({_pct(review['rate'])}); "
+        f"Review: {counted(review['reviewed'], 'item')} sent to review "
+        f"({_pct(review['rate'])}); "
         f"{review['expected']} expected there, {review['expected_and_reviewed']} of them went.",
         f"Name kept: precision {_pct(names['precision'])}, recall {_pct(names['recall'])} "
-        f"over {names['scored']} filed item(s).",
+        f"over {counted(names['scored'], 'filed item')}.",
         f"Sensitive: {sens['withheld']}/{sens['expected']} withheld, {sens['sent']} sent.",
     ]
     scored = sum(1 for i in run.items if i.expected_fields and not i.sensitive)
     if scored:
         lines.append(
-            f"Fields over {scored} item(s) with gold fields: precision (when answered), "
+            f"Fields over {counted(scored, 'item')} with gold fields: precision (when "
+            "answered), "
             "recall (of gold values), invented (answered where the gold has none):"
         )
         for name, f in m["fields"].items():

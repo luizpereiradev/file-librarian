@@ -362,7 +362,12 @@ class NamingConfig(_Section):
         if unknown:
             allowed = ", ".join(f"{{{p}}}" for p in sorted(NAMING_PLACEHOLDERS))
             raise ValueError(
-                t("term.config.pattern_unknown", unknown=str(unknown), allowed=allowed)
+                t(
+                    "term.config.pattern_unknown",
+                    count=len(unknown),
+                    unknown=str(unknown),
+                    allowed=allowed,
+                )
             )
         if "subject" not in fields:
             raise ValueError(t("term.config.pattern_subject", name="{subject}"))
@@ -414,7 +419,12 @@ def _layout(value: str) -> str:
         if unknown or "" in fields:
             allowed = ", ".join(f"{{{p}}}" for p in sorted(LAYOUT_PLACEHOLDERS))
             raise ValueError(
-                t("term.config.layout_unknown", segment=repr(segment), allowed=allowed)
+                t(
+                    "term.config.layout_unknown",
+                    count=max(1, len(unknown)),
+                    segment=repr(segment),
+                    allowed=allowed,
+                )
             )
         if any(spec or conv for _, name, spec, conv in parts if name is not None):
             raise ValueError(t("term.config.layout_spec"))

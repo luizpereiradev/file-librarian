@@ -172,7 +172,7 @@ def test_what_did_i_pay_to_an_issuer_in_a_year(filed: Path) -> None:
         cli.app, ["search", "-c", str(filed), "--issuer", "power co", "--period", "2026", "--sum"]
     )
     assert result.exit_code == 0, result.output
-    assert result.stdout == "Total: USD 321.38 (2 file(s))\n"
+    assert result.stdout == "Total: USD 321.38 (2 files)\n"
 
 
 def test_sums_never_mix_currencies(filed: Path) -> None:
@@ -211,13 +211,13 @@ def test_sum_output_and_words(filed: Path) -> None:
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [
         "Totals by issuer:",
-        "  POWER CO, Inc.           USD 321.38  (2 file(s))",
-        "  agua clara ltda          BRL 256.36  (2 file(s))",
-        "Total: USD 321.38 (2 file(s)); BRL 256.36 (2 file(s))",
+        "  POWER CO, Inc.           USD 321.38  (2 files)",
+        "  agua clara ltda          BRL 256.36  (2 files)",
+        "Total: USD 321.38 (2 files); BRL 256.36 (2 files)",
     ]
     result = runner.invoke(cli.app, [*args, "--category", "Contracts"])
     assert "No amounts among the matches." in result.stdout
-    assert "1 matching file(s) state no amount; not counted." in result.stdout
+    assert "1 matching file states no amount; not counted." in result.stdout
     assert summed(filed, "receipt")["totals"][0]["total"] == "80.06"  # words alone
     result = runner.invoke(cli.app, [*args, "receipt", "--semantic"])
     assert "--sum matches the words only" in result.stderr
@@ -399,7 +399,7 @@ def test_fill_fields_asks_only_for_what_is_missing_and_undo_reverts(
 
     result = runner.invoke(cli.app, args, input="n\n")
     assert result.exit_code == 0, result.output
-    assert "3 file(s) without fields: 0 answered by the cache, 3 to send to fake" in result.stdout
+    assert "3 files without fields: 0 answered by the cache, 3 to send to fake" in result.stdout
     assert "Nothing sent, nothing changed." in result.stdout and provider.calls == []
 
     result = runner.invoke(cli.app, [*args, "--simulate"], input="y\n")

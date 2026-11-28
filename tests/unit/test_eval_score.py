@@ -257,7 +257,7 @@ def test_field_report_and_compare() -> None:
     run = fields_run()
     lines = report_lines(run)
     text = "\n".join(lines)
-    assert "Fields over 4 item(s) with gold fields: precision (when answered), recall " in text
+    assert "Fields over 4 items with gold fields: precision (when answered), recall " in text
     assert any(
         line.startswith("  amount") and "50.0% (1/2)" in line and "invented 1/1" in line
         for line in lines

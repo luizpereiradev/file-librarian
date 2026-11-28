@@ -145,7 +145,7 @@ def test_ready_runs_the_trial_and_states_the_quality(
     result = runner.invoke(app, ["init", "--local", "--yes", "-c", str(path)])
     assert result.exit_code == 0, result.output
     assert "Both models are already downloaded." in result.stdout
-    assert "Trial on 1 copies" in result.stdout
+    assert "Trial on 1 copy " in result.stdout
     assert onboarding.LOCAL_QUALITY in result.stdout
     [chat] = [r for r in ollama.requests if r.path == "/api/chat"]
     assert chat.body["model"] == MODEL

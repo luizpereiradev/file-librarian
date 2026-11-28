@@ -291,7 +291,7 @@ def test_init_offers_a_running_ollama_and_tries_it(
     assert "ollama         a local model through Ollama (2 pulled)" in result.stdout
     cfg = load_config(path)
     assert (cfg.provider.name, cfg.provider.model) == ("ollama", "llama3.2:latest")
-    assert "Trial on 1 copies" in result.stdout, result.stderr
+    assert "Trial on 1 copy " in result.stdout, result.stderr
     posts = [r for r in fake_openai.requests if r.method == "POST"]
     assert len(posts) == 1 and posts[0].body["model"] == "llama3.2:latest"
 

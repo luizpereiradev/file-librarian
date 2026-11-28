@@ -251,11 +251,11 @@ def test_a_missing_input_is_skipped_through_the_cli(
 
     assert result.exit_code == 0, result.stdout + result.stderr
     assert f"  skip    {gone}  (input folder could not be read" in result.stdout
-    assert "warning: 1 input folder(s) could not be read and were skipped" in result.stdout
+    assert "warning: 1 input folder could not be read and was skipped" in result.stdout
     cfg = fake_config(inputs=[str(downloads), str(gone)])
     state = st.collect(cfg)
     assert state.skipped is not None and state.skipped["input_unreadable"] == 1
-    assert "1 input folder(s) that could not be read" in "\n".join(st.render(state, cfg))
+    assert "1 input folder that could not be read" in "\n".join(st.render(state, cfg))
 
 
 def test_the_run_fails_only_when_no_input_can_be_read(downloads: Path, desktop: Path) -> None:
