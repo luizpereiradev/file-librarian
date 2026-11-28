@@ -23,7 +23,7 @@ import socket
 import threading
 from dataclasses import dataclass
 from datetime import date, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -37,6 +37,7 @@ from file_librarian.providers.fake import FakeProvider
 from file_librarian.ui.server import Running, Ui, write_opener
 from tests._cdp import find_browser, headless
 from tests._helpers import answer, put
+from tests.fake_openai import LocalHTTPServer
 from tests.unit.test_ui import nothing_left_behind  # noqa: F401 - no socket left behind
 
 BROWSER = find_browser()
@@ -458,14 +459,14 @@ class Attacker:
 
             do_POST = do_GET
 
-        class V6(ThreadingHTTPServer):
+        class V6(LocalHTTPServer):
             address_family = socket.AF_INET6
 
             def server_bind(self) -> None:
                 self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
                 super().server_bind()
 
-        self._v4 = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._v4 = LocalHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self._v4.server_address[1]
         self._v6 = V6(("::1", self.port), Handler)
         for server in (self._v4, self._v6):

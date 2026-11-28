@@ -50,7 +50,13 @@ jobs:
         run: uv run mypy
       - name: Tests with branch coverage
         # One coverage data file per worker (tests/conftest.py), joined below.
-        run: uv run coverage run -m pytest
+        # FLIB_TEST_DIAGNOSTICS: what a test process that dies leaves behind
+        # (tests/_diagnostics.py), uploaded below when the job fails (#148).
+        env:
+          FLIB_TEST_DIAGNOSTICS: ${{ runner.temp }}/test-diagnostics
+        run: |
+          touch "$RUNNER_TEMP/tests-started"
+          uv run coverage run -m pytest
       - name: Coverage (fails under 93%)
         run: |
           uv run coverage combine
@@ -81,6 +87,26 @@ jobs:
         env:
           FLIB_TEST_BROWSER: "1"
         run: uv run pytest -m browser -p no:cacheprovider -n 0
+      - name: Collect the crash reports macOS wrote during the tests
+        if: failure()
+        env:
+          DIAGNOSTICS: ${{ runner.temp }}/test-diagnostics
+        run: |
+          mkdir -p "$DIAGNOSTICS/crash-reports"
+          for folder in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            [ -d "$folder" ] || continue
+            find "$folder" -newer "$RUNNER_TEMP/tests-started" \( -name '*.ips' -o -name '*.crash' \) \
+              -exec cp {} "$DIAGNOSTICS/crash-reports/" \; 2>/dev/null || true
+          done
+          ls -la "$DIAGNOSTICS" "$DIAGNOSTICS/crash-reports"
+      - name: Upload the diagnostics of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-diagnostics-python-${{ matrix.python }}
+          path: ${{ runner.temp }}/test-diagnostics
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The documentation site, both languages, in strict mode: a broken link or
   # anchor, a missing snippet or a page left out of the navigation fails it.
