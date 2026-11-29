@@ -36,7 +36,9 @@ MAX_HEIGHT = 2000
 QUALITY = 80
 PAGES = ("status", "review", "search", "activity", "due", "settings")
 IMAGES_IN = "[...document.images].every(i => i.complete)"
-QUERY = {"en": "invoice", "pt-BR": "fatura"}
+# What the Search page searches for: files of several categories found by what they
+# are about (the same query as the terminal sample, scripts/docs_samples.py).
+QUERY = {"en": "database", "pt-BR": "banco de dados"}
 
 
 def size(tab: Tab, height: int) -> None:

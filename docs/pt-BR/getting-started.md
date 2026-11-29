@@ -30,10 +30,11 @@ uv run python -m scripts.demo /tmp/flib-demo          # --pt-BR para português 
 ```
 
 Ele monta, só naquela pasta, a pasta Downloads de um desenvolvedor depois de
-alguns dias de flib: uns 40 arquivos inventados (contas e faturas em USD e
-BRL, recibos, um contrato, capturas de tela, instaladores, PDFs de estudo,
-fotos esperando na revisão, um duplicado, um arquivo de credencial deixado no
-lugar), várias execuções diárias, uma correção e um desfazer. Funciona
+alguns dias de flib: uns 40 arquivos inventados (capturas de tela,
+instaladores, PDFs de estudo, contratos, notas de reunião, slides e planilhas,
+contas, faturas e recibos em USD e BRL, fotos esperando na revisão, um
+duplicado, um arquivo de credencial deixado no lugar), várias execuções
+diárias, uma correção e um desfazer. Funciona
 offline, usa o provedor `fake` e nunca mexe na sua configuração, no seu
 índice, no Keychain nem nas suas pastas. Ele mostra os comandos para
 explorá-la, cada um restrito ao `HOME` da própria demonstração:

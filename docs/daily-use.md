@@ -4,10 +4,10 @@
 flib simulate             # the plan for your real folder; nothing moves
 flib run                  # organize now
 flib undo                 # revert the last run (--run ID for another, --file PATH for one file)
-flib search "power bill"  # find a file again
+flib search "lease"       # find a file again by what it is about
 flib status               # what waits for you
-flib due                  # bills due this week, and what is overdue
 flib ui                   # the same, in your browser
+flib due                  # bills due this week, and what is overdue
 ```
 
 Files the AI is not sure about go to the review folder (`_Review` inside
@@ -160,14 +160,16 @@ starts or ends, and after 30 days in any case).
 
 ## Search
 
-![The Search page: three invoices found for "invoice", totals per currency,
-each with its kind, issuer, amount, due date and
-period](assets/screenshots/en/search.webp)
+![The Search page: "database" finds a database client's disk image in
+Installers and two PDFs in Study, each with the description the AI
+wrote](assets/screenshots/en/search.webp)
 
-Every word of the query must match a name, the description or a tag; accents
-are ignored and words match as prefixes. Filters narrow the results and can be
-combined with each other and with a query, or used without one, in which case
-matches are listed newest first:
+You find a file by what it is about, not only by its name: the index holds
+the file's original and current names, its tags, and the description the AI
+wrote after reading it. Every word of the query must match a name, the
+description or a tag; accents are ignored and words match as prefixes.
+Filters narrow the results and can be combined with each other and with a
+query, or used without one, in which case matches are listed newest first:
 
 - `--category NAME`: case-insensitive. Repeat it or separate names with commas
   to match any of them (`--category finance,contracts`).
@@ -176,12 +178,16 @@ matches are listed newest first:
 - `--since DATE` / `--until DATE`: `YYYY-MM-DD`, both days included, in your
   local time. The date is when flib last processed the file (filed it, or sent
   it to review), not the date written in the document (`--period` filters by
-  that, see [below](#amounts-dates-and-issuers)), nor the file's modification
-  time.
+  that, see [below](#amounts-dates-and-issuers)), nor the file's
+  modification time.
 - `--limit N`: at most this many results (20 by default, up to 500).
 
+Documents can also be narrowed by what the AI read in them (kind, issuer,
+amount, due date, period) and their amounts added up: see
+[Bills, amounts and due dates](#bills-amounts-and-due-dates).
+
 ```sh
-flib search "power bill" --category finance --since 2026-01-01
+flib search "lease" --category contracts --since 2026-01-01
 flib search --ext pdf --until 2025-12-31 --json
 ```
 
@@ -192,65 +198,15 @@ An unknown category, a malformed extension or date, or `--since` after
 --8<-- "en/search.txt"
 ```
 
-### Amounts, dates and issuers
-
-When flib files a document, the AI also notes what the document itself
-states, and leaves out what it does not (it is asked never to guess):
-
-- `kind`: one of `bill`, `receipt`, `invoice`, `statement`, `contract`,
-  `payslip`, `tax`, `ticket`, `policy`, `report`, `form`, `letter`,
-  `manual`, `other`;
-- `issuer`: the organisation it comes from (never a private person);
-- `amount` and `currency`: the total or amount due (not a balance or any
-  other number), with its ISO 4217 code;
-- `document_date`, `due_date`, and `period`: the month or year it refers to
-  (the billing month of a bill, the tax year).
-
-Numbers are read whatever the format (`1.234,56`, `1,234.56`, `R$`, `€`);
-a value flib cannot read is dropped, never guessed, and document, account and
-ID numbers are never kept. Results show the fields on one line
-(`bill · Power Co · USD 103.91 · due 2026-09-20 · for 2026-08`), and these
-filters combine with the others and with a query:
-
-- `--issuer NAME`: case, accents, punctuation and legal forms (`Inc`, `Ltd`,
-  `S.A.`) do not matter, so `--issuer "power co"` finds `POWER CO, Inc.`;
-- `--kind KIND`: repeat it or use commas for any of several;
-- `--min-amount N` / `--max-amount N`, both included; `--currency CODE`;
-- `--due-before DATE` / `--due-after DATE`, the day itself excluded;
-- `--period 2026` or `--period 2026-09`: the period the document refers to,
-  else the month of its date.
-
-`--sum` adds up the amounts of every match instead of listing them, per
-currency (two currencies are never added together), and `--by issuer`,
-`month`, `year`, `kind` or `category` groups the totals. `--sum` with no
-words or filter adds up every filed document:
-
-```sh
-flib search --sum --by kind                             # everything, per kind of document
-flib search --issuer "Power Co" --period 2026 --sum     # what did I pay Power Co in 2026?
-flib search --kind bill --period 2026 --sum --by month --json
-flib search --kind bill --due-after 2026-11-20          # bills still to pay
-```
-
-```text
---8<-- "en/search-sum.txt"
-```
-
-Files filed before flib kept these fields have none: `flib reprocess
---fill-fields` asks the AI about those files only, after showing the cost,
-records the fields in the index (nothing moves, categories and names stay)
-and `flib undo` reverts it. With `--sum`, a query matches words only, not
-meaning. More in [the guide](guide.md#amounts-dates-and-issuers).
-
 ### Search by meaning (optional)
 
-Word search finds "electricity invoice" only if those words are in the index.
-Semantic search also finds files by meaning: `flib search "power bill"
---semantic` finds a file described as an "electricity invoice". Each file gets
+Word search finds "rental agreement" only if those words are in the index.
+Semantic search also finds files by meaning: `flib search "rental agreement"
+--semantic` finds a file described as an "addendum to an apartment lease". Each file gets
 an *embedding*, a list of numbers that places texts with similar meaning close
 together, and the query gets one too. The results of both searches are merged
 (reciprocal rank fusion), so exact word matches still come first, and the
-filters above apply to both. It is off by default. To turn it on with
+filters apply to both. It is off by default. To turn it on with
 [Ollama](https://ollama.com) on this Mac:
 
 1. `ollama pull embeddinggemma` (about 600 MB; multilingual).
@@ -315,28 +271,6 @@ because of embeddings: what was not embedded is retried on the next run.
 Changing `search.semantic.model` embeds the library again. Vectors are kept
 in the same database and searched by brute force: about 0.1 s for 10,000
 files and 0.6 s for 50,000.
-
-## What is due
-
-`flib due` answers "what is due this week?" from the due dates the AI read in
-your documents:
-
-```text
---8<-- "en/due.txt"
-```
-
-![The Due page: one overdue bill and two due this week, with totals per
-currency and Mark done](assets/screenshots/en/due.webp)
-
-Bills, invoices and taxes (`due.kinds`) overdue up to 30 days ago and due in
-the next 7 days; `--within 2w` looks further ahead, `--overdue` lists
-everything past due, `--issuer` and `--kind` narrow it, `--json` is for
-scripts. A document without a stated due date is never listed. When you have
-paid one, `flib fix PATH --done` takes it off the list (`flib undo` reverts
-it, `--all` still shows it), and `due.done_tag: Paid` lets a Finder tag do the
-same. `flib status` adds one line ("Due: 3 documents within 7 days, 1
-overdue"), and the periodic summary reminds you once per document when one
-comes due within 3 days; details in the [guide](guide.md#what-is-due).
 
 ## Activity and undo
 
@@ -417,3 +351,82 @@ the mode to pick if you want them. Set `schedule.mode` in the configuration
 to make the mode the default for `flib schedule`; `--refresh` and `--at`
 keep the mode installed and `--remove` stops both. Details, and what flib
 cannot detect: [the guide](guide.md#watch-mode-organizing-files-as-they-arrive).
+
+## Bills, amounts and due dates
+
+Bills, invoices, receipts, payslips and taxes are filed like any other file.
+For every document, flib also keeps a few facts it states (its kind, issuer,
+amount and dates); for these ones, that lets you add up what you paid and see
+what is coming due.
+
+### Amounts, dates and issuers
+
+When flib files a document, the AI also notes what the document itself
+states, and leaves out what it does not (it is asked never to guess):
+
+- `kind`: one of `bill`, `receipt`, `invoice`, `statement`, `contract`,
+  `payslip`, `tax`, `ticket`, `policy`, `report`, `form`, `letter`,
+  `manual`, `other`;
+- `issuer`: the organisation it comes from (never a private person);
+- `amount` and `currency`: the total or amount due (not a balance or any
+  other number), with its ISO 4217 code;
+- `document_date`, `due_date`, and `period`: the month or year it refers to
+  (the billing month of a bill, the tax year).
+
+Numbers are read whatever the format (`1.234,56`, `1,234.56`, `R$`, `€`);
+a value flib cannot read is dropped, never guessed, and document, account and
+ID numbers are never kept. Results show the fields on one line
+(`bill · Power Co · USD 103.91 · due 2026-09-20 · for 2026-08`), and these
+filters combine with the others and with a query:
+
+- `--issuer NAME`: case, accents, punctuation and legal forms (`Inc`, `Ltd`,
+  `S.A.`) do not matter, so `--issuer "power co"` finds `POWER CO, Inc.`;
+- `--kind KIND`: repeat it or use commas for any of several;
+- `--min-amount N` / `--max-amount N`, both included; `--currency CODE`;
+- `--due-before DATE` / `--due-after DATE`, the day itself excluded;
+- `--period 2026` or `--period 2026-09`: the period the document refers to,
+  else the month of its date.
+
+`--sum` adds up the amounts of every match instead of listing them, per
+currency (two currencies are never added together), and `--by issuer`,
+`month`, `year`, `kind` or `category` groups the totals. `--sum` with no
+words or filter adds up every filed document:
+
+```sh
+flib search --sum --by kind                             # everything, per kind of document
+flib search --issuer "Power Co" --period 2026 --sum     # what did I pay Power Co in 2026?
+flib search --kind bill --period 2026 --sum --by month --json
+flib search --kind bill --due-after 2026-11-20          # bills still to pay
+```
+
+```text
+--8<-- "en/search-sum.txt"
+```
+
+Files filed before flib kept these fields have none: `flib reprocess
+--fill-fields` asks the AI about those files only, after showing the cost,
+records the fields in the index (nothing moves, categories and names stay)
+and `flib undo` reverts it. With `--sum`, a query matches words only, not
+meaning. More in [the guide](guide.md#amounts-dates-and-issuers).
+
+### What is due
+
+`flib due` answers "what is due this week?" from the due dates the AI read in
+your documents:
+
+```text
+--8<-- "en/due.txt"
+```
+
+![The Due page: one overdue bill and two due this week, with totals per
+currency and Mark done](assets/screenshots/en/due.webp)
+
+Bills, invoices and taxes (`due.kinds`) overdue up to 30 days ago and due in
+the next 7 days; `--within 2w` looks further ahead, `--overdue` lists
+everything past due, `--issuer` and `--kind` narrow it, `--json` is for
+scripts. A document without a stated due date is never listed. When you have
+paid one, `flib fix PATH --done` takes it off the list (`flib undo` reverts
+it, `--all` still shows it), and `due.done_tag: Paid` lets a Finder tag do the
+same. `flib status` adds one line ("Due: 3 documents within 7 days, 1
+overdue"), and the periodic summary reminds you once per document when one
+comes due within 3 days; details in the [guide](guide.md#what-is-due).

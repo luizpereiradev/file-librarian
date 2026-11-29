@@ -6,13 +6,14 @@ hide:
 
 # flib
 
-**O flib mantém organizada a pasta Downloads do seu Mac: uma IA lê cada
-arquivo novo e escolhe a categoria e o nome, código determinístico move o
-arquivo, e um índice SQLite local encontra tudo de novo.**
+**O flib mantém organizada a pasta Downloads do seu Mac, seja lá o que cair
+nela: uma IA lê cada arquivo novo e escolhe a categoria e o nome, código
+determinístico move o arquivo, e um índice SQLite local encontra tudo de novo.**
 
-`documento(3).pdf` vira `Financeiro/2026-10-05_conta-de-agua.pdf`, e
-`flib search "conta de água"` encontra o arquivo meses depois, com o valor e o
-vencimento que a IA leu nele.
+`untitled.docx` vira `Contratos/2026-11-28_escopo-de-trabalho-northbeam.docx`;
+capturas de tela vão para `Imagens`, imagens de disco para `Instaladores`,
+recibos para `Financeiro`. Meses depois, `flib search "migração de api"`
+encontra aquele escopo de trabalho pelo que a IA leu nele.
 
 <div class="flib-strip" markdown>
 
@@ -27,11 +28,35 @@ vencimento que a IA leu nele.
 </figure>
 
 <figure>
-<img src="assets/screenshots/pt-BR/search.webp" alt="A página Busca do flib ui: três resultados para a palavra fatura, duas faturas e uma conta de energia, com totais por moeda" width="720">
-<figcaption>Busca: por palavras, filtros e valores, com totais por moeda.</figcaption>
+<img src="assets/screenshots/pt-BR/search.webp" alt="A página Busca do flib ui: a busca por banco de dados encontra a imagem de disco de um cliente de banco de dados em Instaladores e dois PDFs em Estudos, cada um com a descrição que a IA escreveu" width="720">
+<figcaption>Busca: pelo assunto do arquivo, com filtros para refinar.</figcaption>
 </figure>
 
 </div>
+
+## O que ele faz { #what-it-does }
+
+- **Organiza qualquer tipo de arquivo:** fotos e capturas de tela, contratos,
+  apostilas, instaladores, planilhas, recibos. Cada um vai para uma categoria
+  da sua lista e, quando o conteúdo diz o que ele é, ganha um nome que
+  descreve. O que deixa a IA em dúvida espera na revisão por você.
+- **Roda sozinho,** [todo dia ou conforme os arquivos chegam](daily-use.md#or-as-files-arrive-watch-mode),
+  com o gato na barra de menus avisando quando algo precisa de você e o
+  [`flib ui`](daily-use.md#the-interface) para revisar, buscar e desfazer no
+  navegador.
+- **Encontra os arquivos de novo** pelas palavras do nome e da descrição que a
+  IA escreveu depois de lê-los, ou [por significado](daily-use.md#search-by-meaning-optional),
+  se você ativar.
+- **Funciona com o Claude:** o `flib mcp` é um servidor MCP, para que o Claude
+  (ou qualquer cliente MCP) encontre arquivos para você, diga onde um arquivo
+  está e de onde veio e, se você não o deixar só para leitura, mova um arquivo
+  ou desfaça. Ele entrega ao assistente caminhos, metadados e as descrições da
+  IA, nunca o conteúdo dos arquivos. [Use pelo Claude](mcp.md) explica como
+  configurar.
+- **Extras para boletos e outros documentos:** quando um documento informa um
+  valor ou um vencimento, o flib guarda isso, para você somar quanto pagou a
+  cada emissor e ver o que está para vencer
+  ([Contas, valores e vencimentos](daily-use.md#bills-amounts-and-due-dates)).
 
 ## Instalação { #install }
 

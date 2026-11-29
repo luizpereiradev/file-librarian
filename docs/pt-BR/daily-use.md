@@ -4,10 +4,10 @@
 flib simulate             # o plano para a sua pasta de verdade; nada se move
 flib run                  # organiza agora
 flib undo                 # desfaz a última execução (--run ID para outra, --file PATH para um arquivo)
-flib search "power bill"  # encontra um arquivo de novo
+flib search "aluguel"     # encontra um arquivo de novo pelo assunto
 flib status               # o que espera por você
-flib due                  # contas que vencem esta semana, e o que está vencido
 flib ui                   # o mesmo, no navegador
+flib due                  # contas que vencem esta semana, e o que está vencido
 ```
 
 Os arquivos sobre os quais a IA não tem certeza vão para a pasta de revisão
@@ -169,14 +169,16 @@ revisão (quando a página Revisão ou o `flib ui` começa ou termina, e depois 
 
 ## Busca { #search }
 
-![A página Busca: três documentos encontrados para "fatura", totais por moeda,
-cada um com tipo, emissor, valor, vencimento e
-período](assets/screenshots/pt-BR/search.webp)
+![A página Busca: "banco de dados" encontra a imagem de disco de um cliente de
+banco de dados em Instaladores e dois PDFs em Estudos, cada um com a descrição
+que a IA escreveu](assets/screenshots/pt-BR/search.webp)
 
-Toda palavra da consulta precisa casar com um nome, a descrição ou uma tag;
-acentos são ignorados e as palavras casam como prefixos. Os filtros estreitam
-os resultados e podem ser combinados entre si e com uma consulta, ou usados sem
-ela; nesse caso os resultados vêm do mais novo para o mais antigo:
+Você encontra um arquivo pelo assunto, não só pelo nome: o índice guarda o
+nome original e o atual, as tags e a descrição que a IA escreveu depois de ler
+o arquivo. Toda palavra da consulta precisa casar com um nome, a descrição ou
+uma tag; acentos são ignorados e as palavras casam como prefixos. Os filtros
+estreitam os resultados e podem ser combinados entre si e com uma consulta, ou
+usados sem ela; nesse caso os resultados vêm do mais novo para o mais antigo:
 
 - `--category NAME`: sem diferenciar maiúsculas. Repita a opção ou separe os
   nomes com vírgulas para casar com qualquer um deles
@@ -190,8 +192,12 @@ ela; nesse caso os resultados vêm do mais novo para o mais antigo:
   data de modificação do arquivo.
 - `--limit N`: no máximo esse número de resultados (20 por padrão, até 500).
 
+Documentos também podem ser filtrados pelo que a IA leu neles (tipo, emissor,
+valor, vencimento, período), e os valores deles somados: veja
+[Contas, valores e vencimentos](#bills-amounts-and-due-dates).
+
 ```sh
-flib search "power bill" --category finance --since 2026-01-01
+flib search "aluguel" --category contratos --since 2026-01-01
 flib search --ext pdf --until 2025-12-31 --json
 ```
 
@@ -202,71 +208,16 @@ depois de `--until` param com uma mensagem dizendo o que está errado.
 --8<-- "pt-BR/search.txt"
 ```
 
-### Valores, datas e emissores { #amounts-dates-and-issuers }
-
-Quando o flib arquiva um documento, a IA também anota o que o próprio documento
-declara, e deixa de fora o que ele não declara (ela é instruída a nunca
-adivinhar):
-
-- `kind`: um de `bill`, `receipt`, `invoice`, `statement`, `contract`,
-  `payslip`, `tax`, `ticket`, `policy`, `report`, `form`, `letter`,
-  `manual`, `other`;
-- `issuer`: a organização de onde ele vem (nunca uma pessoa física);
-- `amount` e `currency`: o total ou o valor devido (não um saldo nem qualquer
-  outro número), com o código ISO 4217;
-- `document_date`, `due_date` e `period`: o mês ou o ano a que ele se refere
-  (o mês de referência de uma conta, o ano fiscal).
-
-Os números são lidos em qualquer formato (`1.234,56`, `1,234.56`, `R$`, `€`);
-um valor que o flib não consegue ler é descartado, nunca adivinhado, e números
-de documento, de conta e de identificação nunca são guardados. Os resultados
-mostram os campos numa linha
-(`bill · Power Co · USD 103.91 · due 2026-09-20 · for 2026-08`), e estes
-filtros se combinam com os outros e com uma consulta:
-
-- `--issuer NAME`: maiúsculas, acentos, pontuação e formas jurídicas (`Inc`,
-  `Ltd`, `S.A.`) não importam, então `--issuer "power co"` encontra
-  `POWER CO, Inc.`;
-- `--kind KIND`: repita a opção ou use vírgulas para qualquer um de vários;
-- `--min-amount N` / `--max-amount N`, os dois incluídos; `--currency CODE`;
-- `--due-before DATE` / `--due-after DATE`, o próprio dia excluído;
-- `--period 2026` ou `--period 2026-09`: o período a que o documento se
-  refere, ou, na falta dele, o mês da data do documento.
-
-`--sum` soma os valores de todos os resultados em vez de listá-los, por moeda
-(duas moedas nunca são somadas juntas), e `--by issuer`, `month`, `year`,
-`kind` ou `category` agrupa os totais. `--sum` sem palavras nem filtro soma
-todos os documentos arquivados:
-
-```sh
-flib search --sum --by kind                             # tudo, por tipo de documento
-flib search --issuer "Power Co" --period 2026 --sum     # quanto paguei à Power Co em 2026?
-flib search --kind bill --period 2026 --sum --by month --json
-flib search --kind bill --due-after 2026-11-20          # contas ainda a pagar
-```
-
-```text
---8<-- "pt-BR/search-sum.txt"
-```
-
-Arquivos arquivados antes de o flib guardar esses campos não têm nenhum: o
-`flib reprocess --fill-fields` pergunta à IA só sobre esses arquivos, depois de
-mostrar o custo, grava os campos no índice (nada se move, categorias e nomes
-ficam) e o `flib undo` o reverte. Com `--sum`, uma consulta casa só por
-palavras, não por significado. Mais no
-[guia](https://luizpereiradev.github.io/file-librarian/guide/#amounts-dates-and-issuers)
-(em inglês).
-
 ### Busca por significado (opcional) { #search-by-meaning-optional }
 
-A busca por palavras só encontra "electricity invoice" se essas palavras
+A busca por palavras só encontra "locação do apartamento" se essas palavras
 estiverem no índice. A busca por significado também encontra arquivos pelo
-sentido: `flib search "power bill" --semantic` encontra um arquivo descrito
-como "electricity invoice". Cada arquivo recebe um *embedding*, uma lista de
+sentido: `flib search "locação do apartamento" --semantic` encontra um arquivo
+descrito como "aditivo ao contrato de aluguel". Cada arquivo recebe um *embedding*, uma lista de
 números que coloca textos de sentido parecido perto uns dos outros, e a
 consulta também recebe um. Os resultados das duas buscas são mesclados
 (reciprocal rank fusion), então correspondências exatas de palavras continuam
-vindo primeiro, e os filtros acima valem para as duas. Vem desligada por
+vindo primeiro, e os filtros valem para as duas. Vem desligada por
 padrão. Para ligá-la com o [Ollama](https://ollama.com) neste Mac:
 
 1. `ollama pull embeddinggemma` (cerca de 600 MB; multilíngue).
@@ -335,30 +286,6 @@ novo na próxima execução. Mudar `search.semantic.model` gera de novo o
 embedding da biblioteca. Os vetores ficam no mesmo banco de dados e são
 buscados por força bruta: cerca de 0,1 s para 10.000 arquivos e 0,6 s para
 50.000.
-
-## Vencimentos { #what-is-due }
-
-O `flib due` responde "o que vence esta semana?" a partir dos vencimentos que a
-IA leu nos seus documentos:
-
-```text
---8<-- "pt-BR/due.txt"
-```
-
-![A página Vencimentos: uma conta vencida e duas a vencer esta semana, com
-totais por moeda e Marcar como concluído](assets/screenshots/pt-BR/due.webp)
-
-Contas, faturas e impostos (`due.kinds`) vencidos há até 30 dias e a vencer
-nos próximos 7 dias; `--within 2w` olha mais adiante, `--overdue` lista tudo o
-que já venceu, `--issuer` e `--kind` estreitam a lista, `--json` é para
-scripts. Um documento sem vencimento declarado nunca aparece. Depois de pagar
-um, `flib fix PATH --done` o tira da lista (o `flib undo` reverte, `--all`
-ainda o mostra), e `due.done_tag: Paid` deixa uma tag do Finder fazer o mesmo.
-O `flib status` acrescenta uma linha ("Due: 3 documents within 7 days, 1
-overdue"), e o resumo periódico avisa uma vez por documento quando um vence
-dentro de 3 dias; detalhes no
-[guia](https://luizpereiradev.github.io/file-librarian/guide/#what-is-due)
-(em inglês).
 
 ## Atividade e desfazer { #activity-and-undo }
 
@@ -445,4 +372,90 @@ se você os quer. Defina `schedule.mode` na configuração para tornar o modo o
 padrão do `flib schedule`; `--refresh` e `--at` mantêm o modo instalado e
 `--remove` para os dois. Detalhes, e o que o flib não consegue detectar:
 [o guia](https://luizpereiradev.github.io/file-librarian/guide/#watch-mode-organizing-files-as-they-arrive)
+(em inglês).
+
+## Contas, valores e vencimentos { #bills-amounts-and-due-dates }
+
+Boletos, faturas, recibos, holerites e impostos são arquivados como qualquer
+outro arquivo. De todo documento, o flib também guarda alguns dados que ele
+informa (o tipo, o emissor, o valor e as datas); nesses, isso permite somar
+quanto você pagou e ver o que está para vencer.
+
+### Valores, datas e emissores { #amounts-dates-and-issuers }
+
+Quando o flib arquiva um documento, a IA também anota o que o próprio documento
+declara, e deixa de fora o que ele não declara (ela é instruída a nunca
+adivinhar):
+
+- `kind`: um de `bill`, `receipt`, `invoice`, `statement`, `contract`,
+  `payslip`, `tax`, `ticket`, `policy`, `report`, `form`, `letter`,
+  `manual`, `other`;
+- `issuer`: a organização de onde ele vem (nunca uma pessoa física);
+- `amount` e `currency`: o total ou o valor devido (não um saldo nem qualquer
+  outro número), com o código ISO 4217;
+- `document_date`, `due_date` e `period`: o mês ou o ano a que ele se refere
+  (o mês de referência de uma conta, o ano fiscal).
+
+Os números são lidos em qualquer formato (`1.234,56`, `1,234.56`, `R$`, `€`);
+um valor que o flib não consegue ler é descartado, nunca adivinhado, e números
+de documento, de conta e de identificação nunca são guardados. Os resultados
+mostram os campos numa linha
+(`bill · Power Co · USD 103.91 · due 2026-09-20 · for 2026-08`), e estes
+filtros se combinam com os outros e com uma consulta:
+
+- `--issuer NAME`: maiúsculas, acentos, pontuação e formas jurídicas (`Inc`,
+  `Ltd`, `S.A.`) não importam, então `--issuer "power co"` encontra
+  `POWER CO, Inc.`;
+- `--kind KIND`: repita a opção ou use vírgulas para qualquer um de vários;
+- `--min-amount N` / `--max-amount N`, os dois incluídos; `--currency CODE`;
+- `--due-before DATE` / `--due-after DATE`, o próprio dia excluído;
+- `--period 2026` ou `--period 2026-09`: o período a que o documento se
+  refere, ou, na falta dele, o mês da data do documento.
+
+`--sum` soma os valores de todos os resultados em vez de listá-los, por moeda
+(duas moedas nunca são somadas juntas), e `--by issuer`, `month`, `year`,
+`kind` ou `category` agrupa os totais. `--sum` sem palavras nem filtro soma
+todos os documentos arquivados:
+
+```sh
+flib search --sum --by kind                             # tudo, por tipo de documento
+flib search --issuer "Power Co" --period 2026 --sum     # quanto paguei à Power Co em 2026?
+flib search --kind bill --period 2026 --sum --by month --json
+flib search --kind bill --due-after 2026-11-20          # contas ainda a pagar
+```
+
+```text
+--8<-- "pt-BR/search-sum.txt"
+```
+
+Arquivos arquivados antes de o flib guardar esses campos não têm nenhum: o
+`flib reprocess --fill-fields` pergunta à IA só sobre esses arquivos, depois de
+mostrar o custo, grava os campos no índice (nada se move, categorias e nomes
+ficam) e o `flib undo` o reverte. Com `--sum`, uma consulta casa só por
+palavras, não por significado. Mais no
+[guia](https://luizpereiradev.github.io/file-librarian/guide/#amounts-dates-and-issuers)
+(em inglês).
+
+### Vencimentos { #what-is-due }
+
+O `flib due` responde "o que vence esta semana?" a partir dos vencimentos que a
+IA leu nos seus documentos:
+
+```text
+--8<-- "pt-BR/due.txt"
+```
+
+![A página Vencimentos: uma conta vencida e duas a vencer esta semana, com
+totais por moeda e Marcar como concluído](assets/screenshots/pt-BR/due.webp)
+
+Contas, faturas e impostos (`due.kinds`) vencidos há até 30 dias e a vencer
+nos próximos 7 dias; `--within 2w` olha mais adiante, `--overdue` lista tudo o
+que já venceu, `--issuer` e `--kind` estreitam a lista, `--json` é para
+scripts. Um documento sem vencimento declarado nunca aparece. Depois de pagar
+um, `flib fix PATH --done` o tira da lista (o `flib undo` reverte, `--all`
+ainda o mostra), e `due.done_tag: Paid` deixa uma tag do Finder fazer o mesmo.
+O `flib status` acrescenta uma linha ("Due: 3 documents within 7 days, 1
+overdue"), e o resumo periódico avisa uma vez por documento quando um vence
+dentro de 3 dias; detalhes no
+[guia](https://luizpereiradev.github.io/file-librarian/guide/#what-is-due)
 (em inglês).
