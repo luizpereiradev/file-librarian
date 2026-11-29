@@ -66,10 +66,14 @@ before 1.0, a minor bump may break things and must say so).
    it.
 6. **Move the Homebrew formula** to the tag: in
    [luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap),
-   change `url` and `sha256` in `Formula/flib.rb` in one commit, as its
-   README shows. The pinned versions and hashes come from the tag's
-   `uv.lock` at install time, so nothing else is regenerated. Wait for the
-   tap's CI (audit, install, test) to pass. For v0.1.0, the first release,
+   a pull request changing `url` and `sha256` in `Formula/flib.rb`, as its
+   README shows. Homebrew trusts that sha256, not the tag's signature:
+   compute it from the archive of the tag you just pushed. The pinned
+   versions and hashes come from the tag's `uv.lock` and
+   `build-constraints.txt` at build time, so nothing else is regenerated.
+   When the pull request's Tests pass (test-bot builds and checks the
+   bottles), run the tap's **Publish bottles** workflow with its number: it
+   uploads the bottles to a release of the tap and pushes the bottle block. For v0.1.0, the first release,
    also replace "until then, Homebrew installs the latest pre-release" in the
    README's status note.
 7. **Afterwards:** check the release page renders, that `brew update && brew

@@ -45,6 +45,12 @@ HOME="$DEMO_HOME" "$FLIB" status -c "$CFG"
 HOME="$DEMO_HOME" "$FLIB" ui -c "$CFG"
 ```
 
+Um `HOME` diferente não isola o launchd: os agentes dele pertencem ao seu
+usuário, seja qual for o `HOME`. Então nunca rode `flib schedule`, `flib menu`
+ou o `--remove` deles com o `HOME` da demonstração: eles instalariam,
+trocariam ou removeriam a sua execução diária e o item da barra de menus de
+verdade.
+
 `uv run python -m scripts.demo /tmp/flib-demo --clean` remove tudo.
 
 ## Instalação { #install }
@@ -71,8 +77,9 @@ do Homebrew, com:
 - exatamente as versões das dependências no `uv.lock` dessa versão, cada
   arquivo de pacote conferido com o sha256 dele no lock (então elas também
   passaram pela [quarentena de 7 dias](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
-  As ferramentas que montam o flib e o PyYAML (hatchling, setuptools) não
-  estão no lock: elas só respeitam a quarentena. As versões só mudam quando a
+  As ferramentas que montam o flib e o PyYAML (hatchling, setuptools, Cython)
+  estão fixadas e com hash no `build-constraints.txt` a partir da v0.1.0-rc2
+  (a v0.1.0-rc1 só as prende à quarentena). As versões só mudam quando a
   fórmula passa para uma nova versão, não quando o lock do repositório muda.
   O Homebrew instala o ambiente que o CI do tap montou (um bottle) ou, onde
   não houver, monta no seu Mac a partir do PyPI;
@@ -102,11 +109,14 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 flib init
 ```
 
-Isso instala o que o repositório tem agora, com exatamente as versões do
-`uv.lock` atual dele (o `uv tool install` pega as versões do lock, mas não
-confere os hashes dos arquivos como fazem a fórmula do Homebrew e o CI).
-Para atualizar, rode `git pull` e `./scripts/install.sh` de novo: ele roda o
-`flib schedule --refresh` para você.
+Isso instala o que o repositório tem agora: exatamente as versões do
+`uv.lock` atual dele, cada arquivo conferido com o hash dele (primeiro num
+ambiente descartável, então uma divergência para tudo antes de mexer no flib
+instalado), e o flib e o PyYAML montados com as ferramentas de build com
+hash do `build-constraints.txt`. Se ele terminar dizendo que o `flib` não
+está no seu `PATH`, rode o comando que ele mostra e abra um terminal novo.
+Para atualizar, rode `git pull` e `./scripts/install.sh` de novo (não
+`uv tool upgrade`): ele roda o `flib schedule --refresh` para você.
 
 Use uma das duas instalações, não as duas: a que vier primeiro no seu `PATH`
 é o `flib` que você roda, e a execução diária, o modo de observação e o item

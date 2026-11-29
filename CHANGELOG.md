@@ -40,6 +40,19 @@ All notable changes to this project are documented here. The format follows
   development environment, and `flib doctor` says `install: Homebrew`. The
   README and Getting started lead with it; `git clone` + `./scripts/install.sh`
   stays, as the install from source.
+- **`scripts/install.sh` checks hashes** (#167): `uv tool install` ignores the
+  hashes in the lock's export, so a file added to a locked release on PyPI
+  would have been installed. The script now checks every locked file in a
+  throwaway environment first, installs flib alone into the tool
+  environment (its dependencies overridden away, no index), then the locked
+  dependencies with `uv pip install --require-hashes`. The build backends
+  are pinned with hashes in the new `build-constraints.txt` (hatchling;
+  setuptools and Cython for PyYAML's sdist), used with
+  `--require-build-hashes`, and CI checks the file matches
+  `build-constraints.in` and runs the real install. Update with the script,
+  not `uv tool upgrade`. It now ends with what to do: when its bin folder is
+  not on `PATH`, `uv tool update-shell` and a new terminal, then
+  `Next: flib init, then flib simulate`.
 - **A schedule that cannot run is reported** (#167): when an installed agent
   starts another program than this flib's, or one that is gone (after an
   update, or with flib installed twice), `flib status`, `flib schedule

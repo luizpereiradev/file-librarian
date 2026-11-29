@@ -43,6 +43,11 @@ HOME="$DEMO_HOME" "$FLIB" status -c "$CFG"
 HOME="$DEMO_HOME" "$FLIB" ui -c "$CFG"
 ```
 
+A different `HOME` does not isolate launchd: its agents belong to your user,
+whatever `HOME` says. So never run `flib schedule`, `flib menu` or their
+`--remove` with the demo's `HOME`: they would install, replace or remove your
+real daily run and menu bar item.
+
 `uv run python -m scripts.demo /tmp/flib-demo --clean` removes it.
 
 ## Install
@@ -69,8 +74,9 @@ Homebrew's Python, with:
 - exactly the dependency versions in that release's `uv.lock`, every
   package file checked against its sha256 in the lock (so they also went
   through the [7-day quarantine](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
-  The tools that build flib and PyYAML (hatchling, setuptools) are not in the
-  lock: they are only held to the quarantine. The versions change only when
+  The tools that build flib and PyYAML (hatchling, setuptools, Cython) are
+  pinned and hashed in `build-constraints.txt` from v0.1.0-rc2 on (v0.1.0-rc1
+  holds them only to the quarantine). The versions change only when
   the formula moves to a new release, not when the repository's lock
   changes. Homebrew pours the environment the tap's CI built (a bottle) or,
   where there is none, builds it on your Mac from PyPI;
@@ -99,10 +105,13 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 flib init
 ```
 
-This installs what the repository has now, with exactly the versions of its
-current `uv.lock` (`uv tool install` takes the versions from the lock, but
-it does not check the files' hashes the way the Homebrew formula and CI
-do). To update, `git pull` and run `./scripts/install.sh` again: it runs
+This installs what the repository has now: exactly the versions of its
+current `uv.lock`, every file checked against its hash (first into a
+throwaway environment, so a mismatch stops before your installed flib is
+touched), and flib and PyYAML built with the hashed build tools of
+`build-constraints.txt`. If it ends saying `flib` is not on your `PATH`, run
+the command it prints and open a new terminal. To update, `git pull` and run
+`./scripts/install.sh` again (not `uv tool upgrade`): it runs
 `flib schedule --refresh` for you.
 
 Use one of the two installs, not both: whichever comes first in your `PATH`

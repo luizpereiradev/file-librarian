@@ -50,6 +50,14 @@ jobs:
           enable-cache: false
       - name: Lockfile matches pyproject.toml
         run: uv lock --check
+      - name: build-constraints.txt matches build-constraints.in
+        # Compiled again over a copy, keeping its pins: any difference (a backend
+        # added, removed or without hashes) fails.
+        run: |
+          cp build-constraints.txt "$RUNNER_TEMP/build-constraints.txt"
+          uv pip compile build-constraints.in --universal --python-version 3.11 \
+            --generate-hashes --no-header --quiet -o "$RUNNER_TEMP/build-constraints.txt"
+          diff -u build-constraints.txt "$RUNNER_TEMP/build-constraints.txt"
       - name: Known vulnerabilities (OSV)
         run: uv audit --locked --preview-features audit-command
 
