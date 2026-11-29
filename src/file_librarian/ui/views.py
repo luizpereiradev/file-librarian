@@ -212,6 +212,17 @@ def plural(count: int, word: str, many: str | None = None) -> str:
     return counted(count, word, many)
 
 
+_NUMBER_AND_WORD = re.compile(r"(\d) (?=\w)")
+
+
+def together(text: str) -> str:
+    """A number and the word after it on one line on a page ("1 day", "há 3 dias"): a
+    no-break space between them. For the pages only (the terminal's words stay as they
+    are)."""
+    words = text.text() if isinstance(text, Msg) else str(text)
+    return _NUMBER_AND_WORD.sub("\\1\u00a0", words)
+
+
 def capital(text: str) -> str:
     """Text at the start of a heading or a line, with a capital first letter: a message
     too, as the words it says in the language in use (``daily run`` -> ``Daily run``)."""
@@ -1676,7 +1687,7 @@ def _due_table(
                 _cell(
                     columns["due"],
                     el("time", formats.page_day(item.due_date), datetime=day, class_="date"),
-                    el("div", relative(item.days), " ", *badges, class_="meta"),
+                    el("div", together(relative(item.days)), " ", *badges, class_="meta"),
                 ),
                 _cell(columns["amount"], amount, class_="num"),
                 _cell(

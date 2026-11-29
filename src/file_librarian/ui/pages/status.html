@@ -32,33 +32,28 @@
   </section>
   <section class="cards" id="cards" hidden>
     <article class="card lead-card" id="review-card">
-      <h2>{{t:status.review}}</h2>
-      <p class="number" id="review-total">0</p>
+      <div class="card-head"><h2>{{t:status.review}}</h2><p class="number" id="review-total">0</p></div>
       <p class="note" id="review-note"></p>
       <ul class="groups" id="review-groups"></ul>
       <p class="foot" id="review-go" hidden><a href="/review">{{t:status.go_review}}</a></p>
     </article>
     <article class="card lead-card" id="due-card">
-      <h2>{{t:status.due}}</h2>
-      <p class="number" id="due-total">0</p>
+      <div class="card-head"><h2>{{t:status.due}}</h2><p class="number" id="due-total">0</p></div>
       <p class="note" id="due-note"></p>
       <p class="foot"><a href="/due">{{t:status.go_due}}</a></p>
     </article>
     <article class="card info">
-      <h2>{{t:status.failed}}</h2>
-      <p class="number" id="failed-total">0</p>
+      <div class="card-head"><h2>{{t:status.failed}}</h2><p class="number" id="failed-total">0</p></div>
       <p class="note" id="failed-note"></p>
       <ul class="groups" id="failed-groups"></ul>
       <p class="foot" id="failed-go" hidden><a href="/activity#failed">{{t:status.go_activity}}</a></p>
     </article>
-    <article class="card info minor">
-      <h2>{{t:status.left}}</h2>
-      <p class="number" id="sensitive">0</p>
+    <article class="card info">
+      <div class="card-head"><h2>{{t:status.left}}</h2><p class="number" id="sensitive">0</p></div>
       <p class="note" id="sensitive-note">{{t:status.sensitive_note}}</p>
     </article>
-    <article class="card info minor">
-      <h2>{{t:status.duplicates}}</h2>
-      <p class="number" id="duplicates">0</p>
+    <article class="card info">
+      <div class="card-head"><h2>{{t:status.duplicates}}</h2><p class="number" id="duplicates">0</p></div>
       <p class="note">{{t:status.nothing_deleted}}</p>
     </article>
     <article class="card wide">

@@ -115,7 +115,7 @@ def test_an_index_error_mid_batch_says_what_moved_and_offers_undo(
     # The undo (an action: it recovers the planned entry first) puts everything back.
     monkeypatch.setattr(fix_mod, "_complete", real)
     done = act(client, "/undo", **undo_form(client, link.group(1)))
-    assert "2 files are back" in done.text
+    assert "</bdi> and 1 more are back in" in done.text
     for name, content in contents.items():
         back = row(cfg, name)
         assert back.status is FileStatus.REVIEW and digest(back.current_path) == content
@@ -234,7 +234,7 @@ def test_two_rows_on_one_path_the_page_acts_on_the_named_one(
     assert by_id(cfg, old.id).current_path == old.current_path  # the stale row is left
     # Undo by id too: the named row's last move, not the other row's.
     page = act(c, "/undo", **undo_form(c, f"file={new.id}"))
-    assert "1 file is back in" in page.text
+    assert "</bdi> is back in" in page.text
     assert by_id(cfg, new.id).status is FileStatus.REVIEW
 
 

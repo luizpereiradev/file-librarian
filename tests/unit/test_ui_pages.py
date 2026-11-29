@@ -2276,3 +2276,22 @@ def test_over_draws_a_confirmation_over_a_page() -> None:
     alone = markup.layout("Gone", "review", markup.el("h1", "Gone"), "tok")
     assert markup.over(alone, behind) == alone
     assert markup.over(card, None) == card
+
+
+# --- round 5 defects ---------------------------------------------------------------------
+
+
+def test_a_number_keeps_its_unit_on_a_page() -> None:
+    assert views.together("em revisão há 1 dia") == "em revisão há 1\u00a0dia"
+    assert views.together("in 3 days") == "in 3\u00a0days"
+
+
+def test_how_sure_is_one_tag_with_its_percentage() -> None:
+    from file_librarian.ui import review
+
+    unsure = str(review._sure([0.3]))
+    assert 'class="badge sure unsure"' in unsure and "unsure · 30%" in unsure
+    assert "confident · 90%" in str(review._sure([0.9]))
+    assert "unsure · 30\u201345%" in str(review._sure([0.3, 0.45]))
+    assert review._sure([0.3, 0.9]) is None  # each card says its own
+    assert review._sure([]) is None

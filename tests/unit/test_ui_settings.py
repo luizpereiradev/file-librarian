@@ -1162,7 +1162,7 @@ def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
     )
     assert "Nothing was saved" in text
     bar = save_bar(text)
-    assert bar_words(text) == "1 unsaved change" and "is-dirty" in bar
+    assert bar_words(text) == "1 unsaved change in Cost caps" and "is-dirty" in bar
     assert '<a href="/settings" class="button small quiet">Discard</a>' in bar
     assert 'type="reset"' not in bar
     found = re.search(r'data-file="([^"]*)"', text)
@@ -1180,7 +1180,7 @@ def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
     reply = post(client, "/settings/save", [*body, ("new.hint", "receipts")])
     text = client.get(reply.headers["Location"].split("#", 1)[0]).text
     assert "a category needs a name" in text
-    assert bar_words(text) == "1 unsaved change"
+    assert bar_words(text) == "1 unsaved change in Categories"
 
 
 def test_a_stale_tab_lists_what_was_typed_and_puts_nothing_back(
@@ -1358,7 +1358,7 @@ def test_after_a_stale_schedule_the_schedule_is_not_the_persons_change(
     reply = post(client, "/settings/save", body)
     shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
     assert "The schedule changed since this page was shown" in text_of(shown)
-    assert bar_words(shown) == "1 unsaved change"  # Folders only
+    assert bar_words(shown) == "1 unsaved change in Folders"  # Folders only, named
 
 
 NOT_PLISTS = [
@@ -2057,6 +2057,9 @@ def test_the_save_bar_announces_in_a_region_that_is_never_hidden(client: UiClien
     assert state is not None and "aria-live" not in state.group(0)
     assert 'data-dirty-one="1 unsaved change"' in text
     assert 'data-dirty-other="{count} unsaved changes"' in text
+    # when every change is in one section, the script names it
+    assert 'data-dirty-one-in="1 unsaved change in {section}"' in text
+    assert 'data-dirty-other-in="{count} unsaved changes in {section}"' in text
     # outside the bar (hidden while clean), right after it
     assert re.search(r'</div></div><p class="sr-only" id="save-said"', text)
     with i18n.using("pt-BR"):

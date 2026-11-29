@@ -99,7 +99,7 @@ def digest(path: Path) -> str:
 def group_of(c: UiClient, suggested: str) -> str:
     """A review group's key as the page names it (keyed with the session's secret)."""
     match = re.search(
-        rf'id="g-([0-9a-f]{{16}})"><div class="group-head"><h2>[^<]*: suggested {suggested}<',
+        rf'id="g-([0-9a-f]{{16}})"><div class="group-head"><h2>[^<]*: suggested {suggested}\u00a0<',
         c.get("/review").text,
     )
     assert match is not None, suggested
@@ -269,7 +269,7 @@ def test_accept_moves_the_file_journals_it_and_undo_restores_it(
     form = undo_form(client, link.group(1).split("?", 1)[1])
     assert "shot-1.png" in client.get(link.group(1)).text
     done = act(client, "/undo", **form)
-    assert "<strong>1 file is back in review.</strong>" in done.text  # none skipped: unsaid
+    assert "</bdi> is back in review.</strong>" in done.text  # none skipped: unsaid
     back = row(cfg, "shot-1.png")
     assert back.current_path == before.current_path and digest(back.current_path) == content
     assert back.status is FileStatus.REVIEW
@@ -565,7 +565,7 @@ def test_accept_all_lists_the_files_first_then_moves_them_as_one_run(
     # One undo puts all three back in review.
     form = undo_form(client, f"run={run_id}")
     assert "puts 3 files back where they were" in client.get(f"/undo?run={run_id}").text
-    assert "3 files are back in review" in act(client, "/undo", **form).text
+    assert "</bdi> and 2 more are back in review." in act(client, "/undo", **form).text
     for name, content in contents.items():
         back = row(cfg, name)
         assert back.status is FileStatus.REVIEW and digest(back.current_path) == content
@@ -703,8 +703,7 @@ def test_put_back_returns_a_file_to_downloads_and_it_stays(
     confirm = client.get(f"/undo?file={r.id}").text
     assert "Downloads/" in confirm and "stays there" in confirm
     page = act(client, "/undo", **undo_form(client, f"file={r.id}"))
-    assert "1 file is back in Downloads/" in page.text
-    assert "is back in Downloads/." in page.text
+    assert "</bdi> is back in Downloads/." in page.text
     back = row(cfg, "shot-1.png")
     assert back.current_path == downloads / "shot-1.png" and digest(back.current_path) == content
     assert back.status is FileStatus.SKIPPED
@@ -990,7 +989,7 @@ def test_files_from_before_review_reasons_and_without_a_suggestion(
         )
     page = client.get("/review").text
     assert "Filed before flib kept a reason" in page
-    assert re.search(r"in review for \d+ days", page)
+    assert re.search(r"in review for \d+\u00a0days", page)  # a number with its unit
     with Store.open(cfg.database) as store, store.transaction():
         store.conn.execute("UPDATE files SET processed_at = 'garbage' WHERE id = ?", (r.id,))
     assert "in review <" in client.get("/review").text
@@ -1131,7 +1130,7 @@ def test_names_in_an_outcome_lose_format_characters(
     act(c, "/undo", **undo_form(c, f"file={r.id}"))
     done = act(c, "/undo", **undo_form(c, f"file={r.id}"))
     assert "‮" in row(cfg, tricky).current_name
-    assert "1 file is back in" in done.text and "‮" not in done.text
+    assert "</bdi> is back in" in done.text and "‮" not in done.text
 
 
 # --- the third polish pass ----------------------------------------------------------------
@@ -1157,7 +1156,7 @@ def test_a_review_card_says_its_facts_in_words(client: UiClient) -> None:
     # facts every file of a group shares are said once, in the group's header
     assert "from Downloads/" not in shot and "unsure · 30%" in text
     head = text[text.index("Not sure: suggested Images") :].split("<ol", 1)[0]
-    assert "from Downloads/" in head and ">unsure<" in head
+    assert "from Downloads/" in head and ">unsure · 30%<" in head
     assert 'class="short"' not in shot and "Put back where it was…" in shot
 
 
@@ -1176,8 +1175,9 @@ def test_undo_says_what_the_person_did_and_what_happens(client: UiClient, cfg: C
     done = act(client, "/undo", **undo_form(client, link.group(1).split("?", 1)[1]))
     # Back where the undo started (here Activity: no Review page sent the browser),
     # with what it did on top and its files folded under it
-    assert "<strong>3 files are back in review.</strong>" in done.text
-    assert "Show the 3 files" in done.text and "<h1>Activity</h1>" in done.text
+    # the files are named in the sentence (they are right below): nothing folded
+    assert "</bdi> and 2 more are back in review.</strong>" in done.text
+    assert "Show the 3 files" not in done.text and "<h1>Activity</h1>" in done.text
 
 
 # --- the fourth polish pass: fewer, more consistent components ----------------------------

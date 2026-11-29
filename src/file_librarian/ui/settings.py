@@ -896,6 +896,7 @@ def settings_page(
     )
     sections = _sections(view, config)
     changes = 0
+    changed_in: Msg | None = None  # the one section every unsaved change is in
     file_values: str | None = None
     if lost or view.refused:  # what differs from the file, by the page's form for it
         controls = typed.Controls(_sections(_View(snap, csrf, None), config))
@@ -904,6 +905,9 @@ def settings_page(
             parts.append(_not_saved_list(found))
         else:
             changes = len(found)
+            keys = {d.section for d in found if d.section}
+            if len(keys) == 1:
+                changed_in = dict(SECTION_TITLES).get(keys.pop())
             # The file's values, for settings.js to compare each field with (the fields
             # hold what was typed). Data only, escaped as any attribute; never a secret:
             # the form has none, and the token and the pin are left out.
@@ -915,7 +919,7 @@ def settings_page(
         el("input", type="hidden", name="pin", value=snap.pin),
         sections,
         _file_section(view),
-        _save_bar(changes),
+        _save_bar(changes, changed_in),
         method="post",
         action="/settings/save",
         id=FORM_ID,
@@ -944,16 +948,18 @@ def _sections(view: _View, config: Config) -> Markup:
     )
 
 
-def _save_bar(unsaved: int) -> Markup:
+def _save_bar(unsaved: int, section: Msg | None = None) -> Markup:
     """The one Save, in a bar that stays in view. Its words: what it says now (after a
     refused Save, that what was typed is not saved, in how many sections: so without
     script too), and what settings.js says once a field differs from what was served
     (from the catalogue, never the script's own). After a refused Save, Discard goes back
     to the file's values (the page again), not to what was typed."""
     # ``unsaved``: how many fields hold what was typed, not the file's values (after a
-    # refused Save; 0 otherwise).
+    # refused Save; 0 otherwise). ``section``: the one section they are all in, named.
     if not unsaved:
         now: Msg | str = ""  # nothing to say: the page's lead says how Save works
+    elif section is not None:
+        now = t("settings.unsaved_in", count=unsaved, section=section)
     else:
         now = t("settings.unsaved", count=unsaved)
     if unsaved:
@@ -971,6 +977,9 @@ def _save_bar(unsaved: int) -> Markup:
             data_dirty_one=t("settings.unsaved", count=1),
             # the script puts the number in place of {count} (a placeholder it fills)
             data_dirty_other=t("settings.unsaved_many", count="{count}"),
+            # the same, when every change is in one section: the script names it
+            data_dirty_one_in=t("settings.unsaved_in", count=1, section="{section}"),
+            data_dirty_other_in=t("settings.unsaved_many_in", count="{count}", section="{section}"),
             data_changed=t("settings.changed_mark"),
         ),
         el(
