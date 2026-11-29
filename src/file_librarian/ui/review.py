@@ -34,7 +34,7 @@ from file_librarian.config import Config
 from file_librarian.db.store import FileRow, OperationRow
 from file_librarian.i18n import Msg, t
 from file_librarian.models import ReviewReason
-from file_librarian.ui import actions, suggested
+from file_librarian.ui import actions, suggested, thumbnails
 from file_librarian.ui.actions import Group, Outcome
 from file_librarian.ui.markup import (
     Markup,
@@ -180,10 +180,13 @@ def review_page(
     gone: bool,
     secret: str,
     config_path: Path | None = None,
+    pictures: thumbnails.Thumbnails | None = None,
 ) -> Page:
-    """``secret``: the session's, which keys each group's name in addresses.
-    ``config_path``: the configuration file, where a suggested category that is not set
-    up can be added (#155)."""
+    """``secret``: the session's, which keys each group's name and each thumbnail's
+    address. ``config_path``: the configuration file, where a suggested
+    category that is not set up can be added (#155). ``pictures``: the server's
+    thumbnails (#155); without them every file gets its icon. When every file in review
+    is listed, the pictures of the others go."""
     heading = t("nav.review")
     parts: list[Markup | None] = [
         el("h1", heading),
@@ -200,6 +203,8 @@ def review_page(
         parts.append(message(unreadable(exc), error=True))
         return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "review", join(parts), csrf)
     total = sum(len(g.rows) for g in groups) + more
+    if pictures is not None and not more:
+        pictures.keep_only([r for g in groups for r in g.rows])
     if not groups:
         parts.append(message(t("review.nothing")))
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
@@ -226,8 +231,9 @@ def review_page(
     else:
         parts.append(count)
     now = datetime.now(UTC)
+    picture = _Pictures(secret, pictures)
     for group in groups:
-        parts.append(_group(group, config, csrf, now, config_path))
+        parts.append(_group(group, config, csrf, now, picture, config_path))
     if more:
         parts.append(message(t("review.more", count=more)))
     title = t("review.title", count=total)
@@ -235,7 +241,12 @@ def review_page(
 
 
 def _group(
-    group: Group, config: Config, csrf: str, now: datetime, config_path: Path | None = None
+    group: Group,
+    config: Config,
+    csrf: str,
+    now: datetime,
+    picture: _Pictures,
+    config_path: Path | None = None,
 ) -> Markup:
     """A group's heading, why its files are here, and "Accept all" when it has one: the
     one filled button of the group (each file's Accept is then secondary). A suggestion
@@ -267,7 +278,10 @@ def _group(
             label = t("review.new.some_link", name=name, count=count, present=present)
         href = f"{suggested.ROUTE}?g={group.key}"
         head.append(el("a", label, href=href, class_="button primary"))
-    files = [_file(row, target, config, csrf, now, primary=not bulk, new=new) for row in group.rows]
+    files = [
+        _file(row, target, config, csrf, now, picture, primary=not bulk, new=new)
+        for row in group.rows
+    ]
     return el(
         "section",
         el("div", *head, class_="group-head"),
@@ -285,12 +299,48 @@ def _hidden(row: FileRow, csrf: str) -> Markup:
     )
 
 
+class _Pictures:
+    """Each file's picture at the left of its card (#155): a neutral icon with its
+    extension, drawn by the stylesheet, and on top of it, for an image or a PDF not known
+    to fail, the thumbnail the server makes (an ``<img>`` that, when it fails, leaves the
+    icon showing). ``alt`` is empty: the name and the description beside it say what the
+    file is, and the picture only shows it."""
+
+    def __init__(self, secret: str, pictures: thumbnails.Thumbnails | None) -> None:
+        self.secret = secret
+        self.pictures = pictures
+
+    def __call__(self, row: FileRow, *, exists: bool) -> Markup:
+        kind = thumbnails.family(row.current_name)
+        image = None
+        if exists and kind is not None and self.pictures and not self.pictures.failed(row):
+            image = el(
+                "img",
+                src=thumbnails.address(self.secret, row),
+                alt="",
+                width=96,
+                height=96,
+                loading="lazy",
+                decoding="async",
+                class_="page" if kind == "pdf" else None,
+            )
+        ext = thumbnails.label(shown(row.current_name))
+        return el(
+            "div",
+            el("span", ext, class_="ext") if ext else None,
+            image,
+            class_="thumb",
+            aria_hidden="true",
+        )
+
+
 def _file(
     row: FileRow,
     target: str | None,
     config: Config,
     csrf: str,
     now: datetime,
+    picture: _Pictures,
     *,
     primary: bool = True,
     new: str | None = None,
@@ -310,6 +360,7 @@ def _file(
     if row.confidence is not None:
         facts.append(_confidence(row.confidence))
     parts: list[Markup | None] = [
+        picture(row, exists=exists),
         el("div", el("strong", filename(row.current_name)), class_="hit-head"),
         el(
             "div",

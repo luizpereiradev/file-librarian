@@ -17,6 +17,20 @@ All notable changes to this project are documented here. The format follows
   index's suggestion, never the request's, and a suggestion that would not do
   as a category name is not offered, with why. Undo reverts the move; the
   category stays, linked to Settings.
+- **Thumbnails on the Review page** (#155): each file in review shows a small
+  picture at its left, an image or the first page of a PDF, so a file
+  described as "a photo, possibly of a whiteboard" can be judged without
+  pressing Open. Quick Look draws it (`/usr/bin/qlmanage`, no new dependency)
+  from a private copy whose SHA-256 must match the index; the server serves
+  only a PNG it writes itself (at most 256 pixels a side, no metadata,
+  `no-store`) at `GET /review/thumbnail?id=<id>&v=<token>`, never the file's
+  bytes. A slow file is retried and given up after three timeouts, without
+  costing other files theirs. Other
+  types, and anything that fails, show a neutral page with the extension. Kept
+  in the account's private cache folder; see the threat model in
+  `docs/architecture.md`. The demo's whiteboard photos are now real generated
+  pictures, so the screenshots show them.
+
 - **A documentation site, in English and Brazilian Portuguese** (#142):
   <https://luizpereiradev.github.io/file-librarian/> (and `/pt-BR/`), built
   with MkDocs and the Material theme from `docs/` (a `docs` dependency group,

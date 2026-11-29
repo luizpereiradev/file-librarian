@@ -4,7 +4,7 @@ Every test runs with HOME pointed at a temporary directory and with outbound
 connections and DNS lookups disabled, and with a throwaway keychain in place of
 the user's login Keychain and fakes of launchctl, sips, osascript, defaults, the OCR helper,
 the tools that build and launch the notifier app, the ``open`` that ``flib ui`` uses to open a
-browser, and claude (and of the screen lock and
+browser, the ``qlmanage`` that draws its thumbnails, and claude (and of the screen lock and
 Data Protection classes), so code that uses
 ``Path.home()`` or ``~`` stays in a temporary folder and nothing reaches a real API. A test that
 hard-codes an absolute path could still escape; reviewers must reject those.
@@ -48,7 +48,7 @@ from tests.fake_openai import FakeOpenAI
 COVERAGE_CONFIG = "COVERAGE_PROCESS_CONFIG"
 """Set for the workers when ``coverage run`` runs pytest with workers: coverage's own
 start-up hook (its ``.pth`` file) then measures each worker from its first line."""
-REAL_TOOLS = ("volumes", "ocr", "notifier", "menu", "browser")
+REAL_TOOLS = ("volumes", "ocr", "notifier", "menu", "browser", "quicklook")
 """The markers of the opt-in tests that use real system tools and resources."""
 
 
@@ -215,6 +215,7 @@ FAKE_TOOLS: dict[tuple[str, str], tuple[str, str]] = {
     ("keychain", "security"): ("fake_security.py", "main(sys.argv[1:])"),
     ("launchd", "launchctl"): ("fake_launchctl.py", "main(sys.argv[1:])"),
     ("sips", "sips"): ("fake_sips.py", "main(sys.argv[1:])"),
+    ("qlmanage", "qlmanage"): ("fake_qlmanage.py", "main(sys.argv[1:])"),
     ("ocr", "osascript"): ("fake_ocr.py", "main(sys.argv[1:])"),
     ("osascript", "osascript"): ("fake_osascript.py", "main(sys.argv[1:])"),
     ("open", "open"): ("fake_open.py", "main(sys.argv[1:])"),
@@ -284,6 +285,31 @@ def fake_sips(
     monkeypatch.setenv("FAKE_SIPS_LOG", str(folder / "calls.jsonl"))
     monkeypatch.delenv("FAKE_SIPS_SILENT", raising=False)
     monkeypatch.setattr("file_librarian.extractors.visual.SIPS", str(script))
+    return folder / "calls.jsonl"
+
+
+@pytest.fixture(autouse=True)
+def fake_qlmanage(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch, fake_tools: Path
+) -> Path:
+    """The Review page's thumbnails (#155) are drawn by a fake qlmanage, and kept in a
+    temporary folder, never the account's cache; returns the log of its calls."""
+    folder = tmp_path_factory.mktemp("qlmanage")
+    monkeypatch.setenv("FAKE_QL_LOG", str(folder / "calls.jsonl"))
+    monkeypatch.delenv("FAKE_QL_MODE", raising=False)
+    # The fake reads its log and mode from the environment, which qlmanage gets little of.
+    monkeypatch.setattr(
+        "file_librarian.ui.thumbnails.PASSED_ENV", ("HOME", "FAKE_QL_LOG", "FAKE_QL_MODE")
+    )
+    monkeypatch.setattr(
+        "file_librarian.ui.thumbnails.QLMANAGE", str(fake_tools / "qlmanage" / "qlmanage")
+    )
+    cache = folder / "cache" / "thumbnails"
+    monkeypatch.setattr("file_librarian.ui.thumbnails.cache_root", lambda: cache)
+    # Failure bounds, not timings: the fake is a new Python each time, slow on a loaded
+    # machine. A test of what a slow drawing does uses an in-process fake and sets its own.
+    monkeypatch.setattr("file_librarian.ui.thumbnails.WAIT", 60.0)
+    monkeypatch.setattr("file_librarian.ui.thumbnails.TIMEOUT", 60.0)
     return folder / "calls.jsonl"
 
 

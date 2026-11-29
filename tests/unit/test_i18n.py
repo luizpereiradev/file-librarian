@@ -304,6 +304,8 @@ SCANNED = (
 SCANNED_FUNCTIONS = {
     SRC / "menubar_state.py": {"describe", "next_line"},
     UI / "server.py": {"handoff_text", "_problem", "_ended", "_get", "_handle", "run", "_minutes"},
+    # Its texts are reasons a picture was not made, never shown: a refusal is a bare 404.
+    UI / "thumbnails.py": set(),
     SRC / "cli.py": CLI_FUNCTIONS,
     SRC / "status.py": {
         "day_cap_line",

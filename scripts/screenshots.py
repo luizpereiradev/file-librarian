@@ -11,7 +11,8 @@ own words. Everything is written to ``docs/assets/screenshots/<language>/`` as
 WebP, and the temporary folders are removed.
 
 No window opens, nothing is installed, and nothing but 127.0.0.1 is reached. The
-pages show only the demo's fictional files.
+pages show only the demo's fictional files; the Review page's thumbnails are drawn
+from them by the real ``/usr/bin/qlmanage`` and kept in the temporary folder.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ WIDTH = 1440
 MAX_HEIGHT = 2000
 QUALITY = 80
 PAGES = ("status", "review", "search", "activity", "due", "settings")
+IMAGES_IN = "[...document.images].every(i => i.complete)"
 QUERY = {"en": "invoice", "pt-BR": "fatura"}
 
 
@@ -45,9 +47,11 @@ def size(tab: Tab, height: int) -> None:
 
 
 def capture(tab: Tab, path: Path) -> None:
-    """The whole page, up to ``MAX_HEIGHT`` pixels."""
+    """The whole page, up to ``MAX_HEIGHT`` pixels, once every picture on it is in."""
     height = int(tab.evaluate("Math.ceil(document.documentElement.scrollHeight)"))
     size(tab, max(600, min(height, MAX_HEIGHT)))
+    # The Review page's thumbnails load lazily: those the taller view shows come now.
+    tab.wait_for(lambda: bool(tab.evaluate(IMAGES_IN)))
     params: dict[str, Any] = {"format": "webp", "quality": QUALITY}
     data = tab.call("Page.captureScreenshot", params)["data"]
     path.write_bytes(base64.b64decode(data))
@@ -116,7 +120,7 @@ body {{ margin: 0; width: 520px; height: 320px; font: 13px -apple-system, system
 
 def language_pass(language: demo.Language, browser: Path, work: Path, profile: Path) -> None:
     from file_librarian.config import load_config
-    from file_librarian.ui import server
+    from file_librarian.ui import server, thumbnails
 
     built = demo.build(work / language, language, home=work / "not-home")
     folder = OUT / language
@@ -126,8 +130,12 @@ def language_pass(language: demo.Language, browser: Path, work: Path, profile: P
         names_resolve = server.names_resolve
         # Chrome resolves .localhost names itself; the session gets its own name.
         server.names_resolve = lambda: True
+        # The Review page's thumbnails are drawn by the real Quick Look, from the demo's
+        # own generated files, and kept in the temporary folder, never the account's cache.
+        thumbnails.QLMANAGE = "/usr/bin/qlmanage"
+        pictures = thumbnails.Thumbnails(work / f"thumbnails-{language}")
         config = load_config(built.config_path)
-        ui = server.Ui(config, config_path=built.config_path, poll_seconds=0.05)
+        ui = server.Ui(config, config_path=built.config_path, poll_seconds=0.05, pictures=pictures)
         ui.start()
         try:
             handoff = ui.write_handoff()
