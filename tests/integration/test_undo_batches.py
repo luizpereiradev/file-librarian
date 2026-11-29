@@ -295,7 +295,7 @@ def test_a_crash_while_finder_tags_go_back_leaves_at_most_one_behind(
     assert run_id is not None and tags == 8
     behind: list[int] = []
     put_back = 0
-    real = undo.tag_moved
+    real = finder_tags.tag_moved
 
     def tagging(where: Path, tag: str) -> Any:
         nonlocal put_back
@@ -309,7 +309,7 @@ def test_a_crash_while_finder_tags_go_back_leaves_at_most_one_behind(
         put_back += 1
         return real(where, tag)
 
-    monkeypatch.setattr(undo, "tag_moved", tagging)
+    monkeypatch.setattr("file_librarian.undo.tag_moved", tagging)
     with Store.open(cfg.database) as store:
         undo_run(store, run_id, config=load_config(path))
     assert len(behind) == 8 and max(behind) <= 1, behind
