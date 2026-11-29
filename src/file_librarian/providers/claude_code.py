@@ -4,16 +4,24 @@ For people who already use Claude Code and have no API key. Each file is one
 non-interactive ``claude`` call:
 
 - **Only classification.** ``--tools ""`` removes every built-in tool,
-  ``--strict-mcp-config`` (with no ``--mcp-config``) loads no MCP server, and
-  ``--safe-mode`` skips CLAUDE.md, hooks, skills, plugins and auto memory. The
-  call runs in an empty temporary folder, so no project settings apply either;
-  ``--permission-mode dontAsk`` denies anything that would still ask.
+  ``--strict-mcp-config`` (with no ``--mcp-config``) loads no MCP server,
+  ``--disallowedTools "mcp__*"`` denies any MCP tool that would still appear
+  (a managed MCP configuration), and ``--safe-mode`` skips CLAUDE.md, hooks,
+  skills, plugins and auto memory. ``--setting-sources user`` reads no project
+  or local settings, and the call runs in an empty temporary folder, so there
+  are none to read anyway; user settings stay, since they can hold how the user
+  signs in (``apiKeyHelper``, ``env``). ``--permission-mode dontAsk`` denies
+  anything that would still ask.
 - **Structured output.** ``--output-format json --json-schema`` with the same
   schema as the ``anthropic`` provider (categories as an ``enum``); the answer
   arrives in ``structured_output`` and ``Classification`` validates it again.
-- **The prompt goes through stdin**, the system prompt replaces Claude Code's
-  own (``--system-prompt``), and ``--no-session-persistence`` keeps file
-  content out of Claude Code's transcripts.
+- **Nothing about a file is on the command line**, which every account on the
+  Mac can read (``ps``): the prompt goes through stdin, and the system prompt,
+  which replaces Claude Code's own, through ``--system-prompt-file``: a file
+  only this user can read (0600) in the call's temporary folder (0700),
+  removed with it. ``--no-session-persistence`` keeps file content out of
+  Claude Code's transcripts. What is left on the command line is the schema
+  (the configured categories) and the model.
 - **A minimal environment.** Only ``HOME``, ``USER``, ``LOGNAME``, ``TMPDIR``,
   the locale and ``CLAUDE_CONFIG_DIR`` pass through; ``ANTHROPIC_API_KEY`` and
   every other secret in the caller's environment do not. Claude Code's own
@@ -125,8 +133,23 @@ def logged_in(executable: Path, timeout: float = 30.0) -> bool | None:
     return done.returncode == 0
 
 
-def command_line(config: ProviderConfig, executable: Path, rules: Rules) -> list[str]:
-    """The full ``claude`` invocation; the user message goes through stdin."""
+SYSTEM_PROMPT_FILE = "system-prompt.txt"
+
+
+def write_system_prompt(folder: Path, rules: Rules) -> Path:
+    """The system prompt in a new file only this user can read, in ``folder``."""
+    path = folder / SYSTEM_PROMPT_FILE
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(system_prompt(rules))
+    return path
+
+
+def command_line(
+    config: ProviderConfig, executable: Path, rules: Rules, system_file: Path
+) -> list[str]:
+    """The full ``claude`` invocation; the user message goes through stdin and the
+    system prompt through ``system_file`` (``write_system_prompt``)."""
     return [
         str(executable),
         "--print",
@@ -138,11 +161,15 @@ def command_line(config: ProviderConfig, executable: Path, rules: Rules) -> list
         config.model,
         "--effort",
         config.effort,
-        "--system-prompt",
-        system_prompt(rules),
+        "--system-prompt-file",
+        str(system_file),
         "--tools",
         "",
         "--strict-mcp-config",
+        "--disallowedTools",
+        "mcp__*",
+        "--setting-sources",
+        "user",
         "--safe-mode",
         "--permission-mode",
         "dontAsk",
@@ -191,8 +218,9 @@ class ClaudeCodeProvider:
         return (usage.input_tokens * price_in + usage.output_tokens * price_out) / 1_000_000
 
     def classify(self, context: FileContext, rules: Rules) -> Classification:
-        args = command_line(self._config, self.executable, rules)
         with tempfile.TemporaryDirectory(prefix="flib-claude-") as workdir:
+            system_file = write_system_prompt(Path(workdir), rules)
+            args = command_line(self._config, self.executable, rules, system_file)
             try:
                 done = subprocess.run(  # noqa: S603 - fixed arguments, no shell
                     args,
@@ -209,6 +237,7 @@ class ClaudeCodeProvider:
                 raise ProviderError(
                     f"claude did not answer within {self._config.timeout_seconds:g}s",
                     retryable=True,
+                    timed_out=True,
                 ) from exc
             except OSError as exc:
                 raise FatalProviderError(f"could not run {self.executable}: {exc}") from exc

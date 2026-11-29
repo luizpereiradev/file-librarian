@@ -39,6 +39,7 @@ from tests._helpers import (
     make_old,
     make_pdf,
     make_scan,
+    plain_excerpt,
     write_config,
 )
 
@@ -476,7 +477,7 @@ def test_the_prompt_says_an_images_text_was_found_in_a_picture(tmp_path: Path) -
         "text_lines": 2,
         "text_covers": "3% of the image",
     }
-    assert "<file_excerpt>\nBIG SALE" in message
+    assert "<file_excerpt>\nBIG SALE" in plain_excerpt(message)
 
 
 # --- Classification cache ---------------------------------------------------------

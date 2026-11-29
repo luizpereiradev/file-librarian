@@ -30,7 +30,7 @@ interface altera o essencial para você, com as mesmas verificações.
 | `schedule.mode` | `daily` | `watch` roda conforme os arquivos chegam, `both` faz as duas coisas ([Modo watch](daily-use.md#or-as-files-arrive-watch-mode)) |
 | `summary.notify` | `true` | A notificação periódica sobre arquivos esperando por você ([O que espera por você](daily-use.md#what-waits-for-you)) |
 | `search.semantic.enabled` | `false` | [Busca por significado](daily-use.md#search-by-meaning-optional) |
-| `mcp.read_only` | `false` | Oferece só as ferramentas de leitura no `flib mcp` ([MCP](mcp.md)) |
+| `mcp.read_only` | `true` | O assistente só pergunta; `false` adiciona as ferramentas que movem, renomeiam e desfazem, com os riscos em [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` guarda descrições e tags exatamente como a IA escreveu ([O que o índice guarda](privacy.md#what-the-index-stores)) |
 
 ## Tags do Finder { #finder-tags }

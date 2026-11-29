@@ -55,6 +55,19 @@ READ_TOOLS = {
 SECRET = "token = " + "ghp_" + "a" * 36
 
 
+@pytest.fixture
+def cfg(downloads: Path) -> Config:
+    """The fake provider's config with the write tools on (``mcp.read_only: false``):
+    most tests here use them. The default, read-only, is tested in test_mcp_safety.py."""
+    return fake_config(downloads, mcp={"read_only": False})
+
+
+def u(item: dict[str, Any]) -> dict[str, Any]:
+    """What a result says under ``untrusted``: what came from the file or the AI."""
+    text: dict[str, Any] = item["untrusted"]
+    return text
+
+
 def answer(category: str, confidence: float = 0.75) -> Classification:
     return Classification(
         category=category,
@@ -213,12 +226,12 @@ def test_list_recent_newest_first_and_by_category(downloads: Path, cfg: Config) 
         conn.execute("UPDATE files SET processed_at = '2026-01-01T00:00:00+00:00' WHERE id = 1")
     recent = ok(call(cfg, "list_recent"))["files"]
     # Only organized files: the one in review is listed by list_review.
-    assert [f["original_name"] for f in recent] == ["notes.md", "bill.txt"]
-    assert recent[1]["path"] == str(library(downloads) / "Finance" / "bill.txt")
-    assert recent[1]["description"] == "A finance document."
+    assert [u(f)["original_name"] for f in recent] == ["notes.md", "bill.txt"]
+    assert u(recent[1])["path"] == str(library(downloads) / "Finance" / "bill.txt")
+    assert u(recent[1])["description"] == "A finance document."
     finance = ok(call(cfg, "list_recent", category="finance", limit=5))["files"]
-    assert [f["original_name"] for f in finance] == ["bill.txt"]
-    assert [f["original_name"] for f in ok(call(cfg, "list_recent", limit=1))["files"]] == [
+    assert [u(f)["original_name"] for f in finance] == ["bill.txt"]
+    assert [u(f)["original_name"] for f in ok(call(cfg, "list_recent", limit=1))["files"]] == [
         "notes.md"
     ]
 
@@ -237,29 +250,34 @@ def test_list_review_shows_confidence(downloads: Path, cfg: Config) -> None:
     assert review["review_folder"] == cfg.review_folder
     assert review["confidence_threshold"] == cfg.limits.confidence_threshold
     assert review["total"] == 2
-    by_name = {f["original_name"]: f for f in review["files"]}
+    by_name = {u(f)["original_name"]: f for f in review["files"]}
     assert set(by_name) == {"unsure.txt", "odd.txt"}
     assert by_name["unsure.txt"]["confidence"] == 0.2
     assert by_name["odd.txt"]["confidence"] == 0.9
     unsure, odd = by_name["unsure.txt"], by_name["odd.txt"]
-    assert (unsure["review_reason"], unsure["suggested_category"]) == ("low_confidence", "Finance")
-    assert unsure["review_explanation"].startswith("the AI was not sure enough (confidence 0.20)")
-    assert (odd["review_reason"], odd["suggested_category"]) == ("unknown_category", "Recipes")
-    detail = ok(call(cfg, "get_file", path=odd["path"]))
-    assert (detail["review_reason"], detail["suggested_category"]) == (
+    assert (unsure["review_reason"], u(unsure)["suggested_category"]) == (
+        "low_confidence",
+        "Finance",
+    )
+    assert unsure["review_explanation"] == "the AI was not sure enough (confidence 0.20)"
+    assert (odd["review_reason"], u(odd)["suggested_category"]) == ("unknown_category", "Recipes")
+    detail = ok(call(cfg, "get_file", path=u(odd)["path"]))
+    assert (detail["review_reason"], u(detail)["suggested_category"]) == (
         "unknown_category",
         "Recipes",
     )
-    assert detail["review_explanation"].endswith("not configured: Recipes")
+    # The AI's own category name is untrusted: it stays out of the trusted explanation.
+    assert "Recipes" not in detail["review_explanation"]
+    assert "not configured" in detail["review_explanation"]
     bill = ok(call(cfg, "get_file", path=str(library(downloads) / "Finance" / "bill.txt")))
-    assert (bill["review_reason"], bill["suggested_category"], bill["review_explanation"]) == (
+    assert (bill["review_reason"], u(bill)["suggested_category"], bill["review_explanation"]) == (
         None,
         None,
         None,
     )
     assert by_name["unsure.txt"]["status"] == "review"
     assert by_name["unsure.txt"]["exists"] is True
-    assert cfg.review_folder in by_name["unsure.txt"]["path"]
+    assert cfg.review_folder in u(by_name["unsure.txt"])["path"]
     limited = ok(call(cfg, "list_review", limit=1))
     assert (limited["total"], len(limited["files"])) == (2, 1)
 
@@ -338,8 +356,8 @@ def test_get_file_history_newest_first(
     organize(downloads, cfg, {"bill.txt": (b"electricity bill", answer("Other"))})
     first = library(downloads) / "Other" / "bill.txt"
     [filed] = ok(call(cfg, "get_file", path=str(first)))["history"]
-    assert filed["from_path"] == str(downloads / "bill.txt")
-    assert filed["to_path"] == str(first)
+    assert u(filed)["from_path"] == str(downloads / "bill.txt")
+    assert u(filed)["to_path"] == str(first)
     assert (filed["by"], filed["trigger"], filed["change"], filed["status"]) == (
         "run",
         "manual",
@@ -349,9 +367,9 @@ def test_get_file_history_newest_first(
     assert filed["category"] is None
 
     renamed = ok(call(cfg, "recategorize_file", path=str(first), name="power"))
-    moved = ok(call(cfg, "recategorize_file", path=renamed["destination"], category="Finance"))
+    moved = ok(call(cfg, "recategorize_file", path=u(renamed)["destination"], category="Finance"))
     ok(call(cfg, "undo", run_id=moved["run_id"]))  # back to Other/power.txt
-    detail = ok(call(cfg, "get_file", path=renamed["destination"]))
+    detail = ok(call(cfg, "get_file", path=u(renamed)["destination"]))
     history = detail["history"]
     assert [(h["by"], h["trigger"], h["change"], h["status"]) for h in history] == [
         ("fix", "mcp", "moved", "undone"),
@@ -365,7 +383,7 @@ def test_get_file_history_newest_first(
     assert detail["history_truncated"] is False
 
     monkeypatch.setattr(mcp_server, "MAX_HISTORY", 2)
-    capped = ok(call(cfg, "get_file", path=renamed["destination"]))
+    capped = ok(call(cfg, "get_file", path=u(renamed)["destination"]))
     assert len(capped["history"]) == 2 and capped["history_truncated"] is True
 
 
@@ -379,9 +397,9 @@ def test_search_filters(downloads: Path, cfg: Config) -> None:
         },
     )
     by_category = ok(call(cfg, "search_files", categories=["finance"]))["files"]
-    assert [h["original_name"] for h in by_category] == ["bill.txt"]
+    assert [u(h)["original_name"] for h in by_category] == ["bill.txt"]
     by_ext = ok(call(cfg, "search_files", query="document", extensions=["md"]))["files"]
-    assert [h["original_name"] for h in by_ext] == ["notes.md"]
+    assert [u(h)["original_name"] for h in by_ext] == ["notes.md"]
     assert ok(call(cfg, "search_files", extensions=["txt"], until="2000-01-01"))["files"] == []
 
 
@@ -391,31 +409,33 @@ def test_search_and_get_file(downloads: Path, cfg: Config) -> None:
     write_xattr(target, "com.apple.metadata:kMDItemWhereFroms", _where_froms())
     [hit] = ok(call(cfg, "search_files", query="finance"))["files"]
     assert hit == {
-        "path": str(target),
         "exists": True,
-        "original_name": "bill.txt",
         "status": "organized",
         "category": "Finance",
-        "description": "A finance document.",
-        "tags": ["sample"],
         "processed_at": hit["processed_at"],
-        "duplicate_of": None,
         "source": "text",
         "similarity": None,
-        "fields": dict.fromkeys(
-            ("kind", "issuer", "amount", "currency", "document_date", "due_date", "period")
-        ),
+        "untrusted": {
+            "path": str(target),
+            "original_name": "bill.txt",
+            "description": "A finance document.",
+            "tags": ["sample"],
+            "duplicate_of": None,
+            "fields": dict.fromkeys(
+                ("kind", "issuer", "amount", "currency", "document_date", "due_date", "period")
+            ),
+        },
     }
     detail = ok(call(cfg, "get_file", path=str(target)))
     assert "source" not in detail and "similarity" not in detail
-    assert detail["original_path"] == str(downloads / "bill.txt")
+    assert u(detail)["original_path"] == str(downloads / "bill.txt")
     assert detail["kind"] == "file"
     assert detail["icloud_only"] is False
     assert detail["size_bytes"] == len(b"electricity bill")
     assert len(detail["sha256"]) == 64
-    assert detail["source_urls"] == ["https://example.com/bill.txt"]
+    assert u(detail)["source_hosts"] == ["example.com"]  # the host, never the URL
     # Below the rename threshold no rename was considered, so there is no name choice.
-    assert detail["name_choice"] is None and detail["name_choice_reason"] is None
+    assert detail["name_choice"] is None and u(detail)["name_choice_reason"] is None
     # The content itself is never part of a result.
     assert "electricity" not in json.dumps(detail)
 
@@ -434,7 +454,7 @@ def test_get_file_shows_the_name_choice(downloads: Path, cfg: Config) -> None:
     assert target.name.endswith("_power-bill-october.txt")
     detail = ok(call(cfg, "get_file", path=str(target)))
     assert detail["name_choice"] == "original"
-    assert detail["name_choice_reason"] == "The original is specific."
+    assert u(detail)["name_choice_reason"] == "The original is specific."
 
 
 def test_get_file_of_a_file_moved_away(downloads: Path, cfg: Config) -> None:
@@ -442,7 +462,7 @@ def test_get_file_of_a_file_moved_away(downloads: Path, cfg: Config) -> None:
     target = library(downloads) / "Finance" / "bill.txt"
     target.rename(downloads / "elsewhere.txt")
     detail = ok(call(cfg, "get_file", path=str(target)))
-    assert (detail["exists"], detail["source_urls"]) == (False, [])
+    assert (detail["exists"], u(detail)["source_hosts"]) == (False, [])
 
 
 def test_get_file_never_reads_a_file_only_in_icloud(
@@ -475,11 +495,10 @@ def test_sensitive_files_never_show_their_text(downloads: Path, cfg: Config) -> 
     # Even a row that somehow carries text keeps it out of every result.
     with sqlite3.connect(cfg.database) as conn:
         conn.execute("UPDATE files SET description = ?, tags = ?", (SECRET, json.dumps([SECRET])))
-    [hit] = ok(call(cfg, "search_files", query="notes"))["files"]
-    assert (hit["status"], hit["description"], hit["tags"]) == ("sensitive", None, [])
-    detail = ok(call(cfg, "get_file", path=str(secret)))
-    assert (detail["description"], detail["tags"], detail["source_urls"]) == (None, [], [])
-    assert ok(call(cfg, "get_file", path=str(secret)))["history"] == []  # it never moved
+    # Not listed at all, and not described: only counted (get_stats).
+    assert ok(call(cfg, "search_files", query="notes"))["files"] == []
+    assert "not in flib's index" in error_text(call(cfg, "get_file", path=str(secret)))
+    assert ok(call(cfg, "get_stats"))["by_status"]["sensitive"] == 1
     for result in (
         call(cfg, "search_files", query="notes"),
         call(cfg, "get_file", path=str(secret)),
@@ -495,14 +514,14 @@ def test_sensitive_files_never_show_their_text(downloads: Path, cfg: Config) -> 
 
 def test_files_in_a_category_layout_are_found_and_renamed_in_place(downloads: Path) -> None:
     categories = [{"name": "Finance", "layout": "{issuer}"}, {"name": "Other"}]
-    cfg = fake_config(downloads, categories=categories)
+    cfg = fake_config(downloads, categories=categories, mcp={"read_only": False})
     reply = answer("Finance").model_copy(update={"issuer": "Power Co"})
     organize(downloads, cfg, {"bill.txt": (b"electricity bill", reply)})
     source = library(downloads) / "Finance" / "Power Co" / "bill.txt"
     [hit] = ok(call(cfg, "search_files", query="", categories=["Finance"]))["files"]
-    assert (hit["path"], hit["category"]) == (str(source), "Finance")
+    assert (u(hit)["path"], hit["category"]) == (str(source), "Finance")
     fixed = ok(call(cfg, "recategorize_file", path=str(source), name="power"))
-    assert fixed["destination"] == str(source.with_name("power.txt"))
+    assert u(fixed)["destination"] == str(source.with_name("power.txt"))
 
 
 def test_recategorize_through_mcp_then_undo_the_run(downloads: Path, cfg: Config) -> None:
@@ -510,16 +529,20 @@ def test_recategorize_through_mcp_then_undo_the_run(downloads: Path, cfg: Config
     source = library(downloads) / "Other" / "bill.txt"
     fixed = ok(call(cfg, "recategorize_file", path=str(source), category="finance", name="power"))
     target = library(downloads) / "Finance" / "power.txt"
-    assert fixed["destination"] == str(target) and target.exists() and not source.exists()
-    assert (fixed["category"], fixed["name"]) == (["Other", "Finance"], ["bill.txt", "power.txt"])
+    assert u(fixed)["destination"] == str(target) and target.exists() and not source.exists()
+    assert (fixed["category"], u(fixed)["name"]) == (
+        ["Other", "Finance"],
+        ["bill.txt", "power.txt"],
+    )
     assert fixed["recovered"] == 0
     # Journaled as its own run, started by MCP, and the index follows.
     assert runs(cfg)[-1] == (fixed["run_id"], "mcp")
     [hit] = ok(call(cfg, "search_files", query="power"))["files"]
-    assert (hit["path"], hit["category"]) == (str(target), "Finance")
+    assert (u(hit)["path"], hit["category"]) == (str(target), "Finance")
 
     undone = ok(call(cfg, "undo", run_id=fixed["run_id"]))
-    assert undone["restored"] == [{"from_path": str(target), "to_path": str(source)}]
+    assert undone["restored"] == 1
+    assert u(undone)["restored"] == [{"from_path": str(target), "to_path": str(source)}]
     assert source.exists() and not target.exists()
     with Store.open(cfg.database) as store:
         row = store.file_by_current_path(source)
@@ -534,30 +557,34 @@ def test_undo_one_file_and_the_last_run(downloads: Path, cfg: Config) -> None:
     )
     moved_a = library(downloads) / "Finance" / "a.txt"
     undone = ok(call(cfg, "undo", path=str(moved_a)))
-    assert undone["restored"] == [{"from_path": str(moved_a), "to_path": str(downloads / "a.txt")}]
-    # Neither argument: the most recent run, like `flib undo`.
-    undone = ok(call(cfg, "undo"))
-    assert [r["to_path"] for r in undone["restored"]] == [str(downloads / "b.txt")]
-    assert "nothing left to undo" in error_text(call(cfg, "undo"))
+    assert u(undone)["restored"] == [
+        {"from_path": str(moved_a), "to_path": str(downloads / "a.txt")}
+    ]
+    # The run by its id (never "the latest run" without saying which).
+    [(run_id, _)] = [r for r in runs(cfg) if r[1] == "manual"]
+    undone = ok(call(cfg, "undo", run_id=run_id))
+    assert [r["to_path"] for r in u(undone)["restored"]] == [str(downloads / "b.txt")]
+    assert "nothing left to undo" in error_text(call(cfg, "undo", run_id=run_id))
 
 
 def test_undo_reports_what_it_skipped(downloads: Path, cfg: Config) -> None:
     organize(downloads, cfg, {"a.txt": (b"a", answer("Finance"))})
     (downloads / "a.txt").write_bytes(b"someone else")  # the old place is taken
-    undone = ok(call(cfg, "undo"))
-    assert undone["restored"] == []
-    [skipped] = undone["skipped"]
+    undone = ok(call(cfg, "undo", run_id=runs(cfg)[-1][0]))
+    assert (undone["restored"], undone["skipped"]) == (0, 1)
+    [skipped] = u(undone)["skipped"]
     assert "taken" in skipped["reason"]
 
 
 def test_write_errors_change_nothing(downloads: Path, cfg: Config) -> None:
-    assert "no run has moved" in error_text(call(cfg, "undo"))
+    assert "exactly one of run_id or path" in error_text(call(cfg, "undo"))
+    assert "there is no run 7" in error_text(call(cfg, "undo", run_id=7))
     organize(downloads, cfg, {"bill.txt": (b"bill", answer("Other"))})
     source = library(downloads) / "Other" / "bill.txt"
     result = call(cfg, "recategorize_file", path=str(source), category="Nope")
     assert "unknown category" in error_text(result)
     assert "absolute" in error_text(call(cfg, "recategorize_file", path="bill.txt", name="x"))
-    assert "not both" in error_text(call(cfg, "undo", run_id=1, path=str(source)))
+    assert "exactly one" in error_text(call(cfg, "undo", run_id=1, path=str(source)))
     assert source.exists()
 
 
@@ -630,7 +657,7 @@ def test_flib_mcp_over_stdio(downloads: Path, cfg: Config, tmp_path: Path) -> No
             return ok(await client.call_tool("search_files", {"query": "bill"}))
 
     [hit] = anyio.run(main)["files"]
-    assert hit["path"] == str(library(downloads) / "Finance" / "bill.txt")
+    assert u(hit)["path"] == str(library(downloads) / "Finance" / "bill.txt")
 
 
 def _where_froms() -> bytes:
@@ -673,9 +700,9 @@ def test_duplicates_show_their_original(downloads: Path, cfg: Config) -> None:
     original = str(library(downloads) / "Finance" / "bill.txt")
     copy = str(library(downloads) / "_Duplicates" / "bill (1).txt")
     hits = ok(call(cfg, "search_files", query="bill"))["files"]
-    assert [h["path"] for h in hits] == [original]
+    assert [u(h)["path"] for h in hits] == [original]
     both = ok(call(cfg, "search_files", query="bill", include_duplicates=True))["files"]
-    assert {h["path"]: h["duplicate_of"] for h in both} == {original: None, copy: original}
+    assert {u(h)["path"]: u(h)["duplicate_of"] for h in both} == {original: None, copy: original}
     detail = ok(call(cfg, "get_file", path=copy))
-    assert (detail["status"], detail["duplicate_of"]) == ("duplicate", original)
+    assert (detail["status"], u(detail)["duplicate_of"]) == ("duplicate", original)
     assert ok(call(cfg, "get_stats"))["by_status"]["duplicate"] == 1

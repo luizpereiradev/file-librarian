@@ -882,6 +882,10 @@ EN: dict[str, Entry] = {
         "provider.base_url uses http:// to another machine; file content "
         "would travel unencrypted. Use https://."
     ),
+    "term.check.ollama_cloud": (
+        "{option} {model} is an Ollama cloud model: Ollama on this Mac sends what it gets "
+        "to ollama.com, so it is treated as a remote provider."
+    ),
     "term.check.ollama_remote": (
         "provider.base_url is not this Mac: file content leaves it, and Ollama "
         "is treated as a remote provider."
@@ -905,6 +909,14 @@ EN: dict[str, Entry] = {
         other="  ocr: on, on this Mac ({languages}; first {count} pages of a scanned PDF)",
     ),
     "term.check.ocr_languages": "ocr.languages: macOS cannot recognise {unknown}; it can: {known}",
+    "term.check.mcp_read_only": (
+        "  mcp: read-only (an assistant only asks: it finds and describes files); "
+        "mcp.read_only: false in {path} lets it move, rename and undo"
+    ),
+    "term.check.mcp_writes": (
+        "  mcp: read and write (an assistant can move, rename and undo; text in a downloaded "
+        "file can try to talk it into a change); mcp.read_only: true in {path} turns that off"
+    ),
     "term.check.semantic_off": "  semantic search: off",
     "term.check.semantic": "  semantic search: {model} at {url} ({where})",
     "term.check.semantic_remote": (
@@ -931,6 +943,7 @@ EN: dict[str, Entry] = {
     "term.local.no": "fully local: no",
     "term.local.leaves": "  leaves this Mac: {what}, to {where}",
     "term.local.remote": "a remote server",
+    "term.local.ollama_cloud": "{host} (an Ollama cloud model, through Ollama on this Mac)",
     "term.local.content": "file names, metadata and text excerpts",
     "term.local.content_pages": (
         "file names, metadata and text excerpts, and images and scanned pages"
@@ -2469,6 +2482,10 @@ PT_BR: dict[str, Entry] = {
         "provider.base_url usa http:// para outra máquina; o conteúdo dos arquivos viajaria "
         "sem criptografia. Use https://."
     ),
+    "term.check.ollama_cloud": (
+        "{option} {model} é um modelo de nuvem do Ollama: o Ollama deste Mac envia o que "
+        "recebe para ollama.com, então ele é tratado como um provedor remoto."
+    ),
     "term.check.ollama_remote": (
         "provider.base_url não é este Mac: o conteúdo dos arquivos sai dele, e o Ollama é "
         "tratado como um provedor remoto."
@@ -2496,6 +2513,15 @@ PT_BR: dict[str, Entry] = {
     "term.check.ocr_languages": (
         "ocr.languages: o macOS não reconhece {unknown}; ele reconhece: {known}"
     ),
+    "term.check.mcp_read_only": (
+        "  mcp: só leitura (um assistente só pergunta: encontra e descreve arquivos); "
+        "mcp.read_only: false em {path} deixa ele mover, renomear e desfazer"
+    ),
+    "term.check.mcp_writes": (
+        "  mcp: leitura e escrita (um assistente pode mover, renomear e desfazer; o texto de "
+        "um arquivo baixado pode tentar convencê-lo a mudar algo); mcp.read_only: true em "
+        "{path} desliga isso"
+    ),
     "term.check.semantic_off": "  busca por significado: desligada",
     "term.check.semantic": "  busca por significado: {model} em {url} ({where})",
     "term.check.semantic_remote": (
@@ -2522,6 +2548,7 @@ PT_BR: dict[str, Entry] = {
     "term.local.no": "totalmente local: não",
     "term.local.leaves": "  sai deste Mac: {what}, para {where}",
     "term.local.remote": "um servidor remoto",
+    "term.local.ollama_cloud": "{host} (um modelo de nuvem do Ollama, pelo Ollama deste Mac)",
     "term.local.content": "nomes de arquivo, metadados e trechos de texto",
     "term.local.content_pages": (
         "nomes de arquivo, metadados e trechos de texto, e imagens e páginas escaneadas"

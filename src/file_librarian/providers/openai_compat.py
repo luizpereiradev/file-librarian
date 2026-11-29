@@ -20,8 +20,13 @@ Ollama's own API.)
   in the system prompt; if that is accepted, ``json_object`` is used for the
   rest of the run. Either way the answer is validated strictly: a category
   outside the list or a malformed answer fails the file.
-- No sampling parameters and no ``max_tokens``: servers disagree on them
-  (``max_tokens`` vs ``max_completion_tokens``) and the schema bounds the answer.
+- No sampling parameters. The answer is capped at ``MAX_OUTPUT_TOKENS`` (4096,
+  reasoning included where the model reasons), sent as ``max_tokens``; a server
+  that rejects that name (OpenAI's reasoning models want
+  ``max_completion_tokens``) is asked again at once with the other one, and a
+  server that finds the cap too large for its context (vLLM with a small
+  ``--max-model-len`` counts prompt plus cap) is asked again without one. Either
+  choice holds for the rest of the run.
 - Errors: 401 and 403 (credentials), 404 (model or URL) and redirects are
   ``FatalProviderError``; 408, 409, 429 and 5xx, timeouts and connection
   errors are retryable; anything else fails only this file.
@@ -34,8 +39,10 @@ Ollama's own API.)
   ``provider.vision: true`` (and ``vision.enabled``). Scanned PDFs are never
   sent: the Chat Completions API has no portable way to send a PDF, so they are
   classified from their metadata.
-- ``local``: true when ``base_url`` is a loopback address. That only drops the
-  requests-per-minute spacing; ``never_send`` and sensitive files are withheld
+- ``local``: true when ``base_url`` is a loopback address and the model is not
+  an Ollama cloud model (``*:cloud``, ``*-cloud``, which the local daemon sends
+  on to ollama.com). That only drops the requests-per-minute spacing and makes
+  the cost known to be 0; ``never_send`` and sensitive files are withheld
   exactly as with a remote provider.
 
 HTTP goes through the standard library (``urllib``), so this provider adds no
@@ -54,9 +61,14 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from file_librarian import credentials
-from file_librarian.config import ProviderConfig, is_loopback_url
+from file_librarian.config import ProviderConfig, stays_on_this_mac
 from file_librarian.models import Attachment, Classification, FileContext, Rules
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import (
+    MAX_OUTPUT_TOKENS,
+    FatalProviderError,
+    ProviderError,
+    Usage,
+)
 from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail
 from file_librarian.providers.prompt import (
     normalize_answer,
@@ -68,6 +80,15 @@ from file_librarian.providers.prompt import (
 IMAGE = "image/jpeg"
 
 Mode = Literal["json_schema", "json_object"]
+# What a server says when the answer cap is what it rejects.
+CAP_SIGNS = (
+    "max_tokens",
+    "max_completion_tokens",
+    "context length",
+    "context_length",
+    "maximum context",
+    "context window",
+)
 
 
 class _FormatRejected(Exception):
@@ -132,7 +153,8 @@ class OpenAICompatProvider:
             opener=opener,
         )
         self._mode: Mode = "json_schema"
-        self.local = is_loopback_url(self._base_url)
+        self._limit_key: str | None = "max_tokens"
+        self.local = stays_on_this_mac(self._base_url, config.model)
         self.attachments: frozenset[str] = frozenset({IMAGE}) if config.vision else frozenset()
         self.last_usage = Usage()
 
@@ -183,7 +205,7 @@ class OpenAICompatProvider:
         system = system_prompt(rules)
         if mode == "json_object":
             system += json_object_instructions(rules)
-        body = {
+        body: dict[str, Any] = {
             "model": self._config.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -191,14 +213,39 @@ class OpenAICompatProvider:
             ],
             "response_format": response_format(rules, mode),
         }
-        payload = self._request(
-            "POST", "/chat/completions", body, reject_format=mode == "json_schema"
-        )
+        for _ in range(3):  # at most a rename and a drop of the cap
+            body.pop("max_tokens", None)
+            body.pop("max_completion_tokens", None)
+            if self._limit_key is not None:
+                body[self._limit_key] = MAX_OUTPUT_TOKENS
+            try:
+                payload = self._request(
+                    "POST", "/chat/completions", body, reject_format=mode == "json_schema"
+                )
+                break
+            except (_FormatRejected, ProviderError) as exc:
+                if not self._adapt_cap(str(exc).lower()):
+                    raise
         usage = _dict(payload.get("usage"))
         self.last_usage.input_tokens += _int(usage.get("prompt_tokens"))
         self.last_usage.output_tokens += _int(usage.get("completion_tokens"))
         self.last_usage.models.append(str(payload.get("model") or self._config.model))
         return payload
+
+    def _adapt_cap(self, message: str) -> bool:
+        """Whether a rejection was about the answer cap, adapting it for the rest of the
+        run: the other name (``max_completion_tokens``, OpenAI's reasoning models), or no
+        cap at all when the server finds it too large for its context (a small
+        ``--max-model-len`` in vLLM counts prompt plus cap)."""
+        if self._limit_key is None:
+            return False
+        if self._limit_key == "max_tokens" and "max_completion_tokens" in message:
+            self._limit_key = "max_completion_tokens"
+            return True
+        if any(sign in message for sign in CAP_SIGNS):
+            self._limit_key = None
+            return True
+        return False
 
     def _answer(self, payload: dict[str, Any], rules: Rules) -> Classification:
         choices = payload.get("choices")

@@ -308,9 +308,12 @@ def call(cfg: Config, tool: str, **arguments: Any) -> dict[str, Any]:
 def test_mcp_filters_fields_and_totals(downloads: Path, cfg: Config) -> None:
     organize(downloads, cfg, FILES)
     hits = call(cfg, "search_files", issuer="power co", period="2026")["files"]
-    assert sorted(h["original_name"] for h in hits) == ["power-oct.txt", "power-sep.txt"]
+    assert sorted(h["untrusted"]["original_name"] for h in hits) == [
+        "power-oct.txt",
+        "power-sep.txt",
+    ]
     [hit] = call(cfg, "search_files", kinds=["receipt"], currency="brl")["files"]
-    assert hit["fields"] == {
+    assert hit["untrusted"]["fields"] == {
         "kind": "receipt",
         "issuer": "agua clara ltda",
         "amount": "80.06",
@@ -319,19 +322,20 @@ def test_mcp_filters_fields_and_totals(downloads: Path, cfg: Config) -> None:
         "due_date": None,
         "period": None,
     }
-    detail = call(cfg, "get_file", path=hit["path"])
-    assert detail["fields"]["amount"] == "80.06"
+    detail = call(cfg, "get_file", path=hit["untrusted"]["path"])
+    assert detail["untrusted"]["fields"]["amount"] == "80.06"
     recent = call(cfg, "list_recent", category="Contracts")["files"]
-    assert recent[0]["fields"]["kind"] == "contract"
+    assert recent[0]["untrusted"]["fields"]["kind"] == "contract"
     totals = call(cfg, "summarize_amounts", issuer="Power Co", period="2026")
     assert totals == {
         "by": None,
         "groups": [],
-        "totals": [{"group": None, "currency": "USD", "total": "321.38", "files": 2}],
+        "totals": [{"currency": "USD", "total": "321.38", "files": 2}],
         "files_without_amount": 0,
     }
     grouped = call(cfg, "summarize_amounts", period="2026-09", by="month")
-    assert [(g["group"], g["currency"], g["total"]) for g in grouped["groups"]] == [
+    # Group names (an issuer, for one) came from the files: under untrusted.
+    assert [(g["untrusted"]["group"], g["currency"], g["total"]) for g in grouped["groups"]] == [
         ("2026-09", "USD", "217.47"),
         ("2026-09", "BRL", "176.30"),
     ]
@@ -342,10 +346,9 @@ def test_mcp_never_counts_or_shows_a_sensitive_file(downloads: Path, cfg: Config
     with Store.open(cfg.database) as store:
         store.conn.execute("UPDATE files SET status = 'sensitive' WHERE original_name = 'agua.txt'")
     totals = call(cfg, "summarize_amounts", currency="BRL")["totals"]
-    assert totals == [{"group": None, "currency": "BRL", "total": "80.06", "files": 1}]
+    assert totals == [{"currency": "BRL", "total": "80.06", "files": 1}]
     hits = call(cfg, "search_files", issuer="agua clara")["files"]
-    sensitive = next(h for h in hits if h["original_name"] == "agua.txt")
-    assert sensitive["fields"] is None and sensitive["description"] is None
+    assert "agua.txt" not in [h["untrusted"]["original_name"] for h in hits]  # never listed
 
 
 def test_mcp_refuses_bad_filters_and_works_before_the_first_run(cfg: Config) -> None:

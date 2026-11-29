@@ -631,6 +631,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The MCP server is read-only by default** (behaviour change). `mcp.read_only`
+  now defaults to `true`: an assistant connected to `flib mcp` can search,
+  describe and count, and cannot move, rename or undo anything. A
+  configuration without the key, which until now offered `recategorize_file`
+  and `undo`, becomes read-only; to keep them, set `mcp: {read_only: false}`,
+  after reading the risks in [the MCP page](docs/mcp.md#letting-the-assistant-change-files).
+  `flib mcp` says the mode on stderr when it starts, and `flib check-config`
+  and `flib doctor` say it too. With the tools on, `undo` needs a run number
+  or a path (no more "the latest run" without saying which) and refuses a
+  `flib reprocess` run, a new name keeps the file's extension, and both tools
+  are marked as changing things, so a client asks before each call.
+- **MCP results keep what came from a file apart** (behaviour change for MCP
+  clients): every path, name, description, tag, document field, suggested
+  category, name-choice reason, download host, history path and group name
+  is now under an `untrusted` key of each result, and the server's
+  instructions name them and say they are data, never instructions.
+  `get_file` gives `source_hosts` (host names) instead of `source_urls`, and
+  files left in place as sensitive are no longer listed by `search_files` or
+  described by `get_file` (only counted by `get_stats`).
+- **Corrections teach categories only.** The past corrections sent to the
+  model as examples now carry the file's kind, its extension and the category
+  before and after: no longer the description the model wrote, and name
+  corrections are no longer sent, since both are text from the file. The
+  prompt version changed, so a file whose content is classified again within
+  7 days of an earlier answer is asked again instead of reusing it: in
+  practice none to a few files (a daily run never sends a filed file again),
+  about US$ 0.001 to 0.003 each with Claude Haiku.
+
 - **Interface defects from the fifth assessment** (`flib ui`):
   - Status: one card template (label and count on one line, one count size and
     colour, the link at the bottom).
@@ -1010,6 +1038,51 @@ All notable changes to this project are documented here. The format follows
   place. The server now asks before it replies.
 
 ### Security
+
+- Fixes from an audit of prompt injection, the MCP server and privacy:
+  - A presigned download link is a key to the file: download addresses go to
+    the provider, and into the index, without their query string, fragment,
+    user or unprintable characters, with token-like path segments and
+    identifiers replaced; a link of a file-sharing site and a `never_send`
+    file send only the site. Migration 0020 drops the query and fragment of
+    the addresses already in the index, and opening the index cleans them
+    (and the records an undo writes back) the same way, once.
+  - A copy of a file left in place as sensitive by its name no longer takes
+    over its index row (and with it the withheld name); a renamed one is
+    filed under its new name only.
+  - The MCP read tools open the index read-only, never migrating it.
+  - A folder moved as one item is sensitive when its own name is, or when any
+    name inside it is (all of them, not only the first 100), and `never_send`
+    applies to it. An archive whose list of names holds a credential name
+    (`id_rsa`, `.env`, `client_secret_….json`) is sensitive too.
+  - Passwords written in Portuguese, Spanish, German and French
+    (`senha do banco: …`, `contraseña: …`, `Passwort = …`,
+    `mot de passe : …`), and `pwd = …`, `pass: …`, `PIN: 1234` at the start
+    of a line, are found in content when what follows looks like a password
+    (none of the evaluation corpus's 160 items changed, and none of 23,430
+    files of Python's standard library, its packages and this repository).
+    E-mail attachments named like credentials make a message sensitive.
+  - Ollama cloud models (`*:cloud`, `*-cloud`) were reported as fully local:
+    `fully local`, `flib check-config`, `flib init`, the Settings page and the
+    MCP search now say they leave the Mac, and they get rate limits and an
+    unknown cost like a remote server. The same for cloud embedding models.
+  - The `claude-code` provider passed the system prompt on the command line,
+    which every account on the Mac can read: it now goes in a file only the
+    user can read (`--system-prompt-file`), and the call adds
+    `--disallowedTools "mcp__*"` and `--setting-sources user`.
+  - A file's excerpt can no longer close its own `</file_excerpt>`
+    delimiter.
+  - The cost cap is checked before every attempt, not once per file; a call
+    that timed out counts at an estimate instead of US$ 0; `openai-compat`
+    sends `max_tokens` (or `max_completion_tokens` when the server asks, or
+    none when the server says it does not fit its context).
+  - Reading is bounded: a compressed tarball's listing stops after 64 MB
+    inflated (a tiny `.tar.bz2` made flib inflate 64 MB, a 512 MB one could
+    mean terabytes); an Office document reads at most 64 MB of its parts in
+    all; PDF text extraction stops after 5 seconds, and reading any one file
+    after 15 (it is then classified from its name); and a DTD in an Office
+    part is refused by the XML parser itself, wherever it is and in any
+    encoding (a long comment before it, or UTF-16, got past the old check).
 
 - OAuth client files and one-line JSON credentials are now sensitive. A
   client file as a cloud console names it (`client_secret_<id>.json`) was

@@ -37,6 +37,7 @@ from file_librarian.models import (
     RunTrigger,
 )
 from file_librarian.naming import issuer_key
+from file_librarian.privacy import stored_url
 
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 BUSY_TIMEOUT_MS = 5000
@@ -56,6 +57,13 @@ class Migration:
 def normalize(text: str) -> str:
     """NFC-normalize a name or path before it goes into the database."""
     return unicodedata.normalize("NFC", text)
+
+
+URLS_CLEANED_AT = 20
+"""From this schema on (0020, ``meta``), stored URLs are cleaned by ``clean_stored_urls``."""
+URL_CLEANING_KEY = "source_urls_cleaned"
+URL_CLEANING = "1"
+"""Bump when ``privacy.safe_url`` cleans more, to clean the stored URLs again."""
 
 
 def load_migrations() -> list[Migration]:
@@ -516,7 +524,41 @@ class Store:
             except sqlite3.Error as exc:
                 self.conn.execute("ROLLBACK")
                 raise MigrationError(f"{migration.name} failed: {exc}") from exc
+        if self.schema_version >= URLS_CLEANED_AT:
+            self.clean_stored_urls()
         return self.schema_version
+
+    def clean_stored_urls(self) -> int:
+        """Download URLs written by an earlier flib, cleaned as new ones are
+        (``privacy.safe_url``: no user, token or e-mail in the path), in the index and
+        in the records the journal keeps for an undo to write back. Once per
+        ``URL_CLEANING`` version (``meta``), and idempotent. Returns the values changed."""
+        if self.meta(URL_CLEANING_KEY) == URL_CLEANING:
+            return 0
+        changed = 0
+        with self.transaction():
+            rows = self.conn.execute(
+                "SELECT id, source_url FROM files WHERE source_url IS NOT NULL"
+            ).fetchall()
+            for file_id, url in rows:
+                clean = stored_url(url)
+                if clean != url:
+                    self.conn.execute(
+                        "UPDATE files SET source_url = ? WHERE id = ?", (clean, file_id)
+                    )
+                    changed += 1
+            for op_id, text in self.pending_records():
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    continue
+                url = data.get("source_url") if isinstance(data, dict) else None
+                if isinstance(url, str) and stored_url(url) != url:
+                    data["source_url"] = stored_url(url)
+                    self.replace_pending_record(op_id, json.dumps(data, ensure_ascii=False))
+                    changed += 1
+            self.set_meta(URL_CLEANING_KEY, URL_CLEANING)
+        return changed
 
     def file_state(self, sha256: str) -> FileState | None:
         """What the index knows about a content, or ``None`` if it was never seen.
@@ -635,6 +677,10 @@ class Store:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(sha256) WHERE duplicate_of IS NULL DO UPDATE SET
+                   original_name = CASE WHEN files.status = 'sensitive'
+                       THEN excluded.original_name ELSE files.original_name END,
+                   original_path = CASE WHEN files.status = 'sensitive'
+                       THEN excluded.original_path ELSE files.original_path END,
                    current_name = excluded.current_name, current_path = excluded.current_path,
                    category = excluded.category, description = excluded.description,
                    tags = excluded.tags, confidence = excluded.confidence,
@@ -656,7 +702,7 @@ class Store:
             (
                 r.sha256, normalize(r.original_path.name), normalize(str(r.original_path)),
                 normalize(r.current_path.name), normalize(str(r.current_path)), r.extension,
-                r.size_bytes, r.source_url, r.category, r.description,
+                r.size_bytes, stored_url(r.source_url), r.category, r.description,
                 json.dumps(list(r.tags), ensure_ascii=False), r.confidence, r.status.value,
                 r.attempts, r.last_error, r.provider, r.model, run_id, _now(), int(r.is_unit),
                 r.name_choice, r.name_choice_reason,
@@ -700,7 +746,8 @@ class Store:
             (
                 r.sha256, normalize(r.original_path.name), normalize(str(r.original_path)),
                 normalize(r.current_path.name), normalize(str(r.current_path)), r.extension,
-                r.size_bytes, r.source_url, r.status.value, run_id, _now(), int(r.is_unit),
+                r.size_bytes, stored_url(r.source_url), r.status.value, run_id, _now(),
+                int(r.is_unit),
                 r.duplicate_of, _path_text(r.source_input),
             ),
         )  # fmt: skip
@@ -1074,18 +1121,22 @@ class Store:
         statuses: Sequence[FileStatus] = (),
         include_duplicates: bool = False,
         fields: FieldFilters | None = None,
+        exclude_sensitive: bool = False,
         limit: int,
     ) -> list[FileRow]:
         """Rows matching an FTS5 query and the filters; duplicates only if asked.
 
         With a query, best first (names weigh more than descriptions); without
         one, newest ``processed_at`` first. ``since`` is inclusive and ``until``
-        exclusive, both UTC ISO text like ``processed_at``. Filter values are
-        always bound as parameters.
+        exclusive, both UTC ISO text like ``processed_at``. ``exclude_sensitive``
+        leaves out the files left in place as sensitive. Filter values are always
+        bound as parameters.
         """
         where, params = _filter_clause(categories, extensions, since, until, statuses, fields)
         if not include_duplicates:
             where.append("f.duplicate_of IS NULL")
+        if exclude_sensitive:
+            where.append("f.status != 'sensitive'")
         if fts_query is not None:
             where.insert(0, "files_fts MATCH ?")
             params.insert(0, fts_query)

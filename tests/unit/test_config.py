@@ -71,7 +71,7 @@ def test_defaults_fill_optional_sections() -> None:
     assert cfg.review_folder == "_Review"
     assert cfg.limits.confidence_threshold == 0.7
     assert cfg.folders == "as_unit"
-    assert cfg.mcp.read_only is False
+    assert cfg.mcp.read_only is True  # the MCP server only answers questions by default
 
 
 @pytest.mark.parametrize(

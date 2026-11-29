@@ -121,6 +121,10 @@ EN: dict[str, Entry] = {
     "settings.leaves.remote": (
         "Each file's name, details and up to {chars} characters of its text go to {host}."
     ),
+    "settings.leaves.ollama_cloud": (
+        "{model} is an Ollama cloud model: Ollama on this Mac sends each file's name, details "
+        "and up to {chars} characters of its text to ollama.com."
+    ),
     "settings.leaves.local": "Nothing leaves this Mac: the model runs here.",
     "settings.leaves.none": "Nothing leaves this Mac.",
     "settings.key.anthropic": "Anthropic API key",
@@ -633,6 +637,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.leaves.remote": (
         "O nome, os detalhes e até {chars} caracteres do texto de cada arquivo vão para {host}."
+    ),
+    "settings.leaves.ollama_cloud": (
+        "{model} é um modelo de nuvem do Ollama: o Ollama deste Mac envia o nome, os detalhes "
+        "e até {chars} caracteres do texto de cada arquivo para ollama.com."
     ),
     "settings.leaves.local": "Nada sai deste Mac: o modelo roda aqui.",
     "settings.leaves.none": "Nada sai deste Mac.",

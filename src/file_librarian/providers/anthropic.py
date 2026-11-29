@@ -36,7 +36,12 @@ from pydantic import ValidationError
 from file_librarian import credentials
 from file_librarian.config import ProviderConfig
 from file_librarian.models import Attachment, Classification, FileContext, Rules
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import (
+    MAX_OUTPUT_TOKENS,
+    FatalProviderError,
+    ProviderError,
+    Usage,
+)
 from file_librarian.providers.prompt import (
     normalize_answer,
     response_schema,
@@ -47,7 +52,7 @@ from file_librarian.providers.prompt import (
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Models that accept server-side `fallbacks: "default"`.
 FALLBACK_MODELS = ("claude-opus-5", "claude-fable-5", "claude-mythos-5", "claude-sonnet-5-5")
-MAX_TOKENS = 4096  # thinking is always on for current models; leave it room
+MAX_TOKENS = MAX_OUTPUT_TOKENS  # thinking is always on for current models; leave it room
 
 # US$ per million input / output tokens (Anthropic list prices, 2026-11).
 PRICES: dict[str, tuple[float, float]] = {
@@ -137,10 +142,13 @@ class AnthropicProvider:
             ) from exc
         except anthropic.NotFoundError as exc:
             raise FatalProviderError(f"model {cfg.model!r} was not found") from exc
+        except anthropic.APITimeoutError as exc:
+            raise ProviderError(
+                f"temporary API error: {type(exc).__name__}", retryable=True, timed_out=True
+            ) from exc
         except (
             anthropic.RateLimitError,
             anthropic.InternalServerError,
-            anthropic.APITimeoutError,
             anthropic.APIConnectionError,
         ) as exc:
             raise ProviderError(
