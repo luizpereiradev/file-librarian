@@ -13,7 +13,10 @@ Wraps any ``Provider`` with what the provider itself should not decide:
   answers;
 - the estimated cost of what was actually billed is tracked, and once it
   reaches ``limits.max_cost_usd_per_run`` the remaining files are deferred to
-  the next run (not counted as failures). A provider whose prices are not
+  the next run (not counted as failures). The cap is checked before every
+  attempt, retries included, and a call that timed out without reporting its
+  usage counts at an estimate (its prompt's length and ``MAX_OUTPUT_TOKENS``),
+  since it may have been billed anyway. A provider whose prices are not
   known (``prices_known`` false: an ``openai-compat`` server with no prices
   configured) makes the cost unknown rather than zero;
 - a ``visual`` context (``vision.enabled``: an image or a scanned PDF) gets
@@ -41,8 +44,11 @@ description; its tags are words of the file's name. A sensitive file among
 them stays in place like any other.
 
 ``correction_examples`` picks the corrections sent along as examples: the
-most recent ``provider.max_examples`` still in effect, never from a sensitive
-file or one matching ``never_send``.
+most recent ``provider.max_examples`` category corrections still in effect,
+never from a sensitive file or one matching ``never_send``. An example carries
+the file's kind and extension and the categories before and after, nothing
+the file or the model wrote: it goes into the system prompt of every later
+classification, where a hostile file's description must never reach.
 """
 
 from __future__ import annotations
@@ -71,12 +77,18 @@ from file_librarian.models import (
     Rules,
 )
 from file_librarian.privacy import scrubber
-from file_librarian.providers.base import FatalProviderError, Provider, ProviderError, Usage
+from file_librarian.providers.base import (
+    MAX_OUTPUT_TOKENS,
+    FatalProviderError,
+    Provider,
+    ProviderError,
+    Usage,
+)
+from file_librarian.providers.prompt import system_prompt, user_message
 from file_librarian.sensitive import sensitive_name, withheld_by_config
 
 CACHE_DAYS = 7
-PROMPT_VERSION = "8"  # bump when the prompt or answer schema changes, to invalidate the cache
-EXAMPLE_DESCRIPTION_CHARS = 200
+PROMPT_VERSION = "9"  # bump when the prompt or answer schema changes, to invalidate the cache
 
 
 class AnswerCache(Protocol):
@@ -98,10 +110,7 @@ def rules_key(provider: Provider, rules: Rules, config: Config) -> str:
         "language": rules.language,
         "date_order": rules.date_order,
         "categories": [[c.name, c.hint] for c in rules.categories],
-        "examples": [
-            [e.field, e.old_value, e.new_value, e.extension, e.is_unit, e.description]
-            for e in rules.examples
-        ],
+        "examples": [[e.old_value, e.new_value, e.extension, e.is_unit] for e in rules.examples],
     }
     if p.base_url is not None:
         # Two servers can serve models with the same name; their answers differ.
@@ -160,11 +169,13 @@ def wants_attachment(ctx: FileContext, provider: Provider, config: Config) -> bo
 
 
 def correction_examples(rows: Iterable[CorrectionRow], config: Config) -> tuple[Correction, ...]:
-    """The newest corrections to send as examples, at most ``provider.max_examples``.
+    """The newest category corrections to send as examples, at most
+    ``provider.max_examples``.
 
     A file whose name is sensitive or matches ``never_send``, under its original
     or its current name, is never used: its content was withheld, and so is
-    what was learned from it.
+    what was learned from it. Name corrections are never sent: both names are
+    text from the file or the model.
     """
     limit = config.provider.max_examples
     chosen: list[Correction] = []
@@ -172,6 +183,8 @@ def correction_examples(rows: Iterable[CorrectionRow], config: Config) -> tuple[
     for row in rows:
         if len(chosen) >= limit:
             break
+        if row.field != "category":
+            continue
         # One run that fixed many files the same way ("accept all" in the interface)
         # teaches one thing: one example, not a window full of it. Keyed once the
         # row may be sent, so a withheld one never hides the rest of its batch.
@@ -179,25 +192,20 @@ def correction_examples(rows: Iterable[CorrectionRow], config: Config) -> tuple[
         if row.run_id is not None and same in batches:
             continue
         names = {row.original_name, row.current_name}
-        if row.field == "name" and row.old_value:
-            names.add(row.old_value)
         if any(
             sensitive_name(n, config.sensitive.allow_names)
             or withheld_by_config(n, config.never_send)
             for n in names
         ):
             continue
-        description = (row.description or "")[:EXAMPLE_DESCRIPTION_CHARS] or None
         if row.run_id is not None:
             batches.add(same)
         chosen.append(
             Correction(
-                field="name" if row.field == "name" else "category",
                 old_value=row.old_value,
                 new_value=row.new_value,
                 extension=row.extension,
                 is_unit=row.is_unit,
-                description=description,
             )
         )
     return tuple(chosen)
@@ -270,6 +278,9 @@ def classify_all(
                 key = answer_key(ctx, text_key, config, vision=False) if cache is not None else ""
         error = "not classified"
         for attempt in range(settings.max_retries + 1):
+            if attempt and cap is not None and result.cost_usd >= cap:
+                result.deferred.append(ctx)  # the retries spent the cap: next run
+                break
             if last_call is not None:
                 wait = interval - (clock() - last_call)
                 if wait > 0:
@@ -283,6 +294,8 @@ def classify_all(
                 exc.spent = result.run_cost  # type: ignore[attr-defined]
                 raise
             except ProviderError as exc:
+                if exc.timed_out:
+                    timed_out_usage(provider, sent, rules)
                 _bill(result, provider)
                 error = f"classification failed: {exc}"[:500]
                 if exc.retryable and attempt < settings.max_retries:
@@ -351,6 +364,25 @@ def rule_decisions(
         )
         decided.append(Decision(ctx, answer, by_rule=True))
     return decided, rest
+
+
+CHARS_PER_TOKEN = 3
+"""For an estimate only: fewer characters per token than most text has, so more tokens."""
+ATTACHMENT_TOKENS = 1600
+"""For an estimate only: about what a downscaled image or a page costs."""
+
+
+def timed_out_usage(provider: Provider, sent: FileContext, rules: Rules) -> None:
+    """A call that timed out reported nothing, but may have been billed: count it as
+    its whole prompt in and ``MAX_OUTPUT_TOKENS`` out, unless it reported more."""
+    usage = provider.last_usage
+    if usage.cost_usd is not None or usage.input_tokens or usage.output_tokens:
+        return
+    chars = len(system_prompt(rules)) + len(user_message(sent))
+    tokens = chars // CHARS_PER_TOKEN + 1
+    if sent.attachment is not None:
+        tokens += ATTACHMENT_TOKENS
+    provider.last_usage = Usage(tokens, MAX_OUTPUT_TOKENS, usage.models)
 
 
 def _bill(result: Classified, provider: Provider) -> None:

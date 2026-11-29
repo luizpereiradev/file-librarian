@@ -1074,18 +1074,22 @@ class Store:
         statuses: Sequence[FileStatus] = (),
         include_duplicates: bool = False,
         fields: FieldFilters | None = None,
+        exclude_sensitive: bool = False,
         limit: int,
     ) -> list[FileRow]:
         """Rows matching an FTS5 query and the filters; duplicates only if asked.
 
         With a query, best first (names weigh more than descriptions); without
         one, newest ``processed_at`` first. ``since`` is inclusive and ``until``
-        exclusive, both UTC ISO text like ``processed_at``. Filter values are
-        always bound as parameters.
+        exclusive, both UTC ISO text like ``processed_at``. ``exclude_sensitive``
+        leaves out the files left in place as sensitive. Filter values are always
+        bound as parameters.
         """
         where, params = _filter_clause(categories, extensions, since, until, statuses, fields)
         if not include_duplicates:
             where.append("f.duplicate_of IS NULL")
+        if exclude_sensitive:
+            where.append("f.status != 'sensitive'")
         if fts_query is not None:
             where.insert(0, "files_fts MATCH ?")
             params.insert(0, fts_query)

@@ -46,9 +46,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from typing import Literal
+from urllib.parse import unquote, urlsplit
 
 from file_librarian.models import Classification
-from file_librarian.sensitive import EMAIL_PATTERN, SECRET_PATTERNS
+from file_librarian.sensitive import EMAIL_PATTERN, SECRET_PATTERNS, find_secrets
 
 DescriptionsMode = Literal["redact", "verbatim"]
 
@@ -172,6 +173,72 @@ def scrub_answer(answer: Classification) -> Classification:
     if all(getattr(answer, k) == v for k, v in update.items()):
         return answer
     return answer.model_copy(update=update)
+
+
+# --- download URLs ----------------------------------------------------------------------
+
+TOKEN = "[token]"  # noqa: S105 - a marker, not a password
+# A path segment that reads like a key or a signed id, not like a name: 24 or more
+# characters of a token alphabet mixing digits, lower and upper case, or a long hex run.
+_TOKEN_RUN = re.compile(r"[A-Za-z0-9+=_~-]{24,}")
+_HEX_RUN = re.compile(r"\b[0-9a-fA-F]{32,}\b")
+WEB_SCHEMES = frozenset({"http", "https", "ftp"})
+
+
+def url_origin(url: str) -> str | None:
+    """``scheme://host`` of a download URL (the port too), never a user, path or query;
+    ``None`` for anything that is not a web address (``data:``, ``blob:``, a bad URL)."""
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in WEB_SCHEMES or not host:
+        return None
+    return f"{scheme}://{host}" + (f":{port}" if port else "")
+
+
+def safe_url(url: str) -> str | None:
+    """A download URL as flib passes it on and stores it (#audit M2).
+
+    The query and the fragment are dropped (that is where presigned links keep their
+    signature and tokens), and so are a user and password. The path is decoded,
+    segments that look like tokens become ``[token]``, and ``scrub`` replaces the
+    identifiers it knows (an e-mail address in the path). If a secret pattern still
+    matches, only ``scheme://host`` is left. ``None`` when it is not a web address.
+    """
+    origin = url_origin(url)
+    if origin is None:
+        return None
+    path = unquote(urlsplit(url.strip()).path)
+    path = _TOKEN_RUN.sub(_token, path)
+    path = _HEX_RUN.sub(TOKEN, path)
+    text = scrub(origin + path)
+    if find_secrets(text) or not text.startswith(origin):  # pragma: no cover - defensive
+        return origin
+    return text
+
+
+def _token(match: re.Match[str]) -> str:
+    run = match.group(0)
+    mixed = (
+        any(c.isdigit() for c in run)
+        and any(c.islower() for c in run)
+        and any(c.isupper() for c in run)
+    )
+    return TOKEN if mixed else run
+
+
+def safe_urls(urls: Iterable[str], *, origin_only: bool = False) -> tuple[str, ...]:
+    """``safe_url`` (or ``url_origin``) of each URL, each once, in order."""
+    kept: list[str] = []
+    for url in urls:
+        clean = url_origin(url) if origin_only else safe_url(url)
+        if clean is not None and clean not in kept:
+            kept.append(clean)
+    return tuple(kept)
 
 
 def scrubber(mode: DescriptionsMode) -> Callable[[Classification], Classification]:

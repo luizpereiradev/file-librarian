@@ -158,7 +158,7 @@ O servidor MCP é a interface de busca principal para quem usa assistentes de IA
 
 - **Escrita pelo mesmo caminho do pipeline.** `recategorize_file` e `undo` não mexem em arquivos diretamente: geram operações que passam pelo planejador e pelo executor. Valem as mesmas garantias da execução diária: nada é apagado, nada é sobrescrito, e tudo fica no diário e pode ser revertido.
 - **Destinos fechados.** `recategorize_file` só aceita categorias definidas na configuração e sanitiza o nome. O servidor não aceita caminhos arbitrários.
-- **Modo somente leitura opcional.** A opção `mcp.read_only: true` na configuração desliga as duas ferramentas de escrita.
+- **Somente leitura por padrão.** `mcp.read_only` é `true` a menos que a pessoa o mude para `false`; só então as duas ferramentas de escrita existem, marcadas como destrutivas, e o `undo` pede o número da execução ou o caminho (nunca "a última") e recusa execuções do `flib reprocess`.
 - **Descrições são dados, não instruções.** O texto indexado veio de arquivos baixados da internet e pode conter instruções maliciosas. As respostas são estruturadas e a documentação orienta o cliente a tratá-las como conteúdo não confiável.
 - **Sem conteúdo bruto.** O servidor devolve metadados e descrições, nunca o conteúdo do arquivo. Quem quiser ler o arquivo usa o caminho devolvido, com as permissões do próprio cliente.
 
@@ -410,7 +410,7 @@ O maior risco é a IA errar sem ninguém ver, e por isso a reversão e a pasta `
 | Custo inesperado na primeira execução em pasta grande | Teto de arquivos por execução, estimativa de custo no modo simulação e `flib init` com amostra |
 | Banco e disco fora de sincronia após mudanças manuais | `flib reconcile` e status `missing` |
 | Reversão incompleta depois de mudanças manuais | Conferência de hash antes de reverter e lista explícita do que foi pulado |
-| Assistente induzido a mover arquivos pelas ferramentas de escrita do MCP | Destino limitado às categorias configuradas, operações registradas no diário e reversíveis, modo somente leitura disponível |
+| Assistente induzido a mover arquivos pelas ferramentas de escrita do MCP | Somente leitura por padrão; com a escrita ativada, destino limitado às categorias configuradas, extensão mantida, operações no diário e reversíveis, e todo texto vindo de arquivos marcado como `untrusted` |
 | Permissões de privacidade do macOS bloqueando o acesso às pastas de entrada na execução agendada | `flib schedule` testa o acesso e orienta a liberar a permissão; sem acesso, a execução falha com mensagem clara e código de saída diferente de zero |
 | Pasta de entrada ou de destino dentro do iCloud Drive | Arquivos só na nuvem são pulados; movimentação entre volumes confere o hash antes de remover a origem |
 

@@ -87,7 +87,7 @@ class JsonClient:
         except urllib.error.URLError as exc:
             raise self._connection_error(exc.reason) from None
         except TimeoutError as exc:
-            raise ProviderError(f"{self.label} timed out", retryable=True) from exc
+            raise ProviderError(f"{self.label} timed out", retryable=True, timed_out=True) from exc
         except (HTTPException, OSError) as exc:
             raise ProviderError(
                 f"connection to {self.label} failed: {type(exc).__name__}", retryable=True
@@ -108,7 +108,7 @@ class JsonClient:
                 f"{self.label}'s TLS certificate could not be verified: {reason.verify_message}"
             )
         if isinstance(reason, TimeoutError):
-            return ProviderError(f"{self.label} timed out", retryable=True)
+            return ProviderError(f"{self.label} timed out", retryable=True, timed_out=True)
         return ProviderError(
             f"cannot reach {self.label} at {self.base_url}: {type(reason).__name__}"
             if isinstance(reason, BaseException)

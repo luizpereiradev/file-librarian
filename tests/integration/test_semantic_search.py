@@ -567,7 +567,7 @@ def test_mcp_semantic_flag(downloads: Path, fake_openai: FakeOpenAI) -> None:
     assert words == {"files": [], "semantic": False, "notice": None}
     meaning = mcp_search(cfg, query="bill", semantic=True)
     assert meaning["semantic"] is True and meaning["notice"] is None
-    assert meaning["files"][0]["original_name"] == "scan_0042.pdf"
+    assert meaning["files"][0]["untrusted"]["original_name"] == "scan_0042.pdf"
     assert meaning["files"][0]["source"] == "semantic"
     assert 0.25 < meaning["files"][0]["similarity"] < 1
     filtered = mcp_search(cfg, query="bill", semantic=True, categories=["Images"])
@@ -575,7 +575,7 @@ def test_mcp_semantic_flag(downloads: Path, fake_openai: FakeOpenAI) -> None:
     assert filtered["notice"] == "no close matches; try other words or semantic=false"
     lenient = config_for(downloads, fake_openai.url, min_similarity=0)
     kept = mcp_search(lenient, query="bill", semantic=True, categories=["Images"])
-    assert [f["original_name"] for f in kept["files"]] == ["IMG_4821.png"]
+    assert [f["untrusted"]["original_name"] for f in kept["files"]] == ["IMG_4821.png"]
     assert kept["notice"] is None
 
 
@@ -593,4 +593,4 @@ def test_mcp_follows_the_default_and_falls_back(downloads: Path, fake_openai: Fa
     result = mcp_search(gone, query="invoice")
     assert result["semantic"] is False
     assert result["notice"].startswith("semantic search unavailable")
-    assert [f["original_name"] for f in result["files"]] == ["scan_0042.pdf"]
+    assert [f["untrusted"]["original_name"] for f in result["files"]] == ["scan_0042.pdf"]

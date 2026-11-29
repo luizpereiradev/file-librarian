@@ -48,10 +48,11 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
   IA escreveu depois de lê-los, ou [por significado](daily-use.md#search-by-meaning-optional),
   se você ativar.
 - **Funciona com o Claude:** o `flib mcp` é um servidor MCP, para que o Claude
-  (ou qualquer cliente MCP) encontre arquivos para você, diga onde um arquivo
-  está e de onde veio e, se você não o deixar só para leitura, mova um arquivo
-  ou desfaça. Ele entrega ao assistente caminhos, metadados e as descrições da
-  IA, nunca o conteúdo dos arquivos. [Use pelo Claude](mcp.md) explica como
+  (ou qualquer cliente MCP) encontre arquivos para você e diga onde um arquivo
+  está e de onde veio. O assistente só pergunta: mover um arquivo ou desfazer
+  é algo que você ativa (`mcp.read_only: false`), com os riscos explicados.
+  Ele recebe caminhos, metadados e as descrições da IA, nunca o conteúdo dos
+  arquivos. [Use pelo Claude](mcp.md) explica como
   configurar.
 - **Extras para boletos e outros documentos:** quando um documento informa um
   valor ou uma data, o flib guarda isso, para você encontrá-lo por esses dados

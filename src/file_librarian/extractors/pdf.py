@@ -1,7 +1,11 @@
 """PDF text (RF-04, RF-27).
 
 Uses pypdf, a pure-Python parser. At most ``MAX_PAGES`` pages are read, and
-reading stops once ``max_chars`` are collected. A PDF that needs a password
+reading stops once ``max_chars`` are collected. pypdf caps what one stream may
+decompress (75 MB); on top of that, reading stops after ``TIME_BUDGET``
+seconds of text extraction, checked at every content operator pypdf visits
+(forms included), so a page built to be slow is cut short and the text read
+before it is kept. A PDF that needs a password
 raises ``ExtractionError``; a scanned PDF with no text layer returns ``None``
 (its first pages are then read with OCR on this Mac, ``extractors/ocr.py``,
 and with ``vision.enabled`` they may go to the model: ``extractors/visual.py``,
@@ -11,6 +15,7 @@ RF-26).
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -20,6 +25,13 @@ from file_librarian.extractors import register
 from file_librarian.extractors.base import ExtractionError
 
 MAX_PAGES = 20
+TIME_BUDGET = 10.0
+"""Seconds of text extraction per PDF."""
+
+
+class _OutOfTime(Exception):
+    pass
+
 
 # pypdf logs every quirk of malformed files as a warning; they are expected here.
 logging.getLogger("pypdf").setLevel(logging.ERROR)
@@ -35,8 +47,17 @@ class PdfExtractor:
                 raise ExtractionError("password-protected PDF")
             pieces: list[str] = []
             collected = 0
+            deadline = time.monotonic() + TIME_BUDGET
+
+            def in_time(*_args: object) -> None:
+                if time.monotonic() > deadline:
+                    raise _OutOfTime
+
             for page in reader.pages[:MAX_PAGES]:
-                text = page.extract_text() or ""
+                try:
+                    text = page.extract_text(visitor_operand_before=in_time) or ""
+                except _OutOfTime:
+                    break
                 pieces.append(text)
                 collected += len(text)
                 if collected >= max_chars:

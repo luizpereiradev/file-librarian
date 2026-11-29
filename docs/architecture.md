@@ -47,7 +47,13 @@ category not in the configuration, a malformed answer or a low confidence
 never becomes an action: the file goes to the review folder. Names are
 sanitized and destinations are always inside the configured category folders,
 which is also the defence against text inside a file trying to instruct the
-model.
+model. The same text reaches an assistant through the MCP server, which is
+read-only by default for that reason: an assistant can only change files when
+the user sets `mcp.read_only: false`, and then only through the same checked,
+journaled tools (see [The MCP server](#the-mcp-server)). Past corrections
+sent to the model carry no text from a file (`classifier.correction_examples`),
+so one hostile file cannot write the instructions later files are classified
+under.
 
 ## Safety guarantees
 
@@ -349,12 +355,23 @@ and without it the command explains how to enable it:
   interrupted journal first (`recover`) and fails at once if a run holds the
   lock. An idle server holds neither the lock nor the database, so the daily
   run is never blocked by an assistant left open.
-- `mcp.read_only: true` does not register the write tools at all.
+- `mcp.read_only` is `true` by default and then the write tools are not
+  registered at all; the server's instructions say it is read-only. With
+  `false`, `recategorize_file` and `undo` are annotated `destructive_hint`,
+  `undo` takes exactly one of `run_id` or `path` (never "the latest run") and
+  refuses runs with trigger `reprocess` (a reprocess or a description scrub,
+  undone in the terminal only), and a new name must keep the file's
+  extension. `flib mcp` says the mode on stderr when it starts.
 - Results are metadata and model-written descriptions (scrubbed of
   identifiers by the classifier, see `privacy.py`), never file content.
-  Rows with status `sensitive` have description, tags and download origin
-  withheld. Paths must be absolute and must be in the index; the server
-  tells the client that names and descriptions are untrusted data.
+  Every value that came from a file or from the model (paths and names,
+  descriptions, tags, document fields, suggested categories, name-choice
+  reasons, download hosts, history paths, group names of a sum) is under an
+  `untrusted` key; the instructions list them and say they are data. Of the
+  download origin only host names are given. Files with status `sensitive`
+  are never listed (`search_files` filters them in SQL) and `get_file`
+  refuses them; `get_stats` counts them. Paths must be absolute and must be
+  in the index.
 
 ## The interface (`flib ui`)
 

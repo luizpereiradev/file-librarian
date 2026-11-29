@@ -36,8 +36,12 @@ dele depende do provedor e de dois recursos opcionais.
 
 **Para cada arquivo classificado**, o provedor recebe:
 
-- o nome, a extensão, o tamanho, a data do download e a URL de onde ele foi
-  baixado;
+- o nome, a extensão, o tamanho, a data do download e o endereço de onde
+  ele foi baixado, sem a parte depois de `?` ou `#`, sem nome de usuário, e
+  com o que no caminho parecer um token ou um identificador substituído
+  (`[token]`, `[email]`...): um link de download pré-assinado é uma chave
+  para o próprio arquivo. Para um arquivo que casa com `never_send`, só o
+  site (`https://banco.example`);
 - no máximo `provider.max_chars_per_file` caracteres do texto (4.000 por
   padrão) ou, no caso de uma pasta, os nomes de até 100 arquivos dentro dela.
   Num e-mail, esse texto começa com o assunto, a data, os nomes de
@@ -57,20 +61,22 @@ dele depende do provedor e de dois recursos opcionais.
   quando o OCR encontrou pouco ou nenhum texto. A detecção de segredos lê
   texto, não pixels, então o que o OCR não conseguiu ler vai como está.
   Mantenha esses arquivos de fora com `never_send`;
-- suas correções mais recentes (no máximo `provider.max_examples`): para
-  cada uma, a extensão do arquivo corrigido, a descrição que o provedor
-  escreveu para ele antes e a categoria ou o nome antes e depois. Nunca
-  conteúdo de arquivo, e nunca de arquivos que casam com `never_send` ou
-  marcados como sensíveis.
+- suas correções de categoria mais recentes (no máximo
+  `provider.max_examples`): para cada uma, se era um arquivo ou uma pasta, a
+  extensão e a categoria antes e depois. Nunca uma descrição, um nome ou
+  qualquer outra coisa que veio do arquivo ou da IA que o leu (um arquivo não
+  pode escrever as instruções com que todos os arquivos seguintes são
+  classificados), e nunca de arquivos que casam com `never_send` ou marcados
+  como sensíveis.
 
 **Para onde vai, por provedor:**
 
 | Provedor | Recebe o que está acima | Imagens (com vision) | Páginas de PDF escaneado (com vision) |
 | --- | --- | --- | --- |
 | `anthropic` | a API da Anthropic | sim | sim |
-| `claude-code` | a Anthropic, pela CLI `claude` | nunca | nunca |
+| `claude-code` | a Anthropic, pela CLI `claude` (o texto pela entrada dela e por um arquivo que só você pode ler, nunca pela linha de comando, que outras contas do Mac conseguem ver) | nunca | nunca |
 | `openai-compat` | o servidor em `provider.base_url` | só com `provider.vision: true` | nunca |
-| `ollama` | o modelo neste Mac (nada sai dele), a menos que `base_url` aponte para outro lugar | só com `provider.vision: true` | nunca |
+| `ollama` | o modelo neste Mac (nada sai dele), a menos que `base_url` aponte para outro lugar ou o modelo seja um modelo de nuvem do Ollama (`gpt-oss:120b-cloud`, `…:cloud`): o Ollama envia esses para ollama.com | só com `provider.vision: true` | nunca |
 
 O reconhecimento de texto (OCR) não está nesta tabela porque nunca sai do seu
 Mac: o macOS lê o texto localmente, e só esse texto segue adiante, como
@@ -83,23 +89,28 @@ descrito acima.
   descrições do índice (nunca conteúdo, nunca um arquivo sensível ou de
   `never_send`) e suas buscas por significado para
   `search.semantic.base_url`: por padrão, o Ollama neste Mac, então nada sai
-  dele a menos que você aponte para outro lugar.
-- O [servidor MCP](mcp.md) dá a um assistente só o que o `flib search`
-  mostraria a você, nunca conteúdo de arquivo. O que o assistente faz com
-  isso é com ele: um assistente na nuvem, como o Claude, envia isso ao
-  provedor dele como qualquer outra coisa da conversa.
+  dele a menos que você aponte para outro lugar (ou escolha um modelo de
+  embeddings de nuvem).
+- O [servidor MCP](mcp.md) só responde às perguntas de um assistente, a menos
+  que você o deixe mudar arquivos (`mcp.read_only: false`). Ele entrega
+  nomes, categorias, descrições, tags e os campos que a IA leu, nunca
+  conteúdo de arquivo, nunca um arquivo sensível e, do endereço de download,
+  só o site. O que o assistente faz com isso é com ele: um assistente na
+  nuvem, como o Claude, envia isso ao provedor dele como qualquer outra coisa
+  da conversa.
 
 `flib check-config` e `flib doctor` dizem `fully local: yes`, ou listam o que
 sai do Mac e para onde (o pedido de classificação com `anthropic`,
-`claude-code` ou um servidor remoto; o texto do índice com embeddings
-remotos).
+`claude-code`, um servidor remoto ou um modelo de nuvem do Ollama; o texto do
+índice com embeddings remotos ou de nuvem).
 
 ## Arquivos sensíveis e `never_send` { #sensitive-files-and-never_send }
 
 Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
 
 - **Que casam com `never_send`:** só os metadados acima são enviados, nunca o
-  conteúdo. Adicione `"*.eml"` para que mensagens de e-mail enviem só os
+  conteúdo, e do endereço de download só o site. Uma pasta movida como um item
+  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Adicione `"*.eml"` para que mensagens de e-mail enviem só os
   metadados.
 - **Nomes de credenciais (`id_rsa`, `*.pem`…) ou segredos encontrados no
   conteúdo:** nada é enviado, o arquivo fica onde está e o índice registra só
@@ -110,7 +121,15 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   `mot(s) de passe`, `Passwort`/`Passwörter`, `recovery code(s)`,
   `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
   `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
-  `access token`, `refresh token`, `secret key`. Arquivos de cliente OAuth
+  `access token`, `refresh token`, `secret key`. Uma pasta conta pelo próprio
+  nome e por todos os nomes dentro dela (não só os 100 que seriam enviados), e
+  um arquivo compactado por todos os nomes da lista dele: um `.zip` com
+  `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
+  ficaria. No conteúdo, uma senha escrita como `password: …`, `senha do
+  banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` ou `PIN: 1234` conta (`pass` e `PIN` só no começo de
+  uma linha e seguidos de `:` ou `=`, porque um cartão de embarque, o
+  "boarding pass", não é uma senha). Arquivos de cliente OAuth
   com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
   `token.json`, `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` e
   `*.tfvars` contam como nomes de credenciais, e um segredo sob uma chave
@@ -181,7 +200,8 @@ podem ser limpas sem perguntar à IA de novo, sem custo:
 `flib reprocess --scrub-descriptions` (`--simulate` para ver antes quais
 arquivos). Ele também limpa o cache de classificação, remove os embeddings dos
 arquivos que alterou (a próxima execução os gera de novo) e é desfeito pelo
-`flib undo`; até você desfazer, o diário de desfazer no índice guarda o texto
+`flib undo` no terminal (o servidor MCP se recusa a desfazê-lo); até você
+desfazer, o diário de desfazer no índice guarda o texto
 antigo, que não aparece em lugar nenhum. O `flib doctor` nunca inclui
 descrições nem tags.
 
@@ -195,7 +215,9 @@ um que olhe sua tela e as notificações aparecem na tela de bloqueio.
 flib init --local
 ```
 
-configura o flib para que nenhum arquivo, nome ou busca saia do seu Mac:
+configura o flib para que nenhum arquivo, nome ou busca saia do seu Mac (ele
+usa os dois modelos abaixo, nunca um modelo de nuvem do Ollama; se você
+escolher um depois, o `flib check-config` diz que ele sai):
 
 | O quê | Onde roda |
 | --- | --- |

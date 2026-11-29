@@ -19,7 +19,12 @@ from file_librarian.config import ProviderConfig
 from file_librarian.models import Attachment, CategoryRule, FileContext, Rules
 from file_librarian.providers import Provider, get_provider, http
 from file_librarian.providers import ollama as ollama_module
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import (
+    MAX_OUTPUT_TOKENS,
+    FatalProviderError,
+    ProviderError,
+    Usage,
+)
 from file_librarian.providers.ollama import OllamaProvider, has_model, installed_models
 from file_librarian.providers.openai_compat import OpenAICompatProvider
 from tests.conftest import NetworkBlockedError
@@ -79,7 +84,8 @@ def test_json_schema_request_and_answer(fake_openai: FakeOpenAI) -> None:
     assert seen.headers["User-Agent"].startswith("file-librarian/")
     body = seen.body
     assert body["model"] == "test-model"
-    assert "temperature" not in body and "max_tokens" not in body
+    assert "temperature" not in body
+    assert body["max_tokens"] == MAX_OUTPUT_TOKENS  # the answer is capped
     fmt = body["response_format"]
     assert fmt["type"] == "json_schema" and fmt["json_schema"]["strict"] is True
     enum = fmt["json_schema"]["schema"]["properties"]["category"]["enum"]
@@ -283,6 +289,7 @@ def test_timeout_is_retryable(fake_openai: FakeOpenAI) -> None:
     with pytest.raises(ProviderError, match="timed out") as info:
         compat(fake_openai, timeout_seconds=0.1).classify(CTX, RULES)
     assert info.value.retryable
+    assert info.value.timed_out  # counted at an estimate: it may have been billed
 
 
 def test_unreachable_server_is_retryable(loopback_network: None) -> None:
@@ -480,3 +487,20 @@ def test_a_model_list_that_is_not_one(fake_openai: FakeOpenAI) -> None:
 )
 def test_has_model(model: str, expected: bool) -> None:
     assert has_model(["llama3.2:latest", "qwen3:8b"], model) is expected
+
+
+# --- the answer cap (security audit, L4) ----------------------------------------------
+
+
+def test_a_server_that_wants_max_completion_tokens_gets_it(fake_openai: FakeOpenAI) -> None:
+    rejected = error(400, "Unsupported parameter: 'max_tokens'; use 'max_completion_tokens'")
+    fake_openai.script(rejected, completion(GOOD), completion(GOOD))
+    provider = compat(fake_openai)
+    assert provider.classify(CTX, RULES).category == "Finance"
+    first, second = fake_openai.requests
+    assert first.body["max_tokens"] == MAX_OUTPUT_TOKENS
+    assert "max_tokens" not in second.body
+    assert second.body["max_completion_tokens"] == MAX_OUTPUT_TOKENS
+    assert second.body["response_format"]["type"] == "json_schema"  # not a format problem
+    provider.classify(CTX, RULES)
+    assert fake_openai.requests[2].body["max_completion_tokens"] == MAX_OUTPUT_TOKENS

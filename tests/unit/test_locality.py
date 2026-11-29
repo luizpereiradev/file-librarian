@@ -11,7 +11,10 @@ from typer.testing import CliRunner
 from file_librarian import locality
 from file_librarian.cli import app
 from file_librarian.doctor import Options, build_report
+from file_librarian.embeddings import Embedder
 from file_librarian.providers import ollama
+from file_librarian.providers.ollama import OllamaProvider
+from file_librarian.ui import settings
 from tests._helpers import fake_config, write_config
 
 LOCAL_SEARCH = {"semantic": {"enabled": True, "model": "embeddinggemma"}}
@@ -87,3 +90,48 @@ def test_check_config_and_doctor_say_it(
     assert "leaves this Mac: file names, metadata and text excerpts to classify" in result.stdout
     report = build_report(Options(config_path=remote, run_logs=0))
     assert "fully local: no" in report and "to the Anthropic API" in report
+
+
+# --- Ollama cloud models (security audit, M5) -----------------------------------------
+
+
+@pytest.mark.parametrize("model", ["gpt-oss:120b-cloud", "glm-4.6:cloud", "Qwen3-Coder:480B-Cloud"])
+def test_an_ollama_cloud_model_is_not_local(model: str) -> None:
+    config = fake_config(provider={"name": "ollama", "model": model}, search=LOCAL_SEARCH)
+    [leaves] = locality.what_leaves(config)
+    assert leaves.where.startswith("ollama.com") and "text excerpts" in leaves.what
+    assert locality.summary_lines(config)[0] == "fully local: no"
+    assert OllamaProvider(config.provider).local is False  # rate limits, unknown cost
+    compat = fake_config(
+        provider={"name": "openai-compat", "model": model, "base_url": "http://localhost:11434/v1"}
+    )
+    assert locality.what_leaves(compat)[0].where.startswith("ollama.com")
+
+
+def test_local_models_named_like_clouds_stay_local() -> None:
+    for model in ("cloudy-llama", "llama3.2", "cloud:7b"):
+        config = fake_config(provider={"name": "ollama", "model": model}, search=LOCAL_SEARCH)
+        assert locality.what_leaves(config) == [], model
+
+
+def test_cloud_embeddings_leave_too() -> None:
+    search = {"semantic": {"enabled": True, "model": "embeddings-cloud"}}
+    config = fake_config(provider={"name": "ollama", "model": "m"}, search=search)
+    [leaves] = locality.what_leaves(config)
+    assert leaves.where.startswith("ollama.com") and "search queries" in leaves.what
+    assert Embedder(config.search.semantic).local is False
+
+
+def test_check_config_and_settings_warn_about_a_cloud_model(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ollama, "check", lambda _cfg: (True, "ok"))
+    path = write_config(tmp_path, downloads, "{name: ollama, model: gpt-oss:120b-cloud}")
+    result = CliRunner().invoke(app, ["check-config", "-c", str(path)])
+    assert result.exit_code == 0, result.output
+    assert "  fully local: no" in result.stdout
+    assert "is an Ollama cloud model" in result.stderr
+    assert "base_url: http://127.0.0.1:11434/v1 (a remote server)" in result.stdout
+    config = fake_config(downloads, provider={"name": "ollama", "model": "gpt-oss:120b-cloud"})
+    assert "ollama.com" in str(settings.leaves(config))
+    assert "Nothing leaves" not in str(settings.leaves(config))

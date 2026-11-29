@@ -71,14 +71,21 @@ def test_classifies_through_the_cli_with_only_safe_flags(
     assert flags["--model"] == "claude-haiku-5-5"
     assert flags["--effort"] == "medium"
     assert flags["--tools"] == ""
+    assert flags["--disallowedTools"] == "mcp__*"
+    assert flags["--setting-sources"] == "user"
     assert flags["--permission-mode"] == "dontAsk"
     for flag in ("--strict-mcp-config", "--safe-mode", "--no-session-persistence"):
         assert flag in argv
     schema = json.loads(flags["--json-schema"])
     assert schema["properties"]["category"]["enum"] == ["Finance", "Other"]
     assert schema["properties"]["name_choice"]["enum"] == ["original", "proposed"]
-    assert "untrusted data" in flags["--system-prompt"]
-    assert "- name_choice:" in flags["--system-prompt"]
+    # The system prompt is in a file only this user can read, never on the command line.
+    assert "--system-prompt" not in argv
+    assert "untrusted data" in call["system_prompt"]
+    assert "- name_choice:" in call["system_prompt"]
+    assert call["system_prompt_mode"] == 0o600
+    assert Path(flags["--system-prompt-file"]).parent.resolve() == Path(call["cwd"]).resolve()
+    assert not Path(flags["--system-prompt-file"]).exists()  # removed with its folder
     # The file goes through stdin, never on the command line, in a delimited block.
     assert "<file_excerpt>" in call["stdin"]
     assert "Electricity invoice" in call["stdin"]

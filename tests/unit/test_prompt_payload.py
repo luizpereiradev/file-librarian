@@ -206,7 +206,7 @@ def test_answer_schema_is_pinned() -> None:
         ],
         "additionalProperties": False,
     }
-    assert PROMPT_VERSION == "8"
+    assert PROMPT_VERSION == "9"
 
 
 def test_field_instructions_are_pinned() -> None:

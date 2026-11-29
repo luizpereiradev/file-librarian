@@ -82,6 +82,10 @@ você definir `provider.command` com o caminho que ele encontrou no seu shell.
 Com o [Ollama](https://ollama.com) rodando no seu Mac, os arquivos são
 classificados por um modelo na sua própria máquina: nada sai dela, e não há
 chave nem conta a pagar.
+Menos os modelos de nuvem do Ollama (nomes que terminam em `:cloud` ou
+`-cloud`, como `gpt-oss:120b-cloud`): o Ollama do seu Mac responde por eles,
+mas envia cada pedido para ollama.com, então o flib os trata como remotos (o
+`flib check-config` avisa e diz `fully local: no`).
 
 ```yaml
 provider:

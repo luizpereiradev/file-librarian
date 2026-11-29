@@ -71,6 +71,7 @@ from xml.parsers.expat import ExpatError
 from file_librarian import config_edit, credentials, i18n, menubar, notifier, scheduler
 from file_librarian.config import (
     OLLAMA_BASE_URL,
+    OLLAMA_CLOUD_HOST,
     Category,
     Config,
     ConfigError,
@@ -78,10 +79,12 @@ from file_librarian.config import (
     ProviderConfig,
     ScheduleConfig,
     default_config_path,
+    is_cloud_model,
     is_loopback_url,
     is_within,
     parse_config,
     same_place,
+    stays_on_this_mac,
 )
 from file_librarian.config_edit import Append, Delete, Edit, EditError, Set
 from file_librarian.i18n import Msg, formats, t
@@ -662,6 +665,9 @@ def leaves(config: Config, name: str | None = None) -> Msg:
         return t("settings.leaves.claude_code", chars=chars)
     if name in ("ollama", "openai-compat"):
         url = p.base_url or (OLLAMA_BASE_URL if name == "ollama" else "")
+        model = p.model if name == p.name else ""
+        if is_loopback_url(url) and is_cloud_model(model):
+            return t("settings.leaves.ollama_cloud", chars=chars, model=model)
         if is_loopback_url(url):
             return t("settings.leaves.local")
         return t("settings.leaves.remote", chars=chars, host=host_of(url))
@@ -1327,7 +1333,11 @@ def _provider_section(view: _View, config: Config) -> Markup:
 
 def _reading_section(view: _View, config: Config) -> Markup:
     semantic = config.search.semantic
-    where = host_of(semantic.base_url)
+    where = (
+        OLLAMA_CLOUD_HOST
+        if is_loopback_url(semantic.base_url) and is_cloud_model(semantic.model)
+        else host_of(semantic.base_url)
+    )
     vision_help = t(
         "settings.reading.vision_help_claude"
         if config.provider.name == "claude-code"
@@ -1354,7 +1364,7 @@ def _reading_section(view: _View, config: Config) -> Markup:
                 t("settings.reading.semantic"),
                 view.checked("semantic", "1", semantic.enabled),
                 t("settings.reading.semantic_help_local")
-                if is_loopback_url(semantic.base_url)
+                if stays_on_this_mac(semantic.base_url, semantic.model)
                 else t("settings.reading.semantic_help", where=where),
             ),
         ),

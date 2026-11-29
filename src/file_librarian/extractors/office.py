@@ -4,8 +4,11 @@ OOXML files are ZIP archives of XML parts, so the standard library is enough:
 no third-party parser touches untrusted Office files. Defences:
 
 - only named XML parts are read, never extracted to disk;
-- each part is streamed with a hard cap on decompressed bytes (zip bombs);
-- a part declaring a DTD is refused (entity expansion);
+- each part is streamed with a hard cap on decompressed bytes, and the whole
+  document with another (``MAX_PART_BYTES``, ``MAX_TOTAL_BYTES``: zip bombs);
+- a part declaring a DTD is refused by the XML parser itself, wherever the
+  declaration is and in whatever encoding (a doctype handler that raises:
+  no entity is ever declared, so none is expanded);
 - reading stops as soon as ``max_chars`` of text are collected.
 
 Password-protected Office files are not ZIP archives at all; they raise
@@ -20,16 +23,21 @@ import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import NoReturn
 from xml.etree.ElementTree import Element, ParseError, XMLPullParser
+from xml.parsers import expat
 
 from file_librarian.extractors import register
 from file_librarian.extractors.base import ExtractionError
 
 MAX_PART_BYTES = 32 * 1024 * 1024
+MAX_TOTAL_BYTES = 64 * 1024 * 1024
+"""Decompressed bytes read from one document, all its parts together."""
 # What a damaged or truncated OOXML file raises while we stream it.
 # NotImplementedError: zipfile's answer to a corrupted version or compression field.
 _DAMAGED = (
     ParseError,
+    expat.ExpatError,
     zipfile.BadZipFile,
     zlib.error,
     EOFError,
@@ -53,26 +61,52 @@ def _elements(parser: XMLPullParser[Element]) -> Iterator[Element]:
             yield item
 
 
+class _Bytes:
+    """What is left of ``MAX_TOTAL_BYTES`` for one document."""
+
+    def __init__(self) -> None:
+        self.left = MAX_TOTAL_BYTES
+
+
+def _no_dtd(name: str) -> expat.XMLParserType:
+    """An expat parser that refuses a document type declaration wherever it is: after
+    a long comment, in UTF-16, anywhere expat finds one. Fed the same bytes as the
+    parser that collects the text, before it, so a DTD never reaches that one."""
+    guard = expat.ParserCreate()
+
+    def refuse(*_args: object) -> NoReturn:
+        raise ExtractionError(f"{name}: XML with a DTD is not allowed")
+
+    guard.StartDoctypeDeclHandler = refuse
+    guard.EntityDeclHandler = refuse
+    return guard
+
+
 def _part_text(
-    zf: zipfile.ZipFile, name: str, text_tags: set[str], break_tags: set[str], budget: int
+    zf: zipfile.ZipFile,
+    name: str,
+    text_tags: set[str],
+    break_tags: set[str],
+    budget: int,
+    spent: _Bytes | None = None,
 ) -> str:
     """Collect text from one XML part, streaming, until ``budget`` characters."""
     parser: XMLPullParser[Element] = XMLPullParser(events=("end",))
+    guard = _no_dtd(name)
+    spent = spent or _Bytes()
     pieces: list[str] = []
     collected = 0
     read = 0
     with zf.open(name) as fh:
-        first = True
         while collected < budget:
             chunk = fh.read(_CHUNK)
             if not chunk:
                 break
-            if first and b"<!DOCTYPE" in chunk[:4096].upper():
-                raise ExtractionError(f"{name}: XML with a DTD is not allowed")
-            first = False
             read += len(chunk)
-            if read > MAX_PART_BYTES:
+            spent.left -= len(chunk)
+            if read > MAX_PART_BYTES or spent.left < 0:
                 break
+            guard.Parse(chunk, False)
             parser.feed(chunk)
             for elem in _elements(parser):
                 tag = _local(elem.tag)
@@ -94,11 +128,12 @@ def _collect(
 ) -> str | None:
     out: list[str] = []
     remaining = max_chars
+    spent = _Bytes()
     for name in parts:
-        if remaining <= 0:
+        if remaining <= 0 or spent.left <= 0:
             break
         try:
-            text = _part_text(zf, name, text_tags, break_tags, remaining)
+            text = _part_text(zf, name, text_tags, break_tags, remaining, spent)
         except KeyError:
             continue
         out.append(text)
@@ -178,8 +213,7 @@ def _sheet_names(zf: zipfile.ZipFile) -> list[str]:
     parser: XMLPullParser[Element] = XMLPullParser(events=("start",))
     with zf.open("xl/workbook.xml") as fh:
         data = fh.read(MAX_PART_BYTES)
-    if b"<!DOCTYPE" in data[:4096].upper():
-        raise ExtractionError("workbook XML with a DTD is not allowed")
+    _no_dtd("workbook XML").Parse(data, False)
     parser.feed(data)
     return [
         elem.attrib["name"]

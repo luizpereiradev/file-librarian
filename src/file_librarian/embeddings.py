@@ -47,7 +47,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from file_librarian import credentials
-from file_librarian.config import Config, SemanticConfig, is_loopback_url
+from file_librarian.config import Config, SemanticConfig, stays_on_this_mac
 from file_librarian.db.store import FileRow, Store
 from file_librarian.models import FileStatus
 from file_librarian.providers.base import ProviderError
@@ -76,7 +76,7 @@ class Embedder:
     ) -> None:
         self.model = config.model
         self.base_url = config.base_url
-        self.local = is_loopback_url(config.base_url)
+        self.local = stays_on_this_mac(config.base_url, config.model)
         self._http = JsonClient(
             config.base_url,
             label=self.label,

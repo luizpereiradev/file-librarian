@@ -35,8 +35,12 @@ leaves it depends on the provider and on two optional features.
 
 **For each file classified**, the provider receives:
 
-- its name, extension, size, download date and the URL it was downloaded
-  from;
+- its name, extension, size, download date and the address it was
+  downloaded from, without the part after `?` or `#`, without a user name,
+  and with anything in the path that looks like a token or an identifier
+  replaced (`[token]`, `[email]`...): a presigned download link is a key to
+  the file itself. For a file matching `never_send`, only the site
+  (`https://bank.example`);
 - at most `provider.max_chars_per_file` characters of its text (4,000 by
   default), or for a folder, the names of up to 100 files inside it. For an
   e-mail that text starts with its subject, date, the senders' and
@@ -55,19 +59,21 @@ leaves it depends on the provider and on two optional features.
   PDF with no text layer, its first `vision.max_pdf_pages` pages, when OCR
   found little or no text. Secret detection reads text, not pixels, so what
   OCR could not read goes as it is. Keep such files out with `never_send`;
-- your most recent corrections (at most `provider.max_examples`): for each,
-  the corrected file's extension, the description the provider wrote for it
-  earlier, and the category or name before and after. Never file content,
-  and never from files matching `never_send` or flagged sensitive.
+- your most recent category corrections (at most `provider.max_examples`):
+  for each, whether it was a file or a folder, its extension, and the
+  category before and after. Never a description, a name or anything else
+  that came from the file or from the AI reading it (a file must not be able
+  to write the instructions every later file is classified under), and never
+  from files matching `never_send` or flagged sensitive.
 
 **Where it goes, by provider:**
 
 | Provider | Receives the above | Images (vision on) | Scanned PDF pages (vision on) |
 | --- | --- | --- | --- |
 | `anthropic` | Anthropic's API | yes | yes |
-| `claude-code` | Anthropic, through the `claude` CLI | never | never |
+| `claude-code` | Anthropic, through the `claude` CLI (the text through its input and a file only you can read, never its command line, which other accounts on the Mac can see) | never | never |
 | `openai-compat` | the server at `provider.base_url` | only with `provider.vision: true` | never |
-| `ollama` | the model on this Mac (nothing leaves it), unless `base_url` points elsewhere | only with `provider.vision: true` | never |
+| `ollama` | the model on this Mac (nothing leaves it), unless `base_url` points elsewhere or the model is an Ollama cloud model (`gpt-oss:120b-cloud`, `…:cloud`): Ollama sends those to ollama.com | only with `provider.vision: true` | never |
 
 Text recognition (OCR) is not in this table because it never leaves your
 Mac: macOS reads the text locally, and only that text goes on, as above.
@@ -78,22 +84,27 @@ Mac: macOS reads the text locally, and only that text goes on, as above.
   index's names, categories, tags and descriptions (never content, never a
   sensitive or `never_send` file) and your semantic queries to
   `search.semantic.base_url`: Ollama on this Mac by default, so nothing
-  leaves it unless you point it elsewhere.
-- The [MCP server](mcp.md) gives an assistant only what `flib
-  search` would show you, never file content. What the assistant does with
-  it is up to the assistant: a cloud assistant such as Claude sends it to its
-  provider like anything else in the conversation.
+  leaves it unless you point it elsewhere (or pick a cloud embedding model).
+- The [MCP server](mcp.md) only answers an assistant's questions, unless you
+  let it change files (`mcp.read_only: false`). It gives names, categories,
+  descriptions, tags and the fields the AI read, never file content, never a
+  sensitive file, and of the download address only the site. What the
+  assistant does with it is up to the assistant: a cloud assistant such as
+  Claude sends it to its provider like anything else in the conversation.
 
 `flib check-config` and `flib doctor` say `fully local: yes`, or list what
 leaves the Mac and where to (the classification request with `anthropic`,
-`claude-code` or a remote server; the index text with remote embeddings).
+`claude-code`, a remote server or an Ollama cloud model; the index text with
+remote or cloud embeddings).
 
 ## Sensitive files and `never_send`
 
 Two kinds of files are treated differently, with every provider:
 
 - **Matching `never_send`:** only the metadata above is sent, never the
-  content. Add `"*.eml"` to keep e-mail messages to their metadata.
+  content, and of the download address only the site. A folder moved as one
+  item that matches sends its name and size, not the names inside. Add
+  `"*.eml"` to keep e-mail messages to their metadata.
 - **Credential names (`id_rsa`, `*.pem`…) or secrets found in the content:**
   nothing at all is sent, the file stays where it is, and the index records
   only that it is sensitive, and why. Names that say they hold passwords or
@@ -102,7 +113,15 @@ Two kinds of files are treated differently, with every provider:
   `mot(s) de passe`, `Passwort`/`Passwörter`, `recovery code(s)`,
   `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
   `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
-  `access token`, `refresh token`, `secret key`. OAuth client files as the
+  `access token`, `refresh token`, `secret key`. A folder counts by its own
+  name and by every name inside it (not only the 100 that would be sent),
+  and an archive by every name in its list: a `.zip` holding `id_rsa`,
+  `.env` or `client_secret_….json` stays where it is like the folder would.
+  In the content, a password written as `password: …`, `senha do banco: …`,
+  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
+  `pass: …` or `PIN: 1234` counts (`pass` and `PIN` only at the start of a
+  line and followed by `:` or `=`, since a boarding pass is not a password).
+  OAuth client files as the
   cloud consoles name them (`client_secret_<id>.json`), `token.json`,
   `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as
   credential names, and a secret under a quoted key (`"client_secret":
@@ -169,8 +188,9 @@ the AI wrote (the instruction stays). Descriptions stored by an earlier
 version can be cleaned without asking the AI again, at no cost:
 `flib reprocess --scrub-descriptions` (`--simulate` to see which files first).
 It also cleans the classification cache, removes the embeddings of the files
-it changed (the next run makes them again) and is undone by `flib undo`; until
-you undo it, its undo journal in the index keeps the old text, shown nowhere.
+it changed (the next run makes them again) and is undone by `flib undo` in
+the terminal (the MCP server refuses to undo it); until you undo it, its undo
+journal in the index keeps the old text, shown nowhere.
 `flib doctor` never includes descriptions or tags.
 
 `flib status`, the menu bar item and the periodic notification name no file,
@@ -183,7 +203,9 @@ notifications show on the lock screen.
 flib init --local
 ```
 
-sets flib up so that no file, name or search ever leaves your Mac:
+sets flib up so that no file, name or search ever leaves your Mac (it uses
+the two models below, never an Ollama cloud model; if you pick one later,
+`flib check-config` says it leaves):
 
 | What | Where it runs |
 | --- | --- |

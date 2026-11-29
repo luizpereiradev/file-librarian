@@ -4,13 +4,22 @@ For each candidate this decides what, if anything, of its content goes to the
 provider:
 
 1. Folder units send only their name and a listing of entry names (and, for
-   ``.app`` bundles, the name and version from ``Info.plist``).
-2. Files matching ``never_send`` are classified from metadata only.
+   ``.app`` bundles, the name and version from ``Info.plist``). A unit is
+   sensitive when its own name is, or when any name inside it is (every
+   entry is checked, not only the ``UNIT_LISTING`` that are sent); a unit
+   matching ``never_send`` sends its metadata only, no listing.
+2. Files matching ``never_send`` are classified from metadata only. Of the
+   download origin they send ``scheme://host`` only. Every other file sends
+   its download URLs without query, fragment or user, with token-like path
+   segments and identifiers replaced (``privacy.safe_url``): a presigned link
+   is a credential to the file itself.
 3. Otherwise the format's extractor reads up to ``SCAN_WINDOW`` characters.
    Files without an extractor that are small enough are read as text for the
    secret scan only; that text is never sent.
 4. With ``sensitive.detect_secrets``, a sensitive name or any secret found in
    that window marks the file ``sensitive``: nothing is sent and it stays put.
+   An archive whose list of names holds a sensitive name (``id_rsa``,
+   ``.env``, ``client_secret_*.json``) is sensitive like a folder holding one.
 5. What remains is cut to ``provider.max_chars_per_file`` for the provider.
    With ``ocr.enabled`` (the default), an image or a PDF with no text layer
    (scanned) is read on this Mac with macOS's text recognition first (see
@@ -44,15 +53,18 @@ from __future__ import annotations
 
 import os
 import plistlib
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
+from file_librarian.extractors.archive import ArchiveListing, Listing
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
 from file_librarian.models import BundleInfo, FileContext, FileMetadata, VisualKind
+from file_librarian.privacy import safe_urls
 from file_librarian.scanner import Candidate
 from file_librarian.sensitive import (
     find_secrets,
@@ -65,6 +77,8 @@ from file_librarian.sensitive import (
 SCAN_WINDOW = 256_000
 SNIFF_LIMIT = 1024 * 1024
 UNIT_LISTING = 100
+UNIT_CHECKED = 100_000
+"""Names inside a folder unit checked against the sensitive names."""
 
 
 def build_context_safely(
@@ -101,6 +115,7 @@ def build_context(
     ``never_send`` match under any of them counts as under the current one."""
     path = candidate.path
     known_as = (path.name, *also_named)
+    origin = download_origin(path)
     base = FileContext(
         path=path,
         sha256=candidate.sha256,
@@ -109,44 +124,43 @@ def build_context(
         mtime_ns=candidate.mtime_ns,
         inode=candidate.inode,
         downloaded=date.fromtimestamp(candidate.created) if candidate.created else None,
-        source_urls=download_origin(path),
+        source_urls=safe_urls(origin),
         is_unit=candidate.is_unit,
         input=candidate.input,
     )
     detect = config.sensitive.detect_secrets
     allow = config.sensitive.allow_names
 
-    if candidate.is_unit:
-        names, bundle = _unit_listing(path)
-        inside = next((n for n in names if sensitive_name(Path(n).name, allow)), None)
-        if detect and inside is not None:
-            reason = sensitive_reason(Path(inside).name, allow)
-            return replace(
-                base,
-                sensitive=True,
-                metadata=FileMetadata(
-                    sensitive=f"content: holds a file named like {reason}",
-                    sensitive_by="content",
-                ),
-            )
-        return replace(
-            base, text=_describe_unit(names, bundle, config), metadata=FileMetadata(bundle=bundle)
-        )
-
+    # The item's own name, a file's or a folder unit's, comes first.
     named = next((r for n in known_as if (r := sensitive_reason(n, allow))), None)
     if detect and named is not None:
         metadata = FileMetadata(sensitive=name_sensitive(named), sensitive_by="name")
         return replace(base, sensitive=True, metadata=metadata)
 
+    if candidate.is_unit and detect and (inside := _sensitive_inside(path, allow)) is not None:
+        return _holds(base, inside, allow)
     if any(withheld_by_config(n, config.never_send) for n in known_as):
-        return replace(base, metadata=FileMetadata(content="withheld (never_send)"))
+        return replace(
+            base,
+            source_urls=safe_urls(origin, origin_only=True),
+            metadata=FileMetadata(content="withheld (never_send)"),
+        )
+    if candidate.is_unit:
+        names, bundle = _unit_listing(path)
+        return replace(
+            base, text=_describe_unit(names, bundle, config), metadata=FileMetadata(bundle=bundle)
+        )
 
     error: str | None = None
     extractor = extractor_for(path)
     text: str | None = None
+    listing: Listing | None = None
     sendable = True
     try:
-        if extractor is not None:
+        if isinstance(extractor, ArchiveListing):
+            listing = extractor.listing(path)
+            text = None if listing is None else listing.text(SCAN_WINDOW)
+        elif extractor is not None:
             text = extractor.extract(path, SCAN_WINDOW)
         elif candidate.size_bytes <= SNIFF_LIMIT:
             text = _sniff_text(path)
@@ -158,6 +172,11 @@ def build_context(
     except Exception as exc:
         # This is the boundary that keeps one damaged file from stopping every run (RF-27).
         error = f"{type(exc).__name__}: {exc}"[:200]
+
+    if detect and listing is not None:
+        inside = next((n for n in listing.names if _sensitive_entry(n, allow)), None)
+        if inside is not None:
+            return _holds(base, inside, allow)
 
     recognized: ocr.Recognized | None = None
     ocr_error: str | None = None
@@ -231,6 +250,41 @@ def _sniff_text(path: Path) -> str | None:
     if b"\0" in raw[:8192]:
         return None
     return raw.decode("utf-8", errors="replace")
+
+
+def _sensitive_entry(name: str, allow: Sequence[str]) -> bool:
+    """An entry of a folder or an archive (``dir/sub/id_rsa``) named like a credential,
+    in any of the folders on its way too."""
+    return any(sensitive_name(part, allow) for part in Path(name).parts if part != "/")
+
+
+def _holds(base: FileContext, inside: str, allow: Sequence[str]) -> FileContext:
+    """``base`` as sensitive: a folder or archive holding an entry named like a secret."""
+    parts = reversed(Path(inside).parts)
+    reason = next((r for part in parts if (r := sensitive_reason(part, allow))), None)
+    return replace(
+        base,
+        sensitive=True,
+        metadata=FileMetadata(
+            sensitive=f"content: holds a file named like {reason or 'a credential file'}",
+            sensitive_by="content",
+        ),
+    )
+
+
+def _sensitive_inside(root: Path, allow: Sequence[str]) -> str | None:
+    """The first entry of a folder unit named like a credential, folders included, among
+    ``UNIT_CHECKED`` at most: every one, not only the ``UNIT_LISTING`` that are sent."""
+    seen = 0
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames.sort()
+        for name in [*dirnames, *sorted(filenames)]:
+            if sensitive_name(name, allow):
+                return str(Path(dirpath, name).relative_to(root))
+            seen += 1
+            if seen >= UNIT_CHECKED:
+                return None
+    return None
 
 
 def _unit_listing(root: Path) -> tuple[list[str], BundleInfo | None]:

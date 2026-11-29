@@ -122,6 +122,13 @@ def sensitive_reason(name: str, allow: Iterable[str] = ()) -> str | None:
     return None
 
 
+# Words for a password in the languages flib speaks and its neighbours', matched as
+# whole words only, never inside another one.
+_PASSWORD_WORDS = (
+    r"senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"  # noqa: S105
+    r"|mots?[ \t]+de[ \t]+passe"
+)
+
 # (kind, pattern) pairs. Public so the diagnostics report (doctor.py) redacts the same
 # secrets this module detects; callers report the kind, never the matched value.
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -148,12 +155,49 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
+        # Passwords named in other languages (#audit M4), anywhere on a line and with up
+        # to three words before the separator: "senha do banco: …", "contraseña: …",
+        # "mot de passe du compte = …". Never a link ("Redefinir senha: https://…").
+        "password or secret assignment",
+        re.compile(
+            r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])"
+            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*(?!https?://)['\"]?[^\s'\"#]{8,}"
+        ),
+    ),
+    (
+        # "pwd", "pass" and "pin" are words of their own too (a boarding pass, a map
+        # pin): only as the key of an assignment at the start of a line ("pwd = …",
+        # "DB_PASS=…", "- pass: …"), never inside a longer word (passport, compass).
+        "password or secret assignment",
+        re.compile(
+            r"(?im)^[ \t]*(?:export[ \t]+|[-*•][ \t]*)?(?:[\w.-]*[_.-])?(?:pwd|pass|pin)"
+            r"(?:[_.-][\w.-]*)?(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]*[:=][ \t]*(?!https?://)"
+            r"['\"]?[^\s'\"#]{8,}"
+        ),
+    ),
+    (
+        # A PIN is short: four to eight digits after "PIN:" at the start of a line.
+        "password or secret assignment",
+        re.compile(
+            r"(?im)^[ \t]*(?:[-*•][ \t]*)?(?:pin|nip)(?:[ \t]+[^\W\d_][\w-]*){0,2}"
+            r"[ \t]*[:=][ \t]*\d{4,8}(?![\w.,/-])"
+        ),
+    ),
+    (
         # The same keys as a quoted JSON or YAML key, anywhere on a line: a credentials
         # file is often one long line, which the assignment pattern above never matches.
         "password or secret in JSON",
         re.compile(
             r"(?i)[\"'][\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token"
-            r"|refresh[_-]?token|private[_-]?key)[\w.-]*[\"']\s*:\s*[\"'][^\"'\s]{8,}[\"']"
+            r"|refresh[_-]?token|private[_-]?key|" + _PASSWORD_WORDS + r")[\w.-]*[\"']"
+            r"\s*:\s*[\"'][^\"'\s]{8,}[\"']"
+        ),
+    ),
+    (
+        "password or secret in JSON",
+        re.compile(
+            r"(?i)[\"'](?:[\w.-]*[_.-])?(?:pwd|pass|pin)(?:[_.-][\w.-]*)?[\"']"
+            r"\s*:\s*[\"'](?:[^\"'\s]{8,}|\d{4,8})[\"']"
         ),
     ),
 )  # fmt: skip
@@ -176,7 +220,8 @@ def sensitive_name(name: str, allow: Iterable[str] = ()) -> bool:
 
 def find_secrets(text: str) -> list[str]:
     """Kinds of secrets found in ``text``, in a stable order, without the values."""
-    return [kind for kind, pattern in SECRET_PATTERNS if pattern.search(text)]
+    found = (kind for kind, pattern in SECRET_PATTERNS if pattern.search(text))
+    return list(dict.fromkeys(found))
 
 
 def withheld_by_config(name: str, never_send: Iterable[str]) -> bool:
