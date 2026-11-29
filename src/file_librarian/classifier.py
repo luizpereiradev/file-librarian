@@ -331,7 +331,7 @@ def classify_all(
     clean = scrubber(config.privacy.descriptions)
     streak: list[int] = []  # where in ``decisions`` the files failing in a row are
 
-    def ask(sent: FileContext) -> Classification | ProviderError | str | None:
+    def ask(sent: FileContext) -> Classification | ProviderError | str:
         """One file, with its retries: the answer, the provider's last error when it
         was retryable (throttled, or the server's or the file's), or why it failed
         (``_CapAfterFailure`` when its retries reached the cost cap)."""
