@@ -375,21 +375,67 @@ def _write(path: Path, old: bytes, text: str) -> None:
         raise Refused(t("settings.file.write_failed")) from exc
 
 
-def commit(snap: Snapshot, old: dict[str, Any], edits: list[Edit], running: Config) -> Saved:
-    """Make ``edits`` to the file: in the text, validated, backed up, written."""
+SECTION_OF = {
+    "schedule": "schedule",
+    "provider": "provider",
+    "vision": "reading",
+    "ocr": "reading",
+    "search": "reading",
+    "inputs": "inputs",
+    "duplicates": "inputs",
+    "categories": "categories",
+    "limits": "costs",
+    "summary": "reminders",
+    "due": "reminders",
+    "language": "language",
+}
+"""The section of the page a key of the file is set in: where its refusal is said."""
+
+
+class Unsaved(Refused):
+    """The file with the changes would be refused (its text could not be edited
+    exactly, the parser refuses a value, it names another database): nothing is
+    written. ``sections``: where the page says it."""
+
+    def __init__(self, text: str, sections: tuple[str, ...] = ("file",)) -> None:
+        super().__init__(text)
+        self.sections = sections
+
+
+@dataclass(frozen=True, slots=True)
+class Prepared:
+    """The file's new text and what it holds, checked, not yet written."""
+
+    text: str
+    raw: dict[str, Any]
+    config: Config
+
+
+def prepare(snap: Snapshot, edits: list[Edit], running: Config) -> Prepared:
+    """``edits`` made to the file's text, all of them at once and checked: the new text
+    must parse to the old data with exactly these changes (``config_edit.edit_text``),
+    and the parser must take it. Raises ``Unsaved``; writes nothing."""
     try:
         text = config_edit.edit_text(snap.text, edits)
     except EditError as exc:
-        raise Refused(t("settings.file.edit_failed", error=shown(str(exc)))) from exc
+        raise Unsaved(t("settings.file.edit_failed", error=shown(str(exc)))) from exc
     raw = config_edit.load(text)
     try:
         config = parse_config(raw)
     except ConfigError as exc:
-        raise Refused(t("settings.file.invalid", problem=invalid(exc))) from exc
+        keys = [str(where).split(".", 1)[0] for where, _ in exc.problems]
+        sections = tuple(dict.fromkeys(SECTION_OF.get(k, "file") for k in keys)) or ("file",)
+        raise Unsaved(t("settings.file.invalid", problem=invalid(exc)), sections) from exc
     if config.database != running.database:
-        raise Refused(OTHER_DATABASE)
-    _write(snap.path, snap.data, text)
-    return Saved(config, tuple(diff(old, raw, snap.config, config)))
+        raise Unsaved(OTHER_DATABASE)
+    return Prepared(text, raw, config)
+
+
+def commit(snap: Snapshot, old: dict[str, Any], edits: list[Edit], running: Config) -> Saved:
+    """Make ``edits`` to the file: in the text, validated, backed up, written."""
+    ready = prepare(snap, edits, running)
+    _write(snap.path, snap.data, ready.text)
+    return Saved(ready.config, tuple(diff(old, ready.raw, snap.config, ready.config)))
 
 
 # --- what changed ----------------------------------------------------------------------
@@ -705,21 +751,46 @@ def other_schedule(path: Path) -> Path | None:
 @dataclass(frozen=True, slots=True)
 class _View:
     """What one rendering needs: the file, the token, and the outcome of the last
-    change (shown in the section it came from, with what was typed on a refusal)."""
+    change. After a refused Save the page shows every field as it was typed (the
+    outcome keeps the form) and each problem in its section."""
 
     snap: Snapshot
     csrf: str
     outcome: Outcome | None
 
+    @property
+    def refused(self) -> bool:
+        """The last Save was refused: the fields show what was typed, not the file."""
+        return self.outcome is not None and self.outcome.error and bool(self.outcome.errors)
+
+    def value(self, name: str, default: str) -> str:
+        """A field's value: as typed when the Save was refused, else ``default``."""
+        if not self.refused or self.outcome is None:
+            return default
+        return next((v for k, v in self.outcome.form if k == name), "")
+
+    def checked(self, name: str, value: str, default: bool) -> bool:
+        """Whether a checkbox or radio is on: as typed after a refused Save."""
+        if not self.refused or self.outcome is None:
+            return default
+        return (name, value) in self.outcome.form
+
     def notice(self, key: str) -> Markup | None:
-        if self.outcome is None or self.outcome.anchor != key:
+        """What happened in section ``key``: an action's outcome, or a refused field."""
+        outcome = self.outcome
+        if outcome is None:
             return None
-        return outcome_notice(self.outcome, False, anchor=key)
+        problems = [text for anchor, text in outcome.errors if anchor == key]
+        if problems:
+            return join(*(message(text, error=True) for text in problems))
+        if outcome.anchor != key:
+            return None
+        return outcome_notice(outcome, False, anchor=key)
 
     def typed(self, key: str, **match: str) -> dict[str, str]:
-        """The values a refused form of section ``key`` had (``match``: which one)."""
+        """The values a refused action form of section ``key`` had (``match``: which)."""
         outcome = self.outcome
-        if outcome is None or not outcome.error or outcome.anchor != key:
+        if outcome is None or not outcome.error or outcome.anchor != key or outcome.errors:
             return {}
         values = dict(outcome.form)
         if any(values.get(k) != v for k, v in match.items()):
@@ -727,7 +798,17 @@ class _View:
         return values
 
 
+FORM_ID = "settings"
+"""The one form every value of the page belongs to; its Save writes them together."""
+
+
 def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone: bool) -> Page:
+    """Every setting in ONE form with ONE Save (in a bar that stays in view): what was
+    changed in any section is written together, or nothing is. Actions that are not
+    values (stop organizing a folder, organize another, remove a category, open the
+    file, restore) keep their own small forms and confirmations, after the main form:
+    forms cannot nest, so their buttons name their form (``form=``), and Enter in a
+    field submits the main form's only button, Save."""
     parts: list[Markup | None] = [
         el("h1", t("settings.title")),
         el("p", prose(t("settings.lead")), class_="lead"),
@@ -752,8 +833,10 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         class_="toc",
         aria_label=t("settings.toc"),
     )
-    sections = el(
-        "div",
+    main_form = el(
+        "form",
+        csrf_field(csrf),
+        el("input", type="hidden", name="pin", value=snap.pin),
         _schedule_section(view, config),
         _provider_section(view, config),
         _reading_section(view, config),
@@ -762,15 +845,58 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         _costs_section(view, config),
         _reminders_section(view, config),
         _language_section(view, config),
-        _file_section(view),
+        el(
+            "div",
+            el("p", t("settings.save_note"), class_="meta"),
+            el("button", t("settings.save_all"), type="submit", class_="primary"),
+            class_="save-bar",
+        ),
+        method="post",
+        action="/settings/save",
+        id=FORM_ID,
+        class_="settings-all",
     )
+    sections = el("div", main_form, _file_section(view), *_action_forms(view, config))
     parts.append(el("div", toc, sections, class_="settings-layout"))
     return HTTPStatus.OK, layout(t("settings.title"), "settings", join(parts), csrf)
+
+
+def _action_forms(view: _View, config: Config) -> list[Markup]:
+    """The small forms of the page's actions, outside the main form (forms cannot nest):
+    the buttons inside the sections name them with ``form=``."""
+    forms = [
+        el(
+            "form",
+            csrf_field(view.csrf),
+            el("input", type="hidden", name="pin", value=view.snap.pin),
+            el("input", type="hidden", name="category", value=category.name),
+            method="post",
+            action="/settings/category-remove",
+            id=f"remove-{i}",
+        )
+        for i, category in enumerate(config.categories)
+    ]
+    forms += [
+        el(
+            "form",
+            csrf_field(view.csrf),
+            el("input", type="hidden", name="pin", value=view.snap.pin),
+            el("input", type="hidden", name="folder", value=candidate.key),
+            method="post",
+            action="/settings/input-add",
+            id=f"add-{candidate.key}",
+        )
+        for candidate in candidates()
+        if folder_problem(candidate.path, config) is None  # only what the page offers
+    ]
+    return forms
 
 
 def outcome_notice(
     outcome: Outcome | None, gone: bool, *, anchor: str | None = None
 ) -> Markup | None:
+    """What the last change did. A refused Save: what was refused, each problem a link
+    to its section (where it is said again, by its field)."""
     if gone:
         return message(GONE)
     if outcome is None:
@@ -778,6 +904,15 @@ def outcome_notice(
     items = [
         el("li", el("strong", _text_of(item.name)), ": ", prose(item.text))
         for item in outcome.items
+    ]
+    items += [
+        el(
+            "li",
+            el("a", dict(SECTION_TITLES).get(key, key), href=f"#s-{key}"),
+            ": ",
+            prose(text) if isinstance(text, Msg) else prose(sentence(text)),
+        )
+        for key, text in outcome.errors
     ]
     restore = None
     if outcome.restore:
@@ -815,6 +950,8 @@ def _section(view: _View, key: str, *body: Markup | None) -> Markup:
 
 
 def _form(view: _View, section: str, *children: object, action: str = "/settings/save") -> Markup:
+    """An action's own form (stop organizing a folder): the section it comes from, the
+    file's pin, and what the action takes."""
     return el(
         "form",
         csrf_field(view.csrf),
@@ -845,68 +982,85 @@ def _help(text: str) -> Markup:
     return el("p", prose(text), class_="note")
 
 
-def _save(label: str | None = None) -> Markup:
-    return el("div", el("button", label or t("settings.save"), type="submit"), class_="buttons")
+def _fields(*children: object) -> Markup:
+    """A section's fields, in the page's one form."""
+    return el("div", *children, class_="settings-form")
 
 
 def _schedule_section(view: _View, config: Config) -> Markup:
     notes: list[Markup | None] = []
-    typed = view.typed("schedule")
-    try:
-        state = scheduler.status()
-    except scheduler.ScheduleError:
-        state = None
-        notes.append(message(t("settings.schedule.unreadable"), error=True))
-    current = "off"
-    at = config.schedule.time
+    current, at, other = shown_schedule(view.snap.path, config, notes)
     takeover = None
-    if state is not None and state.installed:
-        current = state.mode or "daily"
-        at = state.time or at
-        if not state.loaded:
-            notes.append(message(t("settings.schedule.not_loaded"), error=True))
-        other = other_schedule(view.snap.path)
-        if other is not None:
-            notes.append(
-                message(t("settings.schedule.other", other=shown(display_path(other))), error=True)
-            )
-            takeover = _check("takeover", t("settings.schedule.takeover"), False)
-        stale = scheduler.stale_watch_message(state, config.input_paths)
-        if stale and other is None:
-            notes.append(message(t("settings.schedule.stale_watch")))
-    current = typed.get("mode", current)
-    at = typed.get("time", at)
+    if other is not None:
+        takeover = _check(
+            "takeover", t("settings.schedule.takeover"), view.checked("takeover", "1", False)
+        )
+    at = view.value("time", at)
     words = {mode: t(f"settings.schedule.mode.{mode}") for mode in SCHEDULE_MODES}
     radios = [
         el(
             "label",
-            el("input", type="radio", name="mode", value=mode, checked=mode == current),
+            el(
+                "input",
+                type="radio",
+                name="mode",
+                value=mode,
+                checked=view.checked("mode", mode, mode == current),
+            ),
             el("span", words[mode]),
             class_="check",
         )
         for mode in SCHEDULE_MODES
     ]
-    form = _form(
-        view,
-        "schedule",
-        el("fieldset", el("legend", t("settings.schedule.legend")), *radios, class_="choices"),
-        _field(
-            t("settings.schedule.time"),
-            el("input", type="time", name="time", value=at, required=True, step=60),
-        ),
-        takeover,
-        _save(t("settings.schedule.save")),
-        action="/settings/schedule",
-    )
     return _section(
         view,
         "schedule",
         _help(t("settings.schedule.help")),
         *notes,
-        form,
+        _fields(
+            el("fieldset", el("legend", t("settings.schedule.legend")), *radios, class_="choices"),
+            _field(
+                t("settings.schedule.time"),
+                el("input", type="time", name="time", value=at, step=60),
+            ),
+            takeover,
+        ),
         terminal(t("settings.schedule.terminal")),
         terminal(menu_bar_note()),
     )
+
+
+def shown_schedule(
+    path: Path, config: Config, notes: list[Markup | None] | None = None
+) -> tuple[str, str, Path | None]:
+    """The schedule as the page shows it: the mode launchd has (``off`` when nothing is
+    installed or its state cannot be read), the time, and the other configuration file
+    whose agents these are, if any. ``notes`` gets what the page says about it. The
+    Save compares what comes back with this: the same is no change to launchd."""
+    try:
+        state = scheduler.status()
+    except scheduler.ScheduleError:
+        if notes is not None:
+            notes.append(message(t("settings.schedule.unreadable"), error=True))
+        return "off", config.schedule.time, None
+    current, at, other = "off", config.schedule.time, None
+    if state.installed:
+        current = state.mode or "daily"
+        at = state.time or at
+        other = other_schedule(path)
+        if notes is not None:
+            if not state.loaded:
+                notes.append(message(t("settings.schedule.not_loaded"), error=True))
+            if other is not None:
+                notes.append(
+                    message(
+                        t("settings.schedule.other", other=shown(display_path(other))),
+                        error=True,
+                    )
+                )
+            elif scheduler.stale_watch_message(state, config.input_paths):
+                notes.append(message(t("settings.schedule.stale_watch")))
+    return current, at, other
 
 
 def menu_bar_note() -> Msg:
@@ -924,7 +1078,13 @@ def _provider_section(view: _View, config: Config) -> Markup:
     radios = [
         el(
             "label",
-            el("input", type="radio", name="choice", value=str(i), checked=i == 0),
+            el(
+                "input",
+                type="radio",
+                name="choice",
+                value=str(i),
+                checked=view.checked("choice", str(i), i == 0),
+            ),
             el("span", c.label),
             el("span", leaves(config) if i == 0 else leaves(config, c.name), class_="help"),
             class_="check",
@@ -936,16 +1096,8 @@ def _provider_section(view: _View, config: Config) -> Markup:
         view,
         "provider",
         _help(key) if key else None,
-        _form(
-            view,
-            "provider",
-            el(
-                "fieldset",
-                el("legend", t("settings.provider.field")),
-                *radios,
-                class_="choices",
-            ),
-            _save(),
+        _fields(
+            el("fieldset", el("legend", t("settings.provider.field")), *radios, class_="choices")
         ),
         _help(t("settings.provider.help")),
         terminal(t("settings.provider.terminal")),
@@ -963,25 +1115,27 @@ def _reading_section(view: _View, config: Config) -> Markup:
     return _section(
         view,
         "reading",
-        _form(
-            view,
-            "reading",
-            _check("vision", t("settings.reading.vision"), config.vision.enabled, vision_help),
+        _fields(
+            _check(
+                "vision",
+                t("settings.reading.vision"),
+                view.checked("vision", "1", config.vision.enabled),
+                vision_help,
+            ),
             _check(
                 "ocr",
                 t("settings.reading.ocr"),
-                config.ocr.enabled,
+                view.checked("ocr", "1", config.ocr.enabled),
                 t("settings.reading.ocr_help"),
             ),
             _check(
                 "semantic",
                 t("settings.reading.semantic"),
-                semantic.enabled,
+                view.checked("semantic", "1", semantic.enabled),
                 t("settings.reading.semantic_help_local")
                 if is_loopback_url(semantic.base_url)
                 else t("settings.reading.semantic_help", where=where),
             ),
-            _save(),
         ),
         terminal(t("settings.reading.semantic_terminal")),
     )
@@ -1079,19 +1233,15 @@ def _inputs_section(view: _View, config: Config) -> Markup:
         adds.append(
             el(
                 "li",
-                _form(
-                    view,
-                    "input-add",
-                    el("input", type="hidden", name="folder", value=candidate.key),
-                    el(
-                        "button",
-                        t("settings.inputs.add", folder=candidate.label),
-                        type="submit",
-                        class_="small",
-                    ),
-                    " ",
-                    el("span", prose(candidate.note), class_="note"),
+                el(
+                    "button",
+                    t("settings.inputs.add", folder=candidate.label),
+                    type="submit",
+                    form=f"add-{candidate.key}",  # its own form, after the page's one
+                    class_="small",
                 ),
+                " ",
+                el("span", prose(candidate.note), class_="note"),
             )
         )
     duplicates = [
@@ -1102,7 +1252,7 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 type="radio",
                 name="duplicates",
                 value=value,
-                checked=config.duplicates == value,
+                checked=view.checked("duplicates", value, config.duplicates == value),
             ),
             el("span", text),
             class_="check",
@@ -1127,16 +1277,13 @@ def _inputs_section(view: _View, config: Config) -> Markup:
             class_="facts",
         ),
         _help(t("settings.inputs.help_file")),
-        _form(
-            view,
-            "duplicates",
+        _fields(
             el(
                 "fieldset",
                 el("legend", t("settings.inputs.dup_legend")),
                 *duplicates,
                 class_="choices",
-            ),
-            _save(),
+            )
         ),
     )
 
@@ -1180,7 +1327,7 @@ def _text_input(name: str, value: str, limit: int, *, required: bool = False) ->
     )
 
 
-def _hint_field(hint: str | None, typed: dict[str, str]) -> Markup:
+def _hint_field(prefix: str, hint: str | None, typed: str | None) -> Markup:
     """The hint's field, or, for a hint a text field cannot hold, the hint as text."""
     if not editable_hint(hint):
         return el(
@@ -1191,65 +1338,71 @@ def _hint_field(hint: str | None, typed: dict[str, str]) -> Markup:
             class_="field",
         )
     return join(
-        el("input", type="hidden", name="hint_field", value="1"),
+        el("input", type="hidden", name=f"{prefix}hint_field", value="1"),
         _field(
             t("settings.hint.field"),
-            _text_input("hint", typed.get("hint", hint or ""), MAX_HINT),
+            _text_input(f"{prefix}hint", typed if typed is not None else hint or "", MAX_HINT),
         ),
     )
 
 
 def _categories_section(view: _View, config: Config) -> Markup:
+    """Each category's name, hint, sub-folders and renaming are values of the page's
+    form (``cat.<i>.<field>``, the category named again so a stale page is refused);
+    a new one is ``new.<field>``, added when it has a name. Removing one is an action:
+    its button names its own form."""
     items = []
-    for category in config.categories:
+    for i, category in enumerate(config.categories):
         name = shown(category.name)
-        typed = view.typed("categories", section="category-edit", category=category.name)
+        prefix = f"cat.{i}."
         facts: list[Msg | str] = []
         if category.layout:
             facts.append(t("settings.category.subfolders", layout=layout_words(category.layout)))
         if not category.rename:
             facts.append(t("settings.category.names_kept"))
+        typed_name = view.value(f"{prefix}name", category.name)
+        open_ = view.refused and any(a == "categories" for a, _ in view.outcome.errors)  # type: ignore[union-attr]
         edit = el(
             "details",
-            el(
-                "summary",
-                t("settings.category.change"),
-                el("span", " ", name, class_="sr-only"),
-            ),
-            _form(
-                view,
-                "category-edit",
-                el("input", type="hidden", name="category", value=category.name),
+            el("summary", t("settings.category.change"), el("span", " ", name, class_="sr-only")),
+            _fields(
+                el("input", type="hidden", name=f"{prefix}category", value=category.name),
                 _field(
                     t("settings.category.name"),
-                    _text_input("name", typed.get("name", category.name), MAX_NAME, required=True),
+                    _text_input(f"{prefix}name", typed_name, MAX_NAME, required=True),
                 ),
-                _hint_field(category.hint, typed),
+                _hint_field(
+                    prefix,
+                    category.hint,
+                    view.value(f"{prefix}hint", category.hint or "") if view.refused else None,
+                ),
                 _field(
                     t("settings.category.layout"),
                     el(
                         "select",
-                        *_layout_options(category.layout, typed.get("layout")),
-                        name="layout",
+                        *_layout_options(
+                            category.layout,
+                            view.value(f"{prefix}layout", "") or None if view.refused else None,
+                        ),
+                        name=f"{prefix}layout",
                     ),
                 ),
-                _check("rename", t("settings.category.rename"), category.rename),
-                _save(),
-            ),
-            _form(
-                view,
-                "category-remove",
-                el("input", type="hidden", name="category", value=category.name),
+                _check(
+                    f"{prefix}rename",
+                    t("settings.category.rename"),
+                    view.checked(f"{prefix}rename", "1", category.rename),
+                ),
                 el(
                     "button",
                     t("settings.category.remove"),
                     type="submit",
+                    form=f"remove-{i}",  # an action: its own form, after the page's one
                     class_="small",
                     aria_label=t("settings.category.remove_named", name=name),
                 ),
             ),
             class_="fold other",
-            open=bool(typed),
+            open=open_,
         )
         items.append(
             el(
@@ -1265,30 +1418,31 @@ def _categories_section(view: _View, config: Config) -> Markup:
                 class_="hit",
             )
         )
-    typed = view.typed("categories", section="category-add")
+    new_name = view.value("new.name", "")
     add = el(
         "details",
         el("summary", t("settings.category.add")),
-        _form(
-            view,
-            "category-add",
-            _field(
-                t("settings.category.new_name"),
-                _text_input("name", typed.get("name", ""), MAX_NAME, required=True),
-            ),
+        _fields(
+            _field(t("settings.category.new_name"), _text_input("new.name", new_name, MAX_NAME)),
             _field(
                 t("settings.category.new_hint"),
-                _text_input("hint", typed.get("hint", ""), MAX_HINT),
+                _text_input("new.hint", view.value("new.hint", ""), MAX_HINT),
             ),
             _field(
                 t("settings.category.layout"),
-                el("select", *_layout_options(None, typed.get("layout")), name="layout"),
+                el(
+                    "select",
+                    *_layout_options(None, view.value("new.layout", "") or None),
+                    name="new.layout",
+                ),
             ),
-            _check("rename", t("settings.category.rename"), True),
-            _save(t("settings.category.add_button")),
+            _check(
+                "new.rename", t("settings.category.rename"), view.checked("new.rename", "1", True)
+            ),
+            _help(t("settings.category.add_help")),
         ),
         class_="fold other",
-        open=bool(typed),
+        open=bool(new_name),
     )
     return _section(
         view,
@@ -1329,14 +1483,12 @@ def no_prices(config: Config, *, capital: bool = False) -> Msg | None:
 
 def _costs_section(view: _View, config: Config) -> Markup:
     limits = config.limits
-    typed = view.typed("costs")
     explicit = "max_cost_usd_per_day" in limits.model_fields_set
     day_mode = (
         "amount"
         if explicit and limits.max_cost_usd_per_day is not None
         else ("none" if explicit else "default")
     )
-    day_mode = typed.get("per_day", day_mode)
     day_modes = [
         ("default", t("settings.costs.default")),
         ("none", t("settings.costs.none")),
@@ -1350,16 +1502,14 @@ def _costs_section(view: _View, config: Config) -> Markup:
         "costs",
         _help(t("settings.costs.help")),
         *warning,
-        _form(
-            view,
-            "costs",
+        _fields(
             _field(
                 t("settings.costs.per_run"),
                 el(
                     "input",
                     type="text",
                     name="per_run",
-                    value=typed.get("per_run", amount_text(limits.max_cost_usd_per_run)),
+                    value=view.value("per_run", amount_text(limits.max_cost_usd_per_run)),
                     inputmode="decimal",
                     autocomplete="off",
                     maxlength=24,
@@ -1376,7 +1526,7 @@ def _costs_section(view: _View, config: Config) -> Markup:
                             type="radio",
                             name="per_day",
                             value=value,
-                            checked=value == day_mode,
+                            checked=view.checked("per_day", value, value == day_mode),
                         ),
                         el("span", text),
                         class_="check",
@@ -1390,7 +1540,7 @@ def _costs_section(view: _View, config: Config) -> Markup:
                         "input",
                         type="text",
                         name="day_amount",
-                        value=typed.get("day_amount", day_value),
+                        value=view.value("day_amount", day_value),
                         inputmode="decimal",
                         autocomplete="off",
                         maxlength=24,
@@ -1399,18 +1549,20 @@ def _costs_section(view: _View, config: Config) -> Markup:
                 ),
                 class_="choices",
             ),
-            _save(),
         ),
     )
 
 
 def _reminders_section(view: _View, config: Config) -> Markup:
-    typed = view.typed("reminders")
     kinds = [
         el(
             "label",
             el(
-                "input", type="checkbox", name="kinds", value=kind, checked=kind in config.due.kinds
+                "input",
+                type="checkbox",
+                name="kinds",
+                value=kind,
+                checked=view.checked("kinds", kind, kind in config.due.kinds),
             ),
             el("span", kind_label(kind)),
             class_="chip",
@@ -1420,66 +1572,59 @@ def _reminders_section(view: _View, config: Config) -> Markup:
     return _section(
         view,
         "reminders",
-        _form(
-            view,
-            "reminders",
+        _fields(
             _check(
                 "notify",
                 t("settings.reminders.notify"),
-                config.summary.notify,
+                view.checked("notify", "1", config.summary.notify),
                 t("settings.reminders.notify_help"),
             ),
-            _check("remind", t("settings.reminders.remind"), config.due.remind),
+            _check(
+                "remind",
+                t("settings.reminders.remind"),
+                view.checked("remind", "1", config.due.remind),
+            ),
             _field(
                 t("settings.reminders.days"),
                 el(
                     "input",
                     type="number",
                     name="days",
-                    value=typed.get("days", str(config.due.remind_days_before)),
+                    value=view.value("days", str(config.due.remind_days_before)),
                     min=0,
                     max=60,
                     step=1,
-                    required=True,
                 ),
             ),
-            el(
-                "fieldset",
-                el("legend", t("settings.reminders.kinds")),
-                *kinds,
-                class_="chips",
-            ),
-            _save(),
+            el("fieldset", el("legend", t("settings.reminders.kinds")), *kinds, class_="chips"),
         ),
     )
 
 
 def _language_section(view: _View, config: Config) -> Markup:
+    chosen = view.value("language", config.language)
     options = [
         el(
             "option",
             i18n.NAMES.get(code, locale.display_name),
             value=code,
-            selected=code == config.language,
+            selected=code == chosen,
         )
         for code, locale in LOCALES.items()
     ]
     return _section(
         view,
         "language",
-        _form(
-            view,
-            "language",
+        _fields(
             _field(t("settings.language.field"), el("select", *options, name="language")),
             _help(t("settings.language.help")),
-            _save(),
         ),
     )
 
 
 def _file_section(view: _View) -> Markup:
     """Where the file is, the button that opens it, Restore; and, once on the whole
-    interface, where it is served from."""
+    interface, where it is served from. Actions: outside the page's one form."""
     backup = config_edit.backups(view.snap.path)
     return _section(
         view,
@@ -1546,10 +1691,11 @@ def input_remove_page(path: Path | None, csrf: str, query: str) -> Page:
             el("input", type="hidden", name="index", value=index),
             el(
                 "div",
-                el("button", t("settings.remove.button"), type="submit", class_="primary"),
                 el("a", t("common.cancel"), href="/settings#s-inputs", class_="button"),
+                el("button", t("settings.remove.button"), type="submit", class_="primary"),
                 class_="confirm",
             ),
+            action="/settings/input-remove",
         ),
     ]
     return HTTPStatus.OK, layout(t("settings.remove.short"), "settings", join(parts), csrf)
@@ -1785,25 +1931,33 @@ def _categories_edit(raw: dict[str, Any], config: Config, edits: list[Edit]) -> 
     ]
 
 
-def _category_add(ctx: Context) -> list[Edit]:
-    name = field(ctx.fields, "name", MAX_NAME, t("settings.what.name"))
+def _new_category(fields: Fields) -> list[Edit]:
+    """The new category the page's form names (``new.*``), or none when it has no name:
+    an empty "Add a category" is not a change."""
+    name = field(fields, "new.name", MAX_NAME, t("settings.what.name"))
+    hint = field(fields, "new.hint", MAX_HINT, t("settings.what.hint"))
     if not name:
-        raise Refused(t("settings.category.needs_name"))
-    hint = field(ctx.fields, "hint", MAX_HINT, t("settings.what.hint"))
+        if hint:
+            raise Refused(t("settings.category.needs_name"))
+        return []
     entry: dict[str, Any] = {"name": name}
     if hint:
         entry["hint"] = hint
-    if not flag(ctx.fields, "rename"):
+    if not flag(fields, "new.rename"):
         entry["rename"] = False
-    layout_value = _layout_choice(ctx.fields, None)
+    layout_value = _layout_choice({"layout": fields.get("new.layout", [])}, None)
     if layout_value is not None:
         entry["layout"] = layout_value
-    return _categories_edit(ctx.raw, ctx.config, [Append(("categories",), entry)])
+    return [Append(("categories",), entry)]
 
 
-def _category_edit(ctx: Context) -> list[Edit]:
-    fields = ctx.fields
-    i, category = _category(ctx.config, fields)
+def _category_edit(ctx: Context, i: int, prefix: str) -> list[Edit]:
+    """Category ``i`` as the form has it (``<prefix><field>``): its edits, made at its
+    place in the list. The form names the category again; another name is a stale page."""
+    fields = {k[len(prefix) :]: v for k, v in ctx.fields.items() if k.startswith(prefix)}
+    category = ctx.config.categories[i]
+    if one(fields, "category") != category.name:
+        raise Refused(STALE)
     name = field(fields, "name", MAX_NAME, t("settings.what.name"))
     name = name or category.name  # names are NFC with no spaces at the ends: as shown
     hint: str | None = category.hint
@@ -1833,10 +1987,22 @@ def _category_edit(ctx: Context) -> list[Edit]:
         edits.append(
             Set((*base, "layout"), layout_value) if layout_value else Delete((*base, "layout"))
         )
+    return edits
+
+
+def _categories_values(ctx: Context) -> list[Edit]:
+    """Every category's fields and the new one, as one change to the list: two names the
+    same once changed are refused (the parser would refuse the file)."""
+    edits: list[Edit] = []
+    for i in range(len(ctx.config.categories)):
+        edits += _category_edit(ctx, i, f"cat.{i}.")
+    edits += _new_category(ctx.fields)
     return _categories_edit(ctx.raw, ctx.config, edits)
 
 
 def _category_remove(ctx: Context) -> list[Edit]:
+    if set(ctx.fields) - {"csrf", "pin", "category"}:
+        raise Malformed("fields")
     i, category = _category(ctx.config, ctx.fields)
     if len(ctx.config.categories) == 1:
         raise Refused(t("settings.category.last"))
@@ -1853,6 +2019,8 @@ def _category_remove(ctx: Context) -> list[Edit]:
 
 
 def _input_add(ctx: Context) -> list[Edit]:
+    if set(ctx.fields) - {"csrf", "pin", "folder"}:
+        raise Malformed("fields")
     key = one(ctx.fields, "folder")
     found = next((c for c in candidates() if c.key == key), None)
     if found is None:
@@ -1866,6 +2034,8 @@ def _input_add(ctx: Context) -> list[Edit]:
 
 
 def _input_remove(ctx: Context) -> list[Edit]:
+    if set(ctx.fields) - {"csrf", "pin", "index", "section"}:
+        raise Malformed("fields")
     value = one(ctx.fields, "index") or ""
     if not value.isdigit() or not value.isascii() or len(value) > 3:
         raise Malformed("index")
@@ -1879,68 +2049,224 @@ def _input_remove(ctx: Context) -> list[Edit]:
 Change = Callable[[Config, Path, "Fields"], tuple[Outcome, Config | None]]
 """A settings change: the running configuration, the file, the form."""
 Builder = Callable[[Context], list[Edit]]
-SECTIONS: dict[str, Builder] = {
-    "provider": _provider_edits,
-    "reading": _reading_edits,
-    "duplicates": _duplicates_edits,
-    "costs": _costs_edits,
-    "reminders": _reminders_edits,
-    "language": _language_edits,
-    "category-add": _category_add,
-    "category-edit": _category_edit,
-    "category-remove": _category_remove,
-    "input-add": _input_add,
-    "input-remove": _input_remove,
+VALUES: tuple[tuple[str, Builder], ...] = (
+    ("provider", _provider_edits),
+    ("reading", _reading_edits),
+    ("inputs", _duplicates_edits),
+    ("categories", _categories_values),
+    ("costs", _costs_edits),
+    ("reminders", _reminders_edits),
+    ("language", _language_edits),
+)
+"""What the page's one form holds, section by section (the schedule apart: it also asks
+launchd), each building its edits from the form; the order is the page's."""
+ACTIONS: dict[str, tuple[str, Builder]] = {
+    "category-remove": ("categories", _category_remove),
+    "input-add": ("inputs", _input_add),
+    "input-remove": ("inputs", _input_remove),
 }
-ANCHORS = {
-    "category-add": "categories",
-    "category-edit": "categories",
-    "category-remove": "categories",
-    "input-add": "inputs",
-    "input-remove": "inputs",
-    "duplicates": "inputs",
-}
-_KEPT_FIELDS = frozenset(
-    {"section", "category", "name", "hint", "layout", "per_run", "per_day", "day_amount",
-     "days", "mode", "time"}
+"""What is an action rather than a value: each its own form, route and outcome."""
+_SINGLE = frozenset(
+    {"csrf", "pin", "mode", "time", "takeover", "choice", "vision", "ocr", "semantic",
+     "duplicates", "per_run", "per_day", "day_amount", "notify", "remind", "days",
+     "language", "new.name", "new.hint", "new.layout", "new.rename"}
 )  # fmt: skip
-"""What a refused form gives back to the page: what was typed, never the token."""
+_PER_CATEGORY = frozenset({"category", "name", "hint", "hint_field", "layout", "rename"})
+_SECRET = frozenset({"csrf", "pin"})
+"""Never given back to the page in a refused form's values."""
 
 
-def _typed(fields: Fields) -> tuple[tuple[str, str], ...]:
-    return tuple((k, v[0]) for k, v in fields.items() if k in _KEPT_FIELDS and len(v) == 1)
+def known_fields(fields: Fields, config: Config) -> None:
+    """The page's form and nothing else: a field it never sends, or one it sends once
+    sent twice, is a form from somewhere else (400)."""
+    for name, values in fields.items():
+        if name == "kinds":
+            if len(set(values)) != len(values):
+                raise Malformed(name)
+            continue
+        if len(values) != 1:
+            raise Malformed(name)
+        if name in _SINGLE:
+            continue
+        head, _, rest = name.partition(".")
+        index, _, part = rest.partition(".")
+        if (
+            head != "cat"
+            or not index.isascii()
+            or not index.isdigit()
+            or len(index) > 3
+            or int(index) >= len(config.categories)
+            or part not in _PER_CATEGORY
+        ):
+            raise Malformed(name)
 
 
-@contextmanager
-def _in_section(anchor: str, fields: Fields) -> Iterator[None]:
-    """A refusal shows in its section, with what was typed."""
-    try:
-        yield
-    except Refused as exc:
-        exc.outcome = dataclasses.replace(exc.outcome, anchor=anchor, form=_typed(fields))
-        raise
+def _kept(fields: Fields) -> tuple[tuple[str, str], ...]:
+    """What a refused Save gives back to the page: every value typed, never the token."""
+    return tuple((k, v) for k, values in fields.items() if k not in _SECRET for v in values)
+
+
+@dataclass(frozen=True, slots=True)
+class Launchd:
+    """What the Save asks of launchd once the file is written: ``off`` removes the
+    agents, a mode installs them for this file."""
+
+    mode: str
+    time: str
+
+
+def _schedule_values(
+    ctx: Context, running: Config, path: Path
+) -> tuple[list[Edit], Launchd | None]:
+    """The schedule's part of a Save. Unchanged (the mode and time as the page showed
+    them): nothing, launchd untouched. Changed: the mode and time for the file (``off``
+    is launchd's only, as ``flib schedule --remove``), and what to ask of launchd after
+    the write. Agents another configuration file installed change only with the box
+    ticked: never silently."""
+    fields, config = ctx.fields, ctx.config
+    mode = one(fields, "mode")
+    if mode not in SCHEDULE_MODES:
+        raise Malformed("mode")
+    takeover = flag(fields, "takeover")
+    at = (one(fields, "time", required=False) or "").strip()
+    current, shown_at, other = shown_schedule(path, config)
+    when = config.schedule.time
+    if mode in ("daily", "both"):
+        try:
+            if not at.isascii():
+                raise ValueError(at)
+            when = ScheduleConfig(time=at).time
+        except ValueError as exc:
+            raise Refused(t("settings.schedule.bad_time")) from exc
+    if mode == current and (mode in ("off", "watch") or when == shown_at):
+        return [], None
+    if other is not None and not takeover:
+        raise Refused(t("settings.other_schedule", other=shown(display_path(other))))
+    if mode == "off":
+        return [], Launchd("off", when)
+    edits: list[Edit] = []
+    written = ctx.raw.get("schedule")
+    if config.schedule.mode != mode or not (isinstance(written, dict) and "mode" in written):
+        edits.append(Set(("schedule", "mode"), mode))
+    _set(edits, ("schedule", "time"), config.schedule.time, when)
+    return edits, Launchd(mode, when)
 
 
 def save(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config | None]:
-    """One section's form: the file changed as asked, or refused; ``running`` is the
-    configuration the server uses (its database is the one locked)."""
-    section = one(fields, "section") or ""
-    builder = SECTIONS.get(section)
-    if builder is None:
-        raise Malformed("section")
+    """The page's one Save: every section's values, written together or not at all.
+
+    Under the lock, against the file as the page showed it (its pin): each section
+    builds its edits; any refusal anywhere is collected, and if there is one nothing
+    is written: the page comes back with each problem in its section, a summary at the
+    top, and everything as typed. Else ONE text edit of the file with every change
+    (checked: it must parse to the old data with exactly these changes), ONE backup,
+    ONE list of what changed, ONE Restore step. Then, once, launchd is brought in line
+    with the schedule: a refusal there is said, and never undoes or hides what was
+    saved. ``running``: the configuration the server uses (its database is locked)."""
     pin = a_pin(fields)
-    anchor = ANCHORS.get(section, section)
-    with _in_section(anchor, fields), locked(running):
+    with locked(running):
         snap, raw, config = _current(path, pin)
-        edits = builder(Context(raw, config, fields, path))
-        if not edits:
-            return Outcome(NOTHING, anchor=anchor), None
-        saved = commit(snap, raw, edits, running)
-    notes = list(saved.changes)
-    if section.startswith("input-"):
-        notes += _refresh_watch(path, saved.config)
-    outcome = Outcome(t("settings.saved"), items=tuple(notes), anchor=anchor, restore=True)
-    return outcome, saved.config
+        known_fields(fields, config)
+        ctx = Context(raw, config, fields, path)
+        edits: list[Edit] = []
+        errors: list[tuple[str, str]] = []
+        launchd: Launchd | None = None
+        try:
+            schedule_edits, launchd = _schedule_values(ctx, running, path)
+            edits += schedule_edits
+        except Refused as exc:
+            errors.append(("schedule", exc.outcome.text))
+        for anchor, builder in VALUES:
+            try:
+                edits += builder(ctx)
+            except Refused as exc:
+                errors.append((anchor, exc.outcome.text))
+        ready = None
+        if not errors and edits:
+            try:
+                ready = prepare(snap, edits, running)
+            except Unsaved as exc:  # a value the parser refuses: said where it is set
+                errors += [(where, exc.outcome.text) for where in exc.sections]
+        if errors:
+            return _refused(errors, fields), None
+        saved = None
+        if ready is not None:  # ONE write: one backup, everything changed at once
+            _write(snap.path, snap.data, ready.text)
+            saved = Saved(ready.config, tuple(diff(raw, ready.raw, snap.config, ready.config)))
+        if saved is None and launchd is None:
+            return Outcome(NOTHING), None
+        config = saved.config if saved is not None else config
+        items = list(saved.changes) if saved is not None else []
+        if launchd is None:
+            return Outcome(t("settings.saved"), items=tuple(items), restore=True), config
+        return _launchd(path, config, launchd, items, saved is not None)
+
+
+def _refused(errors: list[tuple[str, str]], fields: Fields) -> Outcome:
+    """Nothing was written: why, each problem by its section, and every value typed."""
+    return Outcome(
+        t("settings.not_saved_any", count=len(errors)),
+        error=True,
+        errors=tuple(errors),
+        form=_kept(fields),
+    )
+
+
+def _launchd(
+    path: Path, config: Config, launchd: Launchd, items: list[Item], saved: bool
+) -> tuple[Outcome, Config | None]:
+    """The schedule asked of launchd, after the file is written. What was saved stays
+    saved and is said, whatever launchd answers."""
+    try:
+        if launchd.mode == "off":
+            scheduler.remove()
+            notifier.remove()
+        else:
+            scheduler.install_for(path, config, launchd.time, launchd.mode)
+    except (scheduler.ScheduleError, OSError):
+        if launchd.mode == "off":
+            text = t("settings.schedule.remove_failed")
+        else:
+            refused = "settings.schedule.refused_saved" if saved else "settings.schedule.refused"
+            text = t(refused, now=schedule_now())
+        outcome = Outcome(text, error=True, items=tuple(items), restore=saved)
+        return outcome, config if saved else None
+    if launchd.mode == "off":
+        done = t("settings.schedule.off")
+    else:
+        done = _scheduled(launchd.mode, launchd.time, config)
+        items += [Item(t("settings.note"), note) for note in schedule_notes(config)]
+    if saved:
+        items.insert(0, Item(t("settings.schedule.name"), done))
+        return Outcome(t("settings.saved"), items=tuple(items), restore=True), config
+    return Outcome(done, items=tuple(items)), None
+
+
+def action(name: str) -> Change:
+    """An action's own form (``/settings/<name>``): one change, its own outcome, shown in
+    its section; refused with what was typed."""
+    anchor, builder = ACTIONS[name]
+
+    def do(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config | None]:
+        pin = a_pin(fields)
+        try:
+            with locked(running):
+                snap, raw, config = _current(path, pin)
+                edits = builder(Context(raw, config, fields, path))
+                if not edits:
+                    return Outcome(NOTHING, anchor=anchor), None
+                saved = commit(snap, raw, edits, running)
+        except Refused as exc:
+            kept = tuple((k, v[0]) for k, v in fields.items() if k not in _SECRET and len(v) == 1)
+            exc.outcome = dataclasses.replace(exc.outcome, anchor=anchor, form=kept)
+            raise
+        notes = list(saved.changes)
+        if name.startswith("input-"):
+            notes += _refresh_watch(path, saved.config)
+        outcome = Outcome(t("settings.saved"), items=tuple(notes), anchor=anchor, restore=True)
+        return outcome, saved.config
+
+    return do
 
 
 def after_change(old: Config, new: Config, path: Path) -> list[Item]:
@@ -1986,61 +2312,6 @@ def _refresh_watch(path: Path, config: Config) -> list[Item]:
 
 
 # --- the schedule ----------------------------------------------------------------------
-
-
-def schedule(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config | None]:
-    """``flib schedule`` (or ``--remove``) from the page: the mode and time written in
-    the file, then the agents installed by the same function; launchd's refusal is said.
-    Agents another configuration file installed are changed only when asked to."""
-    mode = one(fields, "mode")
-    if mode not in SCHEDULE_MODES:
-        raise Malformed("mode")
-    pin = a_pin(fields)
-    takeover = flag(fields, "takeover")
-    at = (one(fields, "time", required=False) or "").strip()
-    with _in_section("schedule", fields), locked(running):
-        snap, raw, config = _current(path, pin)
-        other = other_schedule(path)
-        if other is not None and not takeover:
-            raise Refused(t("settings.other_schedule", other=shown(display_path(other))))
-        if mode == "off":
-            try:
-                removed = scheduler.remove()
-                notifier.remove()
-            except OSError as exc:
-                raise Refused(t("settings.schedule.remove_failed")) from exc
-            text = t("settings.schedule.off") if removed else NOTHING
-            return Outcome(text, anchor="schedule"), None
-        when = config.schedule.time
-        if mode != "watch":
-            try:
-                if not at.isascii():
-                    raise ValueError(at)
-                when = ScheduleConfig(time=at).time
-            except ValueError as exc:
-                raise Refused(t("settings.schedule.bad_time")) from exc
-        edits: list[Edit] = []
-        written = raw.get("schedule")
-        if config.schedule.mode != mode or not (isinstance(written, dict) and "mode" in written):
-            edits.append(Set(("schedule", "mode"), mode))
-        _set(edits, ("schedule", "time"), config.schedule.time, when)
-        saved = commit(snap, raw, edits, running) if edits else None
-        config = saved.config if saved else config
-        items = list(saved.changes) if saved else []
-        try:
-            scheduler.install_for(path, config, when, mode)
-        except (scheduler.ScheduleError, OSError):
-            refused = "settings.schedule.refused_saved" if saved else "settings.schedule.refused"
-            text = t(refused, now=schedule_now())
-            outcome = Outcome(
-                text, error=True, items=tuple(items), anchor="schedule", restore=bool(saved)
-            )
-            return outcome, config if saved else None
-    items += [Item(t("settings.note"), note) for note in schedule_notes(config)]
-    outcome = Outcome(
-        _scheduled(mode, when, config), items=tuple(items), anchor="schedule", restore=bool(saved)
-    )
-    return outcome, config if saved else None
 
 
 def schedule_now() -> Msg:

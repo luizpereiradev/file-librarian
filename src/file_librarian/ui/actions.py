@@ -105,6 +105,9 @@ class Outcome:
     """A settings change (#117): the page offers to restore the settings from before."""
     form: tuple[tuple[str, str], ...] = ()
     """A refused settings form (#117): what was typed, put back in the fields."""
+    errors: tuple[tuple[str, str], ...] = ()
+    """A refused Save of the settings (#117): each problem, by the section it is in;
+    nothing was written."""
     origin: str | None = None
     """The page an undo was started from (Review or Activity): the result page keeps the
     menu there and leads back to it."""

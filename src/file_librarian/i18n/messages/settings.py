@@ -28,7 +28,6 @@ EN: dict[str, Entry] = {
     "settings.section.reminders": "Notifications and what is due",
     "settings.section.language": "Language",
     "settings.section.file": "Everything else",
-    "settings.save": "Save",
     "settings.back": "Back to Settings",
     "settings.command": "`{text}`",
     "settings.list.semicolon": "{first}; {rest}",
@@ -218,7 +217,6 @@ EN: dict[str, Entry] = {
     "settings.schedule.mode.both": "As files arrive, and every day at the time below",
     "settings.schedule.legend": "Run flib",
     "settings.schedule.time": "Daily run at (24-hour)",
-    "settings.schedule.save": "Save the schedule",
     "settings.schedule.help": (
         "flib runs in the background at the time you choose. If your Mac is asleep "
         "then, it runs when it wakes. With “As files arrive”, the reminders and the "
@@ -344,7 +342,6 @@ EN: dict[str, Entry] = {
     "settings.category.add": "Add a category",
     "settings.category.new_name": "Name (a folder name)",
     "settings.category.new_hint": "Hint for the AI (optional)",
-    "settings.category.add_button": "Add",
     "settings.category.help": (
         "Each one is a folder in the library. A hint tells the AI what belongs there. A "
         "category that already holds files is renamed or removed in Terminal, because "
@@ -497,6 +494,16 @@ EN: dict[str, Entry] = {
         "Names, tags, descriptions and categories (never what is inside your files) are "
         "turned into search data here, on this Mac; nothing is sent."
     ),
+    "settings.save_all": "Save changes",
+    "settings.save_note": (
+        "One Save for the whole page: every change is written together, or none is."
+    ),
+    "settings.schedule.name": "Schedule",
+    "settings.category.add_help": "It is added when you save, if it has a name.",
+    "settings.not_saved_any": Plural(
+        one="Nothing was saved: {count} setting needs a look.",
+        other="Nothing was saved: {count} settings need a look.",
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -517,7 +524,6 @@ PT_BR: dict[str, Entry] = {
     "settings.section.reminders": "Notificações e vencimentos",
     "settings.section.language": "Idioma",
     "settings.section.file": "Todo o resto",
-    "settings.save": "Salvar",
     "settings.back": "Voltar para Configurações",
     "settings.command": "`{text}`",
     "settings.list.semicolon": "{first}; {rest}",
@@ -709,7 +715,6 @@ PT_BR: dict[str, Entry] = {
     "settings.schedule.mode.both": "Quando chegarem arquivos, e todo dia no horário abaixo",
     "settings.schedule.legend": "Rodar o flib",
     "settings.schedule.time": "Execução diária às (24 horas)",
-    "settings.schedule.save": "Salvar o agendamento",
     "settings.schedule.help": (
         "O flib roda em segundo plano no horário que você escolher. Se o Mac estiver "
         "dormindo nessa hora, ele roda quando o Mac acordar. No modo “quando chegarem "
@@ -850,7 +855,6 @@ PT_BR: dict[str, Entry] = {
     "settings.category.add": "Adicionar uma categoria",
     "settings.category.new_name": "Nome (um nome de pasta)",
     "settings.category.new_hint": "Dica para a IA (opcional)",
-    "settings.category.add_button": "Adicionar",
     "settings.category.help": (
         "Cada uma é uma pasta na biblioteca. A dica diz à IA o que vai ali. Uma "
         "categoria que já tem arquivos é renomeada ou removida pelo Terminal, porque os "
@@ -1014,5 +1018,16 @@ PT_BR: dict[str, Entry] = {
     "settings.reading.semantic_help_local": (
         "Nomes, tags, descrições e categorias (nunca o que há dentro dos arquivos) "
         "viram dados de busca aqui, neste Mac; nada é enviado."
+    ),
+    "settings.save_all": "Salvar alterações",
+    "settings.save_note": (
+        "Um só Salvar para a página inteira: todas as alterações são gravadas juntas, ou nenhuma."
+    ),
+    "settings.schedule.name": "Agendamento",
+    "settings.category.add_help": "Ela é adicionada quando você salva, se tiver um nome.",
+    "settings.not_saved_any": Plural(
+        zero="Nada foi salvo.",
+        one="Nada foi salvo: {count} configuração precisa de atenção.",
+        other="Nada foi salvo: {count} configurações precisam de atenção.",
     ),
 }

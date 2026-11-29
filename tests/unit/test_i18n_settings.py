@@ -22,7 +22,7 @@ from file_librarian.ui import settings
 from file_librarian.ui.actions import Outcome, Refused
 from file_librarian.ui.markup import render
 from file_librarian.ui.server import Ui
-from tests.unit.test_ui_settings import FILE
+from tests.unit.test_ui_settings import FILE, section_form
 
 
 @pytest.fixture
@@ -42,11 +42,20 @@ def page_text(path: Path, outcome: Outcome | None = None) -> str:
     return body.decode("utf-8")
 
 
+def as_posted(pairs: list[tuple[str, str]]) -> dict[str, list[str]]:
+    form: dict[str, list[str]] = {}
+    for key, value in pairs:
+        form.setdefault(key, []).append(value)
+    return form
+
+
 def costs(path: Path, **fields: str) -> Outcome:
-    """Post the cost caps as the page does (the pin of the file as it is now)."""
-    form = {"section": ["costs"], "pin": [settings.read(path).pin]}
-    form |= {key: [value] for key, value in fields.items()}
+    """Change the cost caps as a person does on the page (its one form, its one Save);
+    a refused value raises ``Refused`` with what the page says about it."""
+    form = as_posted(section_form(page_text(path), "costs", fields))
     outcome, _ = settings.save(load_config(path), path, form)
+    if outcome.errors:
+        raise Refused(outcome.errors[0][1])
     return outcome
 
 
@@ -65,7 +74,7 @@ def test_the_page_speaks_portuguese(path: Path) -> None:
         "O que o flib lê e envia",
         "Limites de custo",
         "Notificações e vencimentos",
-        "Salvar o agendamento",
+        "Salvar alterações",
         "Quando chegarem arquivos",
         "O flib lê só o primeiro nível de cada pasta de entrada.",
         "Adicionar uma categoria",
@@ -75,7 +84,7 @@ def test_the_page_speaks_portuguese(path: Path) -> None:
         "<code>flib check-config</code>",
     ):
         assert words in text, words
-    for english in ("When to organize", "Save the schedule", "Add a category", ">Save<"):
+    for english in ("When to organize", "Save changes", "Add a category", ">Save<"):
         assert english not in text, english
 
 
@@ -147,7 +156,7 @@ def test_a_bad_amount_gives_the_example_in_the_pages_language(path: Path) -> Non
 def test_after_switching_the_language_the_page_and_its_outcome_are_in_the_new_one(
     path: Path,
 ) -> None:
-    form = {"section": ["language"], "pin": [settings.read(path).pin], "language": ["pt-BR"]}
+    form = as_posted(section_form(page_text(path), "language", {"language": "pt-BR"}))
     outcome, saved = settings.save(load_config(path), path, form)  # posted from an English page
     assert saved is not None and saved.language == "pt-BR"
     assert outcome.text == "Saved."

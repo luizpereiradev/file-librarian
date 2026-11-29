@@ -608,6 +608,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **One Save for the Settings page** (`flib ui`). Every setting is in one form
+  with one "Save changes", in a bar that stays at the bottom of the window. One
+  Save writes every changed field of every section together, or nothing: a
+  refused value anywhere writes none of them, each problem is shown in its
+  section and summarised at the top, and everything typed stays on the page.
+  One write means one backup, one list of what changed, one Restore step. A
+  changed schedule is part of the same Save: the file is written first, then
+  launchd is asked once; its refusal is said next to what was saved. Removing a
+  category, organizing another folder, stopping one, opening the file and
+  restoring stay separate actions with their own forms and confirmations. The
+  per-section routes are gone (`/settings/schedule` answers 404; a form with a
+  `section` field is refused).
+
 - **The interface, polished again** (`flib ui`, second pass after a new round of
   reviews).
   - **No English left in Portuguese**: the run kinds ("Execução diária",
