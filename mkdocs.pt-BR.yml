@@ -5,8 +5,9 @@
 INHERIT: mkdocs.yml
 site_url: https://luizpereiradev.github.io/file-librarian/pt-BR/
 site_description: >-
-  Mantém a pasta Downloads do seu Mac organizada: uma IA decide a categoria e o
-  nome de cada arquivo, código determinístico move, um índice local encontra de novo.
+  Organiza o que cai na pasta Downloads do seu Mac, seja qual for o tipo de
+  arquivo: uma IA escolhe a categoria e o nome de cada um, e código
+  determinístico move.
 edit_uri: edit/main/docs/pt-BR/
 copyright: >-
   Licença MIT. Todo arquivo, nome e valor nas capturas de tela é inventado.
@@ -33,10 +34,9 @@ nav:
   - Primeiros passos: getting-started.md
   - Uso diário: daily-use.md
   - Privacidade e segurança: privacy.md
+  - Use pelo Claude (MCP): mcp.md
   - Provedores: providers.md
-  - Use pelo Claude: mcp.md
-  - Referência:
-      - Configuração: configuration.md
-      - Linha de comando: cli.md
+  - Configuração: configuration.md
+  - Linha de comando: cli.md
   - Solução de problemas: troubleshooting.md
   - Projeto: project.md

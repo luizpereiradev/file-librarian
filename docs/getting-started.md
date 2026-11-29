@@ -5,7 +5,8 @@ the setup tries flib on *copies* of your files first.
 
 ## Requirements
 
-- The current major release of macOS (the only supported platform)
+- A Mac with Apple silicon, on macOS 15 Sequoia or macOS 26 Tahoe: CI tests
+  on macOS 15, and the Homebrew bottles are built and tested on both
 - [Homebrew](https://brew.sh); or, to install from source,
   [uv](https://docs.astral.sh/uv/) 0.13 or newer (`brew install uv`), which
   installs Python 3.11+ for you

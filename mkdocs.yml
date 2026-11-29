@@ -4,8 +4,8 @@
 #   uv run --group docs python -m scripts.docs serve
 site_name: flib
 site_description: >-
-  Keeps your Mac's Downloads folder organized: an AI decides each file's
-  category and name, deterministic code moves it, a local index finds it again.
+  Organizes what lands in your Mac's Downloads folder, whatever kind of file:
+  an AI picks each file's category and name, and deterministic code moves it.
 site_url: https://luizpereiradev.github.io/file-librarian/
 repo_url: https://github.com/luizpereiradev/file-librarian
 repo_name: luizpereiradev/file-librarian
@@ -101,27 +101,26 @@ nav:
   - Getting started: getting-started.md
   - Daily use: daily-use.md
   - Privacy and safety: privacy.md
+  - Use it from Claude (MCP): mcp.md
   - Providers: providers.md
-  - Use it from Claude: mcp.md
-  - Reference:
-      - Configuration: configuration.md
-      - CLI: cli.md
-      - In depth: guide.md
+  - Configuration: configuration.md
+  - CLI: cli.md
+  - In depth: guide.md
   - Troubleshooting: troubleshooting.md
-  - Project: project.md
-  - For contributors:
+  # Pages for contributors and maintainers, after every page for users.
+  - Project:
+      - Contributing, security and changes: project.md
       - Architecture: architecture.md
       - Measuring quality: quality.md
       - Adding a file format: adding-an-extractor.md
       - Adding a provider: adding-a-provider.md
       - Requirements: requirements.md
+      - Releasing: releasing.md
+      - Demo walkthrough: demo-walkthrough.md
+      - Video script: video-script.md
       - Decisions:
           - decisions/0001-record-architecture-decisions.md
           - decisions/0002-current-macos-and-user-language.md
           - decisions/0003-supply-chain.md
           - decisions/0004-menu-bar-item.md
           - decisions/0005-documentation-site.md
-  - For maintainers:
-      - Releasing: releasing.md
-      - Demo walkthrough: demo-walkthrough.md
-      - Video script: video-script.md

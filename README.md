@@ -1,17 +1,30 @@
+<!-- video: to be added when published -->
+
 # file-librarian
 
 <img src="src/file_librarian/assets/icon-1024.png" alt="file-librarian icon: an orange cat shelved between book spines" width="96">
 
-Keeps your Mac's Downloads folder organized, whatever lands in it. Once a day,
-or as files arrive, `flib` reads each new file, gives it a descriptive name,
-moves it into a category folder and writes a searchable description to a local
-SQLite index. **The AI only decides; deterministic code moves files**, nothing
-is deleted or overwritten, and every run can be undone.
+Organizes what lands in your Mac's Downloads folder, whatever kind of file.
+Once a day, or as files arrive, `flib` reads each new file, gives it a
+descriptive name, moves it into a category folder and writes a searchable
+description to a local SQLite index. **The AI only decides; deterministic code
+moves files**, nothing is deleted or overwritten, and every run can be undone.
 
 `untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
 screenshots go to `Images`, disk images to `Installers`, receipts to
 `Finance`. Months later, `flib search "api migration"` finds that statement of
 work by what the AI read in it.
+
+- **Runs on** Apple silicon Macs, tested on macOS 15 Sequoia and macOS 26 Tahoe.
+- **Runs fully on your Mac** with Ollama and a model on this Mac (not an Ollama
+  cloud model). Otherwise each new file's name, metadata and up to 4,000
+  characters of its text go to the provider you choose
+  ([what leaves your Mac](https://luizpereiradev.github.io/file-librarian/privacy/#what-leaves-your-mac)).
+- **Costs,** on the default hosted model, about US$0.07 for 150 sample downloads
+  ([measured](https://luizpereiradev.github.io/file-librarian/quality/#baselines),
+  text only); each run is capped at US$1 by default.
+- **Status:** pre-release, built by one person, no outside users yet. Feedback
+  is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues).
 
 **Documentation: [luizpereiradev.github.io/file-librarian](https://luizpereiradev.github.io/file-librarian/)**
 ([em português](https://luizpereiradev.github.io/file-librarian/pt-BR/))
@@ -19,10 +32,15 @@ work by what the AI read in it.
 ![The Review page of flib ui: photos the AI was not sure about, grouped under one
 suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
 
-> **Status: alpha, getting ready for v0.1.0.** Everything documented is
-> implemented and tested. The first release is tagged after two weeks of daily
-> use ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)); until
-> then, Homebrew installs the latest pre-release. macOS only.
+> **Status: pre-release of v0.1.0, not yet announced.** Homebrew installs the
+> latest release candidate (`flib --version` prints it, such as `0.1.0rc2`);
+> v0.1.0 is tagged after two weeks of daily use
+> ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)). CI runs
+> lint, type checks and the offline test suite on macOS 15, Python 3.11 to
+> 3.15. Built and maintained by one person,
+> [luizpereiradev](https://github.com/luizpereiradev): report a problem in an
+> [issue](https://github.com/luizpereiradev/file-librarian/issues), and a
+> security issue privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## What it does
 
@@ -48,7 +66,7 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
 
 ## Install
 
-On the current macOS, with [Homebrew](https://brew.sh):
+With [Homebrew](https://brew.sh):
 
 ```sh
 brew install luizpereiradev/tap/flib
@@ -57,11 +75,10 @@ flib simulate             # shows what it would do, without moving anything
                           # (it classifies for real: excerpts go to your provider)
 ```
 
-It installs the version the [tap](https://github.com/luizpereiradev/homebrew-tap)
-points to (`brew info flib` says which, and whether it is a pre-release), with
-exactly the dependency versions of that release's `uv.lock` and the MCP
-server included. To update: `brew upgrade flib`, then `flib schedule
---refresh`. More in [Getting started](https://luizpereiradev.github.io/file-librarian/getting-started/#install).
+It installs the release the [tap](https://github.com/luizpereiradev/homebrew-tap)
+points to, with that release's locked, hash-checked dependencies
+([details](https://luizpereiradev.github.io/file-librarian/getting-started/#install)).
+To update: `brew upgrade flib`, then `flib schedule --refresh`.
 
 From source, with [uv](https://docs.astral.sh/uv/) 0.13+ (`brew install uv`):
 
