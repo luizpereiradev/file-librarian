@@ -97,7 +97,6 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
-from enum import StrEnum
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib import resources
@@ -113,6 +112,7 @@ from file_librarian.i18n import Msg, t
 from file_librarian.i18n.messages import status as status_messages
 from file_librarian.lock import AlreadyRunningError, ui_holder, ui_lock
 from file_librarian.ui import actions, api, markup, review, settings, suggested, thumbnails, views
+from file_librarian.ui.page_names import Page
 
 OPEN = "/usr/bin/open"
 """Opens the handoff file in the default browser; tests swap in a fake."""
@@ -145,16 +145,6 @@ def names_resolve() -> bool:
         return bool(addresses) and all(ipaddress.ip_address(a).is_loopback for a in addresses)
     except Exception:  # no answer, or an answer that is no address: not resolved
         return False
-
-
-class Page(StrEnum):
-    """Pages ``--open`` can name (a fixed choice on the command line too)."""
-
-    STATUS = "status"
-    REVIEW = "review"
-    SEARCH = "search"
-    ACTIVITY = "activity"
-    SETTINGS = "settings"
 
 
 PAGES = tuple(str(page) for page in Page)

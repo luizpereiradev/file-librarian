@@ -34,7 +34,7 @@ from datetime import datetime
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, Literal, NoReturn, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn, cast
 
 import typer
 from pydantic import ValidationError
@@ -43,7 +43,6 @@ from file_librarian import (
     __version__,
     catchup,
     credentials,
-    embeddings,
     homebrew,
     i18n,
     keychain,
@@ -51,13 +50,10 @@ from file_librarian import (
     menubar,
     menubar_state,
     notifier,
-    onboarding,
-    pipeline,
     scheduler,
 )
-from file_librarian import reprocess as reprocess_mod
 from file_librarian import status as status_mod
-from file_librarian.classifier import OUTAGE_STREAK, Estimate, prices_known
+from file_librarian._lazy import lazy
 from file_librarian.config import (
     OLLAMA_CLOUD_HOST,
     Config,
@@ -75,7 +71,6 @@ from file_librarian.config import (
     plain_folder_name,
     stays_on_this_mac,
 )
-from file_librarian.context import build_context_safely
 from file_librarian.db.store import GROUPS, FileRow, MigrationError, Store
 from file_librarian.executor import ItemResult, RunReport, recover
 from file_librarian.extractors import ocr
@@ -104,25 +99,33 @@ from file_librarian.scanner import (
     input_folder_risk,
 )
 from file_librarian.scheduler import watch as watch_mod
-from file_librarian.search import (
-    SearchError,
-    SearchFilters,
-    SearchHit,
-    Sums,
-    make_filters,
-    original_path,
-    semantic_search,
-    split_values,
-    sum_amounts,
-)
-from file_librarian.search import search as run_search
-from file_librarian.search import to_json as search_json
-from file_librarian.ui import server as ui_server
+from file_librarian.ui.page_names import Page
 from file_librarian.undo import NothingToUndoError, undo_file, undo_run
+
+# Imported on first use: what only some commands need (the pipeline and its PDF
+# library, embeddings, the interface's server) is not paid by `flib --version` or
+# by the daily agent's and the watcher's runs that find nothing to do.
+if TYPE_CHECKING:
+    from file_librarian import classifier, embeddings, onboarding, pipeline
+    from file_librarian import reprocess as reprocess_mod
+    from file_librarian import search as search_mod
+    from file_librarian.classifier import Estimate
+    from file_librarian.search import SearchFilters, SearchHit
+    from file_librarian.ui import server as ui_server
+else:
+    classifier = lazy("file_librarian.classifier")
+    embeddings = lazy("file_librarian.embeddings")
+    onboarding = lazy("file_librarian.onboarding")
+    pipeline = lazy("file_librarian.pipeline")
+    reprocess_mod = lazy("file_librarian.reprocess")
+    search_mod = lazy("file_librarian.search")
+    ui_server = lazy("file_librarian.ui.server")
 
 EXIT_ERROR = 1
 LOCK_WAIT_SECONDS = 600.0
 """How long an automatic run (daily or watch) waits for another run to finish."""
+INIT_SAMPLE = 30
+"""Recent items ``flib init`` tries its configuration on, unless ``--sample`` says."""
 
 app = typer.Typer(
     name="flib",
@@ -607,6 +610,8 @@ def _text_summary(path: Path, digest: str, size: int, cfg: Config | None) -> dic
         mtime_ns=st.st_mtime_ns,
         inode=st.st_ino,
     )
+    from file_librarian.context import build_context_safely  # the extractors: here only
+
     ctx = build_context_safely(candidate, cfg)
     meta = ctx.metadata
     if ctx.sensitive:
@@ -644,7 +649,7 @@ def _index_entry(database: Path | None, digest: str | None, path: Path) -> dict[
         row = store.file_by_current_path(path.absolute())
         if row is None or row.sha256 != digest or row.duplicate_of is None:
             row = store.file_by_sha256(digest)
-        original = None if row is None else original_path(store, row.duplicate_of)
+        original = None if row is None else search_mod.original_path(store, row.duplicate_of)
     if row is None:
         return None
     sensitive = row.status is FileStatus.SENSITIVE
@@ -1036,7 +1041,7 @@ def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Est
         if provider.local:
             return True  # nothing leaves this Mac: the last line says so
         parts = _estimate_parts(estimate, provider.name)
-        if not prices_known(provider):
+        if not classifier.prices_known(provider):
             parts["cost"] = t("term.simulate.cost_unknown")
         else:
             parts["cost"] = t(
@@ -1098,7 +1103,7 @@ def _outage_line(cfg: Config, outcome: pipeline.Outcome) -> Msg:
         provider=_provider_label(cfg),
         detail=detail,
         count=outcome.deferred,
-        streak=str(OUTAGE_STREAK),
+        streak=str(classifier.OUTAGE_STREAK),
     )
 
 
@@ -1478,7 +1483,7 @@ def _search_filters(
 ) -> SearchFilters:
     """``fields``: the structured-field filters (#88), as ``make_filters`` names them."""
     try:
-        return make_filters(
+        return search_mod.make_filters(
             categories=category,
             extensions=ext,
             since=since,
@@ -1486,7 +1491,7 @@ def _search_filters(
             known_categories=known,
             **(fields or {}),
         )
-    except SearchError as exc:
+    except search_mod.SearchError as exc:
         _fatal(str(exc))
 
 
@@ -1617,11 +1622,11 @@ def search(
         "period": period,
     }
     has_filters = bool(
-        split_values(category)
-        or split_values(ext)
+        search_mod.split_values(category)
+        or search_mod.split_values(ext)
         or since
         or until
-        or split_values(kind)
+        or search_mod.split_values(kind)
         or any(v is not None for k, v in fields.items() if k != "kinds")
     )
     if by is not None and not total:
@@ -1649,7 +1654,7 @@ def search(
             known = configured + store.categories()
             filters = _search_filters(known, category, ext, since, until, fields)
             if use_semantic:
-                outcome = semantic_search(
+                outcome = search_mod.semantic_search(
                     store,
                     query,
                     cfg,
@@ -1659,7 +1664,7 @@ def search(
                 )
                 hits, notice, weak = outcome.hits, outcome.notice, outcome.weak
             else:
-                hits = run_search(
+                hits = search_mod.search(
                     store, query, filters=filters, limit=limit, include_duplicates=duplicates
                 )
     if notice:
@@ -1668,7 +1673,7 @@ def search(
     if as_json:
         if weak and not hits:
             _echo(t("term.note", text=t("term.search.no_close")), err=True)
-        typer.echo(search_json(hits))
+        typer.echo(search_mod.to_json(hits))
         return
     if not hits:
         if weak:
@@ -1707,13 +1712,13 @@ def _sum(
     if semantic:
         _echo(t("term.note", text=t("term.search.sum_words")), err=True)
     configured = [c.name for c in cfg.categories]
-    sums = Sums(by, [], [], 0)
+    sums = search_mod.Sums(by, [], [], 0)
     if not cfg.database.exists():
         _search_filters(configured, *filters, fields)  # still validate them
     else:
         with Store.open(cfg.database) as store:
             chosen = _search_filters(configured + store.categories(), *filters, fields)
-            sums = sum_amounts(store, query, filters=chosen, by=by)
+            sums = search_mod.sum_amounts(store, query, filters=chosen, by=by)
     if as_json:
         typer.echo(json.dumps(sums.to_dict(), ensure_ascii=False, indent=2))
         return
@@ -2405,7 +2410,7 @@ def init(
         typer.Option(
             "--sample", min=0, max=200, help="Recent items to try it on; 0 skips the trial."
         ),
-    ] = onboarding.DEFAULT_SAMPLE,
+    ] = INIT_SAMPLE,
     local: Annotated[
         bool,
         typer.Option(
@@ -3028,9 +3033,7 @@ def mcp(config: ConfigOption = None) -> None:
 
 @app.command()
 def ui(
-    open_page: Annotated[
-        ui_server.Page, typer.Option("--open", help="Page to open.")
-    ] = ui_server.Page.STATUS,
+    open_page: Annotated[Page, typer.Option("--open", help="Page to open.")] = Page.STATUS,
     no_browser: Annotated[
         bool, typer.Option("--no-browser", help="Print the link without opening a browser.")
     ] = False,
@@ -3333,14 +3336,14 @@ def reprocess(
         return
     if apply_layout:
         others = (
-            split_values(ext) or since or until or rename or override_corrections
+            search_mod.split_values(ext) or since or until or rename or override_corrections
             or rename_category or remove_category or to_review or scrub_descriptions
         )  # fmt: skip
         if others:
             _fatal(t("term.reprocess.apply_layout_alone"))
         _apply_layout(
             _load(config, warn_orphans=False),
-            split_values(category),
+            search_mod.split_values(category),
             ask=ask_issuer,
             simulate=simulate,
             yes=yes,
@@ -3348,8 +3351,9 @@ def reprocess(
         return
     if scrub_descriptions:
         others = (
-            split_values(category) or split_values(ext) or since or until or rename
-            or override_corrections or rename_category or remove_category or to_review
+            search_mod.split_values(category) or search_mod.split_values(ext) or since
+            or until or rename or override_corrections or rename_category or remove_category
+            or to_review
         )  # fmt: skip
         if others:
             _fatal(t("term.reprocess.scrub_alone"))
@@ -3358,7 +3362,9 @@ def reprocess(
     if rename_category is not None and remove_category is not None:
         _fatal(t("term.reprocess.rename_or_remove"))
     migrating = rename_category is not None or remove_category is not None
-    has_filters = bool(split_values(category) or split_values(ext) or since or until)
+    has_filters = bool(
+        search_mod.split_values(category) or search_mod.split_values(ext) or since or until
+    )
     if migrating and (has_filters or override_corrections):
         _fatal(t("term.reprocess.migration_filters"))
     if migrating and rename:
