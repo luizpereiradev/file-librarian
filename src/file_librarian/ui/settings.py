@@ -66,6 +66,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from xml.parsers.expat import ExpatError
 
 from file_librarian import config_edit, credentials, i18n, menubar, notifier, scheduler
 from file_librarian.config import (
@@ -738,11 +739,10 @@ def folder_problem(path: Path, config: Config) -> Msg | None:
 
 
 def other_schedule(path: Path) -> Path | None:
-    """The configuration file the installed agents use, when it is not ``path``."""
-    try:
-        scheduled = scheduler.scheduled_config()
-    except (OSError, ValueError):
-        return None
+    """The configuration file the installed agents use, when it is not ``path``. Raises
+    what reading the agents' files may raise (``UNREADABLE_STATE``): a caller says
+    launchd cannot be read, never takes an unreadable file for "this one"."""
+    scheduled = scheduler.scheduled_config()
     if scheduled is None or scheduled == path.resolve():
         return None
     return scheduled
@@ -1171,10 +1171,19 @@ def _schedule_section(view: _View, config: Config) -> Markup:
     )
 
 
-UNREADABLE_STATE = (scheduler.ScheduleError, OSError, ValueError, TypeError, AttributeError)
-"""What reading launchd's state may raise: its own error, a file it cannot read, or a
-plist in ~/Library/LaunchAgents that is not one, or not of the shape flib writes
-(``plistlib`` raises ``ValueError``). Each is "cannot be read now", never a failed page."""
+UNREADABLE_STATE = (
+    scheduler.ScheduleError,
+    OSError,
+    ValueError,
+    TypeError,
+    AttributeError,
+    KeyError,
+    ExpatError,
+)
+"""What reading launchd's state may raise: its own error, a file it cannot read, a
+plist in ~/Library/LaunchAgents that is not one (``plistlib`` raises ``ValueError``, or
+``ExpatError`` for XML cut short), or one not of the shape flib writes (a list where a
+dictionary should be). Each is "cannot be read now", never a failed page."""
 UNREADABLE = "unreadable"
 """The schedule token of a page shown while launchd's state could not be read: that page
 has no schedule fields, and its Save never touches launchd."""
@@ -1212,15 +1221,15 @@ def shown_schedule(
     token holds the mode, time and file, never whether launchd has loaded them)."""
     try:
         state = scheduler.status(probe=probe)
+        other = other_schedule(path) if state.installed else None
     except UNREADABLE_STATE:
         if notes is not None:
             notes.append(message(t("settings.schedule.unreadable"), error=True))
         return Shown("off", config.schedule.time, None, readable=False)
-    current, at, other = "off", config.schedule.time, None
+    current, at = "off", config.schedule.time
     if state.installed:
         current = state.mode or "daily"
         at = state.time or at
-        other = other_schedule(path)
         if notes is not None:
             if not state.loaded:
                 notes.append(message(t("settings.schedule.not_loaded"), error=True))

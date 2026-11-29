@@ -1350,19 +1350,32 @@ def test_after_a_stale_schedule_the_schedule_is_not_the_persons_change(
     assert bar_words(shown) == "You have unsaved changes in one section."  # Folders only
 
 
+NOT_PLISTS = [
+    b"\x00 not a plist <<<",  # not a plist at all (ValueError)
+    b'<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key>',  # cut short (Expat)
+    b'<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>x</string>'
+    b"<key>EnvironmentVariables</key><array/></dict></plist>",  # not the shape flib writes
+]
+"""Agents' files under flib's name it cannot read, each in its own way."""
+
+
+@pytest.mark.parametrize("data", NOT_PLISTS)
 def test_a_launch_agent_that_is_not_a_plist_is_unreadable_not_a_failed_page(
-    client: UiClient, path: Path, fake_launchd: Path
+    client: UiClient, path: Path, fake_launchd: Path, data: bytes
 ) -> None:
     """Anything in ~/Library/LaunchAgents under flib's name that cannot be read is
-    "launchd cannot be read now": the page works, without a schedule to change."""
+    "launchd cannot be read now": the page works, without a schedule to change, and its
+    Save leaves launchd alone; the Status page says it too, never fails."""
     scheduler.plist_path(scheduler.LABEL).parent.mkdir(parents=True, exist_ok=True)
-    scheduler.plist_path(scheduler.LABEL).write_bytes(b"\x00 not a plist <<<")
+    scheduler.plist_path(scheduler.LABEL).write_bytes(data)
     text = page(client)
     assert "The state of launchd cannot be read now" in text_of(text)
     assert ("schedule", settings.UNREADABLE) in main_form(text)
     body = [(k, "leave" if k == "duplicates" else v) for k, v in main_form(text)]
     assert post(client, "/settings/save", body).status == 303
     assert on_disk(path)["duplicates"] == "leave"
+    assert scheduler.plist_path(scheduler.LABEL).read_bytes() == data  # never touched
+    assert client.get("/api/v1/status").status == 200
 
 
 def test_every_section_at_once_is_not_a_false_collision(
