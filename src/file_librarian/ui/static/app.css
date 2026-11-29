@@ -1012,8 +1012,6 @@ details.more[open] > summary::after { transform: rotate(180deg); }
 
 .more-panel { margin-top: var(--s2); padding: var(--s3); background: var(--sunken); border-radius: var(--r); }
 
-.more-panel .acts.group button, .more-panel .acts.group a.button { white-space: normal; }
-
 /* the harmless two together; Put back, which moves the file, apart after a rule */
 .more-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 
@@ -1070,6 +1068,7 @@ form.move:has(select option:checked:not([value=""])) .when-renaming { display: n
   .more-acts form, .more-acts button, .more-acts a.button { width: 100%; margin: 0; border-radius: var(--r); }
   .more-acts .button.caution { grid-column: 1 / -1; margin: var(--s1) 0 0; }
   .more-acts .button.caution::before { display: none; }
+  .more-panel .acts.group button, .more-panel .acts.group a.button { white-space: normal; }
   .jump { flex-direction: column; gap: var(--s2); }
 }
 
