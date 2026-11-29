@@ -654,6 +654,11 @@ is asked (`flib schedule` takes no lock): changed while the file was written, th
 settings stay saved and the schedule is left as it is, said so. Anything reading
 launchd's state raises (its error, an unreadable file, a plist in
 ~/Library/LaunchAgents that is not one) is "cannot be read now", never a failed page.
+One Save runs at a time (`Ui.saving`), and the exact repeat of the Save that just
+wrote the file (same session, same body: token, pin and every field; the file still
+as that Save left it) is sent to that Save's outcome: a double click says "Saved.",
+never "the file changed since" because of its own first click. Only the last Save is
+kept, as a digest; any field different is another Save.
 No two edits of one Save may reach the same setting (`config_edit.collide`: the
 same key twice, a key and one under it, an item deleted from a list another edit
 indexes): such a set is refused whole, never applied with one silently winning.

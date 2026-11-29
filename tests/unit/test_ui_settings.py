@@ -15,6 +15,7 @@ import json
 import os
 import re
 import stat
+import threading
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
@@ -1376,6 +1377,79 @@ def test_a_launch_agent_that_is_not_a_plist_is_unreadable_not_a_failed_page(
     assert on_disk(path)["duplicates"] == "leave"
     assert scheduler.plist_path(scheduler.LABEL).read_bytes() == data  # never touched
     assert client.get("/api/v1/status").status == 200
+
+
+# --- a double-clicked Save ---------------------------------------------------------------
+
+
+def test_a_save_sent_twice_is_answered_with_the_first_ones_outcome(
+    client: UiClient, path: Path
+) -> None:
+    """A double click sends the same Save twice; the second carries the pin the first
+    changed. It is recognised as the repeat (same session, same pin, same fields) and
+    sent to the first one's outcome: "Saved.", not "the file changed since". Written
+    once."""
+    body = typed_changes(client)
+    first = post(client, "/settings/save", body)
+    second = post(client, "/settings/save", body)
+    assert first.status == second.status == 303
+    assert second.headers["Location"] == first.headers["Location"]
+    shown = client.get(second.headers["Location"].split("#", 1)[0]).text
+    assert "Saved." in text_of(shown) and "changed since" not in text_of(shown)
+    assert len(config_edit.backups(path)) == 1
+
+
+def test_a_save_sent_twice_at_once_is_one_save(client: UiClient, path: Path) -> None:
+    """Both at the same moment: one waits for the other (never "a run is in progress"
+    from the lock the first holds), then is its repeat."""
+    body = typed_changes(client)
+    replies: list[UiResponse] = []
+
+    def send() -> None:
+        replies.append(post(client, "/settings/save", body))
+
+    threads = [threading.Thread(target=send) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert [r.status for r in replies] == [303, 303]
+    assert replies[0].headers["Location"] == replies[1].headers["Location"]
+    assert len(config_edit.backups(path)) == 1
+
+
+@pytest.mark.parametrize("field", ["duplicates", "days", "csrf"])
+def test_a_save_that_differs_in_any_field_is_not_a_repeat(
+    client: UiClient, path: Path, field: str
+) -> None:
+    """Any field different (a value, even the token) is another Save: against the pin
+    the first one changed, it is refused as stale, never answered as the first."""
+    body = typed_changes(client)
+    first = post(client, "/settings/save", body)
+    other = {"duplicates": "move", "days": "8", "csrf": "x" * 43}[field]
+    changed = [(k, other if k == field else v) for k, v in body]
+    second = post(client, "/settings/save", changed)
+    if field == "csrf":
+        assert second.status == 403  # a token not the session's: refused before anything
+        return
+    assert second.headers["Location"] != first.headers["Location"]
+    shown = text_of(client.get(second.headers["Location"].split("#", 1)[0]).text)
+    assert "changed since this page was shown" in shown
+    assert len(config_edit.backups(path)) == 1
+
+
+def test_a_repeat_after_the_file_changed_is_not_answered_as_saved(
+    client: UiClient, path: Path
+) -> None:
+    """The same Save again after the file changed since it was written (an edit by
+    hand, Restore): not the first one's "Saved.", but stale like any old page."""
+    body = typed_changes(client)
+    first = post(client, "/settings/save", body)
+    path.write_text(path.read_text(encoding="utf-8") + "# by hand\n", encoding="utf-8")
+    second = post(client, "/settings/save", body)
+    assert second.headers["Location"] != first.headers["Location"]
+    shown = text_of(client.get(second.headers["Location"].split("#", 1)[0]).text)
+    assert "changed since this page was shown" in shown
 
 
 def test_every_section_at_once_is_not_a_false_collision(

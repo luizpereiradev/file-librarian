@@ -641,6 +641,7 @@ All notable changes to this project are documented here. The format follows
   category by its name (one removed since is said to be gone), and is shown even
   if the file became unreadable since. launchd changed while saving is left as it
   is, and said. A broken plist in ~/Library/LaunchAgents no longer fails the page.
+  A double-clicked Save says "Saved." (it is written once), with or without script.
   A small script on this page only (the page works fully without it) says when
   something is unsaved and in how many sections, marks those sections in the
   list, makes Save the filled button only then, offers Discard, and asks before

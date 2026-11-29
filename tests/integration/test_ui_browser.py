@@ -21,6 +21,7 @@ import secrets
 import shutil
 import socket
 import threading
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler
@@ -34,6 +35,7 @@ from file_librarian import config_edit, pipeline
 from file_librarian.config import Category, Config, load_config
 from file_librarian.db.store import Store
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.ui import settings as ui_settings
 from file_librarian.ui.server import Running, Ui, write_opener
 from tests._cdp import find_browser, headless
 from tests._helpers import answer, put
@@ -677,6 +679,79 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
                 "document.querySelector('.save-bar').getBoundingClientRect().height"
             )
             assert height <= 120, height
+    finally:
+        ui.close()
+
+
+@pytest.mark.parametrize("script", [True, False], ids=["script", "no-script"])
+def test_a_double_clicked_save_in_a_real_browser(
+    loopback_network: None,
+    downloads: Path,
+    tmp_path: Path,
+    fake_launchd: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    script: bool,
+) -> None:
+    """A real double click on Save, several times over, with scripting on and off: the
+    file is written once each time and the page always says "Saved.", never "nothing
+    changed" or "the file changed since" (the second click's request is the first's
+    repeat, answered with its outcome)."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n",
+        encoding="utf-8",
+    )
+    real_save = ui_settings.save
+
+    def slow_save(*args: Any) -> Any:  # as a Save takes with a slow disk: both in flight
+        time.sleep(0.3)
+        return real_save(*args)
+
+    monkeypatch.setattr(ui_settings, "save", slow_save)
+    seen: list[str | None] = []  # each Save request the server got: a repeat, or not
+    real_again = Ui.saved_again
+
+    def counted(self: Ui, *args: Any) -> str | None:
+        again = real_again(self, *args)
+        seen.append(again)
+        return again
+
+    monkeypatch.setattr(Ui, "saved_again", counted)
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            if not script:
+                tab.call("Emulation.setScriptExecutionDisabled", {"value": True})
+            for days in ("4", "5", "6"):
+                tab.goto(f"{ui.origin}/settings")
+                tab.evaluate(f"document.querySelector('input[name=days]').value = '{days}'")
+                box = tab.evaluate(
+                    "(() => { const e = document.querySelector('.save-bar button[type=submit]');"
+                    " e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect();"
+                    " return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                )
+                x, y = box
+                for count in (1, 2):  # a double click: two presses, the second counted 2
+                    for kind in ("mousePressed", "mouseReleased"):
+                        tab.call(
+                            "Input.dispatchMouseEvent",
+                            {"type": kind, "x": x, "y": y, "button": "left", "clickCount": count},
+                        )
+                    time.sleep(0.08)
+                tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+                words = tab.text()
+                assert "Saved." in words, words[:400]
+                assert "changed since" not in words and "Nothing changed" not in words
+                assert load_config(path).due.remind_days_before == int(days)
+            assert len(config_edit.backups(path)) == 3  # once per double click
+            assert any(seen)  # the browser did send a second Save, answered as a repeat
     finally:
         ui.close()
 

@@ -512,6 +512,10 @@ class Ui:
         self.stolen_linger = STOLEN_LINGER if stolen_linger is None else stolen_linger
         self._searches: OrderedDict[str, tuple[str, dict[str, list[str]]]] = OrderedDict()
         self._outcomes: OrderedDict[str, tuple[str, actions.Outcome]] = OrderedDict()
+        self.saving = threading.Lock()
+        """One Save of the settings at a time: a double-clicked Save waits for the first,
+        then is recognised as its repeat (``saved_again``)."""
+        self._last_save: tuple[str, bytes, str, str] | None = None
         self.assets = load_assets()
         self.pages = load_pages()
         self.reason: str | None = None
@@ -780,6 +784,7 @@ class Ui:
             self._session = None
             self._searches.clear()
             self._outcomes.clear()
+            self._last_save = None
 
     def live(self) -> bool:
         """Whether a session is going on (in some browser)."""
@@ -812,6 +817,28 @@ class Ui:
             while len(self._outcomes) > MAX_SAVED_SEARCHES:
                 self._outcomes.popitem(last=False)
         return key
+
+    def note_save(self, session: Session, body: bytes, location: str, pin: str) -> None:
+        """The Save that just wrote the file: its request (a digest of its body: the
+        token, the pin, every field), where its outcome is, and the file's pin as it
+        left it. One, the last."""
+        digest = hashlib.sha256(body).digest()
+        with self._lock:
+            self._last_save = (session.id, digest, location, pin)
+
+    def saved_again(self, session: Session, body: bytes, pin: str) -> str | None:
+        """Where the outcome of the Save that just wrote the file is, when ``body`` is
+        exactly that Save's request again from this session (a double click, a resent
+        form) and the file is still as that Save left it (``pin``, now): it is answered
+        with the same outcome, never refused as stale by the pin the first one changed.
+        Any field different, or the file changed since (Restore, an edit by hand), is
+        another Save."""
+        digest = hashlib.sha256(body).digest()
+        with self._lock:
+            last = self._last_save
+        if last is None or not same(last[0], session.id) or not same(last[3], pin):
+            return None
+        return last[2] if hmac.compare_digest(last[1], digest) else None
 
     def kept_outcome(self, session: Session, key: str) -> actions.Outcome | None:
         """An outcome this session kept, or ``None`` (unknown, dropped, another session)."""
@@ -1105,6 +1132,8 @@ class _Handler(BaseHTTPRequestHandler):
     sys_version = ""
     _replied = False
     _posted = b""
+    _location = ""
+    """Where the last action of this request sent the browser (``_act``)."""
     _guarded = False
     _renew: str | None = None
     """The session id of this request's cookie: the reply renews its ``Max-Age``."""
@@ -1607,7 +1636,8 @@ class _Handler(BaseHTTPRequestHandler):
             outcome = exc.outcome
         key = self.server.ui.keep_outcome(session, outcome)
         anchor = f"#{prefix}{outcome.anchor}" if outcome.anchor else ""
-        self._redirect(f"{back}{'&' if '?' in back else '?'}n={key}{anchor}")
+        self._location = f"{back}{'&' if '?' in back else '?'}n={key}{anchor}"
+        self._redirect(self._location)
 
     def _review_file(self, session: Session) -> None:
         fields = self._fields()
@@ -1681,15 +1711,19 @@ class _Handler(BaseHTTPRequestHandler):
 
     # --- settings (#117): each change ends in a redirect to the page, like the actions ---
 
-    def _change_settings(self, session: Session, change: settings.Change) -> None:
-        """Run one settings change; the server goes on with the configuration it saved."""
+    def _change_settings(self, session: Session, change: settings.Change) -> bool:
+        """Run one settings change; the server goes on with the configuration it saved.
+        Whether it wrote the file."""
         ui = self.server.ui
         fields = self._fields()
+        wrote = False
 
         def do() -> actions.Outcome:
+            nonlocal wrote
             if ui.config_path is None:
                 raise actions.Refused(settings.NO_PATH)
             outcome, saved = change(ui.config, ui.config_path, fields)
+            wrote = saved is not None
             if saved is not None:
                 # The server goes on with what is saved before anything else happens.
                 old, ui.config = ui.config, saved
@@ -1699,9 +1733,23 @@ class _Handler(BaseHTTPRequestHandler):
             return outcome
 
         self._act(session, "/settings", do, prefix="o-")
+        return wrote
 
     def _settings_save(self, session: Session) -> None:
-        self._change_settings(session, settings.save)
+        """The page's one Save. One at a time; the exact repeat of the Save that just
+        wrote the file (a double click: same session, same pin, same fields) is sent to
+        that Save's outcome, decided while no other Save runs: the page says "Saved.",
+        not "the file changed since" because of the first click's own write."""
+        ui = self.server.ui
+        path = ui.config_path
+        with ui.saving:
+            now = settings.read(path).pin if path is not None else ""
+            again = ui.saved_again(session, self._posted, now)
+            if again is not None:
+                self._redirect(again)
+                return
+            if self._change_settings(session, settings.save) and path is not None:
+                ui.note_save(session, self._posted, self._location, settings.read(path).pin)
 
     def _settings_category_remove(self, session: Session) -> None:
         self._change_settings(session, settings.action("category-remove"))
