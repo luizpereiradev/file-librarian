@@ -504,6 +504,10 @@ EN: dict[str, Entry] = {
         one="Nothing was saved: {count} setting needs a look.",
         other="Nothing was saved: {count} settings need a look.",
     ),
+    "settings.discard": "Discard",
+    "settings.unsaved_one": "You have unsaved changes in one section.",
+    "settings.unsaved_other": "You have unsaved changes in {count} sections.",
+    "settings.changed_mark": "(changed)",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -1030,4 +1034,8 @@ PT_BR: dict[str, Entry] = {
         one="Nada foi salvo: {count} configuração precisa de atenção.",
         other="Nada foi salvo: {count} configurações precisam de atenção.",
     ),
+    "settings.discard": "Descartar",
+    "settings.unsaved_one": "Há alterações não salvas em uma seção.",
+    "settings.unsaved_other": "Há alterações não salvas em {count} seções.",
+    "settings.changed_mark": "(alterada)",
 }

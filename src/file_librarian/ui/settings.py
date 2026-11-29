@@ -847,8 +847,25 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         _language_section(view, config),
         el(
             "div",
-            el("p", t("settings.save_note"), class_="meta"),
-            el("button", t("settings.save_all"), type="submit", class_="primary"),
+            # The bar's words: what it says now, and what settings.js says once a field
+            # differs from what was served (from the catalogue, never the script's own).
+            el(
+                "p",
+                t("settings.save_note"),
+                class_="meta",
+                id="save-state",
+                aria_live="polite",
+                data_clean=t("settings.save_note"),
+                data_dirty_one=t("settings.unsaved_one"),
+                data_dirty_other=t("settings.unsaved_other", count="{count}"),
+                data_changed=t("settings.changed_mark"),
+            ),
+            el(
+                "div",
+                el("button", t("settings.discard"), type="reset", class_="small"),
+                el("button", t("settings.save_all"), type="submit", class_="primary"),
+                class_="acts",
+            ),
             class_="save-bar",
         ),
         method="post",
@@ -858,7 +875,8 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
     )
     sections = el("div", main_form, _file_section(view), *_action_forms(view, config))
     parts.append(el("div", toc, sections, class_="settings-layout"))
-    return HTTPStatus.OK, layout(t("settings.title"), "settings", join(parts), csrf)
+    page = layout(t("settings.title"), "settings", join(parts), csrf, script="settings.js")
+    return HTTPStatus.OK, page
 
 
 def _action_forms(view: _View, config: Config) -> list[Markup]:

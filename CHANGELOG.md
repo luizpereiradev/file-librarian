@@ -620,6 +620,11 @@ All notable changes to this project are documented here. The format follows
   restoring stay separate actions with their own forms and confirmations. The
   per-section routes are gone (`/settings/schedule` answers 404; a form with a
   `section` field is refused).
+  A small script on this page only (the page works fully without it) says when
+  something is unsaved and in how many sections, marks those sections in the
+  list, makes Save the filled button only then, offers Discard, and asks before
+  leaving with unsaved changes. It follows the rules now written for page
+  scripts: no HTML sinks, no network, no storage, its words from the catalogue.
 
 - **The interface, polished again** (`flib ui`, second pass after a new round of
   reviews).

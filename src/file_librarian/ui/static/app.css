@@ -1321,6 +1321,32 @@ html { scroll-padding-bottom: 6rem; }
 
 .save-bar .meta { margin: 0; flex: 1 1 16rem; }
 
+.save-bar .acts { margin: 0; }
+
+/* With settings.js: Save is the filled button only while something is unsaved, and the
+   changed sections are marked in the list (the mark has words for a screen reader). */
+.save-bar.is-clean button[type="submit"] {
+  background: var(--surface);
+  border-color: var(--control);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.save-bar.is-dirty { border-color: var(--accent-line); }
+
+.save-bar.is-dirty .meta { color: var(--ink); font-weight: 600; }
+
+.changed-mark::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: var(--s2);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 0.1em;
+}
+
 @media (max-width: 480px) {
   .save-bar { padding: var(--s2) var(--s3); }
   .save-bar .meta { display: none; }  /* the lead says it; the bar keeps to its button */

@@ -457,6 +457,127 @@ def test_settings_in_a_real_browser(
         ui.close()
 
 
+RECORD_VIOLATIONS = """
+window.__violations = [];
+document.addEventListener("securitypolicyviolation", (e) => {
+  window.__violations.push(e.violatedDirective + " " + e.blockedURI);
+});
+"""
+"""Injected by the test (DevTools), not by the page: what the CSP refused on the page."""
+
+
+def _state(tab: Any) -> tuple[str, str, list[str]]:
+    """The Save bar's words, its state class, and the sections marked as changed."""
+    return (
+        str(tab.evaluate("document.getElementById('save-state').textContent")),
+        str(tab.evaluate("document.querySelector('.save-bar').className")),
+        list(
+            tab.evaluate(
+                "[...document.querySelectorAll('nav.toc a')]"
+                ".filter(a => a.querySelector('.changed-mark'))"
+                ".map(a => a.getAttribute('href') + '|' + a.textContent)"
+            )
+        ),
+    )
+
+
+def test_unsaved_changes_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
+) -> None:
+    """settings.js (#117): a changed field shows the unsaved state, in words and on its
+    section; changing it back is clean; Discard is clean with the values restored;
+    leaving asks first; Save leaves without asking and comes back clean. No CSP
+    violation, no console error. With scripting disabled the page still saves two
+    sections in one go."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\n"
+        "provider: {name: fake, model: x}\n"
+        "vision:\n  enabled: false  # images stay here\n",
+        encoding="utf-8",
+    )
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Log.enable")
+            tab.call("Page.addScriptToEvaluateOnNewDocument", {"source": RECORD_VIOLATIONS})
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            tab.goto(f"{ui.origin}/settings")
+            clean, bar, marked = _state(tab)
+            assert clean.startswith("One Save for the whole page") and "is-clean" in bar
+            assert marked == []
+            # A field changed: said, marked, Save filled.
+            tab.click("#s-reading input[name=vision]")
+            words, bar, marked = _state(tab)
+            assert words == "You have unsaved changes in one section." and "is-dirty" in bar
+            assert marked == ["#s-reading|What flib reads and sends (changed)"]
+            # Changed back: clean again.
+            tab.click("#s-reading input[name=vision]")
+            assert _state(tab)[0] == clean and _state(tab)[2] == []
+            # Two sections, then Discard: clean, the values as served.
+            tab.click("#s-reading input[name=vision]")
+            tab.click("#s-inputs input[name=duplicates][value=leave]")
+            assert _state(tab)[0] == "You have unsaved changes in 2 sections."
+            tab.click(".save-bar button[type=reset]")
+            tab.wait_for(lambda: _state(tab)[0] == clean)
+            assert tab.evaluate("document.querySelector('input[name=vision]').checked") is False
+            assert tab.evaluate(
+                "document.querySelector('input[name=duplicates][value=move]').checked"
+            )
+            # Leaving with a change asks first; staying keeps the page and the change.
+            tab.click("#s-reading input[name=vision]")
+            before = len(tab.events)
+            # The click waits for the dialog it opens: it runs beside the test.
+            leaving = threading.Thread(target=tab.click, args=("nav.pages a[href='/status']",))
+            leaving.start()
+            tab.wait_for(
+                lambda: any(
+                    m == "Page.javascriptDialogOpening" and p.get("type") == "beforeunload"
+                    for m, p in tab.events[before:]
+                )
+            )
+            tab.call("Page.handleJavaScriptDialog", {"accept": False})
+            leaving.join(10)
+            assert tab.url() == f"{ui.origin}/settings"
+            assert _state(tab)[0] == "You have unsaved changes in one section."
+            # Save: no question, and the page comes back clean.
+            before = len(tab.events)
+            tab.click(".save-bar button[type=submit]")
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            assert not any(m == "Page.javascriptDialogOpening" for m, _ in tab.events[before:])
+            assert "Saved." in tab.text() and _state(tab)[0] == clean
+            assert load_config(path).vision.enabled
+            # Nothing refused by the CSP, nothing logged as an error.
+            assert tab.evaluate("window.__violations") == []
+            errors = [
+                (m, p)
+                for m, p in tab.events
+                if m == "Runtime.exceptionThrown"
+                or (m == "Runtime.consoleAPICalled" and p.get("type") == "error")
+                or (m == "Log.entryAdded" and p.get("entry", {}).get("level") == "error")
+            ]
+            assert errors == [], errors
+            # Scripting disabled: the page is the same form, and saves two sections at once.
+            tab.call("Emulation.setScriptExecutionDisabled", {"value": True})
+            tab.goto(f"{ui.origin}/settings")
+            assert tab.evaluate("1 + 1") == 2  # DevTools still evaluates; the page does not
+            tab.click("#s-reading input[name=ocr]")
+            tab.click("#s-inputs input[name=duplicates][value=leave]")
+            tab.click(".save-bar button[type=submit]")
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            saved = load_config(path)
+            assert not saved.ocr.enabled and saved.duplicates == "leave"
+            assert "Saved." in tab.text()
+    finally:
+        ui.close()
+
+
 # --- another server on loopback (#125) ----------------------------------------------------
 
 

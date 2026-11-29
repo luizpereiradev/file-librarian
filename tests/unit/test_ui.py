@@ -2493,6 +2493,16 @@ def test_the_script_calls_only_served_routes(client: UiClient) -> None:
         assert client.get(path).status == 200
 
 
+def test_the_scripts_are_known_and_the_policy_is_unchanged() -> None:
+    """Every script the interface serves, by name: the Status page's, the opening page's
+    and the Settings page's (#117: unsaved changes). Adding one is a decision this test
+    records; the policy that serves them does not loosen for them."""
+    scripts = {name for name in load_assets() if name.endswith(".js")}
+    assert scripts == {"/static/status.js", "/static/opening.js", "/static/settings.js"}
+    assert "script-src 'self';" in CSP and "require-trusted-types-for 'script'" in CSP
+    assert "'unsafe-inline'" not in CSP and "'unsafe-eval'" not in CSP
+
+
 def test_every_packaged_static_file_is_served() -> None:
     folder = REPO_ROOT / "src" / "file_librarian" / "ui" / "static"
     served = {name.removeprefix("/static/") for name in load_assets()}

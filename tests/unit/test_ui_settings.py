@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from file_librarian import config_edit, keychain, scheduler
+from file_librarian import config_edit, i18n, keychain, scheduler
 from file_librarian.config import Config, load_config
 from file_librarian.lock import instance_lock
 from file_librarian.ui import server as ui_server
@@ -286,9 +286,12 @@ def test_enter_in_any_field_submits_the_one_save(client: UiClient) -> None:
     text = page(client)
     main = text.split('id="settings"', 1)[1].split("</form>", 1)[0]
     buttons = re.findall(r"<button\b[^>]*>", main)
-    own = [b for b in buttons if " form=" not in b]
+    own = [b for b in buttons if " form=" not in b and 'type="submit"' in b]
     assert own == ['<button type="submit" class="primary">'], own
-    assert all('type="submit"' in b for b in buttons)
+    # Discard is the form's own reset (it works with no script); no other kind.
+    assert [b for b in buttons if 'type="submit"' not in b] == [
+        '<button type="reset" class="small">'
+    ]
     assert main.count("<form") == 0  # no form inside the form
     for target in re.findall(r' form="([^"]+)"', main):
         assert re.search(rf'<form [^>]*id="{target}"', text), target  # its own form exists
@@ -1062,6 +1065,56 @@ def test_a_refused_save_keeps_no_token(path: Path) -> None:
     assert saved is None and outcome.errors
     kept = dict(outcome.form)
     assert "csrf" not in kept and "pin" not in kept and kept["per_run"] == "abc"
+
+
+# --- the page's one script (settings.js): an enhancement, never a requirement ----------
+
+SCRIPT = Path(settings.__file__).parent / "static" / "settings.js"
+
+
+def test_the_page_works_with_no_script(client: UiClient, path: Path) -> None:
+    """Nothing on the page waits for the script: the bar, its words, Save and Discard
+    are in the HTML, visible; the script only adds state. (Every other test here posts
+    the form as a page with no script would.)"""
+    text = page(client)
+    assert '<script src="/static/settings.js" defer></script>' in text
+    bar = text.split('class="save-bar"', 1)[1].split("</div></div>", 1)[0]
+    assert " hidden" not in bar and "disabled" not in bar
+    assert "One Save for the whole page" in bar
+    assert ">Save changes</button>" in bar and ">Discard</button>" in bar
+    change(client, "reading", vision="1", ocr="1")
+    assert on_disk(path)["vision"] == {"enabled": True}
+
+
+def test_only_the_settings_page_loads_a_script_of_its_own(client: UiClient) -> None:
+    for where in ("/review", "/search", "/activity", "/due", "/settings/restore"):
+        assert "<script" not in client.get(where).text, where
+
+
+def test_the_script_holds_no_words_and_no_sink() -> None:
+    """What a page script may do (docs/architecture.md): read form values, toggle classes
+    and attributes, set text with textContent, make plain elements. Its words come from
+    the page."""
+    code = re.sub(r"//[^\n]*", "", SCRIPT.read_text(encoding="utf-8"))
+    for banned in (
+        "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(",
+        "Function(", "setTimeout(\"", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+        "EventSource", "localStorage", "sessionStorage", "indexedDB", "document.cookie",
+        ".submit(", "requestSubmit", ".value =", ".checked =", "csrf", "pin", "import(",
+    ):  # fmt: skip
+        assert banned not in code, banned
+    strings = re.findall(r'"([^"\n]*)"', code.replace('"use strict"', ""))
+    words = [s for s in strings if re.search(r"[A-Za-z]{3,} [A-Za-z]{3,}", s)]
+    assert words == [], words  # no sentence of its own: they come from data attributes
+
+
+def test_the_scripts_words_are_in_the_pages_language(path: Path) -> None:
+    from tests.unit.test_i18n_settings import page_text
+
+    with i18n.using("pt-BR"):
+        text = page_text(path)
+    assert 'data-dirty-other="Há alterações não salvas em {count} seções."' in text
+    assert 'data-changed="(alterada)"' in text and 'aria-live="polite"' in text
 
 
 # --- what never happens ----------------------------------------------------------------
