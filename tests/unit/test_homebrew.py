@@ -226,6 +226,9 @@ def test_status_sees_an_agent_whose_program_is_gone_or_another(
 
     install([*program, "run", "--trigger", "schedule"])
     assert scheduler.status(probe=False).program_current
+    assert program[1] == "-I"  # no PYTHON* variables, no current folder on the path
+    install([program[0], "-m", "file_librarian", "run", "--trigger", "schedule"])
+    assert scheduler.status(probe=False).program_current  # written before -I: still runs
     # Written by an earlier version (the Cellar path), or by another install of flib.
     for other in ("/opt/homebrew/Cellar/flib/0.1/libexec/bin/flib-python", str(tmp_path / "x")):
         install([other, "-m", "file_librarian", "run", "--trigger", "schedule"])

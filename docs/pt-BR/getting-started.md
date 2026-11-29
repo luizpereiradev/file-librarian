@@ -183,15 +183,16 @@ uma chave de API que esteja só no seu shell e depois confere se um processo
 *agendado* consegue ler as suas pastas. O macOS pode bloquear o acesso de
 processos em segundo plano à pasta Downloads; nesse caso, ele diz exatamente
 qual programa adicionar em Ajustes do Sistema > Privacidade e Segurança >
-Acesso Total ao Disco. Esse programa é o `flib-python`, a cópia do
-interpretador Python que é só do flib. Instalado a partir do código-fonte, é
-uma cópia do próprio interpretador, então o acesso que você dá vale só para o
-flib, não para os seus outros projetos Python. Instalado pelo Homebrew, é uma
-cópia do interpretador do Python do Homebrew feita em
-`$(brew --prefix)/var/flib` e assinada como do próprio flib, e roda com o
-nome dele; espera-se que o acesso dado a ele valha só para o flib e dure
-entre `brew upgrade`s, mas isso ainda não foi confirmado com uma liberação de
-verdade. Depois de atualizar o Python ou o flib, o `flib schedule --refresh`
+Acesso Total ao Disco. Esse programa é o `flib-python`, a cópia do interpretador
+Python que é do flib (com o Homebrew, uma cópia do interpretador do Python do
+Homebrew feita em `$(brew --prefix)/var/flib` e assinada ad hoc; ela roda com
+o próprio nome, não como o Python compartilhado do Homebrew). Por ser uma
+cópia separada, o acesso que você dá não vale para o Python que os seus
+outros projetos usam. Mas o `flib-python` continua sendo um interpretador
+Python completo que qualquer programa rodando como você pode iniciar, com
+qualquer código, então o acesso dado a ele fica disponível para eles também.
+O Acesso Total ao Disco abre todas as pastas protegidas: dê só se a execução
+agendada precisar, e tire quando deixar de usar o agendamento. Depois de atualizar o Python ou o flib, o `flib schedule --refresh`
 o renova (o `./scripts/install.sh` o roda para você; depois de
 `brew upgrade flib`, rode você mesmo); o macOS pode pedir o acesso de novo, e
 a próxima execução avisa se não conseguir ler uma pasta (o `flib schedule`

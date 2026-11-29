@@ -178,14 +178,15 @@ only in your shell into the Keychain, and then checks that a *scheduled*
 process can read your folders. macOS may block background processes from
 Downloads; if so, it tells you exactly which program to add under System
 Settings > Privacy & Security > Full Disk Access. That program is
-`flib-python`, flib's own copy of the Python interpreter. Installed from
-source, it is a copy of the interpreter itself, so the access you grant
-covers flib only and not your other Python projects. Installed with
-Homebrew, it is a copy of Homebrew's Python interpreter made in
-`$(brew --prefix)/var/flib` and signed as flib's own, and it runs under its
-own name; access granted to it is expected to cover flib only and to last
-across `brew upgrade`, but that has not yet been confirmed with a real
-grant. After updating Python or flib, `flib schedule --refresh` refreshes it
+`flib-python`, flib's own copy of the Python interpreter (with Homebrew, a
+copy of Homebrew's Python interpreter made in `$(brew --prefix)/var/flib`
+and signed ad hoc; it runs under its own name, not as Homebrew's shared
+Python). Being a separate copy, the access you grant does not extend to the
+Python your other projects run. But `flib-python` is still a complete Python
+interpreter that any program running as you can start, with any code, so the
+access you grant it is available to them too. Full Disk Access opens every
+protected folder: grant it only if the scheduled run needs it, and take it
+away when you stop using the schedule. After updating Python or flib, `flib schedule --refresh` refreshes it
 (`./scripts/install.sh` runs it for you; after `brew upgrade flib`, run it
 yourself); macOS may then ask for access again, and the next run says so if
 it cannot read a folder (`flib schedule` checks again and names the program

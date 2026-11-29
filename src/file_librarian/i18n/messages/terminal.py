@@ -675,12 +675,9 @@ EN: dict[str, Entry] = {
     ),
     "term.access.checking": "Checking folder access as the scheduled run will see it...",
     "term.access.scope": (
-        "This is flib's own copy of Python, so the access covers flib only, not your other "
-        "Python projects."
-    ),
-    "term.access.scope_homebrew": (
-        "This is flib's own copy of Homebrew's Python, signed as flib's, so the access should "
-        "cover flib only (not yet confirmed for Homebrew installs)."
+        "This is flib's own copy of Python, so the access does not extend to the Python your "
+        "other projects run; but it is a complete interpreter, and any program running as you "
+        "can start it, so grant Full Disk Access only if the scheduled run needs it."
     ),
     "term.access.ok": "ok",
     "term.access.denied": (
@@ -2257,12 +2254,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.access.checking": "Verificando se a execução agendada consegue ler as pastas...",
     "term.access.scope": (
-        "Esta é a cópia do Python do próprio flib, então o acesso vale só para o flib, não para "
-        "seus outros projetos em Python."
-    ),
-    "term.access.scope_homebrew": (
-        "Esta é a cópia do Python do Homebrew que é do próprio flib, assinada como dele, então "
-        "o acesso deve valer só para o flib (ainda não confirmado em instalações pelo Homebrew)."
+        "Esta é a cópia do Python do próprio flib, então o acesso não vale para o Python dos "
+        "seus outros projetos; mas é um interpretador completo, e qualquer programa rodando "
+        "como você pode iniciá-lo, então dê o Acesso Total ao Disco só se a execução agendada "
+        "precisar."
     ),
     "term.access.ok": "ok",
     "term.access.denied": (

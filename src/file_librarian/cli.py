@@ -1849,8 +1849,7 @@ def _report_access(config_path: Path) -> bool:
         _echo(f"  {folder}: {shown}")
     if denied:
         binary = scheduler.dedicated_interpreter()
-        homebrew = scheduler.installed_by_homebrew() is not None
-        scope = t("term.access.scope_homebrew" if homebrew else "term.access.scope")
+        scope = t("term.access.scope")
         _echo("\n" + t("term.access.denied", binary=str(binary), scope=scope), err=True)
         return False
     _echo(t("term.access.all_ok"))

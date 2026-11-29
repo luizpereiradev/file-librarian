@@ -28,8 +28,11 @@ the Python inside a uv environment is a link to an interpreter shared by every
 project using that Python version. Granting Full Disk Access to it would open
 your files to all of them. So the agent runs ``flib-python``: a real copy of
 the interpreter placed inside flib's own environment (``<env>/bin``), where
-Python recognises the environment by itself. Access granted to it covers flib
-only. ``prepare_interpreter`` refreshes the copy when the interpreter changes;
+Python recognises the environment by itself. Access granted to it does not
+extend to the shared interpreter; it is still a complete interpreter any process
+of the user can start, which the docs say (a launcher that runs only
+``-I -m file_librarian`` is the follow-up that would close that).
+``prepare_interpreter`` refreshes the copy when the interpreter changes;
 reinstalling flib recreates the environment, so ``scripts/install.sh`` runs
 ``flib schedule --refresh`` afterwards. Installed by Homebrew, a plain copy would
 not do (a launcher for a shared interpreter, linked to a path Python upgrades
@@ -170,7 +173,11 @@ def prepare_interpreter() -> Path:
 
 def program() -> list[str]:
     """How the agent starts flib: the dedicated interpreter (see the module docstring)."""
-    return [str(dedicated_interpreter()), "-m", "file_librarian"]
+    return [str(dedicated_interpreter()), "-I", "-m", "file_librarian"]
+
+
+_LEGACY_PROGRAM = 3
+"""``[interpreter, "-m", "file_librarian"]``: what agents written before ``-I`` start."""
 
 
 def program_is_current(agents: list[dict[str, Any]]) -> bool:
@@ -178,7 +185,12 @@ def program_is_current(agents: list[dict[str, Any]]) -> bool:
     file. ``False`` after an update that moved or removed it, or when another install
     of flib (the one that ran ``flib schedule`` last) owns the agents."""
     expected = program()
-    if any(list(data.get("ProgramArguments", []))[: len(expected)] != expected for data in agents):
+    legacy = [expected[0], *expected[2:]]  # the same program, written before -I
+
+    def starts(arguments: list[str]) -> bool:
+        return arguments[: len(expected)] == expected or arguments[:_LEGACY_PROGRAM] == legacy
+
+    if not all(starts(list(data.get("ProgramArguments", []))) for data in agents):
         return False
     interpreter = Path(expected[0])
     return interpreter.is_file() and os.access(interpreter, os.X_OK)
