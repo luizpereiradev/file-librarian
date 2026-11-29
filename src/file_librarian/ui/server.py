@@ -1407,6 +1407,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._search_page(session, query)
             elif path == "/due":
                 self._due_page(session, query)
+            elif path == "/activity":
+                self._activity_page(session, query)
             elif path == "/settings":
                 self._settings_page(session, query)
             elif path[1:] in VIEWS:
@@ -1474,6 +1476,21 @@ class _Handler(BaseHTTPRequestHandler):
             notice = review.outcome_notice(outcome, key is not None and outcome is None)
             rest = urlencode(params, doseq=True)
             code, body = views.due_page(ui.config, session.csrf, rest, notice=notice)
+        except views.BadRequest as exc:
+            raise _Reject(HTTPStatus.BAD_REQUEST) from exc
+        self._reply(code, body, _HTML)
+
+    def _activity_page(self, session: Session, query: str) -> None:
+        """``GET /activity``, and with ``?n=<id>`` what an undo started here did."""
+        ui = self.server.ui
+        try:
+            params = views.query_params(query, frozenset({"days", "n"}))
+            key = views.one_choice(params, "n")
+            params.pop("n", None)
+            outcome = None if key is None else ui.kept_outcome(session, key)
+            notice = review.outcome_notice(outcome, key is not None and outcome is None)
+            rest = urlencode(params, doseq=True)
+            code, body = views.activity_page(ui.config, session.csrf, rest, notice=notice)
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         self._reply(code, body, _HTML)
@@ -1805,7 +1822,9 @@ class _Handler(BaseHTTPRequestHandler):
                 raise
             return dataclasses.replace(done, origin=origin)
 
-        self._act(session, "/undo", do)
+        # Back where the undo started (Review or Activity), with what it did on top.
+        origin = actions.an_origin(fields)
+        self._act(session, f"/{origin if origin in review.ORIGINS else 'activity'}", do)
 
     def _settle(self, session: Session) -> None:
         fields = self._fields()

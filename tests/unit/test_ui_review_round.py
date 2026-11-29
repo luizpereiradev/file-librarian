@@ -484,7 +484,7 @@ def test_accept_all_lists_files_renamed_for_a_taken_name(client: UiClient, cfg: 
 
 def test_accept_all_leaves_out_files_missing_on_disk(client: UiClient, cfg: Config) -> None:
     row(cfg, "shot-2.png").current_path.unlink()
-    assert "Accept Images for all 2…" in client.get("/review").text
+    assert "Accept Images for all 2 files…" in client.get("/review").text
     group = group_of(client, "Images")
     page = client.get(f"/review/accept?g={group}").text
     assert "Move 2 files to Images" in page and "1 file of this group is missing" in page
@@ -561,7 +561,7 @@ def test_undo_links_say_what_they_undo(client: UiClient, cfg: Config) -> None:
     page = accept(client, cfg, "shot-2.png", category="", name="other")
     assert "Undo the rename…" in page.text
     page = act(client, "/review/accept", **accept_all_form(client))
-    assert "Undo: put these 2 back…" in page.text  # the two left in the group
+    assert "Undo: put these 2 files back…" in page.text  # the two left in the group
 
 
 def test_put_back_after_a_rename_says_the_old_name_returns(client: UiClient, cfg: Config) -> None:

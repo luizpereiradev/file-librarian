@@ -117,13 +117,29 @@
     $("summary").hidden = fresh; // the empty state says it: no lede repeating it
     if (fresh) return;
 
-    // What needs you, by its parts as the cards below show them: "5 to review, 1 failed".
+    // What needs you, most urgent first, each part a link to where it is: "1 overdue,
+    // 5 to review, 1 failed". Made as plain elements, the words from the page.
     const parts = [];
-    if (data.review.total) parts.push(tr("js.part_review", { count: data.review.total }));
-    if (data.failed.total) parts.push(tr("js.part_failed", { count: data.failed.total }));
-    $("summary").textContent = parts.length
-      ? tr("js.waiting_parts", { parts: parts.join(", ") })
-      : tr("js.nothing_waits");
+    const overdue = data.due ? data.due.overdue : 0;
+    if (overdue) parts.push([tr("js.part_overdue", { count: overdue }), "/due?overdue=1"]);
+    if (data.review.total) parts.push([tr("js.part_review", { count: data.review.total }), "/review"]);
+    if (data.failed.total) parts.push([tr("js.part_failed", { count: data.failed.total }), "/activity#failed"]);
+    const summary = $("summary");
+    summary.replaceChildren();
+    if (!parts.length) {
+      summary.textContent = tr("js.nothing_waits");
+    } else {
+      const [before, after] = tr("js.waiting_parts", { parts: "\u0000" }).split("\u0000");
+      summary.append(document.createTextNode(before));
+      parts.forEach(([words, href], i) => {
+        if (i) summary.append(document.createTextNode(", "));
+        const link = document.createElement("a");
+        link.href = href;
+        link.textContent = words;
+        summary.append(link);
+      });
+      summary.append(document.createTextNode(after || ""));
+    }
 
     count($("review-total"), data.review.total); // in ink: red is for overdue and failed
     const oldest = data.review.oldest_days;
@@ -160,12 +176,18 @@
 
     const run = data.last_run;
     $("last-run").textContent = run
-      ? tr("js.last_run", {
+      ? tr("js.last_run_did", {
           when: when(run.finished_at),
           trigger: TRIGGERS.includes(run.trigger) ? tr("js.trigger." + run.trigger) : run.trigger,
-          organized: tr("activity.organized", { count: run.organized }),
-          review: tr("activity.to_review", { count: run.review }),
-          failed: tr("activity.failed", { count: run.failed }),
+          // only what it did: "3 organized, 1 failed", never "0 to review" beside the
+          // five that wait in Review
+          done: (
+            [
+              run.organized ? tr("activity.organized", { count: run.organized }) : "",
+              run.review ? tr("activity.to_review", { count: run.review }) : "",
+              run.failed ? tr("activity.failed", { count: run.failed }) : "",
+            ].filter(Boolean).join(", ") || tr("activity.no_files")
+          ),
           cost: money(run.cost_usd, false),
         })
       : tr("js.none_yet");
@@ -194,12 +216,14 @@
       t.cap_usd === null
         ? tr("js.today", { cost })
         : tr(t.cap_reached ? "js.today_cap_reached" : "js.today_cap", { cost, cap: usd(t.cap_usd, 2) });
+    // This month to the cent; the exact sum in the title.
     $("month").textContent = data.month.runs_without_cost
       ? tr("js.month_unpriced", {
-          cost: money(data.month.cost_usd, true),
+          cost: money(data.month.cost_usd, false),
           runs: tr("js.runs", { count: data.month.runs_without_cost }),
         })
-      : money(data.month.cost_usd, true);
+      : money(data.month.cost_usd, false);
+    $("month").title = money(data.month.cost_usd, true);
   }
 
   async function load() {

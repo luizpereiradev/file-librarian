@@ -106,10 +106,19 @@ def outcome_notice(outcome: Outcome | None, gone: bool) -> Markup | None:
             el("a", t("review.new.to_settings"), href="/settings#s-categories"),
             class_="note",
         )
+    listed = None
+    if items:  # under the banner, folded: the banner says what happened
+        listed = el(
+            "details",
+            el("summary", t("review.show_files", count=len(items))),
+            el("ul", *items, class_="moves"),
+            class_="fold",
+            open=outcome.error,  # what was refused, and why, is never folded away
+        )
     return el(
         "div",
         banner(text, error=outcome.error, actions=undo),
-        el("ul", *items, class_="moves") if items else None,
+        listed,
         added,
         class_="outcome",
     )
@@ -209,7 +218,7 @@ def review_page(
         parts.append(message(t("review.nothing")))
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
     count = el("h2", t("review.count", count=total), class_="count")
-    if len(groups) > 1:
+    if len(groups) > 2:  # two groups are both in view: no list of links to them
         links = [
             el(
                 "a",
@@ -329,7 +338,9 @@ class _Pictures:
             "div",
             el("span", ext, class_="ext") if ext else None,
             image,
-            class_="thumb",
+            # a document's picture is drawn as a page, with its type on it: a sheet of
+            # mostly white is a page, not a picture that failed (``app.css``)
+            class_="thumb doc" if kind == "pdf" else "thumb",
             aria_hidden="true",
         )
 
@@ -393,7 +404,7 @@ def _file(
                 "button",
                 t("review.accept", target=target),
                 type="submit",
-                class_="small primary" if primary else "small accent",
+                class_="small",  # the section's one primary is its group action
                 aria_label=t("review.accept_named", target=target, name=name),
             ),
             method="post",
@@ -406,38 +417,51 @@ def _file(
             "a",
             t("review.new.link", name=label),
             href=f"{suggested.ROUTE}?file={row.id}",
-            class_="button small primary accept" if primary else "button small accent accept",
+            class_="button small accept",
             aria_label=t("review.new.link_named", name=label, file=name),
         )
     put_back = el(
         "a",
         t("review.put_back"),
         href=f"/undo?file={row.id}",
-        class_="button small",
+        class_="button small caution",
     )
     can_open = openable(row.current_path)
-    # The decision first and apart; the file's other actions grouped, quieter.
     tools = file_actions(
-        row.id, name, csrf, can_open=can_open, back=(("back", "review"),), then=put_back, group=True
+        row.id, name, csrf, can_open=can_open, back=(("back", "review"),), group=True
     )
-    parts.append(el("div", accept, tools, class_="file-acts"))
     # Not set up: "Choose a category…" either way; folded when adding it is offered.
     choose = target is None
-    parts.append(_move_form(row, config, csrf, name, choose=choose, open_=choose and new is None))
+    more = el(
+        "details",
+        el(
+            "summary",
+            t("review.more_menu"),
+            el("span", " ", el("bdi", name, dir="ltr"), class_="sr-only"),
+            class_="button small",
+        ),
+        el(
+            "div",
+            # the harmless two together; Put back, which moves the file, apart
+            el("div", tools, put_back, class_="more-acts"),
+            _move_form(row, config, csrf, name, choose=choose),
+            class_="more-panel",
+        ),
+        class_="more",
+        open=choose and new is None,  # nothing to accept: this is the way
+    )
+    parts.append(el("div", accept, more, class_="file-acts"))
     return el("li", *parts, class_="hit")
 
 
-def _move_form(
-    row: FileRow, config: Config, csrf: str, name: str, *, choose: bool, open_: bool
-) -> Markup:
+def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, choose: bool) -> Markup:
     """Another category or a new name. It starts on "Keep in review": a new name typed
     alone only renames (#115 review), never files. The button says which it does
     (``app.css`` reads the choice), and a line under it says so too.
 
     ``choose``: a file with no suggestion to accept (its category is not set up): it
     starts on "Choose a category…", which must be changed (``required``), since keeping
-    it in review does nothing for it. ``open_``: unfolded, when this form is the way (no
-    new category is offered either, #155)."""
+    it in review does nothing for it. In the card's "More" menu, under its heading."""
     if choose:
         options = [el("option", t("review.choose"), value="", selected=True, disabled=True)]
     else:
@@ -446,8 +470,8 @@ def _move_form(
         el("option", t("review.move_to", category=c.name), value=c.name) for c in config.categories
     ]
     return el(
-        "details",
-        el("summary", t("review.other")),
+        "div",
+        el("h3", t("review.other"), class_="more-head"),
         el(
             "form",
             _hidden(row, csrf),
@@ -494,8 +518,7 @@ def _move_form(
             action="/review/file",
             class_="move must-choose" if choose else "move",
         ),
-        class_="fold other",
-        open=open_,  # without a suggestion to accept, this is the way
+        class_="other",
     )
 
 

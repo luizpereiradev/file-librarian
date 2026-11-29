@@ -361,18 +361,32 @@ def confirm_page(running: Config, path: Path | None, csrf: str, query: str, *, s
     main = _card(
         el("h1", title),
         el("p", t("review.new.lead", name=name, count=count), class_="lead"),
-        _facts(verdict),
-        el("p", t("review.new.later"), class_="note"),
+        _exact(verdict),
         message(t("review.accept_missing", count=missing)) if missing else None,
         message(t("review.accept_capped", count=count)) if capped else None,
         files,
+        el(
+            "details",
+            el("summary", t("review.new.details")),
+            _facts(verdict),
+            el("p", t("review.new.later"), class_="note"),
+            class_="fold",
+        ),
         form,
     )
     return HTTPStatus.OK, layout(title, "review", main, csrf)
 
 
+def _exact(verdict: Proposal) -> Markup:
+    """The category's name exactly as it is written in the file, always in view: what
+    the AI wrote is what the person agrees to add, character for character."""
+    exact = el("code", verdict.name, class_="name")
+    return el("dl", el("dt", t("review.new.fact.name")), el("dd", exact), class_="facts")
+
+
 def _facts(verdict: Proposal) -> Markup:
-    """What the new category gets, as the Settings page would show it."""
+    """What the new category gets, as the Settings page would show it (folded under
+    "Details": the name is said above, always in view)."""
     where = el("bdi", shown(display_path(verdict.folder)), dir="ltr")
     if verdict.holds is None:
         place = t("review.new.fact.folder_new", folder=where)
@@ -381,9 +395,7 @@ def _facts(verdict: Proposal) -> Markup:
     else:
         place = t("review.new.fact.folder_holds", folder=where, count=verdict.holds)
     config_file = el("bdi", shown(display_path(verdict.snap.path)), dir="ltr")
-    exact = el("code", verdict.name, class_="name")  # the exact name, as it is written
     rows = (
-        (t("review.new.fact.name"), exact),
         (t("review.new.fact.file"), t("review.new.fact.file_value", path=config_file)),
         (t("review.new.fact.folder"), place),
         (t("review.new.fact.layout"), t("settings.layout.none")),

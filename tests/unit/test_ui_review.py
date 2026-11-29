@@ -111,7 +111,7 @@ def act(c: UiClient, route: str, **fields: str) -> UiResponse:
     reply = c.post_form(route, {"csrf": c.csrf("/review")} | fields)
     assert reply.status == 303, (reply.status, reply.text)
     location = reply.headers["Location"]
-    pattern = r"/(review|undo|due)\?((within=\w+|overdue=1)&)?(all=1&)?n=[A-Za-z0-9_-]{16}"
+    pattern = r"/(review|activity|due)\?((within=\w+|overdue=1)&)?(all=1&)?n=[A-Za-z0-9_-]{16}"
     assert re.fullmatch(pattern + r"(#g-[0-9a-f]{16})?", location), location
     page = c.get(location.split("#", 1)[0])  # a browser never sends the fragment
     assert page.status == 200
@@ -1161,6 +1161,39 @@ def test_undo_says_what_the_person_did_and_what_happens(client: UiClient, cfg: C
     assert ">Put these 3 files back in review</button>" in confirm
     assert "Undo this run" not in confirm
     done = act(client, "/undo", **undo_form(client, link.group(1).split("?", 1)[1]))
+    # Back where the undo started (here Activity: no Review page sent the browser),
+    # with what it did on top and its files folded under it
     assert "<strong>3 files are back in review.</strong>" in done.text
-    buttons = re.findall(r'<a href="/(\w+)" class="button( primary)?">', done.text)
-    assert buttons[-1][1] == " primary"  # the main one, on the right
+    assert "Show the 3 files" in done.text and "<h1>Activity</h1>" in done.text
+
+
+# --- the fourth polish pass: fewer, more consistent components ----------------------------
+
+
+def test_a_review_card_is_compact_with_accept_and_one_more_menu(client: UiClient) -> None:
+    """A card: its picture, name, facts, description, Accept (a secondary button: the
+    section's one primary is its group action), and one "More" menu holding Open, Show in
+    Finder, Put back (apart from the harmless two) and another category or a new name."""
+    text = client.get("/review").text
+    group = text[text.index("Not sure: suggested Images") :].split("</section>", 1)[0]
+    assert group.count('class="button primary"') == 1  # "Accept Images for all 3 files…"
+    assert "for all 3 files…" in group
+    card = group[group.index("shot-1.png") :].split("</li>", 1)[0]
+    assert 'class="small primary"' not in card and "accent" not in card
+    assert re.search(r'<button type="submit" class="small" aria-label="Accept Images: ', card)
+    more = card[card.index('<details class="more">') :]
+    assert more.index('<summary class="button small">More') < more.index("Open")
+    assert more.index("Show in Finder") < more.index('class="button small caution"')
+    assert "Put back where it was…" in more and "Another category or a new name" in more
+    assert card.count("<details") == 1  # one menu, nothing else folded in the card
+
+
+def test_a_file_with_nothing_to_accept_opens_its_menu(client: UiClient) -> None:
+    """A file whose category is not set up and cannot be added: the menu is the way, so
+    it starts open, on "Choose a category…"."""
+    text = client.get("/review").text
+    card = text[text.index("recipe.txt") :].split("</li>", 1)[0]
+    if "and move…" in card:  # adding the category is offered: the menu stays folded
+        assert '<details class="more" open' not in card
+    else:
+        assert '<details class="more" open' in card and "Choose a category…" in card

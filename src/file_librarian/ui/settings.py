@@ -104,7 +104,7 @@ from file_librarian.ui.markup import (
     join,
     layout,
     render,
-    terminal,
+    terminals,
 )
 from file_librarian.ui.views import (
     BadRequest,
@@ -920,15 +920,15 @@ def _save_bar(unsaved: list[str]) -> Markup:
     (from the catalogue, never the script's own). After a refused Save, Discard goes back
     to the file's values (the page again), not to what was typed."""
     if not unsaved:
-        now: Msg = t("settings.save_note")
+        now: Msg | str = ""  # nothing to say: the page's lead says how Save works
     elif len(unsaved) == 1:
         now = t("settings.unsaved_one")
     else:
         now = t("settings.unsaved_other", count=len(unsaved))
     if unsaved:
-        discard = el("a", t("settings.discard"), href="/settings", class_="button small")
+        discard = el("a", t("settings.discard"), href="/settings", class_="button small quiet")
     else:
-        discard = el("button", t("settings.discard"), type="reset", class_="small")
+        discard = el("button", t("settings.discard"), type="reset", class_="small quiet")
     return el(
         "div",
         el(
@@ -937,7 +937,7 @@ def _save_bar(unsaved: list[str]) -> Markup:
             class_="meta",
             id="save-state",
             aria_live="polite",
-            data_clean=t("settings.save_note"),
+            data_clean="",
             data_dirty_one=t("settings.unsaved_one"),
             data_dirty_other=t("settings.unsaved_other", count="{count}"),
             data_changed=t("settings.changed_mark"),
@@ -1122,8 +1122,7 @@ def _schedule_section(view: _View, config: Config) -> Markup:
             _help(t("settings.schedule.help")),
             *notes,
             token,
-            terminal(t("settings.schedule.terminal")),
-            terminal(menu_bar_note()),
+            terminals(t("settings.schedule.terminal"), menu_bar_note()),
         )
     current, at, other = shown_now.mode, shown_now.time, shown_now.other
     # What was typed in a refused Save comes back only if launchd is as it was then.
@@ -1164,10 +1163,10 @@ def _schedule_section(view: _View, config: Config) -> Markup:
                 t("settings.schedule.time"),
                 el("input", type="time", name="time", value=at, step=60),
             ),
+            el("p", t("settings.schedule.time_help"), class_="help time-help"),
             takeover,
         ),
-        terminal(t("settings.schedule.terminal")),
-        terminal(menu_bar_note()),
+        terminals(t("settings.schedule.terminal"), menu_bar_note()),
     )
 
 
@@ -1282,7 +1281,7 @@ def _provider_section(view: _View, config: Config) -> Markup:
             el("fieldset", el("legend", t("settings.provider.field")), *radios, class_="choices")
         ),
         _help(t("settings.provider.help")),
-        terminal(t("settings.provider.terminal")),
+        terminals(t("settings.provider.key_terminal"), t("settings.provider.terminal")),
     )
 
 
@@ -1319,7 +1318,7 @@ def _reading_section(view: _View, config: Config) -> Markup:
                 else t("settings.reading.semantic_help", where=where),
             ),
         ),
-        terminal(t("settings.reading.semantic_terminal")),
+        terminals(t("settings.reading.semantic_terminal")),
     )
 
 
@@ -1636,7 +1635,7 @@ def _categories_section(view: _View, config: Config) -> Markup:
         _help(t("settings.category.help")),
         el("ul", *items, class_="hits", aria_label=LABELS["categories"]),
         add,
-        terminal(t("settings.category.terminal")),
+        terminals(t("settings.category.terminal")),
     )
 
 
@@ -1838,8 +1837,7 @@ def _file_section(view: _View, *, inside: bool = True) -> Markup:
             else None,
             class_="acts",
         ),
-        terminal(t("settings.file.check")),
-        terminal(t("settings.file.doctor")),
+        terminals(t("settings.file.check"), t("settings.file.doctor")),
         el("p", prose(t("frame.privacy")), class_="note privacy"),
     )
 
