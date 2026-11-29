@@ -289,11 +289,4 @@ configuration, in your account's private cache folder; macOS clears it too, and 
 holds pictures of files in review only). Remove
 `$(getconf DARWIN_USER_CACHE_DIR)file-librarian` to remove them all.
 
-Last, remove the command itself (the package is named `file-librarian`, not
-`flib`):
-
-```sh
-uv tool uninstall file-librarian
-```
-
 Next: [Daily use](daily-use.md).

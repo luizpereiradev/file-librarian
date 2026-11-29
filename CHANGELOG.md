@@ -1081,7 +1081,6 @@ All notable changes to this project are documented here. The format follows
 - **`flib check-config` says when a `categories:` list replaced the
   defaults**, naming the defaults it no longer has; the docs say a list you
   write replaces them entirely.
-- The uninstall steps end with `uv tool uninstall file-librarian`.
 
 
 - The test worker that "crashed" on CI was a stalled test ended by its own

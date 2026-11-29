@@ -301,11 +301,4 @@ configuração, na pasta de cache privada da sua conta; o macOS também a limpa,
 ela só guarda imagens de arquivos em revisão). Apague
 `$(getconf DARWIN_USER_CACHE_DIR)file-librarian` para remover todas.
 
-Por último, remova o próprio comando (o pacote se chama `file-librarian`, não
-`flib`):
-
-```sh
-uv tool uninstall file-librarian
-```
-
 Próximo: [Uso diário](daily-use.md).
