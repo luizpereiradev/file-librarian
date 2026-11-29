@@ -194,6 +194,7 @@ def _older(database: Path) -> None:
         s.conn.execute("PRAGMA user_version = 21")  # as if 0022 were still to come
         s.conn.execute("ALTER TABLE files DROP COLUMN retry_requested_at")
         s.conn.execute("ALTER TABLE files DROP COLUMN retry_after")
+        s.conn.execute("ALTER TABLE files DROP COLUMN review_note")  # 0023's
 
 
 def test_a_migration_another_process_applied_meanwhile_is_skipped(tmp_path: Path) -> None:

@@ -22,7 +22,7 @@ from file_librarian.context import SCAN_WINDOW, build_context_safely
 from file_librarian.extractors import base
 from file_librarian.models import FileStatus, ReviewReason, explain_review
 from file_librarian.providers.fake import FakeProvider
-from tests._helpers import answer, candidate, fake_config, put, row_for, rows
+from tests._helpers import answer, candidate, fake_config, put, row_for
 
 SECRET_LINE = "senha do banco: Hunter2!x9"  # noqa: S105 - synthetic
 
@@ -69,8 +69,7 @@ def test_a_read_that_times_out_goes_to_review(
     _run(cfg, "notes.docx")
     row = row_for(cfg, "notes.docx")
     assert row.status is FileStatus.REVIEW  # not filed in Work
-    ((reason,),) = rows(cfg, "SELECT review_reason FROM files")
-    assert reason == ReviewReason.UNREAD.value
+    assert row.review_reason is ReviewReason.UNREAD
     assert row.current_path.parent.name == cfg.review_folder
     assert "could not check it for secrets" in explain_review(ReviewReason.UNREAD, None, None)
 

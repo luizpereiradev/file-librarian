@@ -1060,7 +1060,10 @@ All notable changes to this project are documented here. The format follows
   unfiled in an input folder (#175). A file with a credential-like name is
   never set aside as a duplicate any more.
 - Two flib processes opening an index from an older version at once no
-  longer fail with "duplicate column".
+  longer fail with "duplicate column": the second waits up to two minutes for
+  the first's migration, then says plainly that another flib is updating the
+  index. A review reason written by a newer flib reads as none instead of
+  failing.
 - MCP `source_hosts` never gives a user name as a host.
 - `scripts/install.sh` runs one at a time (a lock in the uv tool folder),
   leaves a live run's backup alone, and after a kill puts back the complete
@@ -1189,8 +1192,8 @@ All notable changes to this project are documented here. The format follows
   is not filed unchecked** (M6, #175). A file whose content flib could not
   read (longer than 15 seconds, or its reader failed and it is not plain
   text either) goes to the review folder with the reason "flib could not
-  read this file, so it could not check it for secrets" (`unread`, migration
-  0023, which rebuilds the `files` table once); a file whose reader failed
+  read this file, so it could not check it for secrets" (`unread`, kept in a
+  new `review_note` column, migration 0023); a file whose reader failed
   but that is plain text is scanned as raw text. A file read only in part
   (past 256,000 characters, a PDF's first 20 pages, larger than 1 MB with no
   reader, a tarball over 512 MB) is filed as before, and the privacy page,
