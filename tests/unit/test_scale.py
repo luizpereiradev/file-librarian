@@ -17,11 +17,12 @@ from typing import Any
 
 import pytest
 
+from file_librarian.config import is_within
 from file_librarian.models import Decision, FileContext, FileStatus
 from file_librarian.naming import MAX_COUNTER
 from file_librarian.planner import plan
-from file_librarian.scanner import Candidate, Duplicate
-from tests._helpers import answer, fake_config
+from file_librarian.scanner import Candidate, Duplicate, SkipReason, scan
+from tests._helpers import answer, fake_config, put
 
 
 def _context(path: Path, n: int) -> FileContext:
@@ -208,3 +209,49 @@ print(repr(m))
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert done.stdout.strip() == "<lazy module 'file_librarian.naming'>"
+
+
+# --- the library among the inputs' entries ------------------------------------------------
+
+
+REALPATH = os.path.realpath
+
+
+def _managed(found: Any) -> set[str]:
+    return {p.name for p, why in found.skipped if why is SkipReason.MANAGED}
+
+
+@pytest.mark.parametrize(
+    "spelling", ["Organized", "organized", "ORGANIZED", "Organizéd", "missing"]
+)
+def test_the_library_is_found_among_the_entries_as_is_within_finds_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spelling: str
+) -> None:
+    """The scan names the library among an input's entries without resolving every
+    entry's path (0.5 ms each, 10,000 in a backlog): the same answer as ``is_within``
+    for each, in any spelling of it, through a link to the input, or none at all."""
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    (downloads / "Organizéd").mkdir() if spelling == "Organizéd" else None
+    if spelling not in ("missing", "Organizéd"):
+        (downloads / "Organized").mkdir()
+    for n in range(100):
+        put(downloads, f"f{n}.txt", f"{n}".encode())
+    (tmp_path / "link").symlink_to(downloads)
+    for root in (downloads, tmp_path / "link"):  # the library named through a link too
+        output = root / ("Organized" if spelling == "missing" else spelling)
+        cfg = fake_config(downloads, output_root=str(output))
+        expected = {p.name for p in downloads.iterdir() if is_within(p, cfg.output_root)}
+        calls: Counter[str] = Counter()
+
+        def counted(path: Any, *args: Any, calls: Counter[str] = calls, **kwargs: Any) -> str:
+            calls["realpath"] += 1
+            return str(REALPATH(path, *args, **kwargs))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os.path, "realpath", counted)
+            found = scan(cfg, lambda _sha: None)
+        assert _managed(found) == expected, (spelling, root)
+        assert calls["realpath"] < 20, calls  # not one per entry
+    if spelling != "missing":
+        assert expected  # the library is there, and was found

@@ -105,7 +105,14 @@ from typing import Any, TypeVar
 from unicodedata import normalize
 
 from file_librarian import hashing, protection
-from file_librarian.config import Config, InputConfig, canonical, folder_key, is_within
+from file_librarian.config import (
+    Config,
+    InputConfig,
+    canonical,
+    folder_key,
+    identity,
+    is_within,
+)
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.fsops import trusted_path, volume_uuid
 from file_librarian.globs import matches_any
@@ -812,6 +819,9 @@ def scan(
     if links is not None:
         links.keep({str(entry.path) for entry in config.inputs})
     earlier = {canonical(path) for path in old_libraries}
+    # The library as ``is_within`` compares it, worked out once: per entry it resolved
+    # both paths and, for the many outside it, stat'ed every folder above.
+    library_key, library_id = canonical(config.output_root), identity(config.output_root)
     limits = config.limits
     result = ScanResult()
     ready: list[Candidate] = []
@@ -872,9 +882,9 @@ def scan(
         min_age = rules.min_age_days
         try:
             root = input_root(folder, links)
-            identity = open_input(root)
+            identity_now = open_input(root)
             entries = sorted(os.scandir(root), key=lambda e: e.name)
-            if open_input(root) != identity:
+            if open_input(root) != identity_now:
                 raise InputChangedError(errno.EAGAIN, "replaced while it was read", str(folder))
         except OSError as exc:
             # One folder that cannot be listed (macOS privacy, deleted, unmounted)
@@ -883,7 +893,12 @@ def scan(
             result.details[folder] = SkipDetail.from_error("list", exc)
             failures.append(_input_problem(folder, exc))
             continue
-        result.inputs[folder] = identity
+        result.inputs[folder] = identity_now
+        # An entry of this folder (never a link: those are skipped first) is in the
+        # library when the folder is, or when it is the library itself, by device and
+        # inode or by name the way macOS compares names: what ``is_within`` decides.
+        root_inside = is_within(root, config.output_root)
+        root_key = canonical(root)
 
         names = {e.name.casefold() for e in entries}
         for entry in entries:
@@ -910,7 +925,13 @@ def scan(
             if ident.st_flags & stat.UF_HIDDEN:
                 skip(SkipReason.HIDDEN)
                 continue
-            if (ident.st_dev, ident.st_ino) in protected or is_within(path, config.output_root):
+            here = (ident.st_dev, ident.st_ino)
+            if (
+                here in protected
+                or root_inside
+                or here == library_id
+                or root_key / folder_key(entry.name) == library_key
+            ):
                 skip(SkipReason.MANAGED)
                 continue
             if earlier and stat.S_ISDIR(ident.st_mode) and canonical(path) in earlier:
