@@ -282,6 +282,12 @@ nav.pages a[aria-current="page"] { border-bottom-color: var(--accent); color: va
   white-space: nowrap;
 }
 
+/* On a phone the badge may take two lines rather than push the bar wider than the
+   screen: the bar keeps its height, and the words stay whole. */
+@media (max-width: 480px) {
+  .demo { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 1.15; text-align: center; }
+}
+
 .end { flex: none; margin: 0; }
 
 button.bar-button {
