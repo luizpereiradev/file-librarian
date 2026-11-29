@@ -163,6 +163,9 @@ class Selection:
     restore: list[Target] = field(default_factory=list)
     """Files filed by their input's rule that ``--rename`` with ``naming.keep_original``
     gives the name they arrived with: never sent, nothing else about them changes."""
+    unread: int = 0
+    """Library files that could not be read again (only in iCloud, the Mac locked,
+    changed, gone): today's sensitive rules have not seen them."""
     sensitive: list[tuple[FileRow, FileContext]] = field(default_factory=list)
     """Library files filed before today's sensitive rules that the rules now catch:
     never sent, never moved; ``flag_sensitive`` marks them so."""
@@ -290,6 +293,8 @@ def select(
         # are, but one the rules now call sensitive is marked so, where it is (never
         # restored, renamed or moved).
         context, problem = _check(row, config)
+        if context is None:
+            selection.unread += 1
         if context is not None and context.sensitive:
             selection.sensitive.append((row, context))
             selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))

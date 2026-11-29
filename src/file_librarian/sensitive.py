@@ -180,6 +180,9 @@ RULES_VERSION = "2"
 older rules may now count as sensitive, which only ``flib reprocess`` finds
 (``status.RULES_KEY``). 2: English password lines, list markers, and digits after a
 password word."""
+RULES_UNCHECKED_KEY = "sensitive.rules_unchecked"
+"""The ``meta`` key holding how many library files the last full ``flib reprocess``
+could not read again (only in iCloud, the Mac locked, changed, gone)."""
 RULES_KEY = "sensitive.rules_version"
 """The ``meta`` key holding the oldest ``RULES_VERSION`` the library's files were
 filed under (``"1"``: before versions were kept)."""

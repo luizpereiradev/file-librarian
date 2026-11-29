@@ -150,6 +150,20 @@ EN: dict[str, Entry] = {
         "`flib reprocess` to check the library again (files it finds stay where they are, "
         "marked sensitive)"
     ),
+    "term.status.rules_changed_left": Plural(
+        one="{count} library file could not be read again when `flib reprocess` checked the "
+        "library under today's sensitive rules (only in iCloud, the Mac locked, changed or "
+        "gone): run `flib reprocess` again once it can be",
+        other="{count} library files could not be read again when `flib reprocess` checked "
+        "the library under today's sensitive rules (only in iCloud, the Mac locked, changed "
+        "or gone): run `flib reprocess` again once they can be",
+    ),
+    "term.reprocess.rules_unchecked": Plural(
+        one="{count} file could not be read again, so today's sensitive rules have not "
+        "seen it: `flib status` keeps saying so until a reprocess reads it",
+        other="{count} files could not be read again, so today's sensitive rules have not "
+        "seen them: `flib status` keeps saying so until a reprocess reads them",
+    ),
     "term.explain.unread": "flib could not read this file, so it could not check it for secrets",
     "term.explain.unknown": "unknown (filed before flib recorded review reasons)",
     "term.status.failed": "Failed: {files}",
@@ -2112,6 +2126,26 @@ PT_BR: dict[str, Entry] = {
         "o flib agora encontra mais segredos do que quando alguns dos seus arquivos foram "
         "organizados: rode `flib reprocess` para verificar a biblioteca de novo (os que ele "
         "encontrar ficam onde estão, marcados como sensíveis)"
+    ),
+    "term.status.rules_changed_left": Plural(
+        zero="nenhum arquivo da biblioteca ficou sem ser lido de novo",
+        one="{count} arquivo da biblioteca não pôde ser lido de novo quando o `flib "
+        "reprocess` verificou a biblioteca com as regras de hoje para arquivos sensíveis "
+        "(só no iCloud, Mac bloqueado, alterado ou sumido): rode o `flib reprocess` de novo "
+        "quando ele puder ser lido",
+        other="{count} arquivos da biblioteca não puderam ser lidos de novo quando o `flib "
+        "reprocess` verificou a biblioteca com as regras de hoje para arquivos sensíveis "
+        "(só no iCloud, Mac bloqueado, alterados ou sumidos): rode o `flib reprocess` de "
+        "novo quando eles puderem ser lidos",
+    ),
+    "term.reprocess.rules_unchecked": Plural(
+        zero="todos os arquivos foram lidos de novo",
+        one="{count} arquivo não pôde ser lido de novo, então as regras de hoje para "
+        "arquivos sensíveis não o viram: o `flib status` continua avisando até um "
+        "reprocess lê-lo",
+        other="{count} arquivos não puderam ser lidos de novo, então as regras de hoje para "
+        "arquivos sensíveis não os viram: o `flib status` continua avisando até um "
+        "reprocess lê-los",
     ),
     "term.explain.unread": (
         "o flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos"

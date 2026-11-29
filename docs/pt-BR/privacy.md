@@ -191,7 +191,8 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   servidor MCP e a busca deixam de listá-lo e o `flib status --sensitive` o
   mostra (`--simulate` não muda nada). O `flib status` avisa quando há arquivos
   organizados com regras mais antigas, até um `flib reprocess` da biblioteca
-  inteira. Para o servidor MCP um arquivo
+  inteira ler todos de novo (um só no iCloud, bloqueado, alterado ou sumido
+  mantém o aviso, com quantos são). Para o servidor MCP um arquivo
   sensível não está no índice: toda ferramenta, de leitura ou de escrita,
   responde sobre ele como sobre um caminho que o flib nunca viu.
 

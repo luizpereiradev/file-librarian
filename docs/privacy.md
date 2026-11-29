@@ -179,7 +179,8 @@ Two kinds of files are treated differently, with every provider:
   marked sensitive from then on, so the MCP server and search stop listing it
   and `flib status --sensitive` names it (`--simulate` changes nothing).
   `flib status` says when files were filed under older rules, until a
-  `flib reprocess` of the whole library. To
+  `flib reprocess` of the whole library reads every file again (one only in
+  iCloud, locked, changed or gone keeps the note, with how many). To
   the MCP server a sensitive file is not in the index at all: every tool,
   reading or writing, answers about it as about a path flib never saw.
 
