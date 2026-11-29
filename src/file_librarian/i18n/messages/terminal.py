@@ -414,6 +414,14 @@ EN: dict[str, Entry] = {
     "term.undo.row.skipped": _row("skipped", "{path}  ({why})", UNDO_TAG),
     "term.undo.row.warning": _row("warning", "{path}  ({why})", UNDO_TAG),
     "term.undo.summary": "Undo: {restored}, {skipped}.",
+    "term.rows.more": Plural(
+        one="  ... and {count} more (--all lists it)",
+        other="  ... and {count} more (--all lists every one)",
+    ),
+    "term.rows.more_logged": Plural(
+        one="  ... and {count} more (it is in the log below, or use --all)",
+        other="  ... and {count} more (every one is in the log below, or use --all)",
+    ),
     "term.undo.summary_reverted": "Undo: {restored}, {skipped}, {reverted}.",
     # flib run and flib simulate
     "term.row.skip": _en("skip", "{where}  ({why})"),
@@ -2235,6 +2243,16 @@ PT_BR: dict[str, Entry] = {
     "term.undo.row.skipped": _row("ignorado", "{path}  ({why})", UNDO_TAG),
     "term.undo.row.warning": _row("aviso", "{path}  ({why})", UNDO_TAG),
     "term.undo.summary": "Desfeito: {restored}, {skipped}.",
+    "term.rows.more": Plural(
+        zero="  ... e nenhum mais",
+        one="  ... e mais {count} (--all mostra)",
+        other="  ... e mais {count} (--all lista todos)",
+    ),
+    "term.rows.more_logged": Plural(
+        zero="  ... e nenhum mais",
+        one="  ... e mais {count} (está no log abaixo, ou use --all)",
+        other="  ... e mais {count} (todos estão no log abaixo, ou use --all)",
+    ),
     "term.undo.summary_reverted": "Desfeito: {restored}, {skipped}, {reverted}.",
     # flib run e flib simulate
     "term.row.skip": _pt("ignorado", "{where}  ({why})"),

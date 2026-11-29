@@ -203,7 +203,7 @@ def test_bad_arguments_are_rejected_by_the_schema(cfg: Config) -> None:
 
 def test_search_before_any_run_finds_nothing(cfg: Config) -> None:
     assert ok(call(cfg, "search_files", query="bill"))["files"] == []
-    assert ok(call(cfg, "list_recent", category="finance")) == {"files": []}
+    assert ok(call(cfg, "list_recent", category="finance")) == {"files": [], "next_offset": None}
     review = ok(call(cfg, "list_review"))
     assert (review["total"], review["files"]) == (0, [])
     stats = ok(call(cfg, "get_stats"))
@@ -706,3 +706,66 @@ def test_duplicates_show_their_original(downloads: Path, cfg: Config) -> None:
     detail = ok(call(cfg, "get_file", path=copy))
     assert (detail["status"], u(detail)["duplicate_of"]) == ("duplicate", original)
     assert ok(call(cfg, "get_stats"))["by_status"]["duplicate"] == 1
+
+
+# --- bounded answers (the scale study) ---------------------------------------------------
+
+
+def test_lists_come_in_pages_with_a_next_offset(downloads: Path, cfg: Config) -> None:
+    bills: dict[str, tuple[bytes, Classification | str]] = {
+        f"bill{n}.txt": (f"bill {n}".encode(), answer("Finance")) for n in range(7)
+    }
+    organize(downloads, cfg, bills)
+    seen: list[str] = []
+    offset: int | None = 0
+    while offset is not None:
+        page = ok(call(cfg, "search_files", query="bill", limit=3, offset=offset))
+        assert len(page["files"]) <= 3
+        seen += [u(f)["path"] for f in page["files"]]
+        offset = page["next_offset"]
+    assert len(seen) == len(set(seen)) == 7
+    recent = ok(call(cfg, "list_recent", limit=5))
+    assert (len(recent["files"]), recent["next_offset"]) == (5, 5)
+    rest = ok(call(cfg, "list_recent", limit=5, offset=5))
+    assert (len(rest["files"]), rest["next_offset"]) == (2, None)
+    assert "offset" in error_text(call(cfg, "list_review", offset=mcp_server.MAX_OFFSET + 1))
+
+
+def test_amount_groups_come_in_pages(downloads: Path, cfg: Config) -> None:
+    files: dict[str, tuple[bytes, Classification | str]] = {
+        f"inv{n}.txt": (
+            f"invoice {n}".encode(),
+            Classification(
+                category="Finance",
+                suggested_name="x",
+                description="d",
+                confidence=0.75,
+                issuer=f"Issuer {n}",
+                amount=f"{n + 1}.00",
+                currency="USD",
+            ),
+        )
+        for n in range(5)
+    }
+    organize(downloads, cfg, files)
+    first = ok(call(cfg, "summarize_amounts", categories=["Finance"], by="issuer", limit=2))
+    assert (len(first["groups"]), first["groups_total"], first["next_offset"]) == (2, 5, 2)
+    last = ok(
+        call(cfg, "summarize_amounts", categories=["Finance"], by="issuer", limit=2, offset=4)
+    )
+    assert (len(last["groups"]), last["next_offset"]) == (1, None)
+    too_many = mcp_server.MAX_GROUPS + 1
+    assert "limit" in error_text(call(cfg, "summarize_amounts", query="invoice", limit=too_many))
+
+
+def test_undo_of_a_large_run_names_only_the_first_files(
+    downloads: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mcp_server, "UNDO_LISTED", 4)
+    organize(
+        downloads, cfg, {f"f{n}.txt": (f"f {n}".encode(), answer("Finance")) for n in range(9)}
+    )
+    undone = ok(call(cfg, "undo", run_id=runs(cfg)[-1][0]))
+    assert (undone["restored"], undone["skipped"], undone["listed_all"]) == (9, 0, False)
+    assert len(u(undone)["restored"]) == 4
+    assert sorted(p.name for p in downloads.glob("f*.txt")) == [f"f{n}.txt" for n in range(9)]

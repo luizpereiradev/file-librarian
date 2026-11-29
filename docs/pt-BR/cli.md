@@ -147,6 +147,7 @@ flib undo [OPTIONS]
 | --- | --- | --- | --- |
 | `--file` | caminho |  | Desfaz a última operação neste arquivo. |
 | `--run` | inteiro |  | Desfaz esta execução. |
+| `--all` | flag |  | Lista todos os arquivos (por padrão, os 50 primeiros de cada lista). |
 
 Mais: [Uso diário](daily-use.md#activity-and-undo).
 
@@ -277,6 +278,7 @@ flib reprocess [OPTIONS]
 | `--fill-fields` | flag |  | Pergunta à IA só o valor, as datas, o emissor, o período e o tipo dos arquivos para os quais o índice não tem esses dados (mostra o custo e pergunta antes). Nada é movido. |
 | `--simulate` | flag |  | Classifica (depois de perguntar: pode ter custo) e mostra o plano; não move nada. |
 | `--yes / -y` | flag |  | Não pergunta: envia os arquivos e aplica o plano. |
+| `--all` | flag |  | Lista todos os arquivos (por padrão, os 50 primeiros de cada lista). |
 
 Mais: [Uso diário](daily-use.md#teaching-it).
 

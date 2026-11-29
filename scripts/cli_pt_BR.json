@@ -87,6 +87,10 @@
     "en": "Do not ask.",
     "pt": "Não pergunta."
   },
+  "undo --all": {
+    "en": "List every file (by default the first 50 of each list).",
+    "pt": "Lista todos os arquivos (por padrão, os 50 primeiros de cada lista)."
+  },
   "status": {
     "en": "Show what waits for you: files in review and why, failures, the last and next run.\n\nAlso files left in place as sensitive and this month's provider cost. It\nonly reads: no lock, nothing created, and it works before the first run.\n``--sensitive`` lists those files by path, here only: never in `flib doctor`,\na notification or the MCP server.",
     "pt": "Mostra o que espera por você: arquivos em revisão e o motivo, falhas, a última e a próxima execução.\n\nMostra também os arquivos deixados no lugar por serem sensíveis e o custo do provedor neste mês. Só lê: não trava nada, não cria nada e funciona antes da primeira execução. ``--sensitive`` lista esses arquivos pelo caminho, só aqui: nunca no `flib doctor`, numa notificação ou no servidor MCP."
@@ -266,6 +270,10 @@
   "reprocess --yes": {
     "en": "Do not ask: send the files and apply the plan.",
     "pt": "Não pergunta: envia os arquivos e aplica o plano."
+  },
+  "reprocess --all": {
+    "en": "List every file (by default the first 50 of each list).",
+    "pt": "Lista todos os arquivos (por padrão, os 50 primeiros de cada lista)."
   },
   "schedule": {
     "en": "Run flib every day at a fixed time, or as files arrive (launchd agents), and check\nit can work.",

@@ -14,17 +14,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from typer.testing import CliRunner
 
+from file_librarian import cli, undo
 from file_librarian import reprocess as rp
-from file_librarian import undo
+from file_librarian.cli import app
 from file_librarian.config import Config
 from file_librarian.db.store import IndexChange, Store
 from file_librarian.executor import recover
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.undo import undo_file, undo_run
-from tests._helpers import Crash, answer, fake_config, library, organize
+from tests._helpers import Crash, answer, fake_config, library, organize, write_config
 
 pytestmark = pytest.mark.integration
+
+runner = CliRunner()
 
 FILES = 24
 BATCH = 7
@@ -208,3 +212,40 @@ def test_undo_file_reverts_only_its_own_changes(downloads: Path) -> None:
     assert after[moved.id] == first[moved.id]
     others = [i for i in first if i != moved.id]
     assert all(after[i] != first[i] for i in others)  # still reprocessed
+
+
+# --- what the terminal shows of a large run ------------------------------------------------
+
+
+def test_reprocess_and_undo_print_the_first_rows_and_count_the_rest(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tens of thousands of rows help no one in a terminal: the first ``LISTED_ROWS``,
+    then how many more and where they are (the run's log, ``--all``)."""
+    monkeypatch.setattr(cli, "LISTED_ROWS", 3)
+    cfg = fake_config(downloads, categories=[{"name": "Docs"}, {"name": "Other"}])
+    organize(downloads, cfg, {f"d{n}.txt": (f"doc {n}".encode(), "Docs") for n in range(9)})
+    path = write_config(tmp_path, downloads, extra="categories: [{name: Documents}]\n")
+    moved = runner.invoke(
+        app, ["reprocess", "-c", str(path), "--rename-category", "Docs", "Documents", "--yes"]
+    )
+    assert moved.exit_code == 0, moved.output
+    out = moved.stdout
+    assert out.count("->") == 6  # 3 in the plan, 3 in the report
+    assert "... and 6 more (--all lists every one)" in out
+    assert "... and 6 more (every one is in the log below, or use --all)" in out
+    log = Path(out.split("Log: ", 1)[1].splitlines()[0])
+    assert log.read_text(encoding="utf-8").count("->") == 9  # the log keeps every row
+
+    undone = runner.invoke(app, ["undo", "-c", str(path)])
+    assert undone.exit_code == 0, undone.output
+    assert undone.stdout.count("->") == 3 and "... and 6 more" in undone.stdout
+    assert "9 restored" in undone.stdout or "9 files" in undone.stdout
+
+    again = runner.invoke(
+        app,
+        ["reprocess", "-c", str(path), "--rename-category", "Docs", "Documents", "--yes", "--all"],
+    )
+    assert again.stdout.count("->") == 18 and "more" not in again.stdout
+    every = runner.invoke(app, ["undo", "-c", str(path), "--all"])
+    assert every.stdout.count("->") == 9 and "more" not in every.stdout

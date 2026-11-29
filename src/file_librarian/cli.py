@@ -126,6 +126,9 @@ LOCK_WAIT_SECONDS = 600.0
 """How long an automatic run (daily or watch) waits for another run to finish."""
 INIT_SAMPLE = 30
 """Recent items ``flib init`` tries its configuration on, unless ``--sample`` says."""
+LISTED_ROWS = 50
+"""Rows of each list ``flib undo`` and ``flib reprocess`` print, then a count of the
+rest; ``--all`` prints every one. A run over a whole library has tens of thousands."""
 
 app = typer.Typer(
     name="flib",
@@ -171,6 +174,17 @@ def _echo(text: str, *, err: bool = False) -> None:
     escape (``formats.printable``). ``--json`` goes out with ``typer.echo``, as it is."""
     said = text.text() if isinstance(text, Msg) else text
     typer.echo(formats.printable(said, lines=True), err=err)
+
+
+def _echo_rows(rows: list[Msg], *, every: bool, logged: bool = False) -> None:
+    """The first ``LISTED_ROWS`` of ``rows`` (all with ``every``), then how many more and
+    where the rest is: ``--all``, or the run's log when it is ``logged`` there."""
+    shown = rows if every else rows[:LISTED_ROWS]
+    for row in shown:
+        _echo(row)
+    if len(rows) > len(shown):
+        more = "term.rows.more_logged" if logged else "term.rows.more"
+        _echo(t(more, count=len(rows) - len(shown)))
 
 
 def _warn(text: str) -> None:
@@ -1782,6 +1796,12 @@ def undo(
         Path | None, typer.Option("--file", help="Undo the last operation on this file.")
     ] = None,
     run_id: Annotated[int | None, typer.Option("--run", help="Undo this run.")] = None,
+    every: Annotated[
+        bool,
+        typer.Option(
+            "--all", help=f"List every file (by default the first {LISTED_ROWS} of each list)."
+        ),
+    ] = False,
     config: ConfigOption = None,
 ) -> None:
     """Revert the last run, a given run, or a single file."""
@@ -1801,18 +1821,25 @@ def undo(
         _fatal(str(exc))
     if recovered:
         _echo(t("term.recovered", count=recovered))
-    for dst, src in report.restored:
-        _echo(
-            t(
-                "term.undo.row.restored",
-                source=_short(dst, cfg),
-                destination=formats.printable(str(src)),
-            )
+    restored_rows = [
+        t(
+            "term.undo.row.restored",
+            source=_short(dst, cfg),
+            destination=formats.printable(str(src)),
         )
-    for path, reason in report.skipped:
-        _echo(t("term.undo.row.skipped", path=_short(path, cfg), why=detail(reason)))
-    for path, warning in report.warnings:
-        _echo(t("term.undo.row.warning", path=_short(path, cfg), why=detail(warning)))
+        for dst, src in report.restored
+    ]
+    _echo_rows(restored_rows, every=every)
+    skipped_rows = [
+        t("term.undo.row.skipped", path=_short(path, cfg), why=detail(reason))
+        for path, reason in report.skipped
+    ]
+    _echo_rows(skipped_rows, every=every)
+    warning_rows = [
+        t("term.undo.row.warning", path=_short(path, cfg), why=detail(warning))
+        for path, warning in report.warnings
+    ]
+    _echo_rows(warning_rows, every=every)
     restored = t("undo.restored", count=len(report.restored))
     skipped = t("undo.skipped_count", count=len(report.skipped))
     if report.reverted:
@@ -3305,6 +3332,12 @@ def reprocess(
     yes: Annotated[
         bool, typer.Option("--yes", "-y", help="Do not ask: send the files and apply the plan.")
     ] = False,
+    every: Annotated[
+        bool,
+        typer.Option(
+            "--all", help=f"List every file (by default the first {LISTED_ROWS} of each list)."
+        ),
+    ] = False,
     config: ConfigOption = None,
 ) -> None:
     """Reclassify organized files after the rules change (categories, hints, names, model).
@@ -3332,6 +3365,7 @@ def reprocess(
             (category, ext, since, until),
             simulate=simulate,
             yes=yes,
+            every=every,
         )
         return
     if apply_layout:
@@ -3347,6 +3381,7 @@ def reprocess(
             ask=ask_issuer,
             simulate=simulate,
             yes=yes,
+            every=every,
         )
         return
     if scrub_descriptions:
@@ -3391,11 +3426,12 @@ def reprocess(
                 remove=remove_category,
                 simulate=simulate,
                 yes=yes,
+                every=every,
             )
     except (reprocess_mod.ReprocessError, ProviderError, AlreadyRunningError) as exc:
         _fatal(str(exc))
     if applied is not None and planned is not None:
-        _print_reprocess_report(applied, cfg, planned)
+        _print_reprocess_report(applied, cfg, planned, every=every)
 
 
 def _scrub_descriptions(cfg: Config, *, simulate: bool, yes: bool) -> None:
@@ -3447,6 +3483,7 @@ def _fill_fields(
     *,
     simulate: bool,
     yes: bool,
+    every: bool = False,
 ) -> None:
     """``flib reprocess --fill-fields``: the structured fields of files filed before them."""
     try:
@@ -3510,11 +3547,17 @@ def _fill_fields(
                 )
     except (reprocess_mod.ReprocessError, ProviderError, AlreadyRunningError) as exc:
         _fatal(str(exc))
-    _print_reprocess_report(applied, cfg, planned)
+    _print_reprocess_report(applied, cfg, planned, every=every)
 
 
 def _apply_layout(
-    cfg: Config, categories: list[str], *, ask: bool, simulate: bool, yes: bool
+    cfg: Config,
+    categories: list[str],
+    *,
+    ask: bool,
+    simulate: bool,
+    yes: bool,
+    every: bool = False,
 ) -> None:
     """``flib reprocess --apply-layout``: organized files into their category's layout."""
     names = {c.name.casefold(): c.name for c in cfg.categories}
@@ -3527,15 +3570,23 @@ def _apply_layout(
             _fatal(str(exc))
     try:
         with reprocess_lock(cfg.database):
-            applied, planned = _layout_run(cfg, wanted, provider, simulate=simulate, yes=yes)
+            applied, planned = _layout_run(
+                cfg, wanted, provider, simulate=simulate, yes=yes, every=every
+            )
     except (reprocess_mod.ReprocessError, ProviderError, AlreadyRunningError) as exc:
         _fatal(str(exc))
     if applied is not None and planned is not None:
-        _print_reprocess_report(applied, cfg, planned)
+        _print_reprocess_report(applied, cfg, planned, every=every)
 
 
 def _layout_run(
-    cfg: Config, categories: list[str], provider: Provider | None, *, simulate: bool, yes: bool
+    cfg: Config,
+    categories: list[str],
+    provider: Provider | None,
+    *,
+    simulate: bool,
+    yes: bool,
+    every: bool = False,
 ) -> tuple[reprocess_mod.Applied | None, reprocess_mod.ReprocessPlan | None]:
     """Recover, plan, ask, apply, like ``_reprocess``; only recovering and applying lock."""
     with instance_lock(cfg.database), Store.open(cfg.database) as store:
@@ -3565,7 +3616,7 @@ def _layout_run(
                 _echo(t("term.reprocess.nothing_sent_issuer"))
                 provider = None
         planned = reprocess_mod.plan_layout(selection, cfg, store, provider=provider)
-    _print_reprocess_plan(planned, cfg)
+    _print_reprocess_plan(planned, cfg, every=every)
     if planned.in_place:
         _echo(t("term.reprocess.in_layout", count=planned.in_place))
     if simulate:
@@ -3606,6 +3657,7 @@ def _reprocess(
     remove: str | None,
     simulate: bool,
     yes: bool,
+    every: bool = False,
 ) -> tuple[reprocess_mod.Applied | None, reprocess_mod.ReprocessPlan | None]:
     """Recover, plan, ask, apply. Only recovering and applying hold the instance lock."""
     # The journal is finished first, so the plan reads an index that matches the disk.
@@ -3629,7 +3681,7 @@ def _reprocess(
         )
     if planned is None:
         return None, None
-    _print_reprocess_plan(planned, cfg)
+    _print_reprocess_plan(planned, cfg, every=every)
     if simulate:
         _echo(t("term.reprocess.simulation_nothing_moved"))
         return None, planned
@@ -3742,14 +3794,21 @@ def _send_question(count: int, provider: str) -> Msg:
     return t("term.reprocess.send_question", count=count, provider=provider)
 
 
-def _print_reprocess_plan(planned: reprocess_mod.ReprocessPlan, cfg: Config) -> None:
+def _print_reprocess_plan(
+    planned: reprocess_mod.ReprocessPlan, cfg: Config, *, every: bool = False
+) -> None:
+    moves = []
     for change in planned.moves():
         item = change.relocation
         source = _short(item.context.path, cfg)
         target = _short(item.destination, cfg) if item.destination is not None else "?"
-        _echo(t("term.row.move", source=source, destination=target, why=detail(item.reason)))
-    for path, reason in planned.kept:
-        _echo(t("term.row.keep", source=_short(path, cfg), why=detail(reason)))
+        moves.append(t("term.row.move", source=source, destination=target, why=detail(item.reason)))
+    _echo_rows(moves, every=every)
+    kept = [
+        t("term.row.keep", source=_short(path, cfg), why=detail(reason))
+        for path, reason in planned.kept
+    ]
+    _echo_rows(kept, every=every)
     if planned.rename is not None and planned.same_folder:
         old, new = planned.rename
         _echo(t("term.row.rename", old=old, new=new))
@@ -3767,17 +3826,23 @@ def _print_reprocess_plan(planned: reprocess_mod.ReprocessPlan, cfg: Config) -> 
 
 
 def _print_reprocess_report(
-    applied: reprocess_mod.Applied, cfg: Config, planned: reprocess_mod.ReprocessPlan
+    applied: reprocess_mod.Applied,
+    cfg: Config,
+    planned: reprocess_mod.ReprocessPlan,
+    *,
+    every: bool = False,
 ) -> None:
     report = applied.report
-    lines: list[str] = []
+    rows: list[Msg] = []
     for item in report.items:
         if item.destination is not None:
-            lines.append(_moved_line(_short(item.source, cfg), item, cfg))
+            rows.append(_moved_line(_short(item.source, cfg), item, cfg))
             if item.warning:
-                lines.append(_warning_row(_short(item.destination, cfg), item.warning))
+                rows.append(_warning_row(_short(item.destination, cfg), item.warning))
         elif item.status in {FileStatus.FAILED, FileStatus.SKIPPED}:
-            lines.append(_status_row(item.status, _short(item.source, cfg), item.note))
+            rows.append(_status_row(item.status, _short(item.source, cfg), item.note))
+    _echo_rows(rows, every=every, logged=report.run_id is not None)
+    lines: list[Msg] = []
     counts = {
         "run": str(report.run_id),
         "filed": t("term.reprocess.filed", count=report.count(FileStatus.ORGANIZED, moved=True)),
@@ -3804,7 +3869,7 @@ def _print_reprocess_report(
             _echo(t("term.reprocess.empty_folder", folder=_short(folder, cfg)))
     if report.run_id is not None:
         try:
-            log = write_log(cfg.database, report.run_id, lines)  # in English
+            log = write_log(cfg.database, report.run_id, [*rows, *lines])  # every row
             _echo(t("term.log", path=str(log)))
         except OSError as exc:
             _warn(t("term.log_failed", error=str(exc)))
