@@ -24,10 +24,11 @@ All notable changes to this project are documented here. The format follows
   from a private copy whose SHA-256 must match the index; the server serves
   only a PNG it writes itself (at most 256 pixels a side, no metadata,
   `no-store`) at `GET /review/thumbnail?id=<id>&v=<token>`, never the file's
-  bytes. A slow file is retried and given up after three timeouts, without
-  costing other files theirs. Other
-  types, and anything that fails, show a neutral page with the extension. Kept
-  in the account's private cache folder; see the threat model in
+  bytes. Images whose own headers say a huge size, or none, are refused
+  before Quick Look; a slow file is retried and given up after three
+  timeouts (for a day), without costing other files theirs. Other types, and
+  anything that fails, show a neutral page with the extension. Kept in the
+  account's private cache folder, one folder per configuration's index; see the threat model in
   `docs/architecture.md`. The demo's whiteboard photos are now real generated
   pictures, so the screenshots show them.
 
