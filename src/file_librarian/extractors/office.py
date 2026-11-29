@@ -28,7 +28,7 @@ from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 from xml.parsers import expat
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError
+from file_librarian.extractors.base import ExtractionError, check_time
 
 MAX_PART_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
@@ -106,6 +106,7 @@ def _part_text(
             spent.left -= len(chunk)
             if read > MAX_PART_BYTES or spent.left < 0:
                 break
+            check_time()
             guard.Parse(chunk, False)
             parser.feed(chunk)
             for elem in _elements(parser):

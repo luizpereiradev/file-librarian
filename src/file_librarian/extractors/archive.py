@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import IO
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError
+from file_librarian.extractors.base import ExtractionError, check_time
 
 MAX_ENTRIES = 200
 """Names sent to the provider."""
@@ -103,6 +103,7 @@ class _Counted(io.RawIOBase):
     def readinto(self, buffer: memoryview) -> int:  # type: ignore[override]
         if self._left <= 0:
             raise _Exhausted
+        check_time()
         view = memoryview(buffer)
         data = self._inner.read(min(len(view), self._left))
         self._left -= len(data)

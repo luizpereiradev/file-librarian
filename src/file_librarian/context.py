@@ -19,7 +19,11 @@ provider:
 4. With ``sensitive.detect_secrets``, a sensitive name or any secret found in
    that window marks the file ``sensitive``: nothing is sent and it stays put.
    An archive whose list of names holds a sensitive name (``id_rsa``,
-   ``.env``, ``client_secret_*.json``) is sensitive like a folder holding one.
+   ``.env``, ``client_secret_*.json``) is sensitive like a folder holding one,
+   and so is an e-mail message with an attachment so named. The names checked
+   are those the listing reaches: ``archive.MAX_CHECKED``, and for a
+   compressed tarball what ``archive.MAX_TAR_READ`` inflated bytes reach; an
+   archive inside an archive is not opened.
 5. What remains is cut to ``provider.max_chars_per_file`` for the provider.
    With ``ocr.enabled`` (the default), an image or a PDF with no text layer
    (scanned) is read on this Mac with macOS's text recognition first (see
@@ -53,6 +57,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
@@ -61,6 +66,8 @@ from pathlib import Path
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
 from file_librarian.extractors.archive import ArchiveListing, Listing
+from file_librarian.extractors.base import read_deadline
+from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
 from file_librarian.models import BundleInfo, FileContext, FileMetadata, VisualKind
@@ -91,7 +98,8 @@ def build_context_safely(
     narrower handlers inside only make the recorded reason more precise.
     """
     try:
-        return build_context(candidate, config, also_named=also_named)
+        with read_deadline():
+            return build_context(candidate, config, also_named=also_named)
     except Exception as exc:
         return FileContext(
             path=candidate.path,
@@ -154,12 +162,15 @@ def build_context(
     error: str | None = None
     extractor = extractor_for(path)
     text: str | None = None
-    listing: Listing | None = None
+    inner: list[str] = []
     sendable = True
     try:
         if isinstance(extractor, ArchiveListing):
-            listing = extractor.listing(path)
+            listing: Listing | None = extractor.listing(path)
             text = None if listing is None else listing.text(SCAN_WINDOW)
+            inner = [] if listing is None else listing.names
+        elif isinstance(extractor, EmailExtractor):
+            text, inner = extractor.extract_with_names(path, SCAN_WINDOW)
         elif extractor is not None:
             text = extractor.extract(path, SCAN_WINDOW)
         elif candidate.size_bytes <= SNIFF_LIMIT:
@@ -173,8 +184,8 @@ def build_context(
         # This is the boundary that keeps one damaged file from stopping every run (RF-27).
         error = f"{type(exc).__name__}: {exc}"[:200]
 
-    if detect and listing is not None:
-        inside = next((n for n in listing.names if _sensitive_entry(n, allow)), None)
+    if detect and inner:
+        inside = next((n for n in inner if _sensitive_entry(n, allow)), None)
         if inside is not None:
             return _holds(base, inside, allow)
 
@@ -253,14 +264,18 @@ def _sniff_text(path: Path) -> str | None:
 
 
 def _sensitive_entry(name: str, allow: Sequence[str]) -> bool:
-    """An entry of a folder or an archive (``dir/sub/id_rsa``) named like a credential,
-    in any of the folders on its way too."""
-    return any(sensitive_name(part, allow) for part in Path(name).parts if part != "/")
+    """An entry of a folder or an archive (``dir/sub/id_rsa``, ``dir\\id_rsa`` as a
+    Windows tool writes it) named like a credential, in any of the folders on its way too."""
+    return any(sensitive_name(part, allow) for part in _parts(name))
+
+
+def _parts(name: str) -> list[str]:
+    return [part for part in re.split(r"[/\\]", name) if part]
 
 
 def _holds(base: FileContext, inside: str, allow: Sequence[str]) -> FileContext:
     """``base`` as sensitive: a folder or archive holding an entry named like a secret."""
-    parts = reversed(Path(inside).parts)
+    parts = reversed(_parts(inside))
     reason = next((r for part in parts if (r := sensitive_reason(part, allow))), None)
     return replace(
         base,

@@ -20,10 +20,13 @@ Ollama's own API.)
   in the system prompt; if that is accepted, ``json_object`` is used for the
   rest of the run. Either way the answer is validated strictly: a category
   outside the list or a malformed answer fails the file.
-- No sampling parameters. The answer is capped at ``MAX_OUTPUT_TOKENS``, sent
-  as ``max_tokens``; a server that rejects that name (OpenAI's reasoning
-  models want ``max_completion_tokens``) is asked again at once with the other
-  one, which is then used for the rest of the run.
+- No sampling parameters. The answer is capped at ``MAX_OUTPUT_TOKENS`` (4096,
+  reasoning included where the model reasons), sent as ``max_tokens``; a server
+  that rejects that name (OpenAI's reasoning models want
+  ``max_completion_tokens``) is asked again at once with the other one, and a
+  server that finds the cap too large for its context (vLLM with a small
+  ``--max-model-len`` counts prompt plus cap) is asked again without one. Either
+  choice holds for the rest of the run.
 - Errors: 401 and 403 (credentials), 404 (model or URL) and redirects are
   ``FatalProviderError``; 408, 409, 429 and 5xx, timeouts and connection
   errors are retryable; anything else fails only this file.
@@ -77,6 +80,15 @@ from file_librarian.providers.prompt import (
 IMAGE = "image/jpeg"
 
 Mode = Literal["json_schema", "json_object"]
+# What a server says when the answer cap is what it rejects.
+CAP_SIGNS = (
+    "max_tokens",
+    "max_completion_tokens",
+    "context length",
+    "context_length",
+    "maximum context",
+    "context window",
+)
 
 
 class _FormatRejected(Exception):
@@ -141,7 +153,7 @@ class OpenAICompatProvider:
             opener=opener,
         )
         self._mode: Mode = "json_schema"
-        self._limit_key = "max_tokens"
+        self._limit_key: str | None = "max_tokens"
         self.local = stays_on_this_mac(self._base_url, config.model)
         self.attachments: frozenset[str] = frozenset({IMAGE}) if config.vision else frozenset()
         self.last_usage = Usage()
@@ -200,26 +212,40 @@ class OpenAICompatProvider:
                 {"role": "user", "content": user_content(context)},
             ],
             "response_format": response_format(rules, mode),
-            self._limit_key: MAX_OUTPUT_TOKENS,
         }
-        try:
-            payload = self._request(
-                "POST", "/chat/completions", body, reject_format=mode == "json_schema"
-            )
-        except (_FormatRejected, ProviderError) as exc:
-            if self._limit_key != "max_tokens" or "max_tokens" not in str(exc):
-                raise
-            # This server names the cap max_completion_tokens: ask again with that name.
-            self._limit_key = "max_completion_tokens"
-            body["max_completion_tokens"] = body.pop("max_tokens")
-            payload = self._request(
-                "POST", "/chat/completions", body, reject_format=mode == "json_schema"
-            )
+        for _ in range(3):  # at most a rename and a drop of the cap
+            body.pop("max_tokens", None)
+            body.pop("max_completion_tokens", None)
+            if self._limit_key is not None:
+                body[self._limit_key] = MAX_OUTPUT_TOKENS
+            try:
+                payload = self._request(
+                    "POST", "/chat/completions", body, reject_format=mode == "json_schema"
+                )
+                break
+            except (_FormatRejected, ProviderError) as exc:
+                if not self._adapt_cap(str(exc).lower()):
+                    raise
         usage = _dict(payload.get("usage"))
         self.last_usage.input_tokens += _int(usage.get("prompt_tokens"))
         self.last_usage.output_tokens += _int(usage.get("completion_tokens"))
         self.last_usage.models.append(str(payload.get("model") or self._config.model))
         return payload
+
+    def _adapt_cap(self, message: str) -> bool:
+        """Whether a rejection was about the answer cap, adapting it for the rest of the
+        run: the other name (``max_completion_tokens``, OpenAI's reasoning models), or no
+        cap at all when the server finds it too large for its context (a small
+        ``--max-model-len`` in vLLM counts prompt plus cap)."""
+        if self._limit_key is None:
+            return False
+        if self._limit_key == "max_tokens" and "max_completion_tokens" in message:
+            self._limit_key = "max_completion_tokens"
+            return True
+        if any(sign in message for sign in CAP_SIGNS):
+            self._limit_key = None
+            return True
+        return False
 
     def _answer(self, payload: dict[str, Any], rules: Rules) -> Classification:
         choices = payload.get("choices")

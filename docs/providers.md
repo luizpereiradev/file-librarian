@@ -81,7 +81,9 @@ a model on your own machine: nothing leaves it, and there is no key and no bill.
 Except for Ollama's cloud models (names ending in `:cloud` or `-cloud`, such as
 `gpt-oss:120b-cloud`): Ollama on your Mac answers for them but sends each
 request to ollama.com, so flib treats them as remote (`flib check-config`
-warns, and says `fully local: no`).
+warns, and says `fully local: no`). flib knows them by that ending; a copy
+under another name (`FROM gpt-oss:120b-cloud` in a Modelfile) is caught only by
+`flib check-config`, which asks Ollama where the model runs.
 
 ```yaml
 provider:

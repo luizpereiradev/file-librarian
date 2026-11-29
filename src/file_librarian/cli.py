@@ -317,6 +317,10 @@ def _report_compat(cfg: Config) -> None:
         ready, line = ollama.check(p)
         if ready:
             _echo(f"  ollama: {line}")
+            # The name may not say it (a renamed copy of a cloud model): Ollama does.
+            forwarded = None if is_cloud_model(p.model) else ollama.remote_host(p)
+            if forwarded is not None and not is_loopback_url(forwarded):
+                _warn(t("term.check.ollama_cloud", option="provider.model", model=p.model))
         else:
             _warn(line)
 

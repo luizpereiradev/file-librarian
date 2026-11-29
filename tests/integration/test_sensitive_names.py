@@ -137,8 +137,10 @@ def test_a_file_sensitive_by_name_alone_is_filed_once_renamed(downloads: Path) -
 
     assert [c.path.name for c in provider.calls] == ["reset guide.pdf"]
     assert (cfg.output_root / "Other" / "reset guide.pdf").exists()
-    row = row_for(cfg, "password reset guide.pdf")
+    # Filed under its new name only: the name that made it sensitive is not kept.
+    row = row_for(cfg, "reset guide.pdf")
     assert row.status is FileStatus.ORGANIZED
+    assert row.original_path == downloads / "reset guide.pdf"
 
 
 def test_allow_names_releases_a_file_left_in_place_earlier(downloads: Path) -> None:
@@ -176,7 +178,7 @@ def test_a_renamed_file_whose_content_holds_a_secret_becomes_content_sensitive(
     pipeline.run(cfg, FakeProvider(), simulate=False)
     path.rename(downloads / "list.txt")
     pipeline.run(cfg, FakeProvider(), simulate=False)
-    row = row_for(cfg, "passwords.txt")
+    row = row_for(cfg, "list.txt")
     assert (row.status, row.sensitive_by) == (FileStatus.SENSITIVE, "content")
     assert row.sensitive_reason == "content: looks like GitHub token"
 

@@ -39,8 +39,9 @@ leaves it depends on the provider and on two optional features.
   downloaded from, without the part after `?` or `#`, without a user name,
   and with anything in the path that looks like a token or an identifier
   replaced (`[token]`, `[email]`...): a presigned download link is a key to
-  the file itself. For a file matching `never_send`, only the site
-  (`https://bank.example`);
+  the file itself. For a link of a file-sharing site (Dropbox, Box, Google
+  Drive, OneDrive, WeTransfer, iCloud…), and for a file matching
+  `never_send`, only the site (`https://bank.example`);
 - at most `provider.max_chars_per_file` characters of its text (4,000 by
   default), or for a folder, the names of up to 100 files inside it. For an
   e-mail that text starts with its subject, date, the senders' and
@@ -114,13 +115,18 @@ Two kinds of files are treated differently, with every provider:
   `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
   `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
   `access token`, `refresh token`, `secret key`. A folder counts by its own
-  name and by every name inside it (not only the 100 that would be sent),
-  and an archive by every name in its list: a `.zip` holding `id_rsa`,
-  `.env` or `client_secret_….json` stays where it is like the folder would.
-  In the content, a password written as `password: …`, `senha do banco: …`,
+  name and by the names inside it, up to 100,000 of them (not only the 100
+  that would be sent); an archive by the names in its list, up to 100,000,
+  and for a compressed tarball (`.tar.gz`, `.tar.bz2`…) those found in its
+  first 64 MB once inflated; an e-mail by its attachments' names. A `.zip`
+  holding `id_rsa`, `.env` or `client_secret_….json` stays where it is like
+  the folder would. An archive inside an archive is not opened. In the
+  content, a password written as `password: …`, `senha do banco: …`,
   `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` or `PIN: 1234` counts (`pass` and `PIN` only at the start of a
-  line and followed by `:` or `=`, since a boarding pass is not a password).
+  `pass: …` or `PIN: 1234` counts when what follows looks like a password
+  (one word with a digit or a symbol, not a path, a link, code or a row of
+  `*`); `pass` and `PIN` only at the start of a line, since a boarding pass
+  is not a password, and never `PWD=`, the shell's current folder.
   OAuth client files as the
   cloud consoles name them (`client_secret_<id>.json`), `token.json`,
   `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as

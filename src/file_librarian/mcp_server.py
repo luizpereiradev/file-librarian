@@ -59,7 +59,7 @@ from pydantic import BaseModel, Field
 
 from file_librarian import __version__, i18n
 from file_librarian.config import Config, stays_on_this_mac
-from file_librarian.db.store import FileRow, HistoryRow, RunRow, Store
+from file_librarian.db.store import FileRow, HistoryRow, RunRow, Store, load_migrations
 from file_librarian.executor import recover
 from file_librarian.extractors.origin import download_origin
 from file_librarian.fields import KINDS, format_decimal
@@ -619,7 +619,7 @@ def build_server(config: Config) -> MCPServer:
         if not config.database.exists():
             _filters(configured, categories, extensions, since, until, fields)
             return SearchResult(files=[])
-        with Store.open(config.database) as store:
+        with _reading(config) as store:
             known = configured + store.categories()
             filters = _filters(known, categories, extensions, since, until, fields)
             settings = config.search.semantic
@@ -657,14 +657,12 @@ def build_server(config: Config) -> MCPServer:
     ) -> FileWithHistory:
         target = _absolute(path)
         if config.database.exists():
-            with Store.open(config.database) as store:
+            with _reading(config) as store:
                 row = store.file_by_current_path(target)
                 if row is not None and row.status is FileStatus.SENSITIVE:
-                    # Named only in the user's terminal (`flib status --sensitive`).
-                    raise ToolError(
-                        f"{path} is a file flib left in place as sensitive; flib describes "
-                        "such files only in the user's terminal"
-                    )
+                    # Named only in the user's terminal (`flib status --sensitive`), and
+                    # not even confirmed here: the same answer as for a path flib never saw.
+                    row = None
                 history = [] if row is None else store.file_history(row.id, limit=MAX_HISTORY + 1)
                 original = None if row is None else original_path(store, row.duplicate_of)
             if row is not None:
@@ -689,7 +687,7 @@ def build_server(config: Config) -> MCPServer:
         if not config.database.exists():
             _filters(configured, wanted, None, None, None)
             return RecentResult(files=[])
-        with Store.open(config.database) as store:
+        with _reading(config) as store:
             filters = _filters(configured + store.categories(), wanted, None, None, None)
             rows = store.search_files(
                 None,
@@ -706,7 +704,7 @@ def build_server(config: Config) -> MCPServer:
         rows: list[FileRow] = []
         total = 0
         if config.database.exists():
-            with Store.open(config.database) as store:
+            with _reading(config) as store:
                 rows = store.search_files(None, statuses=(FileStatus.REVIEW,), limit=limit)
                 total = store.stats().by_status[FileStatus.REVIEW.value]
         return ReviewResult(
@@ -729,7 +727,7 @@ def build_server(config: Config) -> MCPServer:
                 cost_this_month_usd=0.0,
                 runs_with_unknown_cost_this_month=0,
             )
-        with Store.open(config.database) as store:
+        with _reading(config) as store:
             stats = store.stats()
         return Stats(
             total_files=sum(stats.by_status.values()),
@@ -791,7 +789,7 @@ def build_server(config: Config) -> MCPServer:
         if not config.database.exists():
             _filters(configured, categories, extensions, since, until, fields)
         else:
-            with Store.open(config.database) as store:
+            with _reading(config) as store:
                 known = configured + store.categories()
                 filters = _filters(known, categories, extensions, since, until, fields)
                 sums = sum_amounts(store, query, filters=filters, by=by)
@@ -890,6 +888,26 @@ def serve(config: Config) -> None:
     errors are English, whatever the configuration's language (#141)."""
     i18n.use(i18n.DEFAULT)
     build_server(config).run("stdio")
+
+
+@contextmanager
+def _reading(config: Config) -> Iterator[Store]:
+    """The index opened for reading only, as ``flib status`` opens it: a read tool
+    never creates, migrates or writes it, so it needs no lock. An index of another
+    schema version is refused with what to do."""
+    store = Store.open_read_only(config.database)
+    try:
+        version, expected = store.schema_version, len(load_migrations())
+        if version < expected:
+            raise ToolError(
+                "the index was made by an older flib and is updated by the next `flib run` "
+                "(or any command that writes); the MCP server only reads it"
+            )
+        if version > expected:
+            raise ToolError("the index was made by a newer flib; update flib to read it")
+        yield store
+    finally:
+        store.close()
 
 
 @contextmanager

@@ -653,8 +653,11 @@ All notable changes to this project are documented here. The format follows
 - **Corrections teach categories only.** The past corrections sent to the
   model as examples now carry the file's kind, its extension and the category
   before and after: no longer the description the model wrote, and name
-  corrections are no longer sent, since both are text from the file. Cached
-  answers are asked again once (the prompt version changed).
+  corrections are no longer sent, since both are text from the file. The
+  prompt version changed, so a file whose content is classified again within
+  7 days of an earlier answer is asked again instead of reusing it: in
+  practice none to a few files (a daily run never sends a filed file again),
+  about US$ 0.001 to 0.003 each with Claude Haiku.
 
 - **Interface defects from the fifth assessment** (`flib ui`):
   - Status: one card template (label and count on one line, one count size and
@@ -1038,10 +1041,16 @@ All notable changes to this project are documented here. The format follows
 
 - Fixes from an audit of prompt injection, the MCP server and privacy:
   - A presigned download link is a key to the file: download addresses go to
-    the provider, and into the index, without their query string, fragment or
-    user, with token-like path segments and identifiers replaced; a
-    `never_send` file sends only the site. Migration 0020 drops the query and
-    fragment of the addresses already in the index.
+    the provider, and into the index, without their query string, fragment,
+    user or unprintable characters, with token-like path segments and
+    identifiers replaced; a link of a file-sharing site and a `never_send`
+    file send only the site. Migration 0020 drops the query and fragment of
+    the addresses already in the index, and opening the index cleans them
+    (and the records an undo writes back) the same way, once.
+  - A copy of a file left in place as sensitive by its name no longer takes
+    over its index row (and with it the withheld name); a renamed one is
+    filed under its new name only.
+  - The MCP read tools open the index read-only, never migrating it.
   - A folder moved as one item is sensitive when its own name is, or when any
     name inside it is (all of them, not only the first 100), and `never_send`
     applies to it. An archive whose list of names holds a credential name
@@ -1049,8 +1058,10 @@ All notable changes to this project are documented here. The format follows
   - Passwords written in Portuguese, Spanish, German and French
     (`senha do banco: …`, `contraseña: …`, `Passwort = …`,
     `mot de passe : …`), and `pwd = …`, `pass: …`, `PIN: 1234` at the start
-    of a line, are found in content (none of the evaluation corpus's 160 items
-    changed: no new false positive).
+    of a line, are found in content when what follows looks like a password
+    (none of the evaluation corpus's 160 items changed, and none of 23,430
+    files of Python's standard library, its packages and this repository).
+    E-mail attachments named like credentials make a message sensitive.
   - Ollama cloud models (`*:cloud`, `*-cloud`) were reported as fully local:
     `fully local`, `flib check-config`, `flib init`, the Settings page and the
     MCP search now say they leave the Mac, and they get rate limits and an
@@ -1063,11 +1074,13 @@ All notable changes to this project are documented here. The format follows
     delimiter.
   - The cost cap is checked before every attempt, not once per file; a call
     that timed out counts at an estimate instead of US$ 0; `openai-compat`
-    sends `max_tokens` (or `max_completion_tokens` when the server asks).
+    sends `max_tokens` (or `max_completion_tokens` when the server asks, or
+    none when the server says it does not fit its context).
   - Reading is bounded: a compressed tarball's listing stops after 64 MB
     inflated (a tiny `.tar.bz2` made flib inflate 64 MB, a 512 MB one could
     mean terabytes); an Office document reads at most 64 MB of its parts in
-    all; PDF text extraction stops after 10 seconds; and a DTD in an Office
+    all; PDF text extraction stops after 5 seconds, and reading any one file
+    after 15 (it is then classified from its name); and a DTD in an Office
     part is refused by the XML parser itself, wherever it is and in any
     encoding (a long comment before it, or UTF-16, got past the old check).
 

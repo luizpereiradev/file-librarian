@@ -128,6 +128,23 @@ _PASSWORD_WORDS = (
     r"senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"  # noqa: S105
     r"|mots?[ \t]+de[ \t]+passe"
 )
+# "pwd", "pass" and "pin" as a key: alone, after a prefix (db_pass, user.pwd) or in the
+# compounds that mean a secret (passcode, pass_phrase, pin_code), never pass_rate,
+# pin_count or pass_loop. PWD and OLDPWD, the shell's current folder, never count.
+_SHORT_KEYS = (
+    r"(?-i:(?!(?:OLD)?PWD\b))(?:[\w.-]*[_.-])?"
+    r"(?:pwd|pass(?:code|phrase|[_-]phrase|[_-]word)?|pin(?:[_-]?code)?)(?![\w.])"
+)
+# What follows the key must look like a secret, not like prose, a path or code: one
+# token of 6 to 64 characters with a digit or a symbol in it, not only asterisks (a
+# mask), not ending like a sentence, and not starting like a path, a link, a variable or
+# a call.
+_SECRET_VALUE = (
+    r"(?![/~$(.])(?!(?:self|cls|os|sys)\.)(?![\w.]+[(\[])(?!\*+(?:['\"\s,;]|$))"  # noqa: S105
+    r"(?![a-z][a-z0-9+.-]*://)"  # a link, not a secret
+    r"(?=[^\s'\"#]*(?:\d|[!@#$%^&*+=~?]))"
+    r"[^\s'\"#]{6,64}(?<![.,;:!?…])(?=['\"]?(?:\s|$|[,;}\]#]))"
+)
 
 # (kind, pattern) pairs. Public so the diagnostics report (doctor.py) redacts the same
 # secrets this module detects; callers report the kind, never the matched value.
@@ -157,11 +174,11 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         # Passwords named in other languages (#audit M4), anywhere on a line and with up
         # to three words before the separator: "senha do banco: …", "contraseña: …",
-        # "mot de passe du compte = …". Never a link ("Redefinir senha: https://…").
+        # "mot de passe du compte = …", followed by something that looks like a secret.
         "password or secret assignment",
         re.compile(
             r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])"
-            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*(?!https?://)['\"]?[^\s'\"#]{8,}"
+            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*['\"]?" + _SECRET_VALUE
         ),
     ),
     (
@@ -170,17 +187,16 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         # "DB_PASS=…", "- pass: …"), never inside a longer word (passport, compass).
         "password or secret assignment",
         re.compile(
-            r"(?im)^[ \t]*(?:export[ \t]+|[-*•][ \t]*)?(?:[\w.-]*[_.-])?(?:pwd|pass|pin)"
-            r"(?:[_.-][\w.-]*)?(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]*[:=][ \t]*(?!https?://)"
-            r"['\"]?[^\s'\"#]{8,}"
+            r"(?im)^[ \t]*(?:export[ \t]+|[-*•][ \t]*)?" + _SHORT_KEYS
+            + r"(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]*[:=][ \t]*['\"]?" + _SECRET_VALUE
         ),
     ),
     (
         # A PIN is short: four to eight digits after "PIN:" at the start of a line.
         "password or secret assignment",
         re.compile(
-            r"(?im)^[ \t]*(?:[-*•][ \t]*)?(?:pin|nip)(?:[ \t]+[^\W\d_][\w-]*){0,2}"
-            r"[ \t]*[:=][ \t]*\d{4,8}(?![\w.,/-])"
+            r"(?im)^[ \t]*(?:[-*•][ \t]*)?(?:pin|nip)(?:[_-]?code)?(?![\w.])"
+            r"(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]*[:=][ \t]*\d{4,8}(?![\w.,/-])"
         ),
     ),
     (
@@ -189,15 +205,21 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "password or secret in JSON",
         re.compile(
             r"(?i)[\"'][\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token"
-            r"|refresh[_-]?token|private[_-]?key|" + _PASSWORD_WORDS + r")[\w.-]*[\"']"
-            r"\s*:\s*[\"'][^\"'\s]{8,}[\"']"
+            r"|refresh[_-]?token|private[_-]?key)[\w.-]*[\"']\s*:\s*[\"'][^\"'\s]{8,}[\"']"
         ),
     ),
     (
         "password or secret in JSON",
         re.compile(
-            r"(?i)[\"'](?:[\w.-]*[_.-])?(?:pwd|pass|pin)(?:[_.-][\w.-]*)?[\"']"
-            r"\s*:\s*[\"'](?:[^\"'\s]{8,}|\d{4,8})[\"']"
+            r"(?i)[\"'](?:[\w.-]*[_.-])?(?:" + _PASSWORD_WORDS + r")[\"']\s*:\s*[\"']"
+            + _SECRET_VALUE
+        ),
+    ),
+    (
+        "password or secret in JSON",
+        re.compile(
+            r"(?i)[\"']" + _SHORT_KEYS + r"[\"']\s*:\s*[\"'](?:" + _SECRET_VALUE
+            + r"|\d{4,8}[\"'])"
         ),
     ),
 )  # fmt: skip

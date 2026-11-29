@@ -26,7 +26,7 @@ from file_librarian.providers.prompt import (
     system_prompt,
     user_message,
 )
-from tests._helpers import context_for, fake_config
+from tests._helpers import context_for, fake_config, plain_excerpt
 
 
 def _app(tmp: Path) -> FileContext:
@@ -142,7 +142,7 @@ CASES: dict[str, tuple[Callable[[Path], FileContext], str]] = {
 @pytest.mark.parametrize("case", CASES)
 def test_user_message_is_pinned(case: str, tmp_path: Path) -> None:
     build, expected = CASES[case]
-    assert user_message(build(tmp_path)) == expected
+    assert plain_excerpt(user_message(build(tmp_path))) == expected
 
 
 # --- The answer schema and the name choice (#59) ------------------------------------

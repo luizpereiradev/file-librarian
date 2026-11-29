@@ -80,6 +80,7 @@ def test_check_config_and_doctor_say_it(
     tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(ollama, "check", lambda _cfg: (True, "ok"))
+    monkeypatch.setattr(ollama, "remote_host", lambda _cfg: None)
     local = write_config(tmp_path, downloads, "{name: ollama, model: m}")
     result = CliRunner().invoke(app, ["check-config", "-c", str(local)])
     assert result.exit_code == 0, result.output
@@ -126,6 +127,7 @@ def test_check_config_and_settings_warn_about_a_cloud_model(
     tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(ollama, "check", lambda _cfg: (True, "ok"))
+    monkeypatch.setattr(ollama, "remote_host", lambda _cfg: None)
     path = write_config(tmp_path, downloads, "{name: ollama, model: gpt-oss:120b-cloud}")
     result = CliRunner().invoke(app, ["check-config", "-c", str(path)])
     assert result.exit_code == 0, result.output
@@ -135,3 +137,17 @@ def test_check_config_and_settings_warn_about_a_cloud_model(
     config = fake_config(downloads, provider={"name": "ollama", "model": "gpt-oss:120b-cloud"})
     assert "ollama.com" in str(settings.leaves(config))
     assert "Nothing leaves" not in str(settings.leaves(config))
+
+
+def test_check_config_asks_ollama_where_a_model_runs(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A renamed copy of a cloud model is caught by what Ollama says, not by its name."""
+    monkeypatch.setattr(ollama, "check", lambda _cfg: (True, "ok"))
+    monkeypatch.setattr(ollama, "remote_host", lambda _cfg: "https://ollama.com:443")
+    path = write_config(tmp_path, downloads, "{name: ollama, model: my-model}")
+    result = CliRunner().invoke(app, ["check-config", "-c", str(path)])
+    assert "my-model is an Ollama cloud model" in result.stderr
+    monkeypatch.setattr(ollama, "remote_host", lambda _cfg: None)
+    result = CliRunner().invoke(app, ["check-config", "-c", str(path)])
+    assert "cloud model" not in result.stderr

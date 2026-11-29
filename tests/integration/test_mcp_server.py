@@ -497,7 +497,7 @@ def test_sensitive_files_never_show_their_text(downloads: Path, cfg: Config) -> 
         conn.execute("UPDATE files SET description = ?, tags = ?", (SECRET, json.dumps([SECRET])))
     # Not listed at all, and not described: only counted (get_stats).
     assert ok(call(cfg, "search_files", query="notes"))["files"] == []
-    assert "sensitive" in error_text(call(cfg, "get_file", path=str(secret)))
+    assert "not in flib's index" in error_text(call(cfg, "get_file", path=str(secret)))
     assert ok(call(cfg, "get_stats"))["by_status"]["sensitive"] == 1
     for result in (
         call(cfg, "search_files", query="notes"),

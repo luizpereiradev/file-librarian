@@ -9,12 +9,48 @@ See docs/adding-an-extractor.md.
 
 from __future__ import annotations
 
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Protocol
+
+READ_SECONDS = 15.0
+"""The longest one file may take to read (``context.build_context``), whatever its format."""
+_deadline: ContextVar[float | None] = ContextVar("flib_read_deadline", default=None)
 
 
 class ExtractionError(Exception):
     """The file could not be read; classify it from metadata only."""
+
+
+class TooSlowError(ExtractionError):
+    """Reading the file took longer than ``READ_SECONDS``."""
+
+
+@contextmanager
+def read_deadline(seconds: float | None = None) -> Iterator[None]:
+    """Bound the reading of one file: extractors call ``check_time`` as they go, and
+    one that is still reading when the time is up raises ``TooSlowError``."""
+    token = _deadline.set(time.monotonic() + (READ_SECONDS if seconds is None else seconds))
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def time_left() -> float | None:
+    """Seconds left to read the current file; ``None`` outside ``read_deadline``."""
+    deadline = _deadline.get()
+    return None if deadline is None else deadline - time.monotonic()
+
+
+def check_time() -> None:
+    """Raise ``TooSlowError`` once the current file's time is up."""
+    left = time_left()
+    if left is not None and left <= 0:
+        raise TooSlowError(f"reading it took longer than {READ_SECONDS:g} s")
 
 
 class Extractor(Protocol):

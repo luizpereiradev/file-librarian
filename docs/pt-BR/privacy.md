@@ -40,8 +40,9 @@ dele depende do provedor e de dois recursos opcionais.
   ele foi baixado, sem a parte depois de `?` ou `#`, sem nome de usuário, e
   com o que no caminho parecer um token ou um identificador substituído
   (`[token]`, `[email]`...): um link de download pré-assinado é uma chave
-  para o próprio arquivo. Para um arquivo que casa com `never_send`, só o
-  site (`https://banco.example`);
+  para o próprio arquivo. Para um link de um site de compartilhamento
+  (Dropbox, Box, Google Drive, OneDrive, WeTransfer, iCloud…), e para um
+  arquivo que casa com `never_send`, só o site (`https://banco.example`);
 - no máximo `provider.max_chars_per_file` caracteres do texto (4.000 por
   padrão) ou, no caso de uma pasta, os nomes de até 100 arquivos dentro dela.
   Num e-mail, esse texto começa com o assunto, a data, os nomes de
@@ -122,14 +123,19 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
   `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
   `access token`, `refresh token`, `secret key`. Uma pasta conta pelo próprio
-  nome e por todos os nomes dentro dela (não só os 100 que seriam enviados), e
-  um arquivo compactado por todos os nomes da lista dele: um `.zip` com
-  `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
-  ficaria. No conteúdo, uma senha escrita como `password: …`, `senha do
-  banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
-  `pwd = …`, `pass: …` ou `PIN: 1234` conta (`pass` e `PIN` só no começo de
-  uma linha e seguidos de `:` ou `=`, porque um cartão de embarque, o
-  "boarding pass", não é uma senha). Arquivos de cliente OAuth
+  nome e pelos nomes dentro dela, até 100.000 (não só os 100 que seriam
+  enviados); um arquivo compactado pelos nomes da lista dele, até 100.000, e
+  um tarball compactado (`.tar.gz`, `.tar.bz2`…) pelos que aparecem nos
+  primeiros 64 MB descompactados; um e-mail pelos nomes dos anexos. Um `.zip`
+  com `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
+  ficaria. Um arquivo compactado dentro de outro não é aberto. No conteúdo,
+  uma senha escrita como `password: …`, `senha do banco: …`,
+  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
+  `pass: …` ou `PIN: 1234` conta quando o que vem depois parece uma senha
+  (uma palavra com um dígito ou um símbolo, não um caminho, um link, código
+  nem uma fileira de `*`); `pass` e `PIN` só no começo de uma linha, porque
+  um cartão de embarque, o "boarding pass", não é uma senha, e nunca `PWD=`,
+  a pasta atual do shell. Arquivos de cliente OAuth
   com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
   `token.json`, `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` e
   `*.tfvars` contam como nomes de credenciais, e um segredo sob uma chave

@@ -301,7 +301,7 @@ sensitive:
   detect_secrets: true       # chaves privadas, tokens, credenciais
 
 mcp:
-  read_only: false
+  read_only: true          # o assistente só pergunta
 ```
 
 - As dicas (`hint`) de cada categoria entram no prompt e são a principal forma de corrigir classificações erradas.

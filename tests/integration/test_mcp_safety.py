@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import plistlib
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -201,8 +202,13 @@ def test_sensitive_files_are_counted_never_named(downloads: Path) -> None:
     assert ok(call(cfg, "search_files", query="recovery"))["files"] == []
     assert ok(call(cfg, "search_files", query="", extensions=["txt"]))["files"] == []
     secret = downloads / "github recovery codes.txt"
+    # The same answer as for a path flib never saw: not even confirmed to be sensitive.
     refused = error_text(call(cfg, "get_file", path=str(secret)))
-    assert "sensitive" in refused and "terminal" in refused
+    unknown = error_text(call(cfg, "get_file", path=str(downloads / "never-seen.txt")))
+    assert refused.replace(str(secret), "P") == unknown.replace(
+        str(downloads / "never-seen.txt"), "P"
+    )
+    assert "sensitive" not in refused
     assert ok(call(cfg, "get_stats"))["by_status"]["sensitive"] == 1
 
 
@@ -258,3 +264,45 @@ def test_a_new_name_keeps_the_extension(downloads: Path, name: str) -> None:
     assert kept["untrusted"]["destination"].endswith("/power.txt")
     again = ok(call(cfg, "recategorize_file", path=kept["untrusted"]["destination"], name="b.TXT"))
     assert again["untrusted"]["destination"].endswith("/b.TXT")
+
+
+def test_a_copy_of_a_sensitive_file_never_takes_its_row(downloads: Path) -> None:
+    cfg = two_categories(downloads)
+    put(downloads, "id_rsa", b"just some bytes")  # sensitive by its name alone
+    pipeline.run(cfg, FakeProvider(default=answer("Other")), simulate=False)
+    put(downloads, "notes.txt", b"just some bytes")  # the same content, another name
+    pipeline.run(cfg, FakeProvider(default=answer("Other")), simulate=False)
+    assert (downloads / "notes.txt").exists()  # not filed: its content is the sensitive file's
+    assert ok(call(cfg, "list_recent"))["files"] == []
+    with Store.open(cfg.database) as store:
+        [row] = store.all_files()
+    assert (row.status.value, row.original_name) == ("sensitive", "id_rsa")
+
+
+def test_a_renamed_sensitive_file_is_filed_under_its_new_name_only(downloads: Path) -> None:
+    cfg = two_categories(downloads)
+    put(downloads, "id_rsa", b"just some bytes")
+    pipeline.run(cfg, FakeProvider(default=answer("Other")), simulate=False)
+    (downloads / "id_rsa").rename(downloads / "notes.txt")
+    pipeline.run(cfg, FakeProvider(default=answer("Other")), simulate=False)
+    [hit] = ok(call(cfg, "list_recent"))["files"]
+    assert hit["untrusted"]["original_name"] == "notes.txt"
+    assert "id_rsa" not in json.dumps(ok(call(cfg, "get_file", path=hit["untrusted"]["path"])))
+
+
+def test_read_tools_never_migrate_or_write_the_index(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = two_categories(downloads)
+    organize(downloads, cfg, {"a.txt": (b"a", answer())})
+    with Store.open(cfg.database) as store:
+        store.conn.execute("PRAGMA user_version = 3")  # as if made by an older flib
+    before = cfg.database.read_bytes()
+    message = error_text(call(cfg, "search_files", query="a"))
+    assert "older flib" in message and "flib run" in message
+    assert cfg.database.read_bytes() == before  # not migrated behind the user's back
+    with Store.open_read_only(cfg.database) as store:
+        assert store.schema_version == 3
+    with sqlite3.connect(cfg.database) as conn:
+        conn.execute("PRAGMA user_version = 999")
+    assert "newer flib" in error_text(call(cfg, "get_stats"))

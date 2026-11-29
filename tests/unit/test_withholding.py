@@ -8,6 +8,7 @@ and passwords written in other languages are found. Every name is invented.
 from __future__ import annotations
 
 import io
+import json
 import plistlib
 import zipfile
 from pathlib import Path
@@ -15,12 +16,12 @@ from pathlib import Path
 import pytest
 
 from file_librarian import pipeline
-from file_librarian.db.store import Store
+from file_librarian.db.store import URL_CLEANING_KEY, Store
 from file_librarian.privacy import safe_url, url_origin
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.providers.prompt import user_message
 from file_librarian.sensitive import find_secrets
-from tests._helpers import answer, context_for, fake_config, put, write_xattr
+from tests._helpers import answer, context_for, fake_config, make_eml, put, write_xattr
 
 WHERE_FROMS = "com.apple.metadata:kMDItemWhereFroms"
 SIGNATURE = "ab" * 32
@@ -75,14 +76,29 @@ def test_every_url_loses_its_query_and_identifiers(downloads: Path) -> None:
         ),
         (
             "https://x.example/ghp_" + "a" * 36 + "/f.zip",  # a secret in the path: replaced
-            "https://x.example/[secret]/f.zip",
+            "https://x.example/ghp_[token]/f.zip",
         ),
+        # Share links: the path is the key, so only the site is kept.
+        ("https://www.dropbox.com/s/a1b2c3d4e5f6g7h/report.pdf?dl=0", "https://www.dropbox.com"),
+        ("https://app.box.com/s/" + "k" * 32, "https://app.box.com"),
+        ("https://drive.google.com/file/d/abc/view", "https://drive.google.com"),
+        # Single-case runs of 20 or more, mixed-case runs of 12 or more, parameters.
+        (
+            "https://files.example/s/abcdefghijklmnopqrstuvwxyz012345/x.pdf",
+            "https://files.example/s/[token]/x.pdf",
+        ),
+        ("https://files.example/AbCdEf123456/f.pdf", "https://files.example/[token]/f.pdf"),
+        ("https://files.example/d/token=abc123/f.pdf", "https://files.example/d/[token]/f.pdf"),
+        # Nothing unprintable reaches the prompt or the index.
+        ("https://files.example/a%1bb%0ac%E2%80%8Bd/f.pdf", "https://files.example/abcd/f.pdf"),
         ("data:text/plain,hello", None),
         ("blob:https://x.example/1234", None),
     ],
 )
 def test_safe_url(url: str, sent: str | None) -> None:
     assert safe_url(url) == sent
+    if sent is not None:
+        assert safe_url(sent) == sent  # cleaning twice changes nothing
     if sent is not None:
         assert url_origin(url) == sent.split("/", 3)[0] + "//" + sent.split("/", 3)[2]
 
@@ -222,6 +238,29 @@ def test_plain_passwords_in_content_are_withheld(downloads: Path, line: str) -> 
         "Pin: 12",
         '{"passport": "AB1234567"}',
         "Bypass: route-66-highway",
+        # Measured false positives of the first version (review of #173): environment
+        # variables, paths, code, counters and Portuguese prose.
+        "PWD=/Users/alice/projects/app",
+        "export PWD=/Users/alice/projects",
+        "OLDPWD=/tmp/build123",
+        "pwd: /usr/local/share/app",
+        "pass_rate: 0.987654",
+        "pin_count = 12345678",
+        "pass_loop = 12345678",
+        "- pass: completed successfully",
+        "    pin = run_pin(ops, item)",
+        "pass = self.value1",
+        "pwd = os.getcwd()",
+        "password = auth[2]",
+        "pass: $HOME/secret1",
+        "A senha: confidencial e intransferível.",
+        "Troque sua senha: periodicamente!",
+        "Senhas: guardadas no cofre",
+        "senha forte = combinação…",
+        "Senha: ********",
+        "Redefinir senha: https://bank.example/reset1",
+        '{"senha": "confidencial"}',
+        '{"pass": "completed"}',
         # Without an assignment, "pass" and "PIN" are ordinary words: left alone, as
         # a boarding pass or a "PIN 1234 on the box" would otherwise be withheld.
         "PIN 4821 / pass Hunter2Hunter2",
@@ -229,3 +268,43 @@ def test_plain_passwords_in_content_are_withheld(downloads: Path, line: str) -> 
 )
 def test_ordinary_words_are_not_passwords(line: str) -> None:
     assert find_secrets(line) == []
+
+
+def test_urls_stored_by_an_earlier_flib_are_cleaned_once(downloads: Path) -> None:
+    """Old rows and the records the journal keeps for an undo to write back (review of
+    #173): the same cleaning as new ones, once, idempotent."""
+    cfg = fake_config(downloads)
+    downloaded_from(put(downloads, "statement.pdf", b"%PDF-1.4"), "https://bank.example/a.pdf")
+    pipeline.run(cfg, FakeProvider(default=answer("Other")), simulate=False)
+    raw = "https://jane:pw@bank.example/u/jane.doe@example.com/" + "Q" * 24 + "/a.pdf"
+    record = json.dumps({"source_url": raw, "status": "organized"})
+    with Store.open(cfg.database) as store:
+        store.conn.execute("UPDATE files SET source_url = ?", (raw,))
+        store.conn.execute("UPDATE operations SET pending_record = ?", (record,))
+        store.conn.execute("DELETE FROM meta WHERE key = ?", (URL_CLEANING_KEY,))
+    with Store.open(cfg.database) as store:  # opening it cleans them
+        [stored] = [r[0] for r in store.conn.execute("SELECT source_url FROM files")]
+        [(_, kept)] = store.pending_records()
+        assert store.clean_stored_urls() == 0  # once
+    clean = "https://bank.example/u/[email]/[token]/a.pdf"
+    assert stored == clean
+    assert json.loads(kept)["source_url"] == clean
+
+
+def test_a_member_named_the_windows_way_is_checked_too(downloads: Path) -> None:
+    path = put(downloads, "backup.zip", zip_of("backup\\keys\\id_rsa"))
+    assert context_for(path).sensitive
+
+
+def test_a_message_with_a_credential_attached_is_withheld(downloads: Path) -> None:
+    path = make_eml(
+        downloads / "keys.eml",
+        "Here you go.",
+        subject="the files",
+        attachments={"id_rsa": b"x", "notes.txt": b"y"},
+    )
+    ctx = context_for(path)
+    assert ctx.sensitive and ctx.text is None
+    plain = make_eml(downloads / "bill.eml", attachments={"bill.pdf": b"%PDF"})
+    ctx = context_for(plain)
+    assert not ctx.sensitive and ctx.text is not None and "bill.pdf" in ctx.text

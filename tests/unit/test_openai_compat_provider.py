@@ -27,6 +27,7 @@ from file_librarian.providers.base import (
 )
 from file_librarian.providers.ollama import OllamaProvider, has_model, installed_models
 from file_librarian.providers.openai_compat import OpenAICompatProvider
+from tests._helpers import plain_excerpt
 from tests.conftest import NetworkBlockedError
 from tests.fake_openai import FakeOpenAI, Reply, completion, error
 
@@ -93,7 +94,8 @@ def test_json_schema_request_and_answer(fake_openai: FakeOpenAI) -> None:
     system, user = body["messages"]
     assert system["role"] == "system" and "untrusted data" in system["content"]
     assert "JSON schema" not in system["content"]  # the schema travels in response_format
-    assert "<file_excerpt>" in user["content"] and "Electricity invoice" in user["content"]
+    assert "<file_excerpt>" in plain_excerpt(user["content"])
+    assert "Electricity invoice" in user["content"]
     assert provider.mode == "json_schema"
     assert provider.last_usage == Usage(100, 20, ["test-model"])
 
@@ -175,7 +177,10 @@ def test_rejected_both_ways_fails_the_file_and_keeps_json_schema(
         provider.classify(CTX, RULES)
     assert not info.value.retryable
     assert provider.mode == "json_schema"
-    assert len(fake_openai.requests) == 2
+    # Asked again without the answer cap (it may be what the context lacked), then with
+    # json_object: three requests, the last two without a cap.
+    assert len(fake_openai.requests) == 3
+    assert ["max_tokens" in r.body for r in fake_openai.requests] == [True, False, False]
 
 
 @pytest.mark.parametrize(("status", "kind"), [(429, ProviderError), (401, FatalProviderError)])
@@ -504,3 +509,35 @@ def test_a_server_that_wants_max_completion_tokens_gets_it(fake_openai: FakeOpen
     assert second.body["response_format"]["type"] == "json_schema"  # not a format problem
     provider.classify(CTX, RULES)
     assert fake_openai.requests[2].body["max_completion_tokens"] == MAX_OUTPUT_TOKENS
+
+
+def test_a_cap_too_large_for_the_context_is_dropped_for_the_run(fake_openai: FakeOpenAI) -> None:
+    too_large = error(
+        400,
+        "'max_tokens' is too large: 4096. This model's maximum context length is 4096 tokens "
+        "and your request has 2100 input tokens",
+    )
+    fake_openai.script(too_large, completion(GOOD), completion(GOOD))
+    provider = compat(fake_openai)
+    assert provider.classify(CTX, RULES).category == "Finance"
+    first, second = fake_openai.requests
+    assert first.body["max_tokens"] == MAX_OUTPUT_TOKENS
+    assert "max_tokens" not in second.body and "max_completion_tokens" not in second.body
+    assert second.body["response_format"]["type"] == "json_schema"
+    provider.classify(CTX, RULES)
+    assert "max_tokens" not in fake_openai.requests[2].body
+
+
+def test_ollama_says_where_a_renamed_cloud_model_runs(fake_openai: FakeOpenAI) -> None:
+    """A copy of a cloud model under a local-looking name (``FROM gpt-oss:120b-cloud``):
+    the name cannot tell, ``/api/show`` does (security audit, M5)."""
+    fake_openai.script(Reply(body={"remote_host": "https://ollama.com:443", "remote_model": "x"}))
+    config = ProviderConfig.model_validate(
+        {"name": "ollama", "model": "my-model", "base_url": fake_openai.url}
+    )
+    assert ollama_module.remote_host(config) == "https://ollama.com:443"
+    [seen] = fake_openai.requests
+    assert (seen.method, seen.path, seen.body) == ("POST", "/api/show", {"model": "my-model"})
+    fake_openai.script(Reply(body={"details": {}}), error(404))
+    assert ollama_module.remote_host(config) is None  # runs here
+    assert ollama_module.remote_host(config) is None  # an Ollama that cannot say

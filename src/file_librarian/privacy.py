@@ -178,11 +178,22 @@ def scrub_answer(answer: Classification) -> Classification:
 # --- download URLs ----------------------------------------------------------------------
 
 TOKEN = "[token]"  # noqa: S105 - a marker, not a password
-# A path segment that reads like a key or a signed id, not like a name: 24 or more
-# characters of a token alphabet mixing digits, lower and upper case, or a long hex run.
-_TOKEN_RUN = re.compile(r"[A-Za-z0-9+=_~-]{24,}")
-_HEX_RUN = re.compile(r"\b[0-9a-fA-F]{32,}\b")
+# What in a path reads like a key or a signed id rather than a name: a run of 20 or more
+# letters and digits in any case, or of 12 or more that mixes digits, lower and upper case
+# (a Dropbox or Box link's id); a segment that carries parameters (``token=…``, ``;jsessionid``).
+_LONG_RUN_TOKEN = re.compile(r"[A-Za-z0-9]{20,}")
+_MIXED_RUN = re.compile(r"[A-Za-z0-9]{12,}")
+_PARAMETER_SEGMENT = re.compile(r"[^/]*[=;][^/]*")
+# Anything that is not printable (ESC, a newline, a zero-width or direction mark): a
+# decoded ``%1b`` or ``%0a`` must never reach the prompt or the index.
+_UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 WEB_SCHEMES = frozenset({"http", "https", "ftp"})
+SHARE_HOSTS = (
+    "dropbox.com", "dropboxusercontent.com", "box.com", "app.box.com", "drive.google.com",
+    "docs.google.com", "onedrive.live.com", "1drv.ms", "sharepoint.com", "wetransfer.com",
+    "we.tl", "mega.nz", "icloud.com", "wsend.net", "transfer.sh",
+)  # fmt: skip
+"""Sites whose links are the key to a shared file: only their host is kept."""
 
 
 def url_origin(url: str) -> str | None:
@@ -204,17 +215,26 @@ def safe_url(url: str) -> str | None:
     """A download URL as flib passes it on and stores it (#audit M2).
 
     The query and the fragment are dropped (that is where presigned links keep their
-    signature and tokens), and so are a user and password. The path is decoded,
-    segments that look like tokens become ``[token]``, and ``scrub`` replaces the
-    identifiers it knows (an e-mail address in the path). If a secret pattern still
-    matches, only ``scheme://host`` is left. ``None`` when it is not a web address.
+    signature and tokens), and so are a user and password. A link of a file-sharing
+    site (``SHARE_HOSTS``) keeps its host only: its path is the key. Otherwise the
+    path is decoded with anything unprintable removed, runs that look like tokens and
+    segments with parameters become ``[token]``, and ``scrub`` replaces the
+    identifiers it knows (an e-mail address in the path). ``None`` when it is not a
+    web address. Cleaning a cleaned URL changes nothing.
     """
     origin = url_origin(url)
     if origin is None:
         return None
-    path = unquote(urlsplit(url.strip()).path)
-    path = _TOKEN_RUN.sub(_token, path)
-    path = _HEX_RUN.sub(TOKEN, path)
+    host = origin.split("://", 1)[1].split(":", 1)[0]
+    if any(host == site or host.endswith("." + site) for site in SHARE_HOSTS):
+        return origin
+    path = _UNPRINTABLE.sub("", unquote(urlsplit(url.strip()).path))
+    path = "/".join(
+        TOKEN if part != TOKEN and _PARAMETER_SEGMENT.fullmatch(part) else part
+        for part in path.split("/")
+    )
+    path = _LONG_RUN_TOKEN.sub(TOKEN, path)
+    path = _MIXED_RUN.sub(_token, path)
     text = scrub(origin + path)
     if find_secrets(text) or not text.startswith(origin):  # pragma: no cover - defensive
         return origin
@@ -229,6 +249,12 @@ def _token(match: re.Match[str]) -> str:
         and any(c.isupper() for c in run)
     )
     return TOKEN if mixed else run
+
+
+def stored_url(url: str | None) -> str | None:
+    """``safe_url`` for a value the index stores, from any source (a journaled record
+    written back by an undo included); ``None`` stays ``None``."""
+    return None if url is None else safe_url(url)
 
 
 def safe_urls(urls: Iterable[str], *, origin_only: bool = False) -> tuple[str, ...]:

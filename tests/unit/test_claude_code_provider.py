@@ -18,7 +18,7 @@ from file_librarian.providers import claude_code as cc
 from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
 from file_librarian.providers.claude_code import ClaudeCodeProvider, find_claude
 from file_librarian.scheduler import SAFE_PATH
-from tests._helpers import FakeClaude, put, write_config
+from tests._helpers import FakeClaude, plain_excerpt, put, write_config
 
 runner = CliRunner()
 RULES = Rules(categories=(CategoryRule("Finance", "bills"), CategoryRule("Other")), language="en")
@@ -87,7 +87,7 @@ def test_classifies_through_the_cli_with_only_safe_flags(
     assert Path(flags["--system-prompt-file"]).parent.resolve() == Path(call["cwd"]).resolve()
     assert not Path(flags["--system-prompt-file"]).exists()  # removed with its folder
     # The file goes through stdin, never on the command line, in a delimited block.
-    assert "<file_excerpt>" in call["stdin"]
+    assert "<file_excerpt>" in plain_excerpt(call["stdin"])
     assert "Electricity invoice" in call["stdin"]
     assert not any("Electricity invoice" in a for a in argv)
     # An allow-listed environment: no API key, no other secret.

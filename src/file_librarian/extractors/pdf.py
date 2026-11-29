@@ -22,10 +22,10 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError, PyPdfError
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError
+from file_librarian.extractors.base import ExtractionError, TooSlowError, check_time, time_left
 
 MAX_PAGES = 20
-TIME_BUDGET = 10.0
+TIME_BUDGET = 5.0
 """Seconds of text extraction per PDF."""
 
 
@@ -47,13 +47,18 @@ class PdfExtractor:
                 raise ExtractionError("password-protected PDF")
             pieces: list[str] = []
             collected = 0
-            deadline = time.monotonic() + TIME_BUDGET
+            left = time_left()
+            budget = TIME_BUDGET if left is None else min(TIME_BUDGET, left)
+            deadline = time.monotonic() + budget
 
             def in_time(*_args: object) -> None:
                 if time.monotonic() > deadline:
                     raise _OutOfTime
 
             for page in reader.pages[:MAX_PAGES]:
+                if time.monotonic() > deadline:
+                    break  # decoding a page's content comes before its operators
+                check_time()
                 try:
                     text = page.extract_text(visitor_operand_before=in_time) or ""
                 except _OutOfTime:
@@ -62,7 +67,7 @@ class PdfExtractor:
                 collected += len(text)
                 if collected >= max_chars:
                     break
-        except ExtractionError:
+        except (ExtractionError, TooSlowError):
             raise
         except (PdfReadError, PyPdfError, OSError, ValueError, KeyError, TypeError) as exc:
             raise ExtractionError(f"cannot read PDF: {exc}") from exc
