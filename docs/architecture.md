@@ -1313,11 +1313,15 @@ flib runs another project's installer. `homebrew.py` runs only
 with one of two fixed argument lists (`install --formula ollama`, `services
 start ollama`), no shell and standard input closed, each after its own
 question, default no, that names the command; never with `--yes` or when
-standard input or output is not a terminal. brew's output is passed on line
-by line; on Ctrl-C brew is waited for (then terminated, then killed) and
-`init` stops, saying what is left. After the start it asks Ollama's API for
-its models until it answers, for at most `READY_SECONDS`. Nothing is written
-before Ollama answers, so a failed or interrupted step leaves no
+standard input or output is not a terminal. brew writes to the terminal
+itself (inherited output, not a pipe, so Homebrew shows its progress); on
+Ctrl-C brew is waited for (then terminated, then killed) and `init` stops,
+saying what is left. Once something was installed or started, a Ctrl-C or
+the end of input at any later question says the same before `init` stops.
+After the start it asks Ollama's API, at `127.0.0.1` (never `localhost`,
+which can resolve to `::1` first), for its models until it answers, for at
+most `READY_SECONDS`. The replace question comes first, and nothing is
+written before Ollama answers, so a failed or interrupted step leaves no
 configuration pointing at a provider that cannot work.
 
 ## Waiting for an unlock after a scheduled run

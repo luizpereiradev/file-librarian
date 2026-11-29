@@ -942,8 +942,15 @@ EN: dict[str, Entry] = {
     "term.local.index": "the index's names, tags and descriptions, and search queries",
     "term.input.patterns": Plural(one="{count} pattern", other="{count} patterns"),
     "term.ollama.down": (
+        "{error}; is Ollama running? Start it with `ollama serve` or the Ollama app"
+    ),
+    "term.ollama.down_local": (
         "{error}; is Ollama running? Start it with `ollama serve` or the Ollama app, or run "
         "`flib init --local`, which offers to install and start it with Homebrew if you say yes"
+    ),
+    "term.check.localhost": (
+        "{setting} names localhost, which can reach [::1] first, where Ollama does not "
+        "listen by default and another account on this Mac could; write {suggested} instead"
     ),
     "term.ollama.no_model": "Ollama has no model {model}; {hint}",
     "term.ollama.pull": "run `ollama pull {model}`",
@@ -1281,6 +1288,11 @@ EN: dict[str, Entry] = {
         "Ollama is installed and set up as a service: it runs in the background and at every "
         "login until `{stop}`. No configuration was written for the local setup."
     ),
+    "term.init.left_service_configured": (
+        "Ollama is installed and set up as a service: it runs in the background and at every "
+        "login until `{stop}`; the configuration written uses it."
+    ),
+    "term.init.interrupted_after": "Stopped. {state}",
     "term.init.ollama_stopped": (
         "Ollama is installed ({command}) but not running. Start it with "
         "`ollama serve`, `brew services start ollama` or the Ollama app, then run "
@@ -2523,9 +2535,16 @@ PT_BR: dict[str, Entry] = {
         zero="nenhum padrão", one="{count} padrão", other="{count} padrões"
     ),
     "term.ollama.down": (
+        "{error}; o Ollama está rodando? Inicie com `ollama serve` ou com o app do Ollama"
+    ),
+    "term.ollama.down_local": (
         "{error}; o Ollama está rodando? Inicie com `ollama serve` ou com o app do Ollama, ou "
         "rode `flib init --local`, que oferece instalá-lo e iniciá-lo com o Homebrew se você "
         "disser que sim"
+    ),
+    "term.check.localhost": (
+        "{setting} diz localhost, que pode chegar primeiro a [::1], onde o Ollama não escuta "
+        "por padrão e outra conta deste Mac poderia escutar; escreva {suggested}"
     ),
     "term.ollama.no_model": "o Ollama não tem o modelo {model}; {hint}",
     "term.ollama.pull": "rode `ollama pull {model}`",
@@ -2922,6 +2941,11 @@ PT_BR: dict[str, Entry] = {
         "O Ollama está instalado e configurado como serviço: roda em segundo plano e a cada "
         "login até `{stop}`. O flib não gravou a configuração local."
     ),
+    "term.init.left_service_configured": (
+        "O Ollama está instalado e configurado como serviço: roda em segundo plano e a cada "
+        "login até `{stop}`; a configuração gravada o usa."
+    ),
+    "term.init.interrupted_after": "Interrompido. {state}",
     "term.init.ollama_stopped": (
         "O Ollama está instalado ({command}), mas não está rodando. Inicie com `ollama serve`, "
         "`brew services start ollama` ou o app do Ollama, e rode `flib init --local` de novo."

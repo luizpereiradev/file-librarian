@@ -27,10 +27,11 @@ import os
 import shlex
 import sqlite3
 import sys
+import urllib.parse
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, NoReturn, cast
+from typing import Annotated, Any, Literal, NoReturn, cast
 
 import typer
 from pydantic import ValidationError
@@ -294,6 +295,7 @@ def _report_compat(cfg: Config) -> None:
         _warn(t("term.check.http_provider"))
     if p.name == "ollama" and not local:
         _warn(t("term.check.ollama_remote"))
+    _warn_localhost("provider.base_url", url)
     priced = p.price_input_per_mtok > 0 or p.price_output_per_mtok > 0
     if not priced and not local and cfg.limits.max_cost_usd_per_run is not None:
         _warn(t("term.check.no_prices"))
@@ -307,6 +309,17 @@ def _report_compat(cfg: Config) -> None:
             _echo(f"  ollama: {line}")
         else:
             _warn(line)
+
+
+def _warn_localhost(setting: str, url: str) -> None:
+    """A URL that names ``localhost`` (an older configuration's Ollama default): suggest
+    ``127.0.0.1``. The file is left as it is."""
+    parts = urllib.parse.urlsplit(url)
+    if (parts.hostname or "").lower() != "localhost":
+        return
+    netloc = "127.0.0.1" + (f":{parts.port}" if parts.port else "")
+    suggested = urllib.parse.urlunsplit(parts._replace(netloc=netloc))
+    _warn(t("term.check.localhost", setting=setting, suggested=suggested))
 
 
 def _report_ocr(cfg: Config) -> None:
@@ -348,6 +361,7 @@ def _report_semantic(cfg: Config) -> None:
     local = is_loopback_url(url)
     where = t("term.this_mac") if local else t("term.local.remote")
     _echo(t("term.check.semantic", model=semantic.model, url=url, where=where))
+    _warn_localhost("search.semantic.base_url", url)
     if not local:
         _warn(t("term.check.semantic_remote"))
         if url.startswith("http://"):
@@ -1930,6 +1944,10 @@ class _Asker:
 
     def __init__(self, yes: bool) -> None:
         self.yes = yes
+        self.ollama: Literal["installed", "service"] | None = None
+        """What this ``init`` did to Ollama with Homebrew, said if it is stopped later."""
+        self.local_written = False
+        """A configuration for Ollama was written (after Ollama answered)."""
 
     def text(self, question: str, default: str) -> str:
         if self.yes:
@@ -2017,16 +2035,44 @@ def init(
     suggested = _init_language(path)
     _echo(t("term.init.welcome"))
     _echo("")
-    if local and not _local_setup(ask):
-        raise typer.Exit(EXIT_ERROR)
+    try:
+        _init_steps(ask, path, suggested, sample=sample, force=force, local=local)
+    except (typer.Abort, KeyboardInterrupt, EOFError):
+        left = _ollama_left(ask)
+        if left is not None:  # Ctrl-C or end of input once Homebrew changed something
+            _echo(t("term.init.interrupted_after", state=left), err=True)
+        raise
+
+
+def _ollama_left(ask: _Asker) -> str | None:
+    """What this ``init`` left of Ollama, and how to undo it; ``None`` if it did nothing."""
+    stop = homebrew.shown(homebrew.STOP)
+    if ask.ollama == "installed":
+        return t("term.init.left_installed")
+    if ask.ollama == "service":
+        if ask.local_written:
+            return t("term.init.left_service_configured", stop=stop)
+        return t("term.init.left_service", stop=stop)
+    return None
+
+
+def _init_steps(
+    ask: _Asker, path: Path, suggested: Language, *, sample: int, force: bool, local: bool
+) -> None:
+    """``flib init`` after its welcome. The replace question comes before the local setup,
+    so nothing is installed or started for a configuration that is then kept."""
+    exists = path.exists()
     overwrite = force or (
-        path.exists() and ask.confirm(t("term.init.replace", path=str(path)), default=False)
+        exists and ask.confirm(t("term.init.replace", path=str(path)), default=False)
     )
-    if path.exists() and not overwrite:
+    if exists and not overwrite:
         _echo(t("term.init.keeping", path=str(path)))
     else:
+        if local and not _local_setup(ask):
+            raise typer.Exit(EXIT_ERROR)
         answers = _ask_answers(ask, local=local, language=suggested)
         onboarding.write_config(path, onboarding.render_config(answers))
+        ask.local_written = answers.provider == "ollama"
         _echo("")
         _echo(t("term.init.wrote", path=str(path)))
     cfg = _load(path)
@@ -2122,9 +2168,9 @@ def _local_setup(ask: _Asker) -> bool:
     )
     total = sum(onboarding.LOCAL_MODELS[m] for m in missing)
     _echo(t("term.init.not_downloaded", sizes=sizes))
-    # --yes takes defaults; a download of several gigabytes is never one of them.
+    # Several gigabytes are downloaded only after a yes: never by default, never with --yes.
     question = t("term.init.download_question", size=formats.decimal(total, 1))
-    if not ask.confirm(question, default=not ask.yes):
+    if not ask.confirm(question, default=False):
         pulls = "; ".join(f"ollama pull {m}" for m in missing)
         _echo(t("term.init.download_later", pulls=pulls))
         return True
@@ -2144,7 +2190,8 @@ def _can_ask() -> bool:
 
 def _may_install(ask: _Asker) -> bool:
     """Whether ``init`` may offer to install or start Ollama: never with --yes or
-    without a person at a terminal, as a model download is never a default."""
+    without a person at a terminal. Each offer is then a question whose default is no,
+    like the model download's."""
     return not ask.yes and _can_ask()
 
 
@@ -2176,6 +2223,7 @@ def _bring_up_ollama(ask: _Asker, command: str | None) -> list[str] | None:
             return None
         if not _brew(brew, homebrew.INSTALL, t("term.init.left_partial")):
             return None
+        ask.ollama = "installed"
         models = onboarding.probe_ollama()
         if models is not None:  # answering already (it was starting anyway)
             return models
@@ -2198,6 +2246,7 @@ def _start_ollama(ask: _Asker, brew: Path, left: str) -> list[str] | None:
         return None
     if not _brew(brew, homebrew.START, t("term.init.left_start", before=left, stop=stop)):
         return None
+    ask.ollama = "service"
     left = t("term.init.left_service", stop=stop)
     seconds = round(homebrew.READY_SECONDS)
     _echo(t("term.init.waiting", seconds=seconds))
@@ -2221,12 +2270,12 @@ def _ollama_url() -> str:
 
 
 def _brew(brew: Path, args: tuple[str, ...], left: str) -> bool:
-    """Run ``brew`` with ``args``, its output passed on; whether it succeeded. On a
-    failure it says so and what ``left`` this Mac in; on Ctrl-C, that and it stops."""
+    """Run ``brew`` with ``args``, writing to the terminal itself; whether it succeeded.
+    On a failure it says so and what ``left`` this Mac in; on Ctrl-C, that and it stops."""
     command = homebrew.shown(args)
     _echo(t("term.init.brew_running", command=command, brew=str(brew)))
     try:
-        status = homebrew.run(brew, args, lambda line: _echo(f"  {line}"))
+        status = homebrew.run(brew, args)
     except homebrew.HomebrewError as exc:
         _echo(t("term.init.brew_not_run", command=command, error=str(exc), state=left), err=True)
         return False

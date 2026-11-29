@@ -273,6 +273,8 @@ def test_installs_starts_waits_and_goes_on_to_the_models(
         if args[0] == str(brew.path):
             started.append(list(args))
             assert "shell" not in kwargs and kwargs["stdin"] is subprocess.DEVNULL
+            # brew talks to the terminal itself (Homebrew hides its progress from a pipe)
+            assert "stdout" not in kwargs and "stderr" not in kwargs
         return real_popen(args, **kwargs)
 
     monkeypatch.setattr(subprocess, "Popen", popen)
@@ -293,7 +295,6 @@ def test_installs_starts_waits_and_goes_on_to_the_models(
     ]
     assert [" ".join(["brew", *argv[1:]]) for argv in started] == [INSTALL, START]
     assert brew.calls() == [list(homebrew.INSTALL), list(homebrew.START)]
-    assert "  ==> fake brew install --formula ollama" in out  # brew's output, passed on
     assert "Waiting for Ollama to answer" in out
     assert pulls(ollama) == [MODEL, EMBEDDER]
     cfg = load_config(path)
@@ -423,6 +424,114 @@ def test_the_question_in_portuguese(
     assert brew.calls() == []
 
 
+# --- the replace question comes first ------------------------------------------------------
+
+
+def test_keeping_the_configuration_installs_nothing(
+    tmp_path: Path, downloads: Path, brew: Brew, at_a_terminal: None
+) -> None:
+    path = tmp_path / "c.yaml"
+    path.write_text("kept: true\n")
+    result = init_local(path, "n\n" + "y\n" * 20)
+    assert "Replace it?" in result.stdout or "replace" in result.stdout.lower()
+    assert "Install Ollama now" not in result.stdout
+    assert brew.calls() == []
+    assert path.read_text() == "kept: true\n"
+
+
+def test_replacing_asks_before_installing(
+    tmp_path: Path, downloads: Path, brew: Brew, at_a_terminal: None
+) -> None:
+    path = tmp_path / "c.yaml"
+    path.write_text("kept: true\n")
+    result = init_local(path, "y\nn\n" + NO_MORE)
+    assert result.exit_code == 1
+    out = result.stdout
+    assert out.index(str(path)) < out.index("Install Ollama now")
+    assert path.read_text() == "kept: true\n"  # not replaced: the local setup stopped
+
+
+# --- stopped later: what is left -----------------------------------------------------------
+
+
+def test_end_of_input_at_the_start_question_says_ollama_is_installed(
+    tmp_path: Path, downloads: Path, brew: Brew, at_a_terminal: None
+) -> None:
+    path = tmp_path / "c.yaml"
+    result = init_local(path, "y\n")  # then nothing: end of input at the start question
+    assert result.exit_code == 1
+    assert "Stopped. Ollama is installed (`brew uninstall ollama` removes it)" in result.stderr
+    assert brew.calls() == [list(homebrew.INSTALL)]
+    assert not path.exists()
+
+
+def test_end_of_input_at_the_download_question_says_the_service_runs(
+    tmp_path: Path,
+    downloads: Path,
+    brew: Brew,
+    at_a_terminal: None,
+    ollama: FakeOpenAI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers_once_started(monkeypatch, brew, ollama)
+    path = tmp_path / "c.yaml"
+    result = init_local(path, "y\ny\n")
+    assert result.exit_code == 1
+    assert "Download them now" in result.stdout
+    assert "Stopped. Ollama is installed and set up as a service" in result.stderr
+    assert "until `brew services stop ollama`. No configuration was written" in result.stderr
+    assert not path.exists()
+
+
+def test_end_of_input_at_the_folder_questions_says_the_service_runs(
+    tmp_path: Path,
+    downloads: Path,
+    brew: Brew,
+    at_a_terminal: None,
+    ollama: FakeOpenAI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ollama.models = [MODEL, f"{EMBEDDER}:latest"]
+    answers_once_started(monkeypatch, brew, ollama)
+    path = tmp_path / "c.yaml"
+    result = init_local(path, "y\ny\n\n")  # the language, then end of input at the folder
+    assert result.exit_code == 1
+    assert "Stopped. Ollama is installed and set up as a service" in result.stderr
+    assert not path.exists()
+
+
+def test_ctrl_c_once_the_configuration_is_written_says_it_uses_the_service(
+    tmp_path: Path,
+    downloads: Path,
+    brew: Brew,
+    at_a_terminal: None,
+    ollama: FakeOpenAI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ollama.models = [MODEL, f"{EMBEDDER}:latest"]
+    answers_once_started(monkeypatch, brew, ollama)
+
+    def interrupted(*_a: object, **_k: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "_offer_schedule", interrupted)
+    path = tmp_path / "c.yaml"
+    result = init_local(path, "y\ny\n" + "\n" * 4 + NO_MORE, "--sample", "0")
+    assert result.exit_code == 130  # typer's status for Ctrl-C, unchanged
+    assert "Stopped. Ollama is installed and set up as a service" in result.stderr
+    assert "the configuration written uses it" in result.stderr
+    assert load_config(path).provider.name == "ollama"
+
+
+def test_stopping_before_anything_was_installed_says_nothing_more(
+    tmp_path: Path, downloads: Path, brew: Brew, at_a_terminal: None
+) -> None:
+    result = init_local(tmp_path / "c.yaml", "")  # end of input at the install question
+    assert result.exit_code == 1
+    assert "Stopped." not in result.stderr
+    assert brew.calls() == []
+
+
 # --- failures: what state is left --------------------------------------------------------
 
 
@@ -432,12 +541,13 @@ def test_a_failed_install_says_so_and_writes_nothing(
     brew: Brew,
     at_a_terminal: None,
     monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("FAKE_BREW_FAIL", "install")
     path = tmp_path / "c.yaml"
     result = init_local(path, "y\n" + NO_MORE)
     assert result.exit_code == 1
-    assert "  Error: simulated failure" in result.stdout  # brew's own words
+    assert "Error: simulated failure" in capfd.readouterr().err  # brew's own, on the terminal
     assert f"`{INSTALL}` failed (exit status 1)" in result.stderr
     assert "may be partly installed" in result.stderr and "brew uninstall ollama" in result.stderr
     assert "Start Ollama" not in result.stdout
@@ -483,7 +593,7 @@ def test_a_server_that_never_answers_times_out_and_writes_nothing(
     result = init_local(path, "y\ny\n" + NO_MORE)
     assert time.monotonic() - begun < 20
     assert result.exit_code == 1
-    assert "Ollama did not answer at http://localhost:11434 within " in result.stderr
+    assert "Ollama did not answer at http://127.0.0.1:11434 within " in result.stderr
     assert "set up as a service" in result.stderr and "brew services stop ollama" in result.stderr
     assert brew.calls() == [list(homebrew.INSTALL), list(homebrew.START)]
     assert not path.exists()
@@ -595,41 +705,46 @@ def test_manages_only_the_formula(brew: Brew, tmp_path: Path) -> None:
     assert homebrew.prefix(brew.path) == brew.prefix
 
 
-def test_run_passes_every_line_on_and_returns_the_status(
-    brew: Brew, monkeypatch: pytest.MonkeyPatch
+def test_run_lets_brew_write_to_the_terminal_and_returns_the_status(
+    brew: Brew, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    lines: list[str] = []
-    assert homebrew.run(brew.path, homebrew.INSTALL, lines.append) == 0
-    assert lines == ["==> fake brew install --formula ollama", "==> done"]
+    assert homebrew.run(brew.path, homebrew.INSTALL) == 0
+    assert capfd.readouterr().out == "==> fake brew install --formula ollama\n==> done\n"
     monkeypatch.setenv("FAKE_BREW_FAIL", "services")
-    assert homebrew.run(brew.path, homebrew.START, lines.append) == 1
+    assert homebrew.run(brew.path, homebrew.START) == 1
 
 
 def test_run_cannot_start_a_missing_brew(tmp_path: Path) -> None:
     with pytest.raises(homebrew.HomebrewError, match="missing"):
-        homebrew.run(tmp_path / "missing", homebrew.INSTALL, lambda _l: None)
+        homebrew.run(tmp_path / "missing", homebrew.INSTALL)
 
 
 def test_ctrl_c_ends_brew_before_it_is_raised_again(
     brew: Brew, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FAKE_BREW_SLEEP", "30")
-    children: list[subprocess.Popen[str]] = []
+    children: list[subprocess.Popen[bytes]] = []
     real_popen = subprocess.Popen
 
-    def popen(args: list[str], **kwargs: Any) -> subprocess.Popen[str]:
-        child: subprocess.Popen[str] = real_popen(args, **kwargs)
+    def popen(args: list[str], **kwargs: Any) -> subprocess.Popen[bytes]:
+        child: subprocess.Popen[bytes] = real_popen(args, **kwargs)
         children.append(child)
+        real_wait = child.wait
+        waits: list[float | None] = []
+
+        def wait(timeout: float | None = None) -> int:
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise KeyboardInterrupt  # Ctrl-C at the terminal, while brew runs
+            return real_wait(timeout)
+
+        setattr(child, "wait", wait)  # noqa: B010 - on this one child only
         return child
 
     monkeypatch.setattr(subprocess, "Popen", popen)
-
-    def interrupt(_line: str) -> None:
-        raise KeyboardInterrupt
-
     begun = time.monotonic()
     with pytest.raises(KeyboardInterrupt):
-        homebrew.run(brew.path, homebrew.INSTALL, interrupt)
+        homebrew.run(brew.path, homebrew.INSTALL)
     assert time.monotonic() - begun < 10
     [child] = children
     assert child.poll() is not None  # ended, not left running
@@ -645,9 +760,8 @@ def test_a_brew_that_ignores_term_is_killed(monkeypatch: pytest.MonkeyPatch) -> 
             "print('x', flush=True); time.sleep(30)",
         ],
         stdout=subprocess.PIPE,
-        text=True,
     )
-    assert child.stdout is not None and child.stdout.readline() == "x\n"
+    assert child.stdout is not None and child.stdout.readline() == b"x\n"
     homebrew._end(child)
     assert child.returncode is not None and child.returncode < 0
     child.stdout.close()

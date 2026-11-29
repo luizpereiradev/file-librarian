@@ -205,10 +205,14 @@ would run:
   it later, after the terminal is closed.
 
 It runs only Homebrew's own `brew` (`/opt/homebrew/bin/brew` or
-`/usr/local/bin/brew`), shows its output as it comes, then waits up to a
-minute for Ollama to answer before going on. If you say no, if a step fails
-or you stop it, it says what is installed or running and writes no
-configuration for the local setup. With `--yes`, or without a terminal to ask
+`/usr/local/bin/brew`), lets it write to the terminal itself (so Homebrew
+shows its downloads and progress as when you type the command), then waits
+up to a minute for Ollama to answer before going on. If you say no, if a
+step fails, or if you stop `init` then or at any later question, it says
+what is installed or running and how to undo it, and writes no
+configuration for the local setup unless it already had. With an existing
+configuration, it asks whether to replace it before anything else, so
+nothing is installed for a configuration you keep. With `--yes`, or without a terminal to ask
 in, it never installs or starts anything: it says what to run (`brew install
 ollama` and `brew services start ollama`, or the app from
 [ollama.com](https://ollama.com/download)) and stops. Without Homebrew it only
@@ -217,7 +221,7 @@ Ollama, not by flib: the [quarantine and locked hashes](https://github.com/luizp
 cover flib's own Python packages only.
 
 It then offers to download the two models (about 10 GB; it shows the sizes
-and asks first), writes the configuration, runs the usual trial on copies of
+and asks first, default no), writes the configuration, runs the usual trial on copies of
 your recent files, and says what quality to expect. Plain `flib init` offers
 the same setup as the provider `local`, and its line in the list says where
 Ollama stands: ready, installed but not running, or not installed.

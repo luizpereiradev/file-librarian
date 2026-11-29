@@ -19,7 +19,13 @@ All notable changes to this project are documented here. The format follows
   download. A no, a failure or Ctrl-C says what is left and writes no
   configuration for the local setup; `--yes` and runs without a terminal
   never install or start anything, as before. `flib check-config` points to
-  `flib init --local` when Ollama does not answer.
+  `flib init --local` when the Ollama on this Mac does not answer. With an
+  existing configuration, the replace question now comes first. The model
+  download question defaults to no.
+- **Ollama's default address is `http://127.0.0.1:11434/v1`**, not
+  `localhost`, which can resolve to `::1` first, where Ollama does not listen
+  by default and another account on the Mac could. Configurations that name
+  `localhost` are left as they are; `flib check-config` suggests the change.
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
   Recipes") can be filed there from `flib ui`: "Add Recipes as a category and

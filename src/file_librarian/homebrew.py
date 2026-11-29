@@ -22,9 +22,11 @@ What this module guarantees, for a reviewer:
   nothing from the user, the configuration or a file goes into it, and there
   is no shell. The environment is the user's own, as when they type the
   command. Standard input is ``/dev/null``: brew cannot stop to ask for
-  anything inside flib's output (a formula needs no password).
-- **What it says.** Every line brew prints is passed on as it comes
-  (``run``'s ``progress``); flib adds nothing to it.
+  anything (a formula needs no password).
+- **What it says.** brew writes straight to the terminal (its standard
+  output and error are flib's, not a pipe), so it shows its download sizes
+  and progress as when typed: Homebrew turns them off when its output is not
+  a terminal. flib reads and adds nothing.
 - **Ctrl-C.** The child gets the terminal's interrupt itself; ``run`` then
   waits for it to end (``TERM``, then ``KILL`` after ``STOP_SECONDS``) and
   raises ``KeyboardInterrupt`` again, so ``init`` can say what state it left.
@@ -40,6 +42,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -96,35 +99,26 @@ def argv(brew: Path, args: tuple[str, ...]) -> list[str]:
     return [str(brew), *args]
 
 
-def run(brew: Path, args: tuple[str, ...], progress: Callable[[str], None]) -> int:
-    """Run ``brew`` with ``args`` (``INSTALL`` or ``START``), passing each line it prints
-    to ``progress``; its exit status. Raises ``HomebrewError`` if it cannot be started,
-    and ``KeyboardInterrupt`` again, once brew has ended, if interrupted."""
+def run(brew: Path, args: tuple[str, ...]) -> int:
+    """Run ``brew`` with ``args`` (``INSTALL`` or ``START``), writing to this terminal;
+    its exit status. Raises ``HomebrewError`` if it cannot be started, and
+    ``KeyboardInterrupt`` again, once brew has ended, if interrupted."""
+    for stream in (sys.stdout, sys.stderr):
+        stream.flush()  # what flib said comes before what brew says
     try:
         # A fixed argv from this module's constants and an absolute path; no shell.
-        process = subprocess.Popen(  # noqa: S603
-            argv(brew, args),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            bufsize=1,
-        )
+        # Standard output and error are inherited: brew talks to the terminal itself.
+        process = subprocess.Popen(argv(brew, args), stdin=subprocess.DEVNULL)  # noqa: S603
     except OSError as exc:
         raise HomebrewError(f"{brew}: {exc.strerror or exc}") from None
     try:
-        assert process.stdout is not None  # noqa: S101 - stdout=PIPE above
-        with process.stdout:
-            for line in process.stdout:
-                progress(line.rstrip("\r\n"))
         return process.wait()
     except KeyboardInterrupt:
         _end(process)
         raise
 
 
-def _end(process: subprocess.Popen[str]) -> None:
+def _end(process: subprocess.Popen[bytes]) -> None:
     if process.poll() is not None:
         return
     process.terminate()

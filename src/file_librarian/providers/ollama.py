@@ -1,6 +1,6 @@
 """Local models through Ollama (M3, issue #33; made sturdy for small models in #92).
 
-Ollama has two APIs: an OpenAI-compatible one at ``http://localhost:11434/v1``
+Ollama has two APIs: an OpenAI-compatible one at ``http://127.0.0.1:11434/v1``
 (``provider.base_url``) and its own at the same address without ``/v1``. This
 provider lists models through the first, like ``openai-compat``, and
 classifies through the second, ``POST /api/chat``, because only that one
@@ -355,9 +355,13 @@ def _first_error(exc: Exception) -> str:
 # --- Setup checks ------------------------------------------------------------------------
 
 
-def installed_models(base_url: str = OLLAMA_BASE_URL, *, timeout: float = 3.0) -> list[str]:
-    """The models Ollama at ``base_url`` has pulled; raises ``ProviderError`` if unreachable."""
-    probe = OllamaProvider(ProviderConfig(name="ollama", model="-", base_url=base_url))
+def installed_models(base_url: str | None = None, *, timeout: float = 3.0) -> list[str]:
+    """The models Ollama at ``base_url`` (``OLLAMA_BASE_URL``) has pulled; raises
+    ``ProviderError`` if unreachable."""
+    from file_librarian import config as config_module
+
+    url = base_url or config_module.OLLAMA_BASE_URL
+    probe = OllamaProvider(ProviderConfig(name="ollama", model="-", base_url=url))
     return probe.list_models(timeout=timeout)
 
 
@@ -385,7 +389,9 @@ def check(config: ProviderConfig) -> tuple[bool, str]:
     try:
         models = OllamaProvider(config).list_models()
     except ProviderError as exc:
-        return False, t("term.ollama.down", error=str(exc))
+        # `flib init --local` sets up Ollama on this Mac at the default address only.
+        default = url.rstrip("/") == OLLAMA_BASE_URL
+        return False, t("term.ollama.down_local" if default else "term.ollama.down", error=str(exc))
     if not has_model(models, config.model):
         hint = t("term.ollama.pull", model=config.model)
         return False, t("term.ollama.no_model", model=repr(config.model), hint=hint)

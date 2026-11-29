@@ -103,6 +103,9 @@ _REAL_CONNECT = socket.socket.connect
 _REAL_GETADDRINFO = socket.getaddrinfo
 _REAL_CREATE_CONNECTION = socket.create_connection
 LOOPBACK = "127.0.0.1"
+REAL_OLLAMA_PORT = 11434
+"""Ollama's default port: ``OLLAMA_BASE_URL`` names ``127.0.0.1`` itself, so a test that
+allows loopback connections would otherwise reach a real Ollama running on the Mac."""
 
 
 @pytest.fixture(autouse=True)
@@ -139,6 +142,9 @@ def loopback_network(_no_network: None, monkeypatch: pytest.MonkeyPatch) -> None
         # ``::1`` too: ``flib ui`` holds it on its port, and a test connects to it.
         if not (isinstance(address, tuple) and address[0] in (LOOPBACK, "::1")):
             raise NetworkBlockedError(f"only {LOOPBACK} is allowed in this test, not {address!r}")
+        if address[1] == REAL_OLLAMA_PORT:
+            # A real Ollama on this Mac may listen there: behave as if nothing did.
+            raise ConnectionRefusedError(f"the real Ollama's port {REAL_OLLAMA_PORT} is closed")
         _REAL_CONNECT(sock, address)
 
     monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)

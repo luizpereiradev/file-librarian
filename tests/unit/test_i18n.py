@@ -170,7 +170,6 @@ ALLOWED = frozenset(
         "Português (Brasil)",
         "Library",  # ~/Library, a path
         "Fields",  # a type alias
-        "http://localhost:11434/v1",
         "text/csv; charset=utf-8",
         "text/plain; charset=utf-8",
         # the JSON API's errors: for scripts, versioned, English like any API
