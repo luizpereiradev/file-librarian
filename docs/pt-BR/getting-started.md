@@ -14,7 +14,8 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
     - ou o [Claude Code](https://code.claude.com) logado na sua assinatura do
       Claude, para `claude-code` (sem chave);
     - ou o [Ollama](https://ollama.com) com um modelo baixado, para `ollama`
-      (nada sai do seu Mac);
+      (com um modelo neste Mac, nada sai dele; os modelos `-cloud` do Ollama
+      rodam em ollama.com);
     - ou qualquer API compatível com a da OpenAI, para `openai-compat`.
 
 Para experimentar o flib sem nenhum deles, use `provider: {name: fake, model: offline}`:

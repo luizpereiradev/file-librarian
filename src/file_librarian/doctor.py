@@ -513,7 +513,8 @@ def _configuration(
     section.lines.append(f"ocr: {_ocr_state(config, r)}")
     mode = "read-only" if config.mcp.read_only else "read and write (mcp.read_only: false)"
     section.lines.append(f"mcp: {mode}")
-    section.lines.extend(locality.summary_lines(config, hosts=False))
+    forwarded = locality.forwarded_host(config)  # a renamed Ollama cloud model
+    section.lines.extend(locality.summary_lines(config, hosts=False, forwarded=forwarded))
     section.blocks.append(("Configuration (redacted)", redacted_config(config, r)))
 
 

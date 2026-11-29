@@ -10,7 +10,10 @@ What can leave, by setting:
   Anthropic for ``anthropic`` and ``claude-code``, and to ``provider.base_url``
   for ``openai-compat`` and ``ollama`` unless that is a loopback address
   and the model is not an Ollama cloud model (``*:cloud``, ``*-cloud``): Ollama
-  on this Mac forwards those to ollama.com.
+  on this Mac forwards those to ollama.com. A cloud model under another name (a
+  copy made with ``FROM …-cloud``) is known only by asking Ollama
+  (``forwarded_host``); the commands that may contact it (``flib check-config``,
+  ``flib doctor``, ``flib simulate``, the Settings page) pass its answer in.
 - ``search.semantic``: the index's text (names, categories, tags,
   descriptions) and every semantic query go to ``search.semantic.base_url``,
   unless it is a loopback address (and the model is not a cloud model).
@@ -25,7 +28,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from file_librarian.config import OLLAMA_CLOUD_HOST, Config, is_cloud_model, is_loopback_url
+from file_librarian.config import (
+    OLLAMA_BASE_URL,
+    OLLAMA_CLOUD_HOST,
+    Config,
+    is_cloud_model,
+    is_loopback_url,
+)
 from file_librarian.i18n import english, t
 
 
@@ -41,8 +50,29 @@ def host(url: str) -> str:
     return urlsplit(url).hostname or url
 
 
-def what_leaves(config: Config) -> list[Leaves]:
-    """Everything this configuration sends off this Mac; empty when nothing does."""
+def forwarded_host(config: Config) -> str | None:
+    """Where Ollama on this Mac really runs ``provider.model`` when its name does not
+    say (a renamed copy of a cloud model): the host from ``POST /api/show``, or
+    ``None`` (another provider, a name that already says cloud, a model that runs
+    here, or an Ollama that does not answer). Sends the model's name only, and only to
+    the loopback ``base_url``."""
+    p = config.provider
+    url = p.base_url or OLLAMA_BASE_URL
+    if p.name != "ollama" or not is_loopback_url(url) or is_cloud_model(p.model):
+        return None
+    from file_librarian.providers import ollama  # the HTTP client, only when needed
+
+    found = ollama.remote_host(p)
+    if found is None:
+        return None
+    where = urlsplit(found if "://" in found else f"//{found}").hostname or found
+    return None if is_loopback_url(f"http://{where}") else where
+
+
+def what_leaves(config: Config, *, forwarded: str | None = None) -> list[Leaves]:
+    """Everything this configuration sends off this Mac; empty when nothing does.
+
+    ``forwarded``: what ``forwarded_host`` found, for a caller that asked Ollama."""
     found: list[Leaves] = []
     provider = config.provider
     content = t("term.local.content")
@@ -57,6 +87,8 @@ def what_leaves(config: Config) -> list[Leaves]:
         found.append(Leaves(classify, via))
     elif compat:
         where = remote_host(provider.base_url or "", provider.model)
+        if where is None and forwarded is not None:
+            where = t("term.local.ollama_cloud", host=forwarded)
         if where is not None:
             found.append(Leaves(classify, where))
     semantic = config.search.semantic
@@ -77,10 +109,11 @@ def remote_host(url: str, model: str) -> str | None:
     return None
 
 
-def summary_lines(config: Config, *, hosts: bool = True) -> list[str]:
+def summary_lines(config: Config, *, hosts: bool = True, forwarded: str | None = None) -> list[str]:
     """``fully local: yes|no`` and one line per thing that leaves; ``hosts=False``
-    writes "a remote server" instead of a host name (for ``flib doctor``)."""
-    leaving = what_leaves(config)
+    writes "a remote server" instead of a host name (for ``flib doctor``);
+    ``forwarded`` as for ``what_leaves``."""
+    leaving = what_leaves(config, forwarded=forwarded)
     if not leaving:
         return [t("term.local.yes")]
     lines: list[str] = [t("term.local.no")]

@@ -151,3 +151,47 @@ def test_check_config_asks_ollama_where_a_model_runs(
     monkeypatch.setattr(ollama, "remote_host", lambda _cfg: None)
     result = CliRunner().invoke(app, ["check-config", "-c", str(path)])
     assert "cloud model" not in result.stderr
+
+
+def test_a_renamed_cloud_model_is_remote_everywhere_ollama_says_so(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """check-config, doctor, the Settings page and simulate agree (audit 2, D2): a model
+    Ollama says it runs at ollama.com is not "fully local", whatever its name."""
+    monkeypatch.setattr(ollama, "check", lambda _cfg: (True, "ok"))
+    monkeypatch.setattr(ollama, "remote_host", lambda _cfg: "https://ollama.com:443")
+    path = write_config(tmp_path, downloads, "{name: ollama, model: my-model}")
+    config = fake_config(downloads, provider={"name": "ollama", "model": "my-model"})
+    assert locality.forwarded_host(config) == "ollama.com"
+
+    checked = CliRunner().invoke(app, ["check-config", "-c", str(path)])
+    assert "  fully local: no" in checked.stdout
+    assert "ollama.com (an Ollama cloud model, through Ollama on this Mac)" in checked.stdout
+    report = build_report(Options(config_path=path, run_logs=0))
+    assert "fully local: no" in report
+    assert "ollama.com" in str(settings.leaves(config, forwarded="ollama.com"))
+    simulated = CliRunner().invoke(app, ["simulate", "-c", str(path), "--yes"])
+    assert simulated.exit_code == 0, simulated.output
+    assert "nothing left this Mac" not in simulated.stdout
+
+    monkeypatch.setattr(ollama, "remote_host", lambda _cfg: None)  # it runs here
+    assert locality.forwarded_host(config) is None
+    checked = CliRunner().invoke(app, ["check-config", "-c", str(path)])
+    assert "  fully local: yes" in checked.stdout
+    simulated = CliRunner().invoke(app, ["simulate", "-c", str(path), "--yes"])
+    assert "nothing left this Mac" in simulated.stdout
+
+
+def test_only_a_local_ollama_is_asked_where_its_model_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+    monkeypatch.setattr(ollama, "remote_host", lambda cfg: asked.append(cfg.model))
+    for provider in (
+        {"name": "anthropic", "model": "m"},
+        {"name": "ollama", "model": "gpt-oss:120b-cloud"},  # its name already says
+        {"name": "ollama", "model": "m", "base_url": "http://gpu.example:11434/v1"},
+        {"name": "openai-compat", "model": "m", "base_url": "http://127.0.0.1:8080/v1"},
+    ):
+        assert locality.forwarded_host(fake_config(provider=provider)) is None
+    assert asked == []

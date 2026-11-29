@@ -14,7 +14,8 @@ the setup tries flib on *copies* of your files first.
     - or [Claude Code](https://code.claude.com) logged in to your Claude
       subscription, for `claude-code` (no key);
     - or [Ollama](https://ollama.com) with a model pulled, for `ollama`
-      (nothing leaves your Mac);
+      (with a model on this Mac, nothing leaves it; Ollama's `-cloud` models
+      run at ollama.com);
     - or any OpenAI-compatible API, for `openai-compat`.
 
 To try flib without any of them, set `provider: {name: fake, model: offline}`:

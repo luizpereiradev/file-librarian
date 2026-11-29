@@ -78,7 +78,9 @@ install [from source](getting-started.md#from-source) (`git clone` and
 ## What leaves your Mac
 
 - **To the AI provider you choose:** each new file's name, metadata and at most
-  4,000 characters of its text. With [Ollama](providers.md#a-local-model-with-ollama-ollama), nothing at all.
+  4,000 characters of its text. With [Ollama](providers.md#a-local-model-with-ollama-ollama)
+  and a model on this Mac, nothing at all (an Ollama cloud model, or a
+  `base_url` on another machine, sends it on).
 - **Never:** files with credential names or secrets in them (they stay where
   they are, unread by any AI), your index, your logs, your undo history.
 - **Only if you turn them on:** semantic search and the MCP server, each

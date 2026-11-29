@@ -286,8 +286,9 @@ def check_config(config: ConfigOption = None) -> None:
         _warn(t("term.check.anthropic_base_url", url=anthropic_url))
     if cfg.provider.name == "claude-code":
         _report_claude(cfg)
+    forwarded: str | None = None  # a renamed Ollama cloud model, as Ollama tells
     if cfg.provider.name in COMPAT_PROVIDERS:
-        _report_compat(cfg)
+        forwarded = _report_compat(cfg)
     else:
         _warn_compat_only_options(cfg.provider)
     env_file = cfg.provider.env_file
@@ -304,7 +305,7 @@ def check_config(config: ConfigOption = None) -> None:
             path=str(path),
         )
     )
-    for line in locality.summary_lines(cfg):
+    for line in locality.summary_lines(cfg, forwarded=forwarded):
         _echo(f"  {line}")
     for line in status_mod.cost_cap_lines(cfg):
         if status_mod.is_warning(line):
@@ -353,9 +354,11 @@ def _warn_compat_only_options(provider: ProviderConfig) -> None:
             _warn(t("term.check.compat_only", option=option, provider=provider.name))
 
 
-def _report_compat(cfg: Config) -> None:
-    """Where file content goes, what the cost cap can do, and (Ollama) whether it answers."""
+def _report_compat(cfg: Config) -> str | None:
+    """Where file content goes, what the cost cap can do, and (Ollama) whether it answers.
+    Returns where Ollama says it really runs a model whose name does not say cloud."""
     p = cfg.provider
+    forwarded: str | None = None
     url = p.base_url or ""
     local = stays_on_this_mac(url, p.model)
     where = t("term.check.this_mac_no_limit") if local else t("term.local.remote")
@@ -379,11 +382,12 @@ def _report_compat(cfg: Config) -> None:
         if ready:
             _echo(f"  ollama: {line}")
             # The name may not say it (a renamed copy of a cloud model): Ollama does.
-            forwarded = None if is_cloud_model(p.model) else ollama.remote_host(p)
-            if forwarded is not None and not is_loopback_url(forwarded):
+            forwarded = locality.forwarded_host(cfg)
+            if forwarded is not None:
                 _warn(t("term.check.ollama_cloud", option="provider.model", model=p.model))
         else:
             _warn(line)
+    return forwarded
 
 
 def _warn_localhost(setting: str, url: str) -> None:
@@ -882,12 +886,14 @@ def _pipeline(
     lock_wait = LOCK_WAIT_SECONDS if scheduled and not catch_up else 0.0
     progress = _progress() if not trigger.automatic else None
     provider: Provider | None = None
+    forwarded: str | None = None
     try:
         problem = pipeline.library_problem(cfg)  # before the provider's own checks
         if problem is not None:
             raise pipeline.LibraryUnavailableError(problem)
         provider = get_provider(cfg.provider)
-        before = _before_send(cfg, provider, yes=yes) if simulate else None
+        forwarded = _forwarded(cfg, provider) if simulate else None
+        before = _before_send(cfg, provider, yes=yes, forwarded=forwarded) if simulate else None
         try:
             outcome = pipeline.run(
                 cfg, provider, simulate=simulate, trigger=trigger, lock_wait=lock_wait,
@@ -935,7 +941,7 @@ def _pipeline(
             _echo(_outage_line(cfg, outcome))
         if cost and provider is not None and provider.local:
             _echo(cost)  # a local server with prices set: the remote ones say it below
-        _echo(_sent_line(cfg, provider, outcome))
+        _echo(_sent_line(cfg, provider, outcome, forwarded=forwarded))
     elif outcome.report is not None:
         trouble = "no_access" if hint else None
         if outcome.outage is not None:
@@ -1035,8 +1041,21 @@ def _provider_label(cfg: Config) -> str:
     return t("term.provider.server", host=locality.host(cfg.provider.base_url or "") or name)
 
 
-def _destination(cfg: Config) -> Msg:
-    """Where a classification request goes: the company or the host."""
+def _forwarded(cfg: Config, provider: Provider) -> str | None:
+    """For ``flib simulate`` with Ollama on this Mac: where Ollama says it really runs a
+    model whose name does not say cloud (a renamed copy). Such a provider is then not
+    local: the simulation says where files go and asks first, as for any remote one."""
+    if not provider.local:
+        return None
+    forwarded = locality.forwarded_host(cfg)
+    if forwarded is not None:
+        provider.local = False
+    return forwarded
+
+
+def _destination(cfg: Config, forwarded: str | None = None) -> Msg:
+    """Where a classification request goes: the company or the host (``forwarded``:
+    where Ollama on this Mac sends a renamed cloud model, see ``_forwarded``)."""
     name = cfg.provider.name
     if name == "anthropic":
         url = os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
@@ -1046,12 +1065,16 @@ def _destination(cfg: Config) -> Msg:
     host = locality.host(cfg.provider.base_url or "")
     if is_cloud_model(cfg.provider.model):
         host = OLLAMA_CLOUD_HOST  # the daemon on this Mac sends it on
+    elif forwarded is not None:
+        host = forwarded
     if name == "ollama":
         return t("term.simulate.where.ollama", host=host)
     return t("term.simulate.where.server", host=host)
 
 
-def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Estimate], bool]:
+def _before_send(
+    cfg: Config, provider: Provider, *, yes: bool, forwarded: str | None = None
+) -> Callable[[Estimate], bool]:
     """For ``flib simulate``: say what would go where and what it may cost, and on a
     terminal ask first (default no, as ``flib reprocess`` does); a local provider sends
     nothing off this Mac and is not asked about."""
@@ -1079,7 +1102,7 @@ def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Est
         _echo(
             t(
                 "term.simulate.what",
-                where=_destination(cfg),
+                where=_destination(cfg, forwarded),
                 chars=formats.later(formats.grouped, Decimal(cfg.provider.max_chars_per_file), 0),
                 extra=_what_else(cfg, provider),
             )
@@ -1100,7 +1123,13 @@ def _what_else(cfg: Config, provider: Provider) -> str:
     return t("term.simulate.what_images")
 
 
-def _sent_line(cfg: Config, provider: Provider | None, outcome: pipeline.Outcome) -> Msg:
+def _sent_line(
+    cfg: Config,
+    provider: Provider | None,
+    outcome: pipeline.Outcome,
+    *,
+    forwarded: str | None = None,
+) -> Msg:
     """The simulation's last line: nothing moved, and what was sent where."""
     if provider is not None and provider.local:
         return t("term.simulate.sent_local")
@@ -1110,7 +1139,9 @@ def _sent_line(cfg: Config, provider: Provider | None, outcome: pipeline.Outcome
         cost = t("term.simulate.cost", cost=formats.later(formats.usd, outcome.cost_usd, 4))
     else:
         cost = t("term.simulate.cost_unknown")
-    return t("term.simulate.sent", count=outcome.sent, where=_destination(cfg), cost=cost)
+    return t(
+        "term.simulate.sent", count=outcome.sent, where=_destination(cfg, forwarded), cost=cost
+    )
 
 
 def _outage_line(cfg: Config, outcome: pipeline.Outcome) -> Msg:

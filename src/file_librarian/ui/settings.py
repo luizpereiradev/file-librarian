@@ -68,7 +68,15 @@ from typing import Any
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
-from file_librarian import config_edit, credentials, i18n, menubar, notifier, scheduler
+from file_librarian import (
+    config_edit,
+    credentials,
+    i18n,
+    locality,
+    menubar,
+    notifier,
+    scheduler,
+)
 from file_librarian.config import (
     OLLAMA_BASE_URL,
     OLLAMA_CLOUD_HOST,
@@ -675,8 +683,10 @@ def provider_choices(config: Config) -> list[ProviderChoice]:
     ]
 
 
-def leaves(config: Config, name: str | None = None) -> Msg:
-    """What leaves the Mac to classify a file, in one sentence."""
+def leaves(config: Config, name: str | None = None, *, forwarded: str | None = None) -> Msg:
+    """What leaves the Mac to classify a file, in one sentence. ``forwarded``: where
+    Ollama on this Mac says it really runs the configured model (a renamed copy of a
+    cloud model, ``locality.forwarded_host``)."""
     p = config.provider
     name = name or p.name
     chars = p.max_chars_per_file
@@ -687,7 +697,7 @@ def leaves(config: Config, name: str | None = None) -> Msg:
     if name in ("ollama", "openai-compat"):
         url = p.base_url or (OLLAMA_BASE_URL if name == "ollama" else "")
         model = p.model if name == p.name else ""
-        if is_loopback_url(url) and is_cloud_model(model):
+        if is_loopback_url(url) and (is_cloud_model(model) or (model and forwarded)):
             return t("settings.leaves.ollama_cloud", chars=chars, model=model)
         if is_loopback_url(url):
             return t("settings.leaves.local")
@@ -1321,6 +1331,7 @@ def _provider_section(view: _View, config: Config) -> Markup:
     """Who classifies: one radio per provider the file can switch to, each with what it
     sends under it (the current one first, chosen)."""
     choices = provider_choices(config)
+    forwarded = locality.forwarded_host(config)  # asks Ollama on this Mac, if that is it
     radios = [
         el(
             "label",
@@ -1334,7 +1345,11 @@ def _provider_section(view: _View, config: Config) -> Markup:
             el("span", c.label),
             # the model's id, small, under its name: what the configuration file says
             el("code", c.model, class_="model-id") if c.name != "fake" else None,
-            el("span", leaves(config) if i == 0 else leaves(config, c.name), class_="help"),
+            el(
+                "span",
+                leaves(config, forwarded=forwarded) if i == 0 else leaves(config, c.name),
+                class_="help",
+            ),
             class_="check",
         )
         for i, c in enumerate(choices)
