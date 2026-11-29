@@ -41,6 +41,8 @@ previous=""
 copying=""
 have_lock=""
 lock=""
+have_takeover=""
+takeover=""
 cleanup() {
   status=$?
   trap '' INT TERM HUP  # a second Ctrl-C must not stop the restore halfway
@@ -76,7 +78,6 @@ if [ ! -d "$tools_dir" ] || [ ! -w "$tools_dir" ]; then
 fi
 lock="$tools_dir/file-librarian.install-lock"
 takeover="$lock.takeover"
-have_takeover=""
 take_lock() {
   mkdir "$lock" 2>/dev/null || return 1
   have_lock=yes

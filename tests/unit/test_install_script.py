@@ -351,6 +351,30 @@ def test_a_tool_folder_that_cannot_be_written_is_said_plainly(tmp_path: Path) ->
         tools.chmod(0o755)
     assert "Cannot write to uv's tool folder" in shown
     assert "Another ./scripts/install.sh" not in shown
+    assert "unbound variable" not in shown  # the cleanup runs under set -u too
+
+
+def test_ctrl_c_before_the_lock_keeps_its_exit_status(tmp_path: Path) -> None:
+    """Interrupted as it starts (a Ctrl-C while uv answers): the cleanup runs with
+    every variable it reads defined, and the run ends with 130, not 1."""
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    uv = fake / "uv"
+    uv.write_text('#!/bin/sh\nkill -INT "$PPID"\nsleep 1\necho /nonexistent\n', "utf-8")
+    uv.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    result = subprocess.run(  # noqa: S603
+        ["/bin/sh", str(REPO_ROOT / "scripts" / "install.sh"), "--without-mcp"],
+        env={"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(home)},
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 130, result.stderr
+    assert "unbound variable" not in result.stderr
 
 
 def test_only_a_missing_dependency_is_called_an_incomplete_installation() -> None:
