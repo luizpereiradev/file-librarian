@@ -195,3 +195,21 @@ def test_only_a_local_ollama_is_asked_where_its_model_runs(
     ):
         assert locality.forwarded_host(fake_config(provider=provider)) is None
     assert asked == []
+
+
+def test_the_settings_page_asks_ollama_at_most_once_a_minute(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[object] = []
+
+    def remote_host(cfg: object) -> str:
+        asked.append(cfg)
+        return "https://ollama.com:443"
+
+    monkeypatch.setattr(ollama, "remote_host", remote_host)
+    config = fake_config(downloads, provider={"name": "ollama", "model": "my-model"})
+    for _ in range(3):
+        assert locality.forwarded_host(config, max_age=60) == "ollama.com"
+    assert len(asked) == 1
+    assert locality.forwarded_host(config) == "ollama.com"  # the commands ask again
+    assert len(asked) == 2

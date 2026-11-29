@@ -25,6 +25,7 @@ app that started it.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -50,23 +51,37 @@ def host(url: str) -> str:
     return urlsplit(url).hostname or url
 
 
-def forwarded_host(config: Config) -> str | None:
+_ASKED: dict[tuple[str, str], tuple[float, str | None]] = {}
+"""What Ollama answered, by (base_url, model), with when: ``forwarded_host``'s cache."""
+SETTINGS_MAX_AGE = 60.0
+"""How long the Settings page reuses Ollama's answer: it renders often."""
+
+
+def forwarded_host(config: Config, *, max_age: float = 0.0) -> str | None:
     """Where Ollama on this Mac really runs ``provider.model`` when its name does not
     say (a renamed copy of a cloud model): the host from ``POST /api/show``, or
     ``None`` (another provider, a name that already says cloud, a model that runs
     here, or an Ollama that does not answer). Sends the model's name only, and only to
-    the loopback ``base_url``."""
+    the loopback ``base_url``. ``max_age``: reuse an answer this many seconds old (the
+    Settings page, ``SETTINGS_MAX_AGE``); 0 asks again."""
     p = config.provider
     url = p.base_url or OLLAMA_BASE_URL
     if p.name != "ollama" or not is_loopback_url(url) or is_cloud_model(p.model):
         return None
+    key = (url, p.model)
+    kept = _ASKED.get(key)
+    now = time.monotonic()
+    if max_age > 0 and kept is not None and now - kept[0] < max_age:
+        return kept[1]
     from file_librarian.providers import ollama  # the HTTP client, only when needed
 
     found = ollama.remote_host(p)
-    if found is None:
-        return None
-    where = urlsplit(found if "://" in found else f"//{found}").hostname or found
-    return None if is_loopback_url(f"http://{where}") else where
+    where: str | None = None
+    if found is not None:
+        name = urlsplit(found if "://" in found else f"//{found}").hostname or found
+        where = None if is_loopback_url(f"http://{name}") else name
+    _ASKED[key] = (now, where)
+    return where
 
 
 def what_leaves(config: Config, *, forwarded: str | None = None) -> list[Leaves]:

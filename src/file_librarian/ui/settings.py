@@ -1332,7 +1332,8 @@ def _provider_section(view: _View, config: Config) -> Markup:
     """Who classifies: one radio per provider the file can switch to, each with what it
     sends under it (the current one first, chosen)."""
     choices = provider_choices(config)
-    forwarded = locality.forwarded_host(config)  # asks Ollama on this Mac, if that is it
+    # Asks Ollama on this Mac, if that is it, at most once a minute: the page renders often.
+    forwarded = locality.forwarded_host(config, max_age=locality.SETTINGS_MAX_AGE)
     radios = [
         el(
             "label",
