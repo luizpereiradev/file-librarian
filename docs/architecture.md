@@ -1307,6 +1307,19 @@ simulate=True)` with a configuration whose `inputs`, `output_root` and
 `database` all point inside that folder, which is deleted afterwards. The
 originals are only read, to copy them.
 
+The local setup (`flib init --local`, or the `local` answer) is the one place
+flib runs another project's installer. `homebrew.py` runs only
+`/opt/homebrew/bin/brew` or `/usr/local/bin/brew` (never one found on `PATH`),
+with one of two fixed argument lists (`install --formula ollama`, `services
+start ollama`), no shell and standard input closed, each after its own
+question, default no, that names the command; never with `--yes` or when
+standard input or output is not a terminal. brew's output is passed on line
+by line; on Ctrl-C brew is waited for (then terminated, then killed) and
+`init` stops, saying what is left. After the start it asks Ollama's API for
+its models until it answers, for at most `READY_SECONDS`. Nothing is written
+before Ollama answers, so a failed or interrupted step leaves no
+configuration pointing at a provider that cannot work.
+
 ## Waiting for an unlock after a scheduled run
 
 A scheduled run that skipped files as `locked` does not leave them for the
@@ -1389,7 +1402,7 @@ Everything is in `src/file_librarian/`:
 | `lock.py`, `protection.py`, `catchup.py` | the instance, reprocess and `flib ui` locks; Data Protection (files readable only while the Mac is unlocked); the wait for an unlock after a scheduled run |
 | `undo.py`, `fix.py`, `reconcile.py`, `reprocess.py` | `flib undo`, `flib fix`, `flib reconcile`, `flib reprocess` |
 | `status.py`, `doctor.py`, `runlog.py` | `flib status` and the periodic summary; the redacted `flib doctor` report; one log file per run |
-| `onboarding.py` | `flib init`, except its questions |
+| `onboarding.py`, `homebrew.py` | `flib init`, except its questions; installing and starting Ollama with Homebrew for the local setup, only after a yes |
 | `scheduler/` | the launchd agent behind `flib schedule` |
 | `notifier.py`, `assets/` | the notifier app that posts notifications as "file-librarian", and its icon |
 | `poses.py`, `assets/menu/` | the cat's pose for flib's state, and one template icon per pose, for the menu bar item (#112) |

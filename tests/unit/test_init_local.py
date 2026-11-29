@@ -1,7 +1,8 @@
 """``flib init --local`` and the "local" answer in ``flib init`` (#92).
 
 Ollama is the in-process fake on 127.0.0.1 (``fake_openai``) or absent; no test
-reaches a real Ollama, installs anything or downloads a model.
+reaches a real Ollama, installs anything or downloads a model. Installing and
+starting Ollama with Homebrew is ``test_init_ollama_install.py``.
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ def test_ollama_missing_explains_how_to_install_it(tmp_path: Path, downloads: Pa
     assert result.exit_code == 1
     assert "Ollama is not installed" in result.stderr
     assert "brew install ollama" in result.stderr and "ollama.com/download" in result.stderr
-    assert "does not install it" in result.stderr
+    assert "installs it only with Homebrew, and only if you say yes" in result.stderr
     assert not path.exists()
 
 

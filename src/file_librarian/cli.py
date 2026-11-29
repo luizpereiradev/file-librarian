@@ -40,6 +40,7 @@ from file_librarian import (
     catchup,
     credentials,
     embeddings,
+    homebrew,
     i18n,
     keychain,
     locality,
@@ -2006,8 +2007,10 @@ def init(
 
     Nothing in your folders moves: the trial runs on copies in a temporary
     folder, with a throwaway index. With --local, nothing leaves this Mac:
-    it checks that Ollama is installed and running (it never installs it),
-    offers to download the recommended models, and says what quality to expect.
+    it checks that Ollama is installed and running; if it is not, it offers to
+    install or start it with Homebrew, and does so only if you say yes (never
+    with --yes or without a terminal). It then offers to download the
+    recommended models, and says what quality to expect.
     """
     ask = _Asker(yes)
     path = config or default_config_path()
@@ -2090,16 +2093,18 @@ def _ask_answers(
 
 def _local_setup(ask: _Asker) -> bool:
     """The fully local setup's checks (#92): Ollama installed and running, and the models
-    pulled, offering to download them. False when Ollama cannot be used yet."""
+    pulled, offering to download them. False when Ollama cannot be used yet.
+
+    Ollama missing or stopped, it offers to install or start it with Homebrew, each
+    only after its own question (``_bring_up_ollama``)."""
     from file_librarian.providers import ProviderError
 
     state = onboarding.local_state()
     if state.models is None:
-        if state.command is None:
-            _echo(t("term.init.no_ollama", hint=t("term.ollama.install_hint")), err=True)
-        else:
-            _echo(t("term.init.ollama_stopped", command=str(state.command)), err=True)
-        return False
+        models = _bring_up_ollama(ask, state.command)
+        if models is None:
+            return False
+        state = onboarding.LocalState(state.command, models)
     _echo(
         t(
             "term.init.ollama_running",
@@ -2128,6 +2133,109 @@ def _local_setup(ask: _Asker) -> bool:
             onboarding.pull_model(model, lambda line: _echo(f"  {line}"))
         except ProviderError as exc:
             _warn(t("term.init.pull_failed", error=str(exc), model=model))
+    return True
+
+
+def _can_ask() -> bool:
+    """Whether a person at a terminal answers the questions: standard input and output
+    are both terminals. Installing or starting anything needs that (and no --yes)."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _may_install(ask: _Asker) -> bool:
+    """Whether ``init`` may offer to install or start Ollama: never with --yes or
+    without a person at a terminal, as a model download is never a default."""
+    return not ask.yes and _can_ask()
+
+
+def _bring_up_ollama(ask: _Asker, command: str | None) -> list[str] | None:
+    """Ollama does not answer: offer to install it (``command`` is ``None``) and to start
+    it, with Homebrew, each after its own question (default no). Its models once it
+    answers, or ``None``, having said why and what state this Mac is in."""
+    brew = homebrew.find_brew()
+    offer = brew is not None and _may_install(ask)
+    hint = t("term.ollama.install_hint")
+    if command is None:
+        if brew is None:
+            _echo(t("term.init.no_ollama", hint=hint), err=True)
+            return None
+        if not offer:
+            _echo(t("term.init.no_ollama_unasked", hint=hint), err=True)
+            return None
+        _echo(
+            t(
+                "term.init.install_note",
+                command=homebrew.shown(homebrew.INSTALL),
+                brew=str(brew),
+                uninstall=homebrew.shown(homebrew.UNINSTALL),
+            )
+        )
+        question = t("term.init.install_question", command=homebrew.shown(homebrew.INSTALL))
+        if not ask.confirm(question, default=False):
+            _echo(t("term.init.no_ollama_declined", hint=hint), err=True)
+            return None
+        if not _brew(brew, homebrew.INSTALL, t("term.init.left_partial")):
+            return None
+        models = onboarding.probe_ollama()
+        if models is not None:  # answering already (it was starting anyway)
+            return models
+        left = t("term.init.left_installed")
+    elif brew is None or not homebrew.manages(brew, command) or not offer:
+        _echo(t("term.init.ollama_stopped", command=command), err=True)
+        return None
+    else:
+        left = t("term.init.left_nothing")
+    return _start_ollama(ask, brew, left)
+
+
+def _start_ollama(ask: _Asker, brew: Path, left: str) -> list[str] | None:
+    """Offer ``brew services start ollama``, run it after a yes and wait for Ollama to
+    answer. ``left``: what this Mac holds already, said if it goes no further."""
+    start, stop = homebrew.shown(homebrew.START), homebrew.shown(homebrew.STOP)
+    _echo(t("term.init.start_note", command=start, stop=stop))
+    if not ask.confirm(t("term.init.start_question", command=start), default=False):
+        _echo(t("term.init.start_declined", command=start, state=left), err=True)
+        return None
+    if not _brew(brew, homebrew.START, t("term.init.left_start", before=left, stop=stop)):
+        return None
+    left = t("term.init.left_service", stop=stop)
+    seconds = round(homebrew.READY_SECONDS)
+    _echo(t("term.init.waiting", seconds=seconds))
+    try:
+        models = homebrew.wait_until_ready(onboarding.probe_ollama)
+    except KeyboardInterrupt:
+        _echo(t("term.init.interrupted_wait", state=left), err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+    if models is None:
+        url = _ollama_url()
+        _echo(t("term.init.not_answering", url=url, seconds=seconds, state=left), err=True)
+    return models
+
+
+def _ollama_url() -> str:
+    """Where ``init`` expects Ollama: its API root, without ``/v1``."""
+    from file_librarian import config as config_module
+    from file_librarian.providers.ollama import native_root
+
+    return native_root(config_module.OLLAMA_BASE_URL)
+
+
+def _brew(brew: Path, args: tuple[str, ...], left: str) -> bool:
+    """Run ``brew`` with ``args``, its output passed on; whether it succeeded. On a
+    failure it says so and what ``left`` this Mac in; on Ctrl-C, that and it stops."""
+    command = homebrew.shown(args)
+    _echo(t("term.init.brew_running", command=command, brew=str(brew)))
+    try:
+        status = homebrew.run(brew, args, lambda line: _echo(f"  {line}"))
+    except homebrew.HomebrewError as exc:
+        _echo(t("term.init.brew_not_run", command=command, error=str(exc), state=left), err=True)
+        return False
+    except KeyboardInterrupt:
+        _echo(t("term.init.brew_interrupted", command=command, state=left), err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+    if status != 0:
+        _echo(t("term.init.brew_failed", command=command, status=status, state=left), err=True)
+        return False
     return True
 
 
@@ -2219,7 +2327,8 @@ def _ask_provider(ask: _Asker) -> _ProviderChoice:
         state = t("term.init.claude_not_found")
     else:
         state = t("term.init.claude_logged_in" if ready else "term.init.claude_logged_out")
-    local_models = onboarding.probe_ollama()
+    local = onboarding.local_state()
+    local_models = local.models
     options = ["claude-code", "anthropic"]
     lines: list[str] = [
         t("term.init.option.claude_code", state=state),
@@ -2231,7 +2340,9 @@ def _ask_provider(ask: _Asker) -> _ProviderChoice:
     options.append("openai-compat")
     lines.append(t("term.init.option.openai_compat"))
     options.append("local")
-    lines.append(t("term.init.option.local", model=onboarding.LOCAL_MODEL))
+    lines.append(
+        t("term.init.option.local", model=onboarding.LOCAL_MODEL, state=_local_label(ask, local))
+    )
     _echo("")
     _echo(t("term.init.which_ai"))
     for line in lines:
@@ -2261,6 +2372,22 @@ def _ask_provider(ask: _Asker) -> _ProviderChoice:
     # launchd's PATH is minimal: pin an executable the daily run would not find by itself.
     hidden = claude_code.find_claude(probe, search_path=scheduler.SAFE_PATH) is None
     return _ProviderChoice(name, command=executable if hidden else None)
+
+
+def _local_label(ask: _Asker, state: onboarding.LocalState) -> str:
+    """Where the local setup stands, for its line in the provider list: ready, installed
+    but stopped, or missing (and whether flib could install it, if asked)."""
+    if state.models is not None:
+        return t("term.init.local.ready", count=len(state.models))
+    brew = homebrew.find_brew()
+    offer = brew is not None and _may_install(ask)
+    if state.command is not None:
+        if offer and homebrew.manages(cast(Path, brew), state.command):
+            return t("term.init.local.stoppable")
+        return t("term.init.local.stopped")
+    if offer:
+        return t("term.init.local.brew")
+    return t("term.init.local.missing")
 
 
 def _provider_ready(cfg: Config, ask: _Asker) -> bool:

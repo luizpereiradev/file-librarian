@@ -5,7 +5,8 @@ connections and DNS lookups disabled, and with a throwaway keychain in place of
 the user's login Keychain and fakes of launchctl, sips, osascript, defaults, the OCR helper,
 the tools that build and launch the notifier app, the ``open`` that ``flib ui`` uses to open a
 browser, the ``qlmanage`` that draws its thumbnails, and claude (and of the screen lock and
-Data Protection classes), so code that uses
+Data Protection classes), with no Homebrew to be found (``fake_brew.py`` where a test
+needs one), so code that uses
 ``Path.home()`` or ``~`` stays in a temporary folder and nothing reaches a real API. A test that
 hard-codes an absolute path could still escape; reviewers must reject those.
 
@@ -156,8 +157,11 @@ def _english_by_default() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def no_local_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``flib init`` finds no Ollama unless a test says otherwise; nothing is probed."""
+    """``flib init`` finds no Ollama and no Homebrew unless a test says otherwise; nothing
+    is probed, and the real ``brew`` can never run (tests that need one use
+    ``fake_brew.py``)."""
     monkeypatch.setattr("file_librarian.onboarding.probe_ollama", lambda: None)
+    monkeypatch.setattr("file_librarian.homebrew.BREW_LOCATIONS", ())
 
 
 @pytest.fixture(autouse=True)

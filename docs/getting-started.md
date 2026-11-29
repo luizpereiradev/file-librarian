@@ -76,7 +76,10 @@ question has a default, so pressing Enter all the way gives a working setup
   the Keychain (typed hidden, never shown). `openai-compat` is always offered:
   it asks for the server's URL and the model, and offers to store a key. So
   is `local`, the fully local setup that `flib init --local` goes straight
-  to ([Nothing leaves this Mac](privacy.md#nothing-leaves-this-mac)).
+  to ([Nothing leaves this Mac](privacy.md#nothing-leaves-this-mac)); its
+  line says whether Ollama is ready, installed but not running, or not
+  installed, and choosing it offers to install and start Ollama with
+  Homebrew, only if you say yes. It is never the default.
 - **Configuration:** written to `~/.config/file-librarian/config.yaml` (or
   `--config PATH`), readable only by you. If one exists, it is kept unless you
   confirm replacing it (`--force` replaces it without asking).

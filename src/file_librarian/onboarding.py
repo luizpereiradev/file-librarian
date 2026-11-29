@@ -19,7 +19,8 @@ them:
 - ``local_state`` and ``pull_model``: the fully local setup (``flib init
   --local``, #92): whether Ollama is installed and running, which of
   ``LOCAL_MODELS`` it lacks, and downloading them through Ollama's own API
-  (only after the user said yes; Ollama itself is never installed).
+  (only after the user said yes). Installing and starting Ollama itself, also
+  only after a yes, is ``homebrew.py``'s.
 
 **The trial never touches a real file or the real database.** It reads the
 originals only to copy them; the configuration it runs with points
@@ -126,7 +127,7 @@ def probe_ollama() -> list[str] | None:
     """The models a local Ollama has pulled, or ``None`` when it does not answer.
 
     One ``GET /v1/models`` to this Mac, with no file content; used by ``init`` to
-    offer Ollama only when it is there.
+    say where the local setup stands, and to know when a started Ollama answers.
     """
     from file_librarian.providers import ProviderError, ollama
 

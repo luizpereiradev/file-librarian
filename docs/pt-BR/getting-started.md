@@ -78,7 +78,10 @@ que funciona (`flib init --yes` aceita todos sem perguntar):
   sempre oferecido: ele pede a URL do servidor e o modelo, e oferece guardar
   uma chave. O mesmo vale para `local`, a configuração totalmente local para a
   qual o `flib init --local` vai direto
-  ([Nada sai deste Mac](privacy.md#nothing-leaves-this-mac)).
+  ([Nada sai deste Mac](privacy.md#nothing-leaves-this-mac)); a linha dele
+  diz se o Ollama está pronto, instalado mas parado, ou não instalado, e
+  escolhê-lo oferece instalar e iniciar o Ollama com o Homebrew, só se você
+  disser que sim. Ele nunca é o padrão.
 - **Configuração:** gravada em `~/.config/file-librarian/config.yaml` (ou
   `--config PATH`), legível só por você. Se já existir uma, ela é mantida a
   menos que você confirme a substituição (`--force` substitui sem perguntar).
