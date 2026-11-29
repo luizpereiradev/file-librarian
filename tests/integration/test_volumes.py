@@ -26,7 +26,9 @@ Waiting. ``hdiutil`` answers before the disk image framework has caught up:
 listed, and a ``detach`` of a leftover returns while it is. So nothing counts
 the attachments of an image right after a command: ``settled`` waits, for at
 most ``SETTLE_TIMEOUT`` seconds, until the count is the expected one, and
-``create`` waits until its own attachment is gone. What the tests do to a volume
+``create`` waits until its own attachment is gone. A leftover is detached with
+the same patience as a volume (``release`` tries again for 15 seconds): right
+after the command that failed it can be busy. What the tests do to a volume
 behind the fixture's back (``by_another_program``) is retried like any other
 command on a busy runner: a fresh volume can be "Resource busy" for a moment.
 """
@@ -216,9 +218,11 @@ def release(image: Path, keep: Collection[str] = ()) -> list[str]:
     """Detach every attachment of ``image`` but the ones whose device is in ``keep``;
     what was found, for the diagnostics (empty: nothing was).
 
-    Best effort, never an error: such an attachment is a leftover (of a ``create``
-    or an ``attach`` that failed after it attached the image), mounted nowhere,
-    and says nothing about the volume a test uses."""
+    Never an error: such an attachment is a leftover (of a ``create`` or an
+    ``attach`` that failed after it attached the image), mounted nowhere, and says
+    nothing about the volume a test uses. Tried again, waiting longer each time, as
+    long as its device is there: right after the failed command it can be "Resource
+    busy", and one try left it attached for good."""
     found = []
     for entities in attachments(image) or []:
         if not entities:
@@ -230,10 +234,14 @@ def release(image: Path, keep: Collection[str] = ()) -> list[str]:
         if not present(disk):  # only listed: nothing left to detach
             found.append(f"{disk} (mounted on {', '.join(mounts) or 'nothing'}): no device node")
             continue
-        for command in ((HDIUTIL, "detach", "-force", disk), (DISKUTIL, "eject", disk)):
-            if not present(disk):
+        for delay in (*RETRY_DELAYS, None):
+            for command in ((HDIUTIL, "detach", "-force", disk), (DISKUTIL, "eject", disk)):
+                if not present(disk):
+                    break
+                _run(*command, timeout=60)
+            if not present(disk) or delay is None:
                 break
-            _run(*command, timeout=60)
+            time.sleep(delay)
         state = "still there" if present(disk) else "detached"
         found.append(f"{disk} (mounted on {', '.join(mounts) or 'nothing'}): {state}")
     return found
@@ -428,8 +436,9 @@ def create(fs: str, image: Path) -> None:
         "-format", "UDRW", "-srcfolder", str(seed), str(image), image=image, keep=before,
     )  # fmt: skip
     if not wait_until(lambda: (now := devices(image)) is not None and now <= before):
-        # Still attached: a leftover, which the next ``attach`` detaches.
-        _diagnostics.note(f"hdiutil create {image} left it attached", describe(attachments(image)))
+        # Still attached: a leftover of this create, detached like any other.
+        found = release(image, keep=before)
+        _diagnostics.note(f"hdiutil create {image} left it attached", "\n".join(found))
 
 
 @pytest.fixture(params=["APFS", "Case-sensitive APFS", "HFS+", "ExFAT"])
