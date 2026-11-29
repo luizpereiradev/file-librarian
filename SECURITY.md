@@ -101,6 +101,45 @@ administer your Mac, install flib with `scripts/install.sh` (its environment
 is in your home folder, which only you can write) rather than Homebrew, or do
 not give `flib-python` Full Disk Access.
 
+## Known limits
+
+What flib does not protect against, stated plainly (second security audit):
+
+1. **Full Disk Access given to flib's interpreter covers any code run with
+   it.** Any process of yours can start that interpreter with other
+   arguments and use the access. On a Homebrew install, other accounts in
+   group `admin` can also reach it (above) until the environment is
+   self-contained (#178).
+2. **Content is scanned for secrets only within limits:** 15 seconds per
+   file, the first 256,000 characters, a PDF's first 20 pages, 1 MB for a
+   file with no reader for its format, and tarballs up to 512 MB. A secret
+   further in is not seen, and the file is filed like any other (its content
+   is not sent beyond the provider's excerpt). A file flib could not read at
+   all goes to the review folder instead of being filed (#175).
+3. **Secret detection is pattern-based.** A password written as prose, with
+   no separator, or with no digit or symbol, is not caught. The contents of
+   `.7z` and `.rar` archives are not inspected (their names are not listed
+   either).
+4. **The file name, the names inside a folder moved as one item or an
+   archive, and the download page's host and path go to the provider** as
+   metadata, cleaned of identifiers. They are untrusted text, and the prompt
+   says so, but a model can still be swayed by them.
+5. **With `mcp.read_only: false`**, an assistant steered by a file's text can
+   move and rename files. Every change is journaled and can be undone from
+   the terminal.
+6. **The Keychain item trusts `/usr/bin/security`**, so any process running
+   as you reads the key without a prompt. An attacker already running as you
+   is out of scope.
+7. **A run can go over `limits.max_cost_usd_per_run` by one file's worst
+   case** (the cap is checked before each call, not during it). With
+   `openai-compat` and no prices configured, only `limits.max_files_per_run`
+   bounds a run.
+8. **Input folders that another account owns or can write to** can steer
+   what flib reads: flib warns about them (`flib check-config`, `flib
+   doctor`, the Settings page), and pins and re-checks the folder it lists,
+   but whatever that account puts in the folder is read and sent like your
+   own files.
+
 ## Urgent security fixes
 
 The quarantine also delays fixes: a patched release younger than 7 days is
