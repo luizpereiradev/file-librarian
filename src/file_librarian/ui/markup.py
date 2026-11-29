@@ -17,6 +17,7 @@ a value stays a backtick.
 
 from __future__ import annotations
 
+import contextvars
 import html
 import json
 import re
@@ -206,12 +207,19 @@ def header(current: str, csrf: str | None) -> Markup:
             href="/status",
         ),
         nav(current),
+        el("a", t("frame.demo"), class_="demo", href="/settings", title=t("frame.demo_title"))
+        if DEMO.get()
+        else None,
         el("span", t("frame.local"), class_="local", title=t("frame.local_title")),
         end_form(csrf),
         menu(current, csrf),
         class_="top",
     )
 
+
+DEMO: contextvars.ContextVar[bool] = contextvars.ContextVar("demo", default=False)
+"""The running configuration uses the demo provider: every page's bar says so, with a
+link to the Settings page that changes it (``server`` sets it per request)."""
 
 _SLOT = re.compile(r"\{\{(title|header|main|lang|skip|script)\}\}")
 LAYOUT = """<!doctype html>

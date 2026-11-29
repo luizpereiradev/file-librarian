@@ -1248,6 +1248,7 @@ class _Handler(BaseHTTPRequestHandler):
         # The words of every page: the running configuration's language, read per
         # request, so a change on the Settings page applies from the next one (#126).
         i18n.use(self.server.ui.config.language)
+        markup.DEMO.set(self.server.ui.config.provider.name == "fake")
         try:
             if self.command != "POST":  # a GET has no body: it has all arrived
                 self.server.request_read(self.connection)

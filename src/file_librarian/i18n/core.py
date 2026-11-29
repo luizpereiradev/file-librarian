@@ -278,6 +278,10 @@ def _nested(groups: dict[str, str]) -> dict[str, object]:
 # A note around free text (a provider's or the OS's words) is matched by its own frame
 # first, and the free text is shown as it came: never searched for flib's phrases.
 _detail(r"cannot plan: (?P<why>.*)", "term.reason.cannot_plan")
+# An answer that is not JSON at all: the parser's own words ("Expecting value: line 1
+# column 1 (char 0)") mean nothing to a person; the run's log keeps them.
+_detail(r"(?:classification failed: )?invalid answer: [^:]+: line \d+ column \d+ \(char \d+\)",
+        "term.reason.answer_unreadable")  # fmt: skip
 _detail(r"classification failed: (?P<why>.*)", "term.reason.classification_failed")
 _detail(r"invalid answer: (?P<why>.*)", "term.reason.invalid_answer")
 _detail(r"move failed: (?P<why>.*)", "term.reason.move_failed")

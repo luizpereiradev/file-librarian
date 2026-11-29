@@ -270,6 +270,24 @@ nav.pages a[aria-current="page"] { border-bottom-color: var(--accent); color: va
   white-space: nowrap;
 }
 
+.demo {
+  flex: none;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);  /* 6.0:1: the demo provider must not go unnoticed */
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* On a phone the badge may take two lines rather than push the bar wider than the
+   screen: the bar keeps its height, and the words stay whole. */
+@media (max-width: 480px) {
+  .demo { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 1.15; text-align: center; }
+}
+
 .end { flex: none; margin: 0; }
 
 button.bar-button {

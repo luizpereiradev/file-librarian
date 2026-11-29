@@ -104,7 +104,7 @@ def test_flib_menu_builds_installs_and_starts_it(
         "version": 1,
         "pose": "asleep",
         "count": 0,
-        "line": "Nothing pending",
+        "line": "Demo mode: automatic runs paused",  # offline: said first
         "next": "Not scheduled",
         "review": 0,
         "running": False,
@@ -133,7 +133,7 @@ def test_status_reports_what_the_applet_last_showed(installed: Config) -> None:
         menubar.folder() / menubar.SEEN_NAME, json.dumps({**shown(), "pid": 4242}).encode()
     )
     status = runner.invoke(app, ["menu", "--status"])
-    assert "  it shows: asleep, 'Nothing pending'" in status.stdout
+    assert "  it shows: asleep, 'Demo mode: automatic runs paused'" in status.stdout
     assert "  for: " in status.stdout
 
 
@@ -316,7 +316,7 @@ def test_a_run_shows_busy_then_what_waits(
         "version": 1,
         "pose": "attention",
         "count": 3,
-        "line": "2 files to review, 1 failed",
+        "line": "Demo mode: automatic runs paused, 2 files to review, 1 failed",
         "next": "Not scheduled",
         "review": 2,
         "running": False,
@@ -477,7 +477,7 @@ def test_a_run_that_cannot_work_shows_trouble_until_one_works(
     result = runner.invoke(app, ["run", "-c", str(config_file)])
     assert result.exit_code == 1, result.stdout + result.stderr
     assert shown()["pose"] == "trouble"
-    assert shown()["line"].startswith("flib could not run")
+    assert shown()["line"].startswith("Demo mode: automatic runs paused, flib could not run")
     gone.rename(downloads)
     result = runner.invoke(app, ["run", "-c", str(config_file)])
     assert result.exit_code == 0, result.stdout + result.stderr
@@ -490,7 +490,7 @@ def test_a_problem_is_noted_only_for_the_items_library(installed: Config, tmp_pa
     assert menubar_state.read_problem() is None
     menubar_state.note_problem(installed.database, "no_access")
     assert menubar_state.read_problem() == "no_access"
-    assert shown()["line"].startswith("macOS denied a folder")
+    assert shown()["line"].startswith("Demo mode: automatic runs paused, macOS denied a folder")
     menubar_state.note_problem(installed.database, None)
     assert menubar_state.read_problem() is None
 

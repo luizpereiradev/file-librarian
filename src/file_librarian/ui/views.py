@@ -389,6 +389,7 @@ def _day(day: activity_mod.Day, config: Config, anchor: list[bool] | None = None
         el("h2", formats.long_day(day.day)),
         el("p", t("js.runs", count=len(day.runs)), class_="meta") if many else None,
         *(_run(item, config, anchor) for item in day.runs),
+        el("p", t("activity.quiet_runs", count=day.quiet), class_="meta") if day.quiet else None,
         class_="day",
     )
 

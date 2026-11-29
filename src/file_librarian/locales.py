@@ -41,6 +41,15 @@ class Locale:
     """Text recognition languages (``ocr.languages``), most likely first."""
     screenshots_category: str = "Screenshots"
     """The fixed category ``flib init`` adds for a screenshots folder (#89)."""
+    starter_categories: tuple[DefaultCategory, ...] | None = None
+    """The categories ``flib init`` writes into a new configuration, when they are not
+    ``categories``. ``categories`` stay what a configuration without a ``categories:``
+    key gets, so an existing library never sees its categories change under it."""
+
+    @property
+    def starters(self) -> tuple[DefaultCategory, ...]:
+        """What ``flib init`` writes: ``starter_categories``, else ``categories``."""
+        return self.starter_categories or self.categories
 
 
 LOCALES: dict[Language, Locale] = {
@@ -57,6 +66,65 @@ LOCALES: dict[Language, Locale] = {
             ),
             DefaultCategory("Images"),
             DefaultCategory("Other"),
+        ),
+        # The same 15 as pt-BR, for a new configuration (``flib init``): study notes,
+        # travel and health papers get their own folders instead of Other. They keep
+        # the 5 above, so ``flib check-config`` finds none of the defaults left out.
+        starter_categories=(
+            DefaultCategory(
+                "Finance",
+                "invoices, bills, utility bills (power, water, internet, phone), bank and "
+                "card statements, payment receipts and confirmations",
+            ),
+            DefaultCategory(
+                "Taxes",
+                "tax returns and their receipts, tax forms and notices, statements of income, "
+                "receipts kept for deductions",
+            ),
+            DefaultCategory(
+                "Contracts",
+                "contracts, amendments, signed terms, business proposals, powers of attorney",
+            ),
+            DefaultCategory(
+                "Personal documents",
+                "ID cards, passports, driver's licenses, certificates (birth, marriage), "
+                "proof of address, diplomas and transcripts",
+            ),
+            DefaultCategory(
+                "Health",
+                "test results, medical reports, prescriptions, sick notes, vaccination "
+                "records, health insurance bills and claims",
+            ),
+            DefaultCategory(
+                "Work",
+                "pay slips, HR documents, résumés, work reports, presentations and spreadsheets",
+            ),
+            DefaultCategory(
+                "Study",
+                "papers, books, course notes and handouts, lecture slides, coursework, "
+                "course certificates",
+            ),
+            DefaultCategory(
+                "Travel",
+                "tickets, boarding passes, hotel and car bookings, itineraries, travel "
+                "insurance, visas",
+            ),
+            DefaultCategory("Shopping", "online orders and receipts, warranties, product manuals"),
+            DefaultCategory(
+                "Home and vehicles",
+                "rent and home bills, property documents, vehicle registration, insurance "
+                "and fines",
+            ),
+            DefaultCategory("Images", "photos, screenshots, illustrations, logos, wallpapers"),
+            DefaultCategory("Video and audio", "videos, music, podcasts, meeting recordings"),
+            DefaultCategory(
+                "Installers", "applications, disk images and installer packages", rename=False
+            ),
+            DefaultCategory(
+                "Code and data",
+                "software projects, scripts, data exports (CSV, JSON), databases, backups",
+            ),
+            DefaultCategory("Other", "anything that does not clearly fit the categories above"),
         ),
     ),
     "pt-BR": Locale(

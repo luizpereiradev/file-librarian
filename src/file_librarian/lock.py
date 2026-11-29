@@ -34,6 +34,7 @@ LOCK_NAME = "flib.lock"
 LOCK_POLL_SECONDS = 2.0
 REPROCESS_LOCK_NAME = "flib-reprocess.lock"
 UI_LOCK_NAME = "flib-ui.lock"
+SIMULATION_LOCK_NAME = "flib-simulation.lock"
 
 
 class AlreadyRunningError(RuntimeError):
@@ -118,6 +119,22 @@ def _holder(path: Path) -> int | None:
     except (OSError, OverflowError):
         return None
     return pid
+
+
+@contextmanager
+def simulation_lock(database: Path) -> Iterator[None]:
+    """What a simulation holds while it sends: the instance lock (never the same files
+    sent twice, by it and a run), and a mark that the holder is a simulation, so a
+    scheduled run gives way quietly and the menu bar item does not say "Organizing"
+    (``simulating``)."""
+    with _flock(database.parent / SIMULATION_LOCK_NAME, "term.lock.busy"), instance_lock(database):
+        yield
+
+
+def simulating(database: Path) -> bool:
+    """The instance lock is held by a simulation that is sending (``simulation_lock``)."""
+    held = _holder(database.parent / SIMULATION_LOCK_NAME)
+    return held is not None and held == holder(database)
 
 
 @contextmanager

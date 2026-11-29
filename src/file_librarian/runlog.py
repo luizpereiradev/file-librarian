@@ -45,7 +45,7 @@ def write_log(database: Path, run_id: int, lines: list[str], *, watch: bool = Fa
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     prefix = _WATCH_PREFIX if watch else _PREFIX
     path = folder / f"{prefix}{run_id:06d}.log"
-    stamp = datetime.now(UTC).isoformat(timespec="seconds")
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")  # local, with offset
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(f"# flib run {run_id} finished {stamp}\n")
@@ -68,7 +68,8 @@ def write_undo_log(database: Path, lines: list[str], *, now: datetime | None = N
         path = folder / f"{base}-{n}.log"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(f"# flib undo {moment.isoformat(timespec='seconds')}\n")
+        local = moment.astimezone().isoformat(timespec="seconds")  # local, with its offset
+        fh.write(f"# flib undo {local}\n")
         fh.writelines(english(line) + "\n" for line in lines)  # a log is English (#141)
     _prune(folder, _UNDO_PREFIX, KEEP)
     return path

@@ -95,9 +95,14 @@ def test_declining_to_save_the_key_warns(
     assert "will not find the API key" in result.stderr
 
 
-def test_no_key_anywhere_warns(config_file: Path) -> None:
+def test_no_key_anywhere_sets_up_nothing(config_file: Path) -> None:
+    """A daily run that would fail every day is never installed (nor by `flib init`)."""
     result = runner.invoke(app, ["schedule", "-c", str(config_file), "--no-check"])
-    assert result.exit_code == 0 and "no API key found" in result.stderr
+    assert result.exit_code == 1
+    assert "no daily run or watch mode was set up: there is no Anthropic API key yet" in (
+        result.stderr
+    )
+    assert not scheduler.plist_path().exists()
 
 
 def test_development_environment_warning(config_file: Path) -> None:

@@ -111,7 +111,7 @@ flib key delete [OPTIONS]
 
 Print the full plan without moving anything.
 
-To plan, it sends each new file (its name, details and up to provider.max_chars_per_file characters of its text) to the AI provider, which costs what classifying costs; `flib run` then reuses the answers. Before sending, it says what goes where and the estimated cost, and on a terminal asks first (the default is no). With a local provider nothing leaves the Mac and it does not ask. --yes, or output that is not a terminal, sends without asking.
+To plan, it sends each new file (its name, details and up to provider.max_chars_per_file characters of its text) to the AI provider, which costs what classifying costs; `flib run` then reuses the answers. Before sending, it says what goes where and the estimated cost, and asks first (the default is no). With a local provider nothing leaves the Mac and it does not ask. It asks whenever its input is a terminal, even with the output in a pipe or a file (`flib simulate | less`); when its input is not a terminal (a script, cron), it sends nothing and stops unless --yes says to send without asking. While a run is going on it stops before sending: that run is sending the same files.
 
 ```text
 flib simulate [OPTIONS]
@@ -156,7 +156,7 @@ More: [Daily use](daily-use.md#activity-and-undo).
 
 Let the next run take again files flib now leaves alone.
 
-Those are files `flib undo` (or you) put back in an input folder, and files that failed limits.max_attempts times. Nothing moves now: the next `flib run` takes them like new files (a failed one gets its attempts back), and `flib undo` reverts that run as usual. Lists them and asks first; --simulate only lists them.
+Those are files `flib undo` (or you) put back in an input folder, and files that failed limits.max_attempts times. Nothing moves now: the next `flib run` takes them like new files (a failed one gets its attempts back), and `flib undo` reverts that run as usual. Lists them and asks first; --simulate only lists them. When its input is not a terminal (a script), it stops instead of asking unless --yes.
 
 ```text
 flib retry [OPTIONS] [PATHS...]
@@ -255,7 +255,7 @@ More: [Daily use](daily-use.md#teaching-it).
 
 Reclassify organized files after the rules change (categories, hints, names, model).
 
-Shows the estimated cost and asks before sending anything, then shows the plan and asks before moving. File names are kept unless --rename. Files you corrected keep your choice. It is one run: `flib undo` reverts all of it. A category renamed or removed in the configuration needs --rename-category or --remove-category first. --scrub-descriptions only cleans what the index already stores, without asking the AI. --apply-layout only moves files into their category's sub-folders. --fill-fields only records the structured fields of files filed before them.
+Shows the estimated cost and asks before sending anything, then shows the plan and asks before moving; when its input is not a terminal (a script), it stops instead of asking unless --yes. File names are kept unless --rename. Files you corrected keep your choice. It is one run: `flib undo` reverts all of it. A category renamed or removed in the configuration needs --rename-category or --remove-category first. --scrub-descriptions only cleans what the index already stores, without asking the AI. --apply-layout only moves files into their category's sub-folders. --fill-fields only records the structured fields of files filed before them.
 
 ```text
 flib reprocess [OPTIONS]

@@ -8,6 +8,30 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A demo mode in `flib init`, for trying flib without an account.** The
+  provider list ends with `demo` ("just try it: no AI and no account, sample
+  results"): it writes `provider: {name: fake, model: offline}` and says what
+  it does and does not do. No AI looks at the files and nothing is sent; every
+  file goes to the catch-all category (`Other`, `Outros`), named by the date and its own name,
+  no longer to the last category, which a category added on the Settings page
+  would have become. In demo mode the daily run, watch mode and their catch-up
+  are paused (one logged line, exit 0; a manual `flib run` works), `flib init`
+  says so when a schedule already exists and names `flib schedule --remove`, and
+  `flib schedule`, `flib menu` and `flib init` refuse to set up the schedule or
+  the menu bar item for demo mode or for a missing Anthropic key. `flib
+  status` (first line), the menu bar item ("Demo mode: automatic runs paused") and every page
+  of `flib ui` (a "Demo mode" badge linking to Settings) say it is on, so it
+  is never left on by mistake. `flib init` again, or Settings, switches to a
+  real AI. The demo library script (`scripts/demo.py`) still needs a clone: it
+  is not in the package.
+- **A new English configuration gets 15 categories,** the same set as
+  Portuguese (Taxes, Personal documents, Health, Work, Study, Travel,
+  Shopping, Home and vehicles, Video and audio, Code and data, and the five
+  before), written out by `flib init`, so study notes no longer go to Other
+  and adding a category never drops the others. A configuration without a
+  `categories:` key keeps the five English defaults: a library already filed
+  sees no change.
+
 - **`flib init` offers to install Ollama with Homebrew.** The local setup
   (`flib init --local`, or the `local` answer, whose line now says whether
   Ollama is ready, installed but not running, or not installed) no longer
@@ -690,6 +714,41 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Asking before sending, everywhere, by one rule (behaviour change for
+  scripts).** `flib simulate`, the trial of `flib init`, `flib reprocess` and
+  `flib retry` decide whether they can ask by their *input*: with a keyboard
+  (standard input a terminal) they ask, even with the output in a pipe or a
+  file (`flib simulate | less`, whose question now goes to stderr). Without
+  one, and without `--yes`, they send and change nothing and stop with exit
+  status 1 and a line saying to add `--yes`. Before, `flib simulate` sent
+  without asking whenever its output was not a terminal, and `flib reprocess`
+  read its answers from a pipe. Scripts that ran `flib simulate` or `flib
+  reprocess` unattended need `--yes`.
+- **`flib init`'s trial says what it sends before it sends.** It gives the
+  same disclosure and question as `flib simulate` (what goes to whom, how
+  many items, "about X, at most Y"), with no as the default; with a provider
+  on this Mac it runs without asking and ends saying nothing left the Mac.
+  `flib init --yes` skips a trial that would send files off the Mac.
+- **`flib init` offers the daily run and the menu bar item only once the
+  provider can run** (a key stored, Ollama ready), and says how to add them
+  later (`flib schedule`, `flib menu`).
+- **What `flib init` and the error messages tell you depends on how flib was
+  installed:** the MCP line is "installed" with a link to how to register it,
+  or says `brew reinstall flib`, `./scripts/install.sh --with-mcp` or `uv
+  sync --extra mcp`; `config.example.yaml` is linked at the tag of the version
+  you run instead of "in the repository".
+- **Counts that add up:** `flib simulate`'s line before sending counts every
+  item of the run ("27 new items: 0 answered by the cache, 24 to send, 2
+  sensitive, kept on this Mac, 1 needing no AI"), the number its other lines
+  use.
+- **The run's summary counts the items it named as skipped** (still changing,
+  too recent...), and "still changing" says "changed in the last N seconds,
+  maybe still downloading; the next run takes it".
+- **Activity lists only runs that did something;** runs that found nothing
+  new are counted under their day.
+- **Run and undo logs are dated in local time, with the offset.**
+
+
 - **The MCP server is read-only by default** (behaviour change). `mcp.read_only`
   now defaults to `true`: an assistant connected to `flib mcp` can search,
   describe and count, and cannot move, rename or undo anything. A
@@ -1039,6 +1098,23 @@ All notable changes to this project are documented here. The format follows
     keeps working with the new state file, its Due entry hidden.
 
 ### Fixed
+
+- **`flib simulate` no longer sends what a `flib run` going on is sending:** it
+  takes the instance lock for its sending (not while it asks) and otherwise
+  stops with "another flib process is running". A scheduled run that finds a
+  simulation sending gives way quietly (exit 0; the next run takes the files),
+  and the menu bar item does not say "Organizing" for a simulation.
+- **`flib run | head` keeps the run's log:** the log is written before the
+  output, and a reader that goes away no longer stops the command or prints a
+  `BrokenPipeError`.
+- **Giving up on a file is said:** the run that used its last attempt says
+  "flib gave up on it after 3 attempts … `flib retry` tries again", and an
+  answer the model did not give in the expected form reads so, instead of the
+  JSON parser's words (which the run's log keeps).
+- **A throttled `flib simulate` no longer claims answers it never got,** and
+  an overloaded provider (Anthropic's 529) no longer suggests lowering
+  `provider.requests_per_minute`.
+- **Portuguese: a skipped trial says what to do next.**
 
 - **No API key is a guided stop, not "This is a bug"**: with the anthropic
   provider and no key anywhere (environment, Keychain, `env_file`, or the

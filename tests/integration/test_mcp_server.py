@@ -631,7 +631,8 @@ def test_flib_mcp_without_the_optional_sdk(
     monkeypatch.setitem(sys.modules, "file_librarian.mcp_server", None)  # import fails
     result = CliRunner().invoke(app, ["mcp", "-c", str(write_config(tmp_path, downloads))])
     assert result.exit_code == 1
-    assert "./scripts/install.sh --with-mcp" in result.stderr
+    assert "the MCP server is optional and is not installed" in result.stderr
+    assert "uv sync --extra mcp" in result.stderr  # a checkout: how this install adds it
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert "Traceback" not in result.stderr
 

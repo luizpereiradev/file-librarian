@@ -1181,7 +1181,11 @@ def load_config(path: Path | None = None) -> Config:
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
-        raise ConfigError(t("term.config.missing", path=str(path))) from exc
+        from file_librarian.setup_hints import example_config  # needs the scheduler
+
+        raise ConfigError(
+            t("term.config.missing", path=str(path), example=example_config())
+        ) from exc
     except OSError as exc:
         raise ConfigError(t("term.config.unreadable", path=str(path), error=str(exc))) from exc
     try:
