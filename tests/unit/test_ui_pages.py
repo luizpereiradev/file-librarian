@@ -196,7 +196,13 @@ def test_each_new_post_route_is_in_the_route_table(path: str) -> None:
 def test_an_empty_library_creates_nothing(empty: UiClient, cfg: Config, path: str) -> None:
     reply = empty.get(path)
     assert reply.status == 200
-    assert "Nothing filed yet" in reply.text  # the one empty state of every page
+    titles = {
+        "/activity": "No runs yet",
+        "/search": "Nothing to search yet",
+        "/due": "No bills yet",
+    }
+    title = titles.get(path, "Nothing to show yet")
+    assert f"<h2>{title}</h2>" in reply.text  # each page says its own
     assert '<pre class="cmd"><code>flib run</code></pre>' in reply.text
     assert 'name="kind"' not in reply.text  # no filters, no Export, no window to pick
     assert "/search/export" not in reply.text and "segmented" not in reply.text
@@ -206,7 +212,7 @@ def test_an_empty_library_creates_nothing(empty: UiClient, cfg: Config, path: st
 
 def test_search_and_export_before_the_first_run(empty: UiClient, cfg: Config) -> None:
     reply = search(empty, q="bill")
-    assert reply.status == 200 and "Nothing filed yet" in reply.text
+    assert reply.status == 200 and "Nothing to search yet" in reply.text
     reply = search(empty, since="not a day")
     assert "is not a date" in reply.text
     export = search(empty, "/search/export", q="bill")
@@ -299,7 +305,7 @@ def test_search_by_filters_with_totals(client: UiClient) -> None:
 def test_search_totals_never_mix_currencies(client: UiClient) -> None:
     text = search(client, category=["finance"]).text
     assert "USD 170.50" in text and "EUR 5.00" in text
-    assert "no amount; not counted" in text  # the files without one are counted apart
+    assert "no amount. " in text and " not counted." in text  # counted apart
 
 
 @pytest.mark.parametrize(
@@ -470,7 +476,7 @@ def test_due_lists_the_window_with_totals(client: UiClient) -> None:
 def test_due_shows_review_and_documents_without_an_amount(client: UiClient) -> None:
     text = client.get("/due").text
     assert "unsure.pdf" in text and "in review" in text
-    assert "1 document states no amount; not counted." in text
+    assert "1 document states no amount. It is not counted." in text
 
 
 def test_due_choices_go_in_the_address(client: UiClient) -> None:
@@ -1475,7 +1481,7 @@ def test_format_characters_are_dropped_from_every_name_shown(
 
 RTL_BILL = "\u05d7\u05e9\u05d1\u05d5\u05df 2026.pdf"  # Hebrew for "bill", then a number
 RTL_SHOT = "\u05ea\u05de\u05d5\u05e0\u05d4 7.png"  # "picture"
-ISOLATED = re.compile(r'<bdi[^>]* dir="ltr">.*?</bdi>', re.S)
+ISOLATED = re.compile(r'<bdi[^>]* dir="ltr"[^>]*>.*?</bdi>', re.S)
 
 
 def assert_isolated(page: str, *names: str) -> None:
@@ -2150,14 +2156,15 @@ def test_due_names_files_as_finder_does_and_lines_totals_up(client: UiClient) ->
     """The name on screen is the one in Finder (with the date flib put in front); a
     bill is "Mark paid"; each total sits in the Amount column, its count beside it."""
     text = client.get("/due").text
-    # Whole, as on disk: no shortened name with the whole one only in a tooltip.
-    assert '<bdi class="name" dir="ltr">power.<wbr>pdf</bdi>' in text  # breaks at "."
+    # Whole, as on disk, on one line: cut with an ellipsis by the style sheet when it is
+    # too long, the whole name in its title.
+    assert '<bdi class="name" dir="ltr" title="power.pdf">power.pdf</bdi>' in text
     assert not hasattr(views, "without_date")
     assert "Mark paid" in text and "Mark done" not in text  # every one is a bill here
     foot = text[text.index("<tfoot>") :]
     assert re.search(r'<td></td><td class="num amount">USD [\d.,]+</td><td class="meta"', foot)
     assert '<span class="label" aria-hidden="true">Due within:</span>' in text
-    assert "Done and other kinds" in text and "Also show those marked done" not in text
+    assert "Include paid and other documents" in text and "Done and other kinds" not in text
 
 
 def test_activity_says_a_kept_name_the_failure_in_words_and_costs_to_the_cent(
@@ -2178,10 +2185,11 @@ def test_activity_says_a_kept_name_the_failure_in_words_and_costs_to_the_cent(
     item.failed.append(("c.csv", "something the index never said"))
     text = views._run(item, cfg)
     assert "Images/</bdi>" in text and "(name kept)" in text
-    assert '<span class="why">The AI could not classify it</span>' in text  # a fixed list
+    assert '<span class="why">flib could not classify it</span>' in text  # a fixed list
     assert '<span class="why">Something unexpected went wrong</span>' in text  # anything else
-    assert 'class="button small"' in text  # Undo: the one small secondary button
-    assert "&lt; USD 0.01" in text and "0.0067" not in text
+    head = text[: text.index("</div></div>")]  # the run's header line
+    assert 'class="button small quiet"' in head  # Undo: quiet, beside the cost
+    assert '<span class="num cost">&lt; USD 0.01</span>' in head and "0.0067" not in text
 
 
 @pytest.mark.parametrize(
@@ -2203,14 +2211,13 @@ def test_a_run_or_day_cost_is_to_the_cent(value: float, en: str, pt: str) -> Non
 
 def test_due_has_one_action_and_the_more_menu(client: UiClient) -> None:
     """Each row: its one action (Mark paid) and the same "More" menu as Review's, with
-    Open and Show in Finder; a long name breaks at its own separators."""
+    Open and Show in Finder."""
     text = client.get("/due").text
-    row = text[text.index("power.<wbr>pdf") :].split("</tr>", 1)[0]
+    row = text[text.index('title="power.pdf"') :].split("</tr>", 1)[0]
     assert "Mark paid" in row
     more = row[row.index('<details class="more">') :]
     assert '<summary class="button small">More' in more
     assert "Show in Finder" in more
-    assert views.breakable("a_b-c.pdf") == "a_<wbr>b-<wbr>c.<wbr>pdf"
 
 
 def test_the_header_has_one_name_and_the_phone_menu_ends_the_session() -> None:
@@ -2227,3 +2234,45 @@ def test_search_says_not_shown_only_when_something_is_not() -> None:
     sums = Sums(by=None, groups=[], totals=[], without_amount=0)
     assert "even ones not shown" not in views._sums(sums, semantic=False, hidden=False)
     assert "even ones not shown here" in views._sums(sums, semantic=False, hidden=True)
+
+
+# --- the fifth polish pass ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("model", "name"),
+    [
+        ("claude-haiku-5-5", "Claude Haiku 5.5"),
+        ("haiku", "Claude Haiku"),
+        ("gemma4:e4b", "Gemma 4"),
+        ("llama3.2", "Llama 3.2"),
+        ("m", "m"),  # an id it cannot read: as it is
+        ("my-model:7b", "my-model:7b"),
+    ],
+)
+def test_a_model_is_named_as_people_say_it(model: str, name: str) -> None:
+    from file_librarian.ui import settings
+
+    assert settings.model_name(model) == name
+
+
+def test_flib_stays_lower_case_at_a_lines_start() -> None:
+    assert views.capital("flib could not classify it") == "flib could not classify it"
+    assert views.sentence("flib could not classify it") == "flib could not classify it"
+    assert views.capital("daily run") == "Daily run"
+
+
+def test_over_draws_a_confirmation_over_a_page() -> None:
+    """``markup.over``: the page underneath as an inert, hidden picture; the card as a
+    modal dialog; a page with nothing to confirm (no form) stays alone."""
+    behind = markup.layout("Review", "review", markup.el("h1", "Review"), "")
+    form = markup.el("form", markup.el("button", "Go"), method="post", action="/x")
+    card = markup.layout("Go?", "review", markup.join(markup.el("h1", "Go?"), form), "tok")
+    composed = markup.over(card, behind).decode()
+    assert '<div class="behind" inert aria-hidden="true"><h1>Review</h1></div>' in composed
+    assert '<div class="layer"><div class="dialog" role="dialog" aria-modal="true"' in composed
+    assert '<h1 id="dialog-title">Go?</h1>' in composed
+    assert composed.count("<main") == 1
+    alone = markup.layout("Gone", "review", markup.el("h1", "Gone"), "tok")
+    assert markup.over(alone, behind) == alone
+    assert markup.over(card, None) == card

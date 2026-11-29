@@ -206,8 +206,8 @@ def test_the_rules_say_in_english_what_check_config_says(downloads: Path) -> Non
     with i18n.using("pt-BR"):
         text = str(settings.rules_text(config, entries[1]))
     assert text == (
-        "só *.pdf, *.png; ignora *.part, ~* (1 só desta pasta); só o que não muda há 7 dias; "
-        "subpastas: ignoradas; duplicados: separados; classificados pela IA"
+        "Só pega *.pdf, *.png. Ignora *.part, ~* (1 só desta pasta). Só o que não muda há 7 "
+        "dias. Subpastas são ignoradas. Duplicados são separados. O flib classifica cada arquivo."
     )
 
 

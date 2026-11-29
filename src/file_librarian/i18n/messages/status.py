@@ -73,12 +73,12 @@ EN: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, suggested {suggested}",
     "js.nothing_failed": "Nothing failed.",
-    "js.overdue_badge": Plural(one="{count} overdue", other="{count} overdue"),
     "js.waiting_parts": "Waiting for you: {parts}.",
     "js.part_review": Plural(one="{count} to review", other="{count} to review"),
     "js.part_failed": Plural(one="{count} failed", other="{count} failed"),
     "js.part_overdue": Plural(one="{count} overdue", other="{count} overdue"),
     "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
+    "js.fresh": "flib has not run yet.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -159,9 +159,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, sugestão: {suggested}",
     "js.nothing_failed": "Nenhuma falha.",
-    "js.overdue_badge": Plural(
-        zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"
-    ),
     "js.waiting_parts": "Esperando por você: {parts}.",
     "js.part_review": Plural(
         zero="nenhum para revisar", one="{count} para revisar", other="{count} para revisar"
@@ -173,6 +170,7 @@ PT_BR: dict[str, Entry] = {
         zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"
     ),
     "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
+    "js.fresh": "O flib ainda não rodou.",
 }
 
 SCRIPT_IDS: tuple[str, ...] = (

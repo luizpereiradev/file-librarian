@@ -155,12 +155,16 @@ ALLOWED = frozenset(
         "HTTP/1.0",
         "text/html",
         "Value error, ",
+        # the page frame's main element, found to compose a confirmation over a page
+        '<main id="main" tabindex="-1">\n',
         # names, not words of the interface
         "Downloads",
         "Desktop",
         "Anthropic API",
         "Ollama",
         "Claude Code",
+        "Claude",  # a model's name as people say it (``settings.model_name``)
+        "Claude ",
         "Keychain",
         "Script Editor",
         "English",
@@ -867,7 +871,7 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             (
                 # "1 organized", "2 to review", "3 would stay", "4 in iCloud only"
                 "activity.organized", "activity.to_review", "activity.failed",
-                "js.overdue_badge", "js.part_review", "js.part_failed", "js.part_overdue",
+                "js.part_review", "js.part_failed", "js.part_overdue",
                 "undo.restored", "undo.skipped_count",
                 "menu.failed", "menu.overdue", "menu.due_soon",
                 "term.left_in_place", "term.run.sensitive",

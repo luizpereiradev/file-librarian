@@ -27,7 +27,15 @@ from file_librarian.ui import actions, review
 from file_librarian.ui import server as ui_server
 from file_librarian.ui.server import Ui
 from file_librarian.undo import undo_run
-from tests._helpers import UiClient, UiResponse, answer, put, text_of
+from tests._helpers import (
+    UiClient,
+    UiResponse,
+    answer,
+    behind_of,
+    dialog_of,
+    put,
+    text_of,
+)
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -140,7 +148,8 @@ def snapshot(cfg: Config) -> tuple[bytes, list[tuple[str, int]]]:
 def undo_form(c: UiClient, query: str) -> dict[str, str]:
     page = c.get(f"/undo?{query}").text
     assert_safe(page)
-    found = dict(re.findall(r'name="(run|file|pin)" value="([^"]+)"', page))
+    card = dialog_of(page) if 'class="dialog"' in page else page  # not the page under it
+    found = dict(re.findall(r'name="(run|file|pin)" value="([^"]+)"', card))
     assert "pin" in found, page
     return found
 
@@ -155,7 +164,7 @@ def test_the_review_page_groups_the_files_and_lists_no_sensitive_one(
     assert page.status == 200
     assert_safe(page.text)
     text = page.text
-    assert "5 files in review" in text
+    assert "flib wasn&#x27;t sure where these 5 files go." in text  # the count, in the lead
     assert "Not sure: suggested Images" in text  # the biggest group first
     assert text.index("suggested Images") < text.index("suggested Finance")
     assert "Category not set up: suggested Recipes" in text
@@ -185,10 +194,10 @@ def test_review_needs_the_session(client: UiClient) -> None:
 
 def test_an_empty_library_creates_nothing(serve: list[Ui], cfg: Config) -> None:
     c = start(serve, cfg)
-    assert "Nothing filed yet" in c.get("/review").text
+    assert "No files to review" in c.get("/review").text
     page = act(c, "/review/file", id="1", pin="0" * 20, category="Finance")
-    assert "Nothing filed yet" in page.text
-    assert "Nothing filed yet" in c.get("/undo?run=1").text
+    assert "No files to review" in page.text
+    assert "No runs yet" in c.get("/undo?run=1").text
     assert not cfg.database.exists()
 
 
@@ -280,7 +289,7 @@ def test_move_to_another_category_with_a_new_name_is_learned(client: UiClient, c
 
 def test_a_rename_alone_stays_in_review(client: UiClient, cfg: Config) -> None:
     page = accept(client, cfg, "shot-3.png", category="", name="renamed")
-    assert "is its new name</strong>; it stays in review." in page.text  # what happened, bold
+    assert "is its new name.</strong> It stays in review." in page.text  # what happened, bold
     after = row(cfg, "shot-3.png")
     assert after.status is FileStatus.REVIEW
     assert after.current_path == review_folder(cfg) / "renamed.png"
@@ -529,7 +538,7 @@ def accept_all_form(c: UiClient) -> dict[str, str]:
     assert link is not None
     page = c.get(link.group(1)).text
     assert_safe(page)
-    return dict(re.findall(r'name="(g|ids|pin)" value="([^"]+)"', page))
+    return dict(re.findall(r'name="(g|ids|pin)" value="([^"]+)"', dialog_of(page)))
 
 
 def test_accept_all_lists_the_files_first_then_moves_them_as_one_run(
@@ -642,7 +651,7 @@ def test_accept_all_is_capped(
     monkeypatch.setattr(actions, "BULK_CAP", 2)
     group = group_of(client, "Images")
     assert "for 2 of the 3" in client.get("/review").text
-    assert "Only 2 at a time" in client.get(f"/review/accept?g={group}").text
+    assert "Only 2 move at a time" in client.get(f"/review/accept?g={group}").text
     page = act(client, "/review/accept", **accept_all_form(client))
     assert "Moved 2 files to Images" in page.text
     statuses = sorted(row(cfg, f"shot-{i}.png").status.value for i in (1, 2, 3))
@@ -876,7 +885,7 @@ def test_messages_lose_the_path() -> None:
     assert actions.without_path(f"could not reach {path} now", path) == "could not reach it now"
     error = FixError(f"could not move {path}: denied")
     error.__cause__ = OSError("/x/y/file.pdf: denied")
-    assert actions.fix_text(error, path) == "It could not be moved; nothing was changed."
+    assert actions.fix_text(error, path) == "It could not be moved. Nothing was changed."
     assert actions._fix_reason(f"could not move {path}: x", path) == "It could not be moved."
     for reason in ("original folder is gone: /a", "original path is taken: /a/b"):
         assert "/" not in actions._undo_reason(reason)
@@ -965,7 +974,7 @@ def test_an_unreadable_index_is_said_and_nothing_is_done(client: UiClient, cfg: 
     assert reply.status == 303
     page = client.get(reply.headers["Location"])
     assert page.status == 503  # the list cannot be read; the outcome still shows
-    assert "Cannot read the index; nothing was done." in page.text
+    assert "flib cannot read its index now.</strong> Nothing was done." in page.text
     assert r.current_path.exists()
 
 
@@ -1014,7 +1023,8 @@ def test_undoing_a_run_that_only_changed_the_index(
     assert link is not None
     assert "Undo: open it again…" in done.text
     confirm = c.get(f"/undo?{link.group(1)}").text
-    assert "power.pdf</bdi> is open again." in confirm and "run " not in confirm.split("<main")[1]
+    card = dialog_of(confirm)
+    assert "power.pdf</bdi> is open again." in card and "run " not in card
     page = act(c, "/undo", **undo_form(c, link.group(1)))
     assert "power.pdf</bdi> is open again</strong>: it is back on the Due list." in page.text
     assert row(cfg, "power.pdf").settled_at is None
@@ -1144,7 +1154,10 @@ def test_a_review_card_says_its_facts_in_words(client: UiClient) -> None:
     """On a phone too: never a bare "55%"; Put back says where, whole."""
     text = client.get("/review").text
     shot = text[text.index("shot-1.png") :].split("</li>", 1)[0]
-    assert "low confidence (30%)" in shot and "from Downloads/" in shot
+    # facts every file of a group shares are said once, in the group's header
+    assert "from Downloads/" not in shot and "unsure · 30%" in text
+    head = text[text.index("Not sure: suggested Images") :].split("<ol", 1)[0]
+    assert "from Downloads/" in head and ">unsure<" in head
     assert 'class="short"' not in shot and "Put back where it was…" in shot
 
 
@@ -1159,7 +1172,7 @@ def test_undo_says_what_the_person_did_and_what_happens(client: UiClient, cfg: C
     confirm = client.get(link.group(1)).text
     assert "You did this on " in confirm and " · #" not in confirm
     assert ">Put these 3 files back in review</button>" in confirm
-    assert "Undo this run" not in confirm
+    assert "Undo this run" not in dialog_of(confirm)
     done = act(client, "/undo", **undo_form(client, link.group(1).split("?", 1)[1]))
     # Back where the undo started (here Activity: no Review page sent the browser),
     # with what it did on top and its files folded under it
@@ -1197,3 +1210,68 @@ def test_a_file_with_nothing_to_accept_opens_its_menu(client: UiClient) -> None:
         assert '<details class="more" open' not in card
     else:
         assert '<details class="more" open' in card and "Choose a category…" in card
+
+
+# --- the fifth polish pass: a confirmation over the page it came from -------------------
+
+
+def _csrf_values(page: str) -> list[str]:
+    return re.findall(r'name="csrf" value="([^"]*)"', page)
+
+
+def test_a_confirmation_is_drawn_over_the_page_it_came_from(client: UiClient) -> None:
+    """Accept a group: the Review page underneath, dimmed and inert, as a picture: out of
+    the accessibility tree, no token in any of its forms (a post from it is refused); the
+    card over it is a modal dialog that takes the focus, Cancel a plain link back."""
+    page = client.get(f"/review/accept?g={group_of(client, 'Images')}").text
+    assert_safe(page)
+    behind = behind_of(page)
+    assert behind.startswith('<div class="behind" inert aria-hidden="true">')
+    assert "<h1>Review</h1>" in behind and "Accept: Images" in behind
+    assert set(_csrf_values(behind)) == {""}  # each of its forms: an empty token
+    card = dialog_of(page)
+    assert card.startswith(
+        '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"'
+        ' tabindex="-1" autofocus>'
+    )
+    assert '<h1 id="dialog-title">' in card and page.count('id="dialog-title"') == 1
+    main = page.split("<main", 1)[1]  # (the header keeps its End session forms)
+    assert [v for v in _csrf_values(main) if v] == _csrf_values(card)  # the one real form
+    assert re.search(r'<a href="/review#g-[0-9a-f]{16}" class="button">Cancel</a>', card)
+    assert page.count('<main id="main"') == 1  # one page: the one under it has no <main>
+
+
+def test_a_form_from_the_page_underneath_is_refused(client: UiClient, cfg: Config) -> None:
+    """Even a browser without ``inert`` could only post the empty token: refused (403)."""
+    page = client.get(f"/review/accept?g={group_of(client, 'Images')}").text
+    r = row(cfg, "shot-1.png")
+    pin = pin_on_page(behind_of(page), r.id)
+    fields = {"csrf": "", "id": str(r.id), "pin": pin, "category": "Other"}
+    assert client.post_form("/review/file", fields).status == 403
+    assert row(cfg, "shot-1.png").status is FileStatus.REVIEW
+
+
+def test_undo_is_drawn_over_review_or_activity_only(client: UiClient) -> None:
+    """Undo goes over the page it was opened from, chosen from two by the referrer's
+    path, as the undo's redirect does: Review, or else Activity. Nothing else of the
+    address is used: any other path gives Activity."""
+    page = act(client, "/review/accept", **accept_all_form(client))
+    link = re.search(r'href="(/undo\?run=\d+)"', page.text)
+    assert link is not None
+    origin = client.origin
+    for referer, heading in (
+        (f"{origin}/review", "<h1>Review</h1>"),
+        (f"{origin}/activity?days=30", "<h1>Activity</h1>"),
+        (f"{origin}/settings", "<h1>Activity</h1>"),
+        (f"{origin}/review/../search", "<h1>Activity</h1>"),
+    ):
+        confirm = client.get(link.group(1), headers={"Referer": referer}).text
+        assert heading in behind_of(confirm), referer
+        assert "<h1>Search</h1>" not in confirm and "<h1>Settings</h1>" not in confirm
+    assert "<h1>Activity</h1>" in behind_of(client.get(link.group(1)).text)  # no referrer
+
+
+def test_a_confirmation_with_nothing_to_confirm_stands_alone(client: UiClient) -> None:
+    """A group that is gone: the page says so, with nothing drawn under it."""
+    page = client.get("/review/accept?g=0123456789abcdef").text
+    assert 'class="behind"' not in page and 'role="dialog"' not in page

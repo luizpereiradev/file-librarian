@@ -13,9 +13,8 @@ EN: dict[str, Entry] = {
     # the page
     "settings.title": "Settings",
     "settings.lead": (
-        "The essentials. “Save changes” writes every change together, or none; a backup "
-        "is kept, and “Restore the previous settings” undoes it. Everything else is in "
-        "the configuration file."
+        "“Save changes” saves every change together, or none. You can restore the "
+        "previous settings at any time."
     ),
     "settings.toc": "Sections",
     "settings.unusable": "The configuration file cannot be used: {problem}",
@@ -34,8 +33,9 @@ EN: dict[str, Entry] = {
     "settings.list.comma": "{first}, {rest}",
     # outcomes
     "settings.stale": (
-        "The configuration file changed since this page was shown: edited by hand, in another "
-        "tab or by flib. Nothing was saved; the page now shows it as it is."
+        "The configuration file changed since this page was shown. It was edited by "
+        "hand, in another tab or by flib. Nothing was saved. The page now shows it as "
+        "it is."
     ),
     "settings.no_path": (
         "This flib ui does not know its configuration file, so its settings can only be read "
@@ -47,8 +47,8 @@ EN: dict[str, Entry] = {
     ),
     "settings.nothing": "Nothing changed: the settings were already like that.",
     "settings.other_database": (
-        "The file now names another database than this flib ui uses. Nothing was saved; end "
-        "the session and run `flib ui` again."
+        "The file now names another database than this flib ui uses. Nothing was saved. "
+        "End the session and run `flib ui` again."
     ),
     "settings.other_schedule": (
         "The schedule uses another configuration file, {other}. Nothing was changed in "
@@ -103,12 +103,12 @@ EN: dict[str, Entry] = {
     "settings.value.off": "off",
     "settings.address_in_file": "an address in the file",
     # who classifies
-    "settings.provider.anthropic": "Anthropic API",
-    "settings.provider.claude_code": "Your Claude subscription (Claude Code)",
-    "settings.provider.ollama": "Ollama, on this Mac",
-    "settings.provider.openai_compat": "OpenAI-compatible API at {host}",
-    "settings.provider.fake": "Testing, without an AI",
-    "settings.provider.choice": "{provider}: {model}",
+    "settings.provider.anthropic": "via the Anthropic API",
+    "settings.provider.claude_code": "via your Claude subscription",
+    "settings.provider.ollama": "on this Mac",
+    "settings.provider.openai_compat": "via the API at {host}",
+    "settings.provider.fake": "Demo mode (no AI, sample results)",
+    "settings.provider.choice": "{model}, {provider}",
     "settings.provider.field": "Provider and model",
     "settings.provider.help": (
         "For another server or model, a key, or the provider's other options, edit the "
@@ -178,31 +178,31 @@ EN: dict[str, Entry] = {
     "settings.inputs.dup_legend": "Files with the same content as one already filed",
     "settings.inputs.last": "Not saved: flib needs at least one input folder.",
     "settings.rules.summary": "Its rules",
-    "settings.rules.only": "only {patterns}",
-    "settings.rules.ignore": "ignore {patterns}",
-    "settings.rules.ignore_own": "ignore {patterns} ({own} of them its own)",
+    "settings.rules.only": "Takes only {patterns}.",
+    "settings.rules.ignore": "Ignores {patterns}.",
+    "settings.rules.ignore_own": "Ignores {patterns} ({own} of them its own).",
     "settings.rules.min_age": Plural(
-        one="only what has not changed for {days} day",
-        other="only what has not changed for {days} days",
+        one="Only what has not changed for {days} day.",
+        other="Only what has not changed for {days} days.",
         by="days",
     ),
-    "settings.rules.folders.as_unit": "sub-folders: kept whole",
-    "settings.rules.folders.ignore": "sub-folders: left alone",
-    "settings.rules.duplicates.move": "duplicates: set aside",
-    "settings.rules.duplicates.leave": "duplicates: left in place",
-    "settings.rules.fixed_renamed": "always {category} (no AI), renamed by the naming pattern",
-    "settings.rules.fixed_kept": "always {category} (no AI), name kept",
+    "settings.rules.folders.as_unit": "Sub-folders are kept whole.",
+    "settings.rules.folders.ignore": "Sub-folders are left alone.",
+    "settings.rules.duplicates.move": "Duplicates are set aside.",
+    "settings.rules.duplicates.leave": "Duplicates are left in place.",
+    "settings.rules.fixed_renamed": ("Every file goes to {category}, without AI, and is renamed."),
+    "settings.rules.fixed_kept": ("Every file goes to {category}, without AI, and keeps its name."),
     "settings.rules.fixed_layout_renamed": (
-        "always {category} (no AI), sub-folders {layout}, renamed by the naming pattern"
+        "Every file goes to {category} ({layout}), without AI, and is renamed."
     ),
     "settings.rules.fixed_layout_kept": (
-        "always {category} (no AI), sub-folders {layout}, name kept"
+        "Every file goes to {category} ({layout}), without AI, and keeps its name."
     ),
-    "settings.rules.ai": "classified by the AI",
+    "settings.rules.ai": "flib classifies each file.",
     # the schedule
     "settings.schedule.unreadable": (
-        "The state of launchd cannot be read now, so the schedule cannot be changed "
-        "here; the rest can. Reload the page later to change it."
+        "The state of launchd cannot be read now. The schedule cannot change from here "
+        "until it can. The other settings can."
     ),
     "settings.schedule.not_loaded": "The schedule is written but not loaded: save it again.",
     "settings.schedule.other": (
@@ -226,7 +226,7 @@ EN: dict[str, Entry] = {
         "periodic summary still come only after a daily run."
     ),
     "settings.schedule.remove_failed": (
-        "The schedule could not be removed; `flib schedule --remove` in Terminal says why."
+        "The schedule could not be removed. `flib schedule --remove` in Terminal says why."
     ),
     "settings.schedule.off": "The schedule is off: flib runs only when you run it.",
     "settings.schedule.bad_time": "Not saved: Daily run at needs a 24-hour time like 12:30.",
@@ -285,7 +285,7 @@ EN: dict[str, Entry] = {
         "to add to the file."
     ),
     "settings.notes.notifier": (
-        "Notifications will show as Script Editor; `flib schedule --refresh` tries again."
+        "Notifications will show as Script Editor. `flib schedule --refresh` tries again."
     ),
     "settings.notes.doctor": "`flib doctor` checks that the scheduled run can read the folders.",
     "settings.watch.name": "Watch mode",
@@ -313,7 +313,7 @@ EN: dict[str, Entry] = {
     ),
     "settings.reading.ocr": "Read text in images and scanned PDFs (OCR)",
     "settings.reading.ocr_help": (
-        "On this Mac, with macOS's own text recognition; nothing is sent for it."
+        "It uses macOS's own text recognition, on this Mac. Nothing is sent for it."
     ),
     "settings.reading.semantic": "Search by meaning",
     "settings.reading.semantic_help": (
@@ -327,12 +327,12 @@ EN: dict[str, Entry] = {
     "settings.layout.issuer": "By issuer",
     "settings.layout.issuer_year": "By issuer, then year",
     "settings.layout.as_file": "As in the file: {layout}",
-    "settings.hint.label": "Hint for the AI",
+    "settings.hint.label": "Hint for flib",
     "settings.hint.kept": (
-        "It has line breaks or is long, so it is kept as it is here; change it in the "
+        "It has line breaks or is long, so it stays as it is here. Change it in the "
         "configuration file."
     ),
-    "settings.hint.field": "Hint for the AI (what belongs here)",
+    "settings.hint.field": "Hint for flib (what belongs here)",
     "settings.category.subfolders": "sub-folders {layout}",
     "settings.category.names_kept": "names kept",
     "settings.category.change": "Change",
@@ -344,11 +344,11 @@ EN: dict[str, Entry] = {
     "settings.category.no_hint": "no hint",
     "settings.category.add": "Add a category",
     "settings.category.new_name": "Name (a folder name)",
-    "settings.category.new_hint": "Hint for the AI (optional)",
+    "settings.category.new_hint": "Hint for flib (optional)",
     "settings.category.help": (
-        "Each one is a folder in the library. A hint tells the AI what belongs there. A "
+        "Each one is a folder in the library. A hint tells flib what belongs there. A "
         "category that already holds files is renamed or removed in Terminal, because "
-        "its files have to move; the page says how."
+        "its files have to move. The page says how."
     ),
     "settings.category.needs_name": "Not saved: a category needs a name.",
     "settings.category.last": "Not saved: flib needs at least one category.",
@@ -367,7 +367,7 @@ EN: dict[str, Entry] = {
     ),
     "settings.holds.not_empty": "its folder is not empty",
     "settings.holds.unreadable": "its folder cannot be read",
-    "settings.holds.index_error": "Not saved: {problem}; nothing changed.",
+    "settings.holds.index_error": "Not saved: {problem}. Nothing changed.",
     "settings.field.too_long": "Not saved: {label} is longer than {limit} characters.",
     "settings.field.invisible": (
         "Not saved: {label} has invisible characters, which are not taken."
@@ -434,16 +434,16 @@ EN: dict[str, Entry] = {
     "settings.file.not_utf8": "The configuration file is not UTF-8 text.",
     "settings.file.cannot_change": "The configuration file cannot be changed here: {problem}",
     "settings.file.not_saved": "Not saved: {error}.",
-    "settings.file.write_failed": ("The configuration file could not be written; nothing changed."),
+    "settings.file.write_failed": ("The configuration file could not be written. Nothing changed."),
     "settings.file.edit_failed": (
-        "Not saved: {error}. Change it in the configuration file instead; nothing was written."
+        "Not saved: {error}. Nothing was written. Change it in the configuration file instead."
     ),
     "settings.file.invalid": "Not saved, nothing was written: {problem}.",
     "settings.file.not_plain": "The configuration file is not a plain file.",
     "settings.file.open_failed": "macOS could not open it.",
     "settings.file.opened": (
-        "Opened in your text editor. Reload this page after you save it there; "
-        "`flib check-config` checks it."
+        "Opened in your text editor. After you save it there, reload this page. `flib "
+        "check-config` checks the file."
     ),
     # stop organizing a folder
     "settings.remove.title": "Stop organizing a folder",
@@ -471,11 +471,11 @@ EN: dict[str, Entry] = {
         "lost (the current file stays in a backup)."
     ),
     "settings.restore.what": "What changes",
-    "settings.restore.same": "The backup has the same settings; only comments or layout differ.",
+    "settings.restore.same": ("The backup has the same settings. Only comments or layout differ."),
     "settings.restore.button": "Restore these settings",
     "settings.restore.earlier": "earlier",
     "settings.restore.changed": (
-        "The backup changed since the page was shown; nothing was restored."
+        "The backup changed since the page was shown. Nothing was restored."
     ),
     "settings.restore.backup_unusable": "The backup cannot be used: {problem}",
     "settings.restore.done": "The previous settings are back.",
@@ -489,8 +489,8 @@ EN: dict[str, Entry] = {
         "configuration file."
     ),
     "settings.reading.semantic_help_local": (
-        "Names, tags, descriptions and categories (never what is inside your files) are "
-        "turned into search data here, on this Mac; nothing is sent."
+        "Names, tags, descriptions and categories become search data here, on this Mac. "
+        "What is inside your files is never used, and nothing is sent."
     ),
     "settings.save_all": "Save changes",
     "settings.schedule.name": "Schedule",
@@ -500,15 +500,13 @@ EN: dict[str, Entry] = {
         other="Nothing was saved: {count} settings need a look.",
     ),
     "settings.discard": "Discard",
-    "settings.unsaved_one": "You have unsaved changes in one section.",
-    "settings.unsaved_other": "You have unsaved changes in {count} sections.",
     "settings.changed_mark": "(changed)",
     "settings.schedule.stale": (
-        "The schedule changed since this page was shown (by `flib schedule` or another "
-        "page). Nothing was saved; the page now shows it as it is."
+        "The schedule changed since this page was shown, by `flib schedule` or another "
+        "page. Nothing was saved. The page now shows it as it is."
     ),
     "settings.schedule.remove_failed_saved": (
-        "The settings were saved, but the schedule could not be removed; `flib schedule "
+        "The settings were saved. The schedule could not be removed: `flib schedule "
         "--remove` in Terminal says why."
     ),
     "settings.not_saved_typed": (
@@ -524,18 +522,19 @@ EN: dict[str, Entry] = {
         "see it."
     ),
     "settings.category.gone": "{name} (no longer in the file)",
-    "settings.page_and_file": "this page had {page}; the file now has {file}",
+    "settings.page_and_file": "this page had {page}, the file now has {file}",
     "settings.category.needs_name_of": "Not saved: the category {name} needs a name.",
     "settings.provider.key_terminal": "`flib key set` saves a key in the Keychain.",
     "settings.schedule.time_help": "Used only when flib runs every day.",
+    "settings.list.sentences": "{first} {rest}",
+    "settings.unsaved": Plural(one="{count} unsaved change", other="{count} unsaved changes"),
 }
 
 PT_BR: dict[str, Entry] = {
     "settings.title": "Configurações",
     "settings.lead": (
-        "O essencial. “Salvar alterações” grava todas as alterações juntas, ou nenhuma; "
-        "um backup fica guardado, e “Restaurar as configurações anteriores” desfaz. O "
-        "resto fica no arquivo de configuração."
+        "“Salvar alterações” grava todas as alterações juntas, ou nenhuma. Dá para "
+        "restaurar as configurações anteriores a qualquer momento."
     ),
     "settings.toc": "Seções",
     "settings.unusable": "O arquivo de configuração não pode ser usado: {problem}",
@@ -553,8 +552,9 @@ PT_BR: dict[str, Entry] = {
     "settings.list.semicolon": "{first}; {rest}",
     "settings.list.comma": "{first}, {rest}",
     "settings.stale": (
-        "O arquivo de configuração mudou desde que esta página foi aberta: foi editado à mão, "
-        "em outra aba ou pelo flib. Nada foi salvo; a página agora mostra como ele está."
+        "O arquivo de configuração mudou desde que esta página foi aberta. Ele foi "
+        "editado à mão, em outra aba ou pelo flib. Nada foi salvo. A página agora "
+        "mostra como ele está."
     ),
     "settings.no_path": (
         "Este flib ui não sabe qual é o seu arquivo de configuração, então aqui as "
@@ -566,8 +566,8 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.nothing": "Nada mudou: as configurações já estavam assim.",
     "settings.other_database": (
-        "O arquivo agora aponta para outro banco de dados, diferente do que este flib ui usa. "
-        "Nada foi salvo; encerre a sessão e rode `flib ui` de novo."
+        "O arquivo agora aponta para outro banco de dados que não o deste flib ui. Nada "
+        "foi salvo. Encerre a sessão e rode `flib ui` de novo."
     ),
     "settings.other_schedule": (
         "O agendamento usa outro arquivo de configuração, {other}. Nada foi alterado no "
@@ -619,12 +619,12 @@ PT_BR: dict[str, Entry] = {
     "settings.value.on": "ligado",
     "settings.value.off": "desligado",
     "settings.address_in_file": "um endereço no arquivo",
-    "settings.provider.anthropic": "API da Anthropic",
-    "settings.provider.claude_code": "Sua assinatura do Claude (Claude Code)",
-    "settings.provider.ollama": "Ollama, neste Mac",
-    "settings.provider.openai_compat": "API compatível com OpenAI em {host}",
-    "settings.provider.fake": "Teste, sem IA",
-    "settings.provider.choice": "{provider}: {model}",
+    "settings.provider.anthropic": "pela API da Anthropic",
+    "settings.provider.claude_code": "pela sua assinatura do Claude",
+    "settings.provider.ollama": "neste Mac",
+    "settings.provider.openai_compat": "pela API em {host}",
+    "settings.provider.fake": "Modo de demonstração (sem IA, resultados de exemplo)",
+    "settings.provider.choice": "{model}, {provider}",
     "settings.provider.field": "Provedor e modelo",
     "settings.provider.help": (
         "Para outro servidor ou modelo, uma chave ou as outras opções do provedor, "
@@ -696,34 +696,31 @@ PT_BR: dict[str, Entry] = {
     "settings.inputs.dup_legend": "Arquivos com o mesmo conteúdo de um já organizado",
     "settings.inputs.last": "Não salvo: o flib precisa de pelo menos uma pasta de entrada.",
     "settings.rules.summary": "Regras",
-    "settings.rules.only": "só {patterns}",
-    "settings.rules.ignore": "ignora {patterns}",
-    "settings.rules.ignore_own": "ignora {patterns} ({own} só desta pasta)",
+    "settings.rules.only": "Só pega {patterns}.",
+    "settings.rules.ignore": "Ignora {patterns}.",
+    "settings.rules.ignore_own": "Ignora {patterns} ({own} só desta pasta).",
     "settings.rules.min_age": Plural(
-        zero="de qualquer idade",
-        one="só o que não muda há {days} dia",
-        other="só o que não muda há {days} dias",
+        zero="Arquivos de qualquer idade.",
+        one="Só o que não muda há {days} dia.",
+        other="Só o que não muda há {days} dias.",
         by="days",
     ),
-    "settings.rules.folders.as_unit": "subpastas: tratadas como um item só",
-    "settings.rules.folders.ignore": "subpastas: ignoradas",
-    "settings.rules.duplicates.move": "duplicados: separados",
-    "settings.rules.duplicates.leave": "duplicados: deixados no lugar",
-    "settings.rules.fixed_renamed": (
-        "categoria fixa {category} (sem IA), renomeados pelo naming.pattern"
-    ),
-    "settings.rules.fixed_kept": "categoria fixa {category} (sem IA), nomes mantidos",
+    "settings.rules.folders.as_unit": "Subpastas ficam inteiras.",
+    "settings.rules.folders.ignore": "Subpastas são ignoradas.",
+    "settings.rules.duplicates.move": "Duplicados são separados.",
+    "settings.rules.duplicates.leave": "Duplicados ficam no lugar.",
+    "settings.rules.fixed_renamed": ("Todo arquivo vai para {category}, sem IA, e é renomeado."),
+    "settings.rules.fixed_kept": ("Todo arquivo vai para {category}, sem IA, e mantém o nome."),
     "settings.rules.fixed_layout_renamed": (
-        "categoria fixa {category} (sem IA), subpastas {layout}, renomeados pelo naming.pattern"
+        "Todo arquivo vai para {category} ({layout}), sem IA, e é renomeado."
     ),
     "settings.rules.fixed_layout_kept": (
-        "categoria fixa {category} (sem IA), subpastas {layout}, nomes mantidos"
+        "Todo arquivo vai para {category} ({layout}), sem IA, e mantém o nome."
     ),
-    "settings.rules.ai": "classificados pela IA",
+    "settings.rules.ai": "O flib classifica cada arquivo.",
     "settings.schedule.unreadable": (
-        "Não foi possível ler o estado do launchd agora, então o agendamento não pode "
-        "ser alterado aqui; o resto pode. Recarregue a página mais tarde para "
-        "alterá-lo."
+        "Não foi possível ler o estado do launchd agora. O agendamento não muda por "
+        "aqui até ser possível. As outras configurações mudam."
     ),
     "settings.schedule.not_loaded": (
         "O agendamento está gravado, mas não carregado: salve de novo."
@@ -751,7 +748,7 @@ PT_BR: dict[str, Entry] = {
         "diária."
     ),
     "settings.schedule.remove_failed": (
-        "Não foi possível remover o agendamento; `flib schedule --remove` no Terminal diz por quê."
+        "Não foi possível remover o agendamento. `flib schedule --remove` no Terminal diz por quê."
     ),
     "settings.schedule.off": "O agendamento está desligado: o flib só roda quando você rodar.",
     "settings.schedule.bad_time": (
@@ -822,8 +819,8 @@ PT_BR: dict[str, Entry] = {
         "o que acrescentar ao arquivo."
     ),
     "settings.notes.notifier": (
-        "As notificações vão aparecer como Editor de Scripts; `flib schedule --refresh` tenta "
-        "de novo."
+        "As notificações vão aparecer como Editor de Scripts. `flib schedule --refresh` "
+        "tenta de novo."
     ),
     "settings.notes.doctor": (
         "`flib doctor` confere se a execução agendada consegue ler as pastas."
@@ -853,7 +850,7 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.reading.ocr": "Ler texto em imagens e PDFs digitalizados (OCR)",
     "settings.reading.ocr_help": (
-        "Neste Mac, com o reconhecimento de texto do próprio macOS; nada é enviado para isso."
+        "Usa o reconhecimento de texto do próprio macOS, neste Mac. Nada é enviado para isso."
     ),
     "settings.reading.semantic": "Busca por significado",
     "settings.reading.semantic_help": (
@@ -866,12 +863,12 @@ PT_BR: dict[str, Entry] = {
     "settings.layout.issuer": "Por emissor",
     "settings.layout.issuer_year": "Por emissor, depois ano",
     "settings.layout.as_file": "Como está no arquivo: {layout}",
-    "settings.hint.label": "Dica para a IA",
+    "settings.hint.label": "Dica para o flib",
     "settings.hint.kept": (
-        "Ela tem quebras de linha ou é longa, então fica como está aqui; altere no arquivo de "
-        "configuração."
+        "Ela tem quebras de linha ou é longa, então fica como está aqui. Altere no "
+        "arquivo de configuração."
     ),
-    "settings.hint.field": "Dica para a IA (o que vai aqui)",
+    "settings.hint.field": "Dica para o flib (o que entra aqui)",
     "settings.category.subfolders": "subpastas {layout}",
     "settings.category.names_kept": "nomes mantidos",
     "settings.category.change": "Alterar",
@@ -883,11 +880,11 @@ PT_BR: dict[str, Entry] = {
     "settings.category.no_hint": "sem dica",
     "settings.category.add": "Adicionar uma categoria",
     "settings.category.new_name": "Nome (um nome de pasta)",
-    "settings.category.new_hint": "Dica para a IA (opcional)",
+    "settings.category.new_hint": "Dica para o flib (opcional)",
     "settings.category.help": (
-        "Cada uma é uma pasta na biblioteca. A dica diz à IA o que vai ali. Uma "
+        "Cada uma é uma pasta na biblioteca. A dica diz ao flib o que vai ali. Uma "
         "categoria que já tem arquivos é renomeada ou removida pelo Terminal, porque os "
-        "arquivos precisam mudar de lugar; a página explica como."
+        "arquivos precisam mudar de lugar. A página explica como."
     ),
     "settings.category.needs_name": "Não salvo: uma categoria precisa de um nome.",
     "settings.category.last": "Não salvo: o flib precisa de pelo menos uma categoria.",
@@ -908,7 +905,7 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.holds.not_empty": "a pasta dela não está vazia",
     "settings.holds.unreadable": "não foi possível ler a pasta dela",
-    "settings.holds.index_error": "Não salvo: {problem}; nada mudou.",
+    "settings.holds.index_error": "Não salvo: {problem}. Nada mudou.",
     "settings.field.too_long": "Não salvo: {label} tem mais de {limit} caracteres.",
     "settings.field.invisible": (
         "Não salvo: {label} tem caracteres invisíveis, que não são aceitos."
@@ -983,16 +980,16 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.file.not_saved": "Não salvo: {error}.",
     "settings.file.write_failed": (
-        "Não foi possível gravar o arquivo de configuração; nada mudou."
+        "Não foi possível gravar o arquivo de configuração. Nada mudou."
     ),
     "settings.file.edit_failed": (
-        "Não salvo: {error}. Faça essa alteração no arquivo de configuração; nada foi gravado."
+        "Não salvo: {error}. Nada foi gravado. Altere no arquivo de configuração."
     ),
     "settings.file.invalid": "Não salvo, nada foi gravado: {problem}.",
     "settings.file.not_plain": "O arquivo de configuração não é um arquivo comum.",
     "settings.file.open_failed": "O macOS não conseguiu abri-lo.",
     "settings.file.opened": (
-        "Aberto no seu editor de texto. Recarregue esta página depois de salvar lá; o "
+        "Aberto no seu editor de texto. Depois de salvar lá, recarregue esta página. "
         "`flib check-config` confere o arquivo."
     ),
     "settings.remove.title": "Parar de organizar uma pasta",
@@ -1020,12 +1017,12 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.restore.what": "O que muda",
     "settings.restore.same": (
-        "O backup tem as mesmas configurações; só mudam comentários ou a formatação."
+        "O backup tem as mesmas configurações. Só os comentários ou o layout mudam."
     ),
     "settings.restore.button": "Restaurar estas configurações",
     "settings.restore.earlier": "antes",
     "settings.restore.changed": (
-        "O backup mudou desde que a página foi aberta; nada foi restaurado."
+        "O backup mudou desde que a página foi aberta. Nada foi restaurado."
     ),
     "settings.restore.backup_unusable": "O backup não pode ser usado: {problem}",
     "settings.restore.done": "As configurações anteriores estão de volta.",
@@ -1039,8 +1036,8 @@ PT_BR: dict[str, Entry] = {
         "arquivo de configuração."
     ),
     "settings.reading.semantic_help_local": (
-        "Nomes, tags, descrições e categorias (nunca o que há dentro dos arquivos) "
-        "viram dados de busca aqui, neste Mac; nada é enviado."
+        "Nomes, tags, descrições e categorias viram dados de busca aqui, neste Mac. O "
+        "conteúdo dos seus arquivos nunca é usado, e nada é enviado."
     ),
     "settings.save_all": "Salvar alterações",
     "settings.schedule.name": "Agendamento",
@@ -1051,16 +1048,14 @@ PT_BR: dict[str, Entry] = {
         other="Nada foi salvo: {count} configurações precisam de atenção.",
     ),
     "settings.discard": "Descartar",
-    "settings.unsaved_one": "Há alterações não salvas em uma seção.",
-    "settings.unsaved_other": "Há alterações não salvas em {count} seções.",
     "settings.changed_mark": "(alterada)",
     "settings.schedule.stale": (
-        "O agendamento mudou desde que esta página foi aberta (pelo `flib schedule` ou "
-        "por outra página). Nada foi salvo; a página agora mostra como ele está."
+        "O agendamento mudou desde que esta página foi aberta, pelo `flib schedule` ou "
+        "por outra página. Nada foi salvo. A página agora mostra como ele está."
     ),
     "settings.schedule.remove_failed_saved": (
-        "As configurações foram salvas, mas não foi possível remover o agendamento; "
-        "`flib schedule --remove` no Terminal diz por quê."
+        "As configurações foram salvas. Não foi possível remover o agendamento: `flib "
+        "schedule --remove` no Terminal diz por quê."
     ),
     "settings.not_saved_typed": (
         "Não salvo. Onde esta página e o arquivo agora diferem: uma mudança sua, ou uma "
@@ -1075,8 +1070,14 @@ PT_BR: dict[str, Entry] = {
         "a página para vê-lo."
     ),
     "settings.category.gone": "{name} (não está mais no arquivo)",
-    "settings.page_and_file": "esta página tinha {page}; o arquivo agora tem {file}",
+    "settings.page_and_file": ("esta página tinha {page}, o arquivo agora tem {file}"),
     "settings.category.needs_name_of": "Não salvo: a categoria {name} precisa de um nome.",
     "settings.provider.key_terminal": "`flib key set` guarda uma chave no Keychain.",
     "settings.schedule.time_help": "Usado só quando o flib roda todo dia.",
+    "settings.list.sentences": "{first} {rest}",
+    "settings.unsaved": Plural(
+        zero="Nenhuma alteração não salva",
+        one="{count} alteração não salva",
+        other="{count} alterações não salvas",
+    ),
 }

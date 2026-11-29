@@ -1389,7 +1389,7 @@ class _Handler(BaseHTTPRequestHandler):
                 )
             except views.BadRequest as exc:
                 raise _Reject(HTTPStatus.BAD_REQUEST) from exc
-            self._reply(code, body, _HTML)
+            self._reply(code, self._over(session, code, body, "settings"), _HTML)
             return
         if path in ACTION_PAGES:
             if session is None:
@@ -1518,10 +1518,12 @@ class _Handler(BaseHTTPRequestHandler):
                 code, body = review.accept_page(
                     ui.config, session.csrf, query, secret=session.secret
                 )
+                body = self._over(session, code, body, "review")
             elif path == suggested.ROUTE:
                 code, body = suggested.confirm_page(
                     ui.config, ui.config_path, session.csrf, query, secret=session.secret
                 )
+                body = self._over(session, code, body, "review")
             else:
                 known = frozenset({"n"}) if path == "/review" else frozenset({"run", "file", "n"})
                 key = views.one_choice(views.query_params(query, known), "n")
@@ -1538,9 +1540,12 @@ class _Handler(BaseHTTPRequestHandler):
                         pictures=ui.thumbnails,
                     )
                 else:
+                    origin = self._origin()
                     code, body = review.undo_page(
-                        ui.config, session.csrf, query, outcome, gone=gone, origin=self._origin()
+                        ui.config, session.csrf, query, outcome, gone=gone, origin=origin
                     )
+                    if key is None:  # the confirmation, not what an undo did
+                        body = self._over(session, code, body, origin)
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         self._reply(code, body, _HTML)
@@ -1582,6 +1587,40 @@ class _Handler(BaseHTTPRequestHandler):
         # ``no-store`` like every reply: the browser never keeps a picture of a file on
         # its disk, where flib could not remove it (the cache on the server is enough).
         self._reply(HTTPStatus.OK, data, _PNG)
+
+    def _over(self, session: Session, code: int, body: bytes, origin: str) -> bytes:
+        """A confirmation (200) drawn over the page it came from (``markup.over``).
+        ``origin`` is one of a fixed list (Review, Activity, Settings: the one the
+        confirmation belongs to, or for Undo the referring page the undo redirect also
+        uses), never a value from the request. The page underneath is built with an
+        empty CSRF token: no form in it could be posted, even outside ``inert``."""
+        if code != HTTPStatus.OK:
+            return body
+        ui = self.server.ui
+        behind: bytes | None = None
+        shown = 0
+        try:
+            if origin == "review":
+                shown, behind = review.review_page(
+                    ui.config,
+                    "",
+                    None,
+                    gone=False,
+                    secret=session.secret,
+                    config_path=ui.config_path,
+                    pictures=ui.thumbnails,
+                )
+            elif origin == "activity":
+                shown, behind = views.activity_page(ui.config, "", "")
+            elif origin == "settings":
+                shown, behind = settings.settings_page(
+                    ui.config_path, "", None, gone=False, running=ui.config
+                )
+        except (views.BadRequest, views.Unreadable, OSError, sqlite3.Error):
+            behind = None  # the confirmation alone: it says all it needs to
+        if shown != HTTPStatus.OK:
+            behind = None  # nor over a page that could not be shown as it is
+        return markup.over(body, behind)
 
     def _origin(self) -> str:
         """The page a link to Undo was followed from, by the path of the referrer this

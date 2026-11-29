@@ -23,7 +23,7 @@
   <section class="empty" id="empty" hidden>
     <img src="/static/icon.png" alt="" width="48" height="48">
     <div class="empty-body">
-      <h2>{{t:empty.title}}</h2>
+      <h2>{{t:empty.title.status}}</h2>
       <p class="empty-line">{{t:empty.line.status}}</p>
       <p>{{t:empty.run}}</p>
       <pre class="cmd"><code>{{t:empty.command}}</code></pre>
@@ -31,17 +31,16 @@
     </div>
   </section>
   <section class="cards" id="cards" hidden>
-    <article class="card lead-card">
+    <article class="card lead-card" id="review-card">
       <h2>{{t:status.review}}</h2>
       <p class="number" id="review-total">0</p>
       <p class="note" id="review-note"></p>
       <ul class="groups" id="review-groups"></ul>
       <p class="foot" id="review-go" hidden><a href="/review">{{t:status.go_review}}</a></p>
     </article>
-    <article class="card lead-card">
+    <article class="card lead-card" id="due-card">
       <h2>{{t:status.due}}</h2>
       <p class="number" id="due-total">0</p>
-      <p class="badges"><span class="badge danger" id="due-overdue" hidden></span></p>
       <p class="note" id="due-note"></p>
       <p class="foot"><a href="/due">{{t:status.go_due}}</a></p>
     </article>

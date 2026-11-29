@@ -380,7 +380,9 @@ def confirm_page(running: Config, path: Path | None, csrf: str, query: str, *, s
 def _exact(verdict: Proposal) -> Markup:
     """The category's name exactly as it is written in the file, always in view: what
     the AI wrote is what the person agrees to add, character for character."""
-    exact = el("code", verdict.name, class_="name")
+    # its own row, exact, in the body font: a neutral chip (a name the AI wrote is
+    # added only when it is plain letters, digits and a few signs)
+    exact = el("span", verdict.name, class_="chip-name")
     return el("dl", el("dt", t("review.new.fact.name")), el("dd", exact), class_="facts")
 
 

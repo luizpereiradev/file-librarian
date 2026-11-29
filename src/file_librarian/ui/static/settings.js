@@ -19,6 +19,7 @@
 (function () {
   const form = document.getElementById("settings");
   const state = document.getElementById("save-state");
+  const said = document.getElementById("save-said"); // the live region, never hidden
   if (!form || !state) return;
   const bar = form.querySelector(".save-bar");
   // After a refused Save the fields hold what was typed, not the file's values: the
@@ -53,12 +54,12 @@
 
   // The words come from the page (the catalogue, in its language), as data attributes.
   function say(count) {
-    if (count === 0) {
-      state.textContent = state.dataset.clean;
-      return;
-    }
-    const words = count === 1 ? state.dataset.dirtyOne : state.dataset.dirtyOther;
-    state.textContent = words.replace("{count}", String(count));
+    const words =
+      count === 0
+        ? state.dataset.clean
+        : (count === 1 ? state.dataset.dirtyOne : state.dataset.dirtyOther).replace("{count}", String(count));
+    state.textContent = words;
+    if (said && said.textContent !== words) said.textContent = words;
   }
 
   // A mark beside each changed section in the section list, with words for a screen
@@ -88,13 +89,15 @@
 
   function update() {
     const keys = new Set();
+    const names = new Set(); // how many changes: a field, or a group of radios, once
     for (const e of fields()) {
       if (!changed(e)) continue;
+      names.add(e.name);
       const section = e.closest("section.settings");
       if (section && section.id.startsWith("s-")) keys.add(section.id.slice(2));
     }
-    dirty = keys.size > 0;
-    say(keys.size);
+    dirty = names.size > 0;
+    say(names.size);
     mark(keys);
     bar.classList.toggle("is-dirty", dirty);
     bar.classList.toggle("is-clean", !dirty);
