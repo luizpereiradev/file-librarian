@@ -1,6 +1,6 @@
 [project]
 name = "file-librarian"
-version = "0.1.0"
+version = "0.1.0rc2"
 description = "Keeps your Downloads folder organized: an AI names, files and describes each new file; deterministic code does the moving."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,7 +48,7 @@ Issues = "https://github.com/luizpereiradev/file-librarian/issues"
 Changelog = "https://github.com/luizpereiradev/file-librarian/blob/main/CHANGELOG.md"
 
 [project.scripts]
-flib = "file_librarian.cli:main"
+flib = "file_librarian._entry:main"
 
 [dependency-groups]
 dev = [

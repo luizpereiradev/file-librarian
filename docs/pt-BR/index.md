@@ -61,18 +61,22 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
 
 ## Instalação { #install }
 
-macOS (versão atual) e [uv](https://docs.astral.sh/uv/) 0.13 ou mais recente
-(`brew install uv`). Depois:
+No macOS (versão atual), com o [Homebrew](https://brew.sh):
 
 ```sh
-git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librarian
-./scripts/install.sh
+brew install luizpereiradev/tap/flib
 flib init
+flib simulate
 ```
 
 O `flib init` faz algumas perguntas, testa o flib em *cópias* dos seus
-downloads recentes e oferece a execução diária. [Primeiros passos](getting-started.md)
-explica cada etapa.
+downloads recentes e oferece a execução diária. Depois, o `flib simulate`
+mostra o que ele faria com a sua pasta de verdade, sem mover nada (ele
+classifica de verdade: trechos dos arquivos vão para o seu provedor, ao custo
+de uma execução).
+[Primeiros passos](getting-started.md) explica cada etapa, e também a
+instalação [a partir do código-fonte](getting-started.md#from-source)
+(`git clone` e `./scripts/install.sh`).
 
 ## O que sai do seu Mac { #what-leaves-your-mac }
 

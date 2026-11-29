@@ -39,7 +39,7 @@ def test_schedule_installs_a_daily_agent(config_file: Path, fake_launchd: Path) 
     assert data["StartCalendarInterval"] == {"Hour": 9, "Minute": 5}
     interpreter = scheduler.dedicated_interpreter()
     assert data["ProgramArguments"] == [
-        str(interpreter), "-m", "file_librarian", "run", "--trigger", "schedule"
+        str(interpreter), "-I", "-m", "file_librarian", "run", "--trigger", "schedule"
     ]  # fmt: skip
     # flib's own copy of the interpreter: a real file, not the shared one or a link to it.
     assert interpreter.name == "flib-python" and not interpreter.is_symlink()
@@ -189,7 +189,7 @@ def test_access_instructions_name_the_dedicated_interpreter(
     finally:
         downloads.chmod(0o755)
     assert str(scheduler.dedicated_interpreter()) in result.stderr
-    assert "covers flib only" in result.stderr
+    assert "any program running as you" in result.stderr
     assert os.path.realpath(sys.executable) not in result.stderr
 
 

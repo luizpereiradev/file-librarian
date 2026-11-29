@@ -90,9 +90,12 @@ O `flib mcp` diz qual modo está ativo quando começa (no log do cliente), e o
 
 ## 1. Ative { #1-enable-it }
 
-O servidor MCP é opcional, porque o SDK dele adiciona 16 pacotes de que o
-resto do flib não precisa. Responda sim quando o `./scripts/install.sh`
-perguntar, ou rode-o de novo com a opção:
+Instalado pelo Homebrew (`brew install luizpereiradev/tap/flib`), o flib já
+o inclui: vá para o passo 2.
+
+A partir do código-fonte ele é opcional, porque o SDK dele adiciona 16
+pacotes de que o resto do flib não precisa. Responda sim quando o
+`./scripts/install.sh` perguntar, ou rode-o de novo com a opção:
 
 ```sh
 ./scripts/install.sh --with-mcp
@@ -104,15 +107,21 @@ As atualizações seguintes o mantêm; `--without-mcp` o remove. Sem ele, o
 ## 2. Adicione ao Claude Code { #2-add-it-to-claude-code }
 
 ```sh
-claude mcp add --scope user file-librarian -- ~/.local/bin/flib mcp
+claude mcp add --scope user file-librarian -- "$(command -v flib)" mcp
 ```
+
+O `command -v flib` dá o caminho completo do `flib` que você roda:
+`/opt/homebrew/bin/flib` com o Homebrew, `~/.local/bin/flib` a partir do
+código-fonte.
 
 ## Ou ao Claude Desktop { #or-to-claude-desktop }
 
 Adicione isto a
 `~/Library/Application Support/Claude/claude_desktop_config.json` e reinicie
 o app. O Desktop não expande `~` nem lê o `PATH` do seu shell, então informe
-o caminho absoluto que o `./scripts/install.sh` mostrou:
+o caminho absoluto que o `command -v flib` mostra (`/opt/homebrew/bin/flib`
+com o Homebrew; a partir do código-fonte, o que o `./scripts/install.sh`
+mostrou):
 
 ```json
 {

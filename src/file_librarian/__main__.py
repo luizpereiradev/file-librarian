@@ -1,3 +1,3 @@
-from file_librarian.cli import main
+from file_librarian._entry import main
 
 main()

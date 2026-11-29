@@ -82,7 +82,10 @@ is in progress.
 
 ## 1. Enable it
 
-The MCP server is optional, because its SDK adds 16 packages that the rest of
+Installed with Homebrew (`brew install luizpereiradev/tap/flib`), flib
+includes it: go to step 2.
+
+From source it is optional, because its SDK adds 16 packages that the rest of
 flib does not need. Answer yes when `./scripts/install.sh` asks, or run it
 again with the flag:
 
@@ -96,15 +99,19 @@ says how to enable it.
 ## 2. Add it to Claude Code
 
 ```sh
-claude mcp add --scope user file-librarian -- ~/.local/bin/flib mcp
+claude mcp add --scope user file-librarian -- "$(command -v flib)" mcp
 ```
+
+`command -v flib` gives the full path of the `flib` you run:
+`/opt/homebrew/bin/flib` with Homebrew, `~/.local/bin/flib` from source.
 
 ## Or to Claude Desktop
 
 Add this to
 `~/Library/Application Support/Claude/claude_desktop_config.json` and restart
 it. Desktop does not expand `~` or read your shell's `PATH`, so give the
-absolute path that `./scripts/install.sh` printed:
+absolute path that `command -v flib` prints (`/opt/homebrew/bin/flib` with
+Homebrew; from source, the one `./scripts/install.sh` printed):
 
 ```json
 {
