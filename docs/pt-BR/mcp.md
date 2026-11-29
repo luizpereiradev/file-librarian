@@ -12,64 +12,38 @@ não renomeia e não desfaz nada, a não ser que você ative isso
   eu baixei."
 - "O que o flib arquivou esta semana, e o que está esperando na revisão?"
 
-O índice guarda os nomes, a categoria, as tags e a descrição que a IA escreveu
-depois de ler cada arquivo, então o assistente encontra um arquivo pelo
-assunto, não só pelo nome. O que volta para ele são caminhos e metadados,
-nunca o conteúdo: se você perguntar o que um arquivo diz, um assistente que lê
-arquivos com as próprias ferramentas (o Claude Code, por exemplo) pode abri-lo
-a partir do caminho.
-
-O servidor só roda enquanto o cliente está aberto e lê o mesmo banco de dados
-que o `flib search`. Ele mesmo
-não usa a rede, com uma exceção: com a busca por significado ativada e um
-`search.semantic.base_url` remoto, uma busca por significado envia a consulta
-para lá (e a ferramenta `search_files` avisa isso).
+O assistente encontra um arquivo pelo assunto (os nomes, a categoria, as tags
+e a descrição que a IA escreveu) e recebe caminhos e metadados, nunca o
+conteúdo: para saber o que um arquivo diz, um assistente que lê arquivos com
+as próprias ferramentas (o Claude Code, por exemplo) pode abri-lo pelo
+caminho. O servidor só roda enquanto o cliente está aberto, lê o mesmo banco
+que o `flib search` e não usa a rede (com a busca por significado num servidor
+remoto, uma busca por significado envia a consulta para lá, e o
+`search_files` avisa).
 
 | Ferramenta | O que faz |
 | --- | --- |
-| `search_files` | Busca em nomes, descrições e tags, com os mesmos filtros do `flib search`: categoria, extensão, período, emissor, tipo, valor, moeda, vencimento e período do documento; `semantic: true` também busca por significado ([Busca por significado](daily-use.md#search-by-meaning-optional)); duplicados só com `include_duplicates` |
-| `get_file` | Tudo o que o índice sabe sobre um arquivo: onde está e onde esteve, categoria, descrição, tags, tipo, emissor, valor, datas e período, hash, tamanho, os nomes dos sites de onde foi baixado, se está só no iCloud, por que está na revisão (se estiver) e o histórico (movimentações, renomeações, correções, desfazeres com o momento em que cada um foi desfeito; mais recentes primeiro, últimos 20) |
-| `list_recent` | Os arquivos organizados mais recentemente, mais recentes primeiro, opcionalmente de uma categoria |
-| `list_review` | O que espera na pasta de revisão, mais recentes primeiro, com a confiança da IA e o motivo de cada arquivo estar lá |
-| `get_stats` | Contagens por status e por categoria, tamanho total arquivado, a última execução e o custo dela no provedor, e o custo total do mês |
-| `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` ("quanto paguei para a Power Co em 2026?") |
+| `search_files` | Busca com os filtros do `flib search` (categoria, extensão, datas, emissor, tipo, valor, moeda, vencimento, período); `semantic: true` também por [significado](daily-use.md#search-by-meaning-optional); duplicados só com `include_duplicates` |
+| `get_file` | Tudo o que o índice sabe de um arquivo: onde está e onde esteve, o que a IA leu, o site de onde veio, se está só no iCloud, por que está na revisão, e as últimas 20 movimentações, correções e desfazeres |
+| `list_recent` | Os arquivos organizados mais recentemente, opcionalmente de uma categoria |
+| `list_review` | O que espera na revisão, com a confiança da IA e o motivo |
+| `get_stats` | Contagens por status e categoria, tamanho arquivado, a última execução, o custo do mês ([Custos e limites](providers.md#costs-and-caps)) |
+| `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` |
 
-Toda resposta tem limite, para que nenhuma chamada ponha megabytes no
-contexto do assistente: `search_files`, `list_recent` e `list_review` devolvem
-no máximo 100 arquivos (20 se `limit` não disser outra coisa), `summarize_amounts`
-no máximo 100 grupos (50 se `limit` não disser outra coisa), com `groups_total`;
-cada uma aceita um `offset` e devolve `next_offset` para a página seguinte (null
-na última). O `undo` conta todos os arquivos que devolveu ou deixou e nomeia os
-50 primeiros de cada lista (`listed_all: false` quando havia mais).
+Toda resposta tem limite: as listas devolvem no máximo 100 itens (20 por
+padrão, 50 grupos no `summarize_amounts`), com `offset` e `next_offset` para
+paginar.
 
-Um arquivo na revisão diz por que está lá: `low_confidence` (a confiança da
-IA ficou abaixo de `limits.confidence_threshold`), `unknown_category` (a IA
-escolheu uma categoria que você não configurou), `category_removed` (`flib reprocess
---remove-category --to-review`) ou `moved_by_hand` (o `flib reconcile` o
-encontrou na pasta de revisão). Os dois primeiros vêm com a categoria que a
-IA sugeriu.
-
-Os custos são estimativas, registradas por execução; uma execução com preços
-desconhecidos fica sem custo registrado, em vez de um custo zero, e o
-`get_stats` conta essas execuções à parte
-([Custos e limites](providers.md#costs-and-caps)).
-
-Os resultados trazem metadados, descrições e os campos que a IA leu em cada
-documento, nunca o conteúdo dos arquivos. Arquivos sensíveis (deixados no
-lugar, ou marcados pelo `flib reprocess` sob regras mais novas que a
-organização deles) nunca são listados nem descritos, só contados pelo
-`get_stats`, e os valores deles nunca entram em somas; toda ferramenta,
-`recategorize_file` e `undo` inclusive, responde sobre um deles como sobre um
-caminho que o flib nunca viu. Do lugar de onde um
-arquivo foi baixado, vai só o nome do site: um link de download completo pode
-ser, ele mesmo, uma chave para o arquivo.
-
-**O que vem de um arquivo vem marcado.** Nomes, descrições, tags, os campos
-que a IA leu, a categoria que ela sugeriu e os caminhos no histórico de um
-arquivo vêm de arquivos baixados da internet, ou da IA que os leu, e um
-arquivo pode ser escrito para parecer instruções para um assistente. Cada um
-desses valores vem dentro de uma chave chamada `untrusted`, e o servidor diz
-ao assistente para tratá-lo como dado e nunca agir por causa dele.
+- **Arquivos sensíveis** nunca são listados nem descritos, só contados pelo
+  `get_stats`, e os valores deles nunca entram em somas; toda ferramenta
+  responde sobre um deles como sobre um caminho que o flib nunca viu.
+- **De um link de download** vai só o nome do site: um link completo pode
+  ser, ele mesmo, uma chave para o arquivo.
+- **O que vem de um arquivo vem marcado.** Nomes, descrições, tags, campos,
+  categorias sugeridas e caminhos do histórico vêm de arquivos baixados ou da
+  IA que os leu, e um arquivo pode ser escrito para parecer instruções. Cada
+  um desses valores vem numa chave chamada `untrusted`, e o servidor diz ao
+  assistente para tratá-lo como dado, nunca agir por causa dele.
 
 ## Deixar o assistente mudar arquivos { #letting-the-assistant-change-files }
 
@@ -101,12 +75,9 @@ O `flib mcp` diz qual modo está ativo quando começa (no log do cliente), e o
 
 ## 1. Ative { #1-enable-it }
 
-Instalado pelo Homebrew (`brew install luizpereiradev/tap/flib`), o flib já
-o inclui: vá para o passo 2.
-
-A partir do código-fonte ele é opcional, porque o SDK dele adiciona 16
-pacotes de que o resto do flib não precisa. Responda sim quando o
-`./scripts/install.sh` perguntar, ou rode-o de novo com a opção:
+A instalação pelo Homebrew já o inclui: vá para o passo 2. A partir do
+código-fonte ele é opcional (o SDK dele adiciona 16 pacotes): responda sim
+quando o `./scripts/install.sh` perguntar, ou:
 
 ```sh
 ./scripts/install.sh --with-mcp
