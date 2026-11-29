@@ -16,7 +16,7 @@ property stateVersion : @VERSION@
 property staleSeconds : @STALE@
 property nudgeSeconds : 1
 -- Globals, not properties: an applet would try to save changed properties into itself.
-global statusItem, theMenu, lineItem, nextItem, reviewItem, dueItem, organizeItem
+global statusItem, theMenu, lineItem, nextItem, reviewItem, organizeItem
 global lastStamp, tasks, lastRefresh, pendingRefresh
 
 on stateDir()
@@ -80,8 +80,6 @@ on setUp()
 	my addItem(@TITLE_STATUS@, "openStatus:")
 	set reviewItem to my addItem(@TITLE_REVIEW@, "openReview:")
 	reviewItem's setHidden:true
-	set dueItem to my addItem(@TITLE_DUE@, "openDue:")
-	dueItem's setHidden:true
 	theMenu's addItem:(ca's NSMenuItem's separatorItem())
 	set organizeItem to my addItem(@TITLE_ORGANIZE@, "organize:")
 	my addItem(@TITLE_SETTINGS@, "openSettings:")
@@ -159,7 +157,8 @@ end refresh
 
 -- state.json, checked: plain ASCII in the one flat form flib writes (FORM), no key
 -- twice, known keys only, version 1, each value of the right kind and size; anything
--- else gives the defaults. Returns a dictionary with every key.
+-- else gives the defaults. Returns a dictionary with every key it uses ("due", which an
+-- earlier flib wrote, is known but never read).
 on readState(statePath)
 	set ca to current application
 	set clean to ca's NSMutableDictionary's dictionary()
@@ -169,7 +168,6 @@ on readState(statePath)
 	clean's setObject:"" forKey:"next"
 	clean's setObject:0 forKey:"count"
 	clean's setObject:0 forKey:"review"
-	clean's setObject:0 forKey:"due"
 	clean's setObject:false forKey:"running"
 	set fm to ca's NSFileManager's defaultManager()
 	set attrs to fm's attributesOfItemAtPath:statePath |error|:(missing value)
@@ -205,7 +203,7 @@ on readState(statePath)
 	if l is not missing value and l is not "" then clean's setObject:l forKey:"line"
 	set n to my textValue(parsed's objectForKey:"next")
 	if n is not missing value then clean's setObject:n forKey:"next"
-	repeat with k in {"count", "review", "due"}
+	repeat with k in {"count", "review"}
 		set c to my countValue(parsed's objectForKey:(contents of k))
 		if c is not missing value then clean's setObject:c forKey:(contents of k)
 	end repeat
@@ -287,9 +285,6 @@ on show(clean)
 	set r to (clean's objectForKey:"review") as integer
 	reviewItem's setTitle:(@TITLE_REVIEW@ & " (" & r & ")")
 	reviewItem's setHidden:(r is 0)
-	set d to (clean's objectForKey:"due") as integer
-	dueItem's setTitle:(@TITLE_DUE@ & " (" & d & ")")
-	dueItem's setHidden:(d is 0)
 	-- Organize now is never greyed out: flib checks for a run going on itself, and it is
 	-- the one click that heals a state left by a run that was killed.
 end show

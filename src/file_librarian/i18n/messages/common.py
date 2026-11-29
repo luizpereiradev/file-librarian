@@ -11,7 +11,6 @@ EN: dict[str, Entry] = {
     "nav.review": "Review",
     "nav.search": "Search",
     "nav.activity": "Activity",
-    "nav.due": "Due",
     "nav.settings": "Settings",
     "frame.skip": "Skip to content",
     "frame.end_session": "End session",
@@ -80,14 +79,12 @@ EN: dict[str, Entry] = {
     "empty.line.review": "Files flib is unsure about will wait here for you.",
     "empty.line.search": "After the first run, every filed file can be found here.",
     "empty.line.activity": "Each run will be listed here, with what it moved.",
-    "empty.line.due": "Bills and other documents with a due date will appear here.",
     "empty.run": "To start, run flib once in Terminal:",
     "frame.from_terminal": "From Terminal",
     "empty.title.status": "Nothing to show yet",
     "empty.title.review": "No files to review",
     "empty.title.search": "Nothing to search yet",
     "empty.title.activity": "No runs yet",
-    "empty.title.due": "No bills yet",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -96,7 +93,6 @@ PT_BR: dict[str, Entry] = {
     "nav.review": "Revisão",
     "nav.search": "Busca",
     "nav.activity": "Atividade",
-    "nav.due": "Vencimentos",
     "nav.settings": "Configurações",
     "frame.skip": "Pular para o conteúdo",
     "frame.end_session": "Encerrar sessão",
@@ -171,12 +167,10 @@ PT_BR: dict[str, Entry] = {
         "Depois da primeira execução, todo arquivo organizado pode ser encontrado aqui."
     ),
     "empty.line.activity": "Cada execução vai aparecer aqui, com o que ela moveu.",
-    "empty.line.due": "Contas e outros documentos com vencimento vão aparecer aqui.",
     "empty.run": "Para começar, rode o flib uma vez no Terminal:",
     "frame.from_terminal": "Pelo Terminal",
     "empty.title.status": "Nada para mostrar ainda",
     "empty.title.review": "Nenhum arquivo para revisar",
     "empty.title.search": "Nada para buscar ainda",
     "empty.title.activity": "Nenhuma execução ainda",
-    "empty.title.due": "Nenhuma conta ainda",
 }

@@ -437,6 +437,8 @@ def _configuration(
     section.lines.append("valid: yes")
     for option, milestone in inactive_options_set(config):
         section.lines.append(f"inactive option set: {option} (planned for {milestone})")
+    for option in config.retired_options:
+        section.lines.append(f"retired option set: {option} (no longer does anything)")
     for i, entry in enumerate(config.inputs, start=1):
         section.lines.append(f"input-{i}: {_folder_state(entry.path)}")
         if entry.has_rules:

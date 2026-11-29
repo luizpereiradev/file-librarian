@@ -141,24 +141,23 @@ flib menu            # put flib in the menu bar; it starts at login
 flib menu --remove   # take it away
 ```
 
-![The five poses in a light and a dark menu bar: busy, due, trouble,
-attention, asleep](images/menu-bar.png)
+![The four poses in a light and a dark menu bar: busy, trouble, attention,
+asleep](images/menu-bar.png)
 
 The cat from flib's icon sits in the menu bar, in the pose that says what
-needs you: carrying a sheet while a run is going on, a paw raised when a
-document is due soon or overdue, ruffled when flib cannot run (no key, no
-access to a folder, an index it cannot read), sitting and looking at you when
-files wait in review or failed, curled up asleep when nothing is pending. A
-small number next to it counts what the pose is about. It follows the menu
+needs you: carrying a sheet while a run is going on, ruffled when flib cannot
+run (no key, no access to a folder, an index it cannot read), sitting and
+looking at you when files wait in review or failed, curled up asleep when
+nothing is pending. A small number next to it counts what the pose is about. It follows the menu
 bar's light or dark look.
 
 ![The menu bar item with its menu open: the state line, the next run, Open
-flib, Review, Due, Organize now, Settings and Quit](assets/screenshots/en/menu.webp){ width="420" }
+flib, Review, Organize now, Settings and Quit](assets/screenshots/en/menu.webp){ width="420" }
 
 Its menu is short: a line saying how things are ("2 files to review, 1
 failed", "Organizing…", "Nothing pending"), when the next run is, **Open
-flib** (the interface's Status page), **Review (n)** and **Due (n)** when
-there is something there, **Organize now** (exactly what the daily run does;
+flib** (the interface's Status page), **Review (n)** when there is
+something there, **Organize now** (exactly what the daily run does;
 with a run going on, it says so and does nothing), **Settings…** and **Quit**.
 If a run is killed (a crash, a power cut), the menu says "The last run did
 not finish" after three hours, and sooner as soon as you open `flib status`,
@@ -168,7 +167,7 @@ when the interface is already open, it goes to that page in it.
 The menu shows counts only, never a file name: the menu bar is visible to
 anyone looking at your screen, and in screen sharing. The item only reads a
 small state file flib writes (when a run starts and ends, after a review,
-fix, undo or due change, and when the schedule changes) and runs nothing but
+fix or undo, and when the schedule changes) and runs nothing but
 flib itself, with fixed arguments. It is a tiny app built on your Mac by
 `flib menu` with tools that ship with macOS (`osacompile`), inside flib's own
 environment, like the notifier; nothing is downloaded and nothing needs

@@ -19,7 +19,8 @@ def test_the_cli_reference_is_up_to_date_in_both_languages() -> None:
 def test_every_visible_command_and_option_is_documented() -> None:
     found = docs_cli.commands()
     names = {c.name for c in found}
-    assert {"run", "search", "due", "ui", "menu", "undo", "fix"} <= names
+    assert {"run", "search", "ui", "menu", "undo", "fix"} <= names
+    assert "due" not in names  # a hidden stub: named under "Removed" instead
     assert "check-access" not in names  # hidden
     english = docs_cli.OUTPUT["en"].read_text(encoding="utf-8")
     for command in found:
@@ -32,11 +33,11 @@ def test_a_stale_translation_is_reported() -> None:
     found = docs_cli.commands()
     translations = docs_cli.load_translations()
     changed = {k: dict(v) for k, v in translations.items()}
-    changed["due"]["en"] = "An older help text."
+    changed["fix"]["en"] = "An older help text."
     del changed["search --kind"]
     changed["gone"] = {"en": "x", "pt": "y"}
     problems = docs_cli.problems(found, changed)
-    assert "'due': the English text changed since it was translated" in problems
+    assert "'fix': the English text changed since it was translated" in problems
     assert "'search --kind': no translation" in problems
     assert "'gone': no longer in the CLI" in problems
     assert docs_cli.problems(found, translations) == []

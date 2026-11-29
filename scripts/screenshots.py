@@ -34,7 +34,7 @@ OUT = REPO / "docs" / "assets" / "screenshots"
 WIDTH = 1440
 MAX_HEIGHT = 2000
 QUALITY = 80
-PAGES = ("status", "review", "search", "activity", "due", "settings")
+PAGES = ("status", "review", "search", "activity", "settings")
 IMAGES_IN = "[...document.images].every(i => i.complete)"
 # What the Search page searches for: files of several categories found by what they
 # are about (the same query as the terminal sample, scripts/docs_samples.py).
@@ -84,7 +84,6 @@ def menu_html(built: demo.Demo) -> str:
             ("sep", ""),
             ("item", t("menu.open_status").text()),
             ("item hot", f"{t('menu.review').text()} ({shown.review})"),
-            ("item", f"{t('menu.due').text()} ({shown.due})"),
             ("item", t("menu.organize").text()),
             ("sep", ""),
             ("item", t("menu.settings").text()),

@@ -90,28 +90,6 @@ def test_money_in_both_languages() -> None:
         assert views.money(0) == "sem custo" and views.money(None) == "custo não registrado"
 
 
-def test_due_in_portuguese(downloads: Path, cfg: Config) -> None:
-    fill(downloads, cfg, BILLS)
-    first = date.fromisoformat(soon(1))
-    with i18n.using(PT):
-        text = page(views.due_page(cfg, "tok", "within=7d"))
-    assert "<h1>Vencimentos</h1>" in text
-    assert f'datetime="{first.isoformat()}" class="date">{first:%d/%m/%Y}</time>' in text
-    assert "amanhã" in text and "em 3\u00a0dias" in text  # the number with its unit
-    assert 'data-label="Vencimento"' in text and "Marcar como pago" in text  # a bill
-    assert "R$ 1.234,56" in text and "US$ 12,34" in text
-    assert "Total em aberto" in text and "1 documento" in text
-
-
-@pytest.mark.parametrize(
-    ("days", "words"),
-    [(0, "hoje"), (1, "amanhã"), (-1, "ontem"), (2, "em 2 dias"), (-3, "há 3 dias")],
-)
-def test_due_days_in_words(days: int, words: str) -> None:
-    with i18n.using(PT):
-        assert views.relative(days).text() == words
-
-
 def test_review_in_portuguese(downloads: Path, cfg: Config) -> None:
     fill(downloads, cfg, REVIEW)
     with i18n.using(PT):
@@ -226,7 +204,7 @@ def test_search_errors_from_the_core_are_known(
 
 
 SAMPLES = {
-    # texts as flib's core writes them (search, activity, due, fix, undo, finder_tags)
+    # texts as flib's core writes them (search, activity, fix, undo, finder_tags)
     "1 file has no up-to-date embedding yet and may be found by words only; the next run "
     "or `flib search --reindex` embeds it": "1 arquivo ainda não tem",
     "3 files have no up-to-date embedding yet and may be found by words only; the next run "
@@ -252,10 +230,6 @@ SAMPLES = {
     "This file has no move to undo": "não tem movimentação",
     "no run has moved anything yet": "Nenhuma execução",
     "run 7 has nothing left to undo": "execução 7",
-    "This file is review; only organized or review files have a due": "têm vencimento",
-    "This file states no due date, so it is never listed as due": "não informa data",
-    "This file is already marked as done": "já está marcado",
-    "This file is not marked as done": "não está marcado",
     "no longer there (moved or deleted by hand)": "apagado à mão",
     "moved again since, by run 4 (undo that first)": "execução 4",
     "protected by macOS while the Mac is locked; unlock it and try again": "desbloqueie",

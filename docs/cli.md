@@ -18,12 +18,11 @@ Every command takes `--config PATH` (`-c`); without it, flib reads `$FLIB_CONFIG
 | [`flib undo`](#flib-undo) | Revert the last run, a given run, or a single file. |
 | [`flib status`](#flib-status) | Show what waits for you: files in review and why, failures, the last and next run. |
 | [`flib search`](#flib-search) | Find organized files by name, description or tags, and by category, period or type. |
-| [`flib due`](#flib-due) | List bills and other documents with a due date: overdue first, then the next 7 days. |
 | [`flib fix`](#flib-fix) | Correct a file's category or name; flib learns from it. `flib undo` reverts it. |
 | [`flib reconcile`](#flib-reconcile) | Update the index for files moved, renamed or deleted by hand. Moves nothing. |
 | [`flib reprocess`](#flib-reprocess) | Reclassify organized files after the rules change (categories, hints, names, model). |
 | [`flib schedule`](#flib-schedule) | Run flib every day at a fixed time, or as files arrive (launchd agents), and check it can work. |
-| [`flib ui`](#flib-ui) | Open the local interface in your browser: Status, Review, Search, Activity, Due and Settings. |
+| [`flib ui`](#flib-ui) | Open the local interface in your browser: Status, Review, Search, Activity and Settings. |
 | [`flib menu`](#flib-menu) | Show flib in the menu bar: the cat's pose says what needs you, and its menu opens `flib ui` on the right page. |
 | [`flib inspect`](#flib-inspect) | Show what flib reads from a file before any AI is involved: hash, size, download origin. |
 | [`flib mcp`](#flib-mcp) | Serve the library to AI assistants: a local MCP server over stdio. |
@@ -199,33 +198,9 @@ flib search [OPTIONS] [QUERY]
 More: [Daily use](daily-use.md#search).
 
 
-## flib due
-
-List bills and other documents with a due date: overdue first, then the next 7 days.
-
-Only due dates the AI read in a document count; nothing is guessed. By default the bills, invoices, statements and taxes (due.kinds) from 30 days ago to 7 days ahead that are not marked done (`flib fix PATH --done`), soonest first, with totals per currency. It only reads: no lock, and it works before the first run.
-
-```text
-flib due [OPTIONS]
-```
-
-| Option | Value | Default | Description |
-| --- | --- | --- | --- |
-| `--within` | text |  | How far ahead: 7d, 2w, 1m (days, weeks, calendar months). [default: 7d] |
-| `--overdue` | flag |  | Only what is past due, however long ago. |
-| `--all` | flag |  | Also documents marked done, and due dates on kinds outside due.kinds. |
-| `--issuer` | text |  | Only documents from this organisation (case, accents, Inc/Ltd... ignored). |
-| `--kind` | text, repeatable |  | Only this kind of document: bill, receipt, invoice, statement, contract, payslip, tax, ticket, policy, report, form, letter, manual, other. Repeat it or use commas. |
-| `--json` | flag |  | Print JSON for other programs. |
-
-More: [Daily use](daily-use.md#what-is-due).
-
-
 ## flib fix
 
 Correct a file's category or name; flib learns from it. `flib undo` reverts it.
-
---done marks a bill or other document with a due date as paid or done, so `flib due` leaves it out; --not-done opens it again. Both are journaled too: `flib undo` reverts them.
 
 ```text
 flib fix [OPTIONS] FILE
@@ -236,7 +211,6 @@ flib fix [OPTIONS] FILE
 | `FILE` |  |  | An organized file, by its current path. |
 | `--category` | text |  | The category it belongs to. |
 | `--name` | text |  | Its new file name; the extension is kept if left out. |
-| `--done / --not-done` | flag |  | Mark a document with a due date paid or done (it leaves `flib due`), or open again. |
 
 More: [Daily use](daily-use.md#teaching-it).
 
@@ -306,7 +280,7 @@ More: [Getting started](getting-started.md#run-it-every-day).
 
 ## flib ui
 
-Open the local interface in your browser: Status, Review, Search, Activity, Due and Settings.
+Open the local interface in your browser: Status, Review, Search, Activity and Settings.
 
 A server on loopback only, for this Mac, under a random .localhost name of its own, so other servers on the Mac never get its cookie. The browser gets a one-time token through a file only you can read (`--no-browser` prints a link that works once instead). It ends after `ui.idle_minutes` without use, with End session, or with Ctrl-C. A second `flib ui` while one runs says so and exits.
 
@@ -316,7 +290,7 @@ flib ui [OPTIONS]
 
 | Option | Value | Default | Description |
 | --- | --- | --- | --- |
-| `--open` | one of `status`, `review`, `search`, `activity`, `due`, `settings` | `status` | Page to open. |
+| `--open` | one of `status`, `review`, `search`, `activity`, `settings` | `status` | Page to open. |
 | `--no-browser` | flag |  | Print the link without opening a browser. |
 | `--port` | integer | `0` | Port on 127.0.0.1 and ::1 [default: a free one]. |
 
@@ -421,3 +395,8 @@ flib doctor [OPTIONS]
 | `--logs` | integer | `5` | How many recent run logs to include. |
 
 More: [Troubleshooting](troubleshooting.md#the-doctor-report).
+
+
+## Removed
+
+`flib due`, and `flib fix --done` / `--not-done` with it, were removed after 0.1.0-rc1: flib no longer tracks due dates or reminds you of them. Each one now only says so and exits with status 1. The due dates flib read are still shown and searchable: `flib search --due-before` / `--due-after`.

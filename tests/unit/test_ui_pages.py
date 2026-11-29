@@ -1,4 +1,4 @@
-"""``flib ui``'s read-only pages (#114): Activity, Search and Due.
+"""``flib ui``'s read-only pages (#114): Activity and Search.
 
 Each page is fetched from a real server on 127.0.0.1 (``loopback_network``),
 over a real index the fake provider filled. File names, descriptions and
@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from file_librarian import activity, catchup, due, i18n, pipeline
+from file_librarian import activity, catchup, i18n, pipeline
 from file_librarian.config import Config
 from file_librarian.db.store import RunRow, Store
 from file_librarian.extractors import origin
@@ -177,7 +177,7 @@ def opened(log: Path) -> list[list[str]]:
 # --- every page ------------------------------------------------------------------------
 
 
-PAGES = ["/activity", "/search", "/due"]
+PAGES = ["/activity", "/search"]
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -199,7 +199,6 @@ def test_an_empty_library_creates_nothing(empty: UiClient, cfg: Config, path: st
     titles = {
         "/activity": "No runs yet",
         "/search": "Nothing to search yet",
-        "/due": "No bills yet",
     }
     title = titles.get(path, "Nothing to show yet")
     assert f"<h2>{title}</h2>" in reply.text  # each page says its own
@@ -233,12 +232,13 @@ def test_each_page_is_escaped_and_has_no_inline_code(client: UiClient, path: str
 def test_the_navigation_links_the_pages_that_exist(client: UiClient) -> None:
     for path in ["/status", *PAGES]:
         page = client.get(path).text
-        for name in ("review", "search", "activity", "due", "settings"):
+        for name in ("review", "search", "activity", "settings"):
             assert f'href="/{name}"' in page, (path, name)
+        assert 'href="/due' not in page, path  # the Due page went with the list of what is due
         parser = _Collector()
         parser.feed(page)
         assert parser.disabled == [], path
-    assert 'aria-current="page"' in client.get("/due").text
+    assert 'aria-current="page"' in client.get("/activity").text
 
 
 def test_the_generated_navigation_matches_the_status_page() -> None:
@@ -252,7 +252,7 @@ def test_the_policy_requires_trusted_types() -> None:
     assert "require-trusted-types-for 'script'" in CSP
 
 
-@pytest.mark.parametrize("page", ["search", "activity", "due"])
+@pytest.mark.parametrize("page", ["search", "activity"])
 def test_flib_ui_can_open_each_page(serve: list[Ui], cfg: Config, page: str) -> None:
     ui = Ui(cfg, page=page, poll_seconds=0.01)
     ui.start()
@@ -457,78 +457,6 @@ def test_cells_that_look_like_formulas_are_quoted(value: str, cell: str) -> None
     assert views.cell(None) == ""
 
 
-# --- Due -------------------------------------------------------------------------------
-
-
-def test_due_lists_the_window_with_totals(client: UiClient) -> None:
-    text = client.get("/due").text
-    assert_safe(text)
-    for name in ("power.pdf", "water.pdf"):
-        assert name in text
-    assert "overdue" in text and "tomorrow" in text
-    assert "USD 170.50" in text  # the three bills; the receipt is not a kind `flib due` lists
-    assert "refund.pdf" not in text
-    assert '<a href="/due?within=7d" aria-current="true">7 days' in text
-    assert '<nav class="segmented" aria-label="Due within:">' in text
-    assert "Total open" in text and "<tfoot>" in text  # the totals under Amount
-
-
-def test_due_shows_review_and_documents_without_an_amount(client: UiClient) -> None:
-    text = client.get("/due").text
-    assert "unsure.pdf" in text and "in review" in text
-    assert "1 document states no amount. It is not counted." in text
-
-
-def test_due_choices_go_in_the_address(client: UiClient) -> None:
-    assert "power.pdf" not in client.get("/due?overdue=1").text
-    assert "water.pdf" in client.get("/due?overdue=1").text
-    assert client.get("/due?within=1m&all=1").status == 200
-    shown = client.get("/due?within=1m&all=1").text  # the toggle, on
-    assert re.search(r'<a href="/due\?within=1m" class="toggle" aria-current="true">', shown)
-
-
-@pytest.mark.parametrize(
-    "query",
-    ["within=9y", "within=7d&within=2w", "overdue=yes", "all=0", "overdue=1&within=7d", "a=1&" * 9],
-)
-def test_due_refuses_choices_it_does_not_offer(client: UiClient, query: str) -> None:
-    assert client.get(f"/due?{query}").status == 400
-
-
-def test_due_says_what_is_done_or_missing(client: UiClient, cfg: Config) -> None:
-    with Store.open(cfg.database) as store:
-        row = store.file_by_id(file_id(cfg, "water.pdf"))
-        due.settle(store, row.current_path, done=True)
-        moved = store.file_by_id(file_id(cfg, "power.pdf")).current_path
-    moved.unlink()
-    text = client.get("/due").text
-    assert "1 document marked done or of another kind not shown." in text
-    assert "missing: moved by hand?" in text
-    assert "done" in client.get("/due?all=1&within=7d").text
-
-
-def test_due_on_an_index_it_cannot_read(client: UiClient, cfg: Config) -> None:
-    with sqlite3.connect(cfg.database) as conn:
-        conn.execute("PRAGMA user_version = 999")
-    reply = client.get("/due")
-    assert reply.status == 503
-    assert "newer than this flib" in reply.text
-
-
-def test_due_never_shows_a_database_error(
-    monkeypatch: pytest.MonkeyPatch, client: UiClient, cfg: Config
-) -> None:
-    def broken(config: Config, query: due.Query) -> None:
-        cause = sqlite3.OperationalError("disk I/O error at /cause/path")
-        raise due.DueError(f"cannot read the index: {cause}") from cause
-
-    monkeypatch.setattr(due, "find", broken)
-    reply = client.get("/due")
-    assert reply.status == 503
-    assert "/cause/path" not in reply.text and "disk I/O" not in reply.text
-    assert "Cannot read the index</strong></p>" in reply.text
-
-
 # --- Activity --------------------------------------------------------------------------
 
 
@@ -625,12 +553,6 @@ def test_no_log_says_nothing_about_the_unlock(cfg: Config) -> None:
 def test_the_unlock_in_words(unlock: activity.Unlock, text: str | None) -> None:
     said = views._unlock(unlock)
     assert said == text if text is None else text in (said or "")
-
-
-def test_activity_counts_documents_marked_done(filled: int, cfg: Config, serve: list[Ui]) -> None:
-    with Store.open(cfg.database) as store:
-        due.settle(store, store.file_by_id(file_id(cfg, "water.pdf")).current_path, done=True)
-    assert "1 document marked done or open again." in start(serve, cfg).get("/activity").text
 
 
 def test_activity_windows(client: UiClient) -> None:
@@ -901,8 +823,6 @@ def form_fields(page: str, route: str, ident: int) -> dict[str, str]:
     ("page", "name", "address"),
     [
         ("search", "power.pdf", rf"/search\?r={KEPT}&n={KEPT}"),
-        ("/due?within=2w&all=1", "power.pdf", rf"/due\?within=2w&all=1&n={KEPT}"),
-        ("/due?overdue=1", "water.pdf", rf"/due\?overdue=1&n={KEPT}"),
         ("/review", "unsure.pdf", rf"/review\?n={KEPT}"),
     ],
 )
@@ -968,14 +888,11 @@ def test_a_refusal_is_kept_for_its_session_only(
         {"back": "search", "r": "../../../x"},
         {"back": "search", "r": "A" * 16 + "/x"},
         {"back": "search", "r": "A" * 15},
-        {"back": "search", "within": "7d"},
-        {"back": "due", "within": "9y"},
-        {"back": "due", "overdue": "1", "within": "7d"},
-        {"back": "due", "r": "A" * 16},
-        {"back": "review", "within": "7d"},
+        # what an Open form on the Due page of an earlier flib held: no page now
+        {"back": "due"},
+        {"back": "due", "within": "7d"},
         {"back": "review", "r": "A" * 16},
         {"r": "A" * 16},
-        {"within": "7d"},
     ],
 )
 @pytest.mark.parametrize("route", ["/files/open", "/files/reveal"])
@@ -997,7 +914,7 @@ def test_two_pages_to_go_back_to_are_refused(
     client: UiClient, cfg: Config, fake_browser: Path
 ) -> None:
     body = urlencode(
-        {"csrf": client.csrf("/search"), "id": "9999", "back": ["search", "due"]}, doseq=True
+        {"csrf": client.csrf("/search"), "id": "9999", "back": ["search", "review"]}, doseq=True
     )
     sent = HTML | {
         "Origin": client.origin,
@@ -1013,7 +930,7 @@ def test_a_successful_open_stays_on_the_page(
     """Asked: 204 and no body, for a browser too, so it stays where it was and adds
     nothing to its history (#127 checked it in a real browser)."""
     fields = {"csrf": client.csrf("/search"), "id": str(file_id(cfg, "power.pdf"))}
-    reply = client.post_form("/files/open", fields | {"back": "due", "within": "7d"}, HTML)
+    reply = client.post_form("/files/open", fields | {"back": "review"}, HTML)
     assert reply.status == 204 and reply.body == b"" and "Location" not in reply.headers
     assert opened(fake_browser) == [["--", str(library(downloads) / "Finance" / "power.pdf")]]
 
@@ -1058,7 +975,7 @@ def test_esc_escapes_once() -> None:
 
 
 def test_the_layout_fills_its_slots_in_one_pass() -> None:
-    page = markup.layout("{{csrf}}", "due", markup.esc("{{csrf}} {{main}}"), "TOKEN").decode()
+    page = markup.layout("{{csrf}}", "search", markup.esc("{{csrf}} {{main}}"), "TOKEN").decode()
     assert page.count("TOKEN") == 2  # End session: in the bar, and in the phone's menu
     assert "<title>{{csrf}} · file-librarian</title>" in page
     assert "{{csrf}} {{main}}" in page
@@ -1209,8 +1126,6 @@ def test_the_export_is_not_cut_at_the_pages_limit(
     [
         "/activity?evil=%3Cscript%3E",
         "/activity?days=7&x=",
-        "/due?issuer=Power+Co",
-        "/due?within=7d&x=1",
         "/search?anything",
     ],
 )
@@ -1294,20 +1209,11 @@ def test_an_operation_on_a_file_now_sensitive_is_not_named(filled: int, cfg: Con
 
 def test_every_open_and_reveal_form_carries_the_csrf_token(client: UiClient) -> None:
     token = client.csrf("/search")
-    for text in (search(client, q="power").text, client.get("/due").text):
+    for text in (search(client, q="power").text, client.get("/review").text):
         forms = re.findall(r'<form method="post" action="/files/[a-z]+"[^>]*>(.*?)</form>', text)
         assert forms
         for form in forms:
             assert f'<input type="hidden" name="csrf" value="{token}">' in form
-
-
-def test_due_offers_no_buttons_for_a_missing_file(client: UiClient, cfg: Config) -> None:
-    with Store.open(cfg.database) as store:
-        for name in ("power.pdf", "water.pdf", EVIL_NAME, "unsure.pdf"):
-            store.file_by_id(file_id(cfg, name)).current_path.unlink()
-    text = client.get("/due?within=1m").text
-    assert "missing: moved by hand?" in text
-    assert "/files/" not in text
 
 
 # --- review of #124, round 2 -----------------------------------------------------------
@@ -1428,15 +1334,6 @@ def test_a_link_below_the_root_into_the_library_is_refused(
     assert opened(fake_browser) == []
 
 
-def test_due_rows_offer_open_only_for_documents(
-    downloads: Path, cfg: Config, serve: list[Ui]
-) -> None:
-    fill(downloads, cfg, {"pay.command": bill(amount="1", due_date=soon(1))})
-    text = start(serve, cfg).get("/due").text
-    assert "pay.command" in text
-    assert 'action="/files/reveal"' in text and 'action="/files/open"' not in text
-
-
 def test_the_csv_cut_is_exactly_at_the_limit_and_ignores_sensitive_matches(
     monkeypatch: pytest.MonkeyPatch, downloads: Path, cfg: Config, serve: list[Ui]
 ) -> None:
@@ -1471,7 +1368,7 @@ def test_format_characters_are_dropped_from_every_name_shown(
     filed.rename(renamed)
     set_path(cfg, ident, renamed)
     c = start(serve, cfg)
-    for text in (search(c, q="pay").text, c.get("/due").text, c.get("/activity").text):
+    for text in (search(c, q="pay").text, c.get("/activity").text):
         assert "\u202e" not in text
         assert "payfdp.pdf" in text
     folder = library(downloads) / "Fi\u2066nance" / "a.pdf"
@@ -1523,7 +1420,6 @@ def test_right_to_left_names_are_isolated_on_every_page(
     assert group is not None
     pages = {
         "search": search(c, q="power").text,
-        "due": c.get("/due").text,
         "activity": c.get("/activity").text,
         "review": review,
         "accept all": c.get(f"/review/accept?g={group.group(1)}").text,
@@ -1544,7 +1440,6 @@ def test_right_to_left_names_are_isolated_on_every_page(
     pages["a duplicate"] = search(c, q="copy", duplicates="1").text  # "duplicate of ..."
     names = {
         "search": (RTL_BILL,),
-        "due": (RTL_BILL,),
         "undo a file": (RTL_BILL,),
         "review": (RTL_SHOT,),
         "accept all": (RTL_SHOT,),
@@ -1704,7 +1599,10 @@ def test_end_session_asks_to_stop_before_it_replies(
 @pytest.mark.parametrize(
     ("request_", "status", "text"),
     [
-        (("GET", "/due?within=9y"), 400, "It may be old or mistyped"),
+        (("GET", "/activity?days=9"), 400, "It may be old or mistyped"),
+        # a Due page an earlier flib had, bookmarked: the normal not-found page
+        (("GET", "/due"), 404, "There is no page at this address"),
+        (("GET", "/due?within=2w&all=1"), 404, "There is no page at this address"),
         (("GET", "/status?x=1"), 400, "It may be old or mistyped"),
         (("GET", "/nothing/here"), 404, "There is no page at this address"),
         (("POST", "/search/export"), 403, "Reload the page and try again"),
@@ -1833,7 +1731,7 @@ def test_every_page_reads_an_index_one_schema_behind(
     with sqlite3.connect(cfg.database) as conn:
         conn.execute(f"PRAGMA user_version = {version}")
     c = start(serve, cfg)
-    for path in ("/activity", "/due", "/search"):
+    for path in ("/activity", "/search"):
         assert c.get(path).status == 200, path
     assert "power.pdf" in search(c, q="power").text
 
@@ -1844,7 +1742,7 @@ def test_every_page_says_the_same_about_an_index_too_old(
     with sqlite3.connect(cfg.database) as conn:
         conn.execute("PRAGMA user_version = 16")
     c = start(serve, cfg)
-    for path in ("/activity", "/due", "/search"):
+    for path in ("/activity", "/search"):
         reply = c.get(path)
         assert reply.status == 503, path
         assert "The index is from an older flib; the next <code>flib run</code>" in reply.text
@@ -1855,15 +1753,6 @@ def test_a_file_in_review_has_one_review_badge(client: UiClient) -> None:
     text = search(client, q="unsure").text
     hit = text.split("<ol", 1)[1]
     assert hit.count(">in review<") == 1 and ">review<" not in hit
-
-
-def test_due_says_how_far_back_the_window_reaches(client: UiClient) -> None:
-    text = client.get("/due").text
-    assert f"overdue from the last {due.LOOKBACK_DAYS} days" in text
-    assert "Everything overdue, however long ago" in client.get("/due?overdue=1").text
-    # "Only overdue" is a toggle of its own, beside the ranges, not one of them.
-    assert '<a href="/due?overdue=1" class="toggle danger">Only overdue</a>' in text
-    assert "Only overdue" not in text.split('class="segmented"', 1)[1].split("</nav>", 1)[0]
 
 
 def clone(cfg: Config, name: str, count: int, *, first: int = 1) -> None:
@@ -2046,15 +1935,6 @@ def test_grouped_totals_are_sorted_by_group_then_currency(client: UiClient) -> N
     assert '<th scope="col" class="num">Files</th>' in table
 
 
-def test_due_cells_carry_their_labels_for_narrow_screens(client: UiClient) -> None:
-    text = client.get("/due").text
-    for label in ("Due", "Amount", "Issuer"):
-        assert f'data-label="{label}"' in text
-    # The file is the card's title, its buttons an even row: no label for either.
-    assert '<td class="file">' in text and '<td class="buttons">' in text
-    assert 'class="date"' in text
-
-
 def test_commands_in_messages_are_code(empty: UiClient) -> None:
     text = empty.get("/activity").text
     assert '<pre class="cmd"><code>flib run</code></pre>' in text and "`flib" not in text
@@ -2066,7 +1946,7 @@ def test_commands_in_messages_are_code(empty: UiClient) -> None:
 
 
 def test_the_frame_has_a_skip_link_and_end_session(client: UiClient) -> None:
-    for path in ("/status", "/search", "/due", "/activity"):
+    for path in ("/status", "/search", "/activity"):
         text = client.get(path).text
         assert '<a class="skip" href="#main">Skip to content</a>' in text
         assert '<main id="main" tabindex="-1">' in text
@@ -2128,11 +2008,11 @@ def test_the_menu_keeps_its_width_and_the_phone_menu_says_local_only() -> None:
     """Each page's label is also in ``data-text`` (a hidden bold copy reserves its width:
     the page in view turns bold without moving its neighbours); the phone menu has
     "Local only" above End session."""
-    header = markup.header("due", "tok")
-    assert '<a href="/due" aria-current="page" data-text="Due">Due</a>' in header
+    header = markup.header("search", "tok")
+    assert '<a href="/search" aria-current="page" data-text="Search">Search</a>' in header
     panel = header[header.index('class="menu-panel"') :]
     assert panel.index('class="local"') < panel.index("End session")
-    assert 'class="local"' not in markup.header("due", None).split('class="menu-panel"')[1]
+    assert 'class="local"' not in markup.header("search", None).split('class="menu-panel"')[1]
 
 
 def test_an_empty_page_has_its_own_line_and_no_lede(serve: list[Ui], cfg: Config) -> None:
@@ -2141,30 +2021,15 @@ def test_an_empty_page_has_its_own_line_and_no_lede(serve: list[Ui], cfg: Config
     page's is the same markup."""
     c = start(serve, cfg)
     lines = set()
-    for page in ("review", "search", "activity", "due"):
+    for page in ("review", "search", "activity"):
         text = c.get(f"/{page}").text
         assert 'class="lead"' not in text, page
         assert text.count('class="empty-line"') == 1
         lines.add(re.search(r'class="empty-line">([^<]+)<', text).group(1))  # type: ignore[union-attr]
         assert "To start, run flib once in Terminal:" in text
-    assert len(lines) == 4  # one line each
+    assert len(lines) == 3  # one line each
     status = c.get("/status").text
     assert '<div class="empty-body">' in status and 'class="empty-line"' in status
-
-
-def test_due_names_files_as_finder_does_and_lines_totals_up(client: UiClient) -> None:
-    """The name on screen is the one in Finder (with the date flib put in front); a
-    bill is "Mark paid"; each total sits in the Amount column, its count beside it."""
-    text = client.get("/due").text
-    # Whole, as on disk, on one line: cut with an ellipsis by the style sheet when it is
-    # too long, the whole name in its title.
-    assert '<bdi class="name" dir="ltr" title="power.pdf">power.pdf</bdi>' in text
-    assert not hasattr(views, "without_date")
-    assert "Mark paid" in text and "Mark done" not in text  # every one is a bill here
-    foot = text[text.index("<tfoot>") :]
-    assert re.search(r'<td></td><td class="num amount">USD [\d.,]+</td><td class="meta"', foot)
-    assert '<span class="label" aria-hidden="true">Due within:</span>' in text
-    assert "Include paid and other documents" in text and "Done and other kinds" not in text
 
 
 def test_activity_says_a_kept_name_the_failure_in_words_and_costs_to_the_cent(
@@ -2207,17 +2072,6 @@ def test_a_run_or_day_cost_is_to_the_cent(value: float, en: str, pt: str) -> Non
 
 
 # --- the fourth polish pass ---------------------------------------------------------------
-
-
-def test_due_has_one_action_and_the_more_menu(client: UiClient) -> None:
-    """Each row: its one action (Mark paid) and the same "More" menu as Review's, with
-    Open and Show in Finder."""
-    text = client.get("/due").text
-    row = text[text.index('title="power.pdf"') :].split("</tr>", 1)[0]
-    assert "Mark paid" in row
-    more = row[row.index('<details class="more">') :]
-    assert '<summary class="button small">More' in more
-    assert "Show in Finder" in more
 
 
 def test_the_header_has_one_name_and_the_phone_menu_ends_the_session() -> None:

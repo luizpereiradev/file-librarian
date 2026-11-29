@@ -362,19 +362,28 @@ def test_the_default_file_needs_no_c(fake_home: Path) -> None:
     )
 
 
-# --- R6: due.kinds keeps the file's order ----------------------------------------------
+# --- R6: a section an earlier flib read is left as it is --------------------------------
 
 
-def test_kinds_keep_their_order(serve: list[Ui], path: Path) -> None:
-    append(path, "\ndue:\n  kinds: [tax, bill]  # my order\n")
+RETIRED = "\ndue:\n  kinds: [tax, bill]  # my order\n  remind_days_before: 99\n  remind: maybe\n"
+"""What an earlier flib's ``due`` section may hold, with values it would have refused."""
+
+
+def test_a_save_keeps_a_retired_section_as_it_is(serve: list[Ui], path: Path) -> None:
+    """The page saves only what it changes: the ``due`` section the file still has (it
+    configured the list of what is due, removed) is neither refused nor deleted, byte
+    for byte, comment included."""
+    append(path, RETIRED)
     c = fresh(serve, path)
-    action, fields = find_form(page(c), section="reminders")
-    submit(c, action, replace(fields, "notify", None))
-    assert data(path)["due"]["kinds"] == ["tax", "bill"]
-    assert "  kinds: [tax, bill]  # my order" in path.read_text(encoding="utf-8")
-    action, fields = find_form(page(c), section="reminders")
-    submit(c, action, [*fields, ("kinds", "receipt")])
-    assert data(path)["due"]["kinds"] == ["tax", "bill", "receipt"]
+    assert "no longer does anything" not in page(c)  # the page says nothing of it
+    action, fields = find_form(page(c), section="notifications")
+    _, text = submit(c, action, replace(fields, "notify", None))
+    assert "Saved" in text
+    assert data(path)["summary"] == {"notify": False}
+    assert RETIRED in path.read_text(encoding="utf-8")
+    action, fields = find_form(page(c), section="reading")
+    submit(c, action, replace(fields, "vision", "1"))
+    assert RETIRED in path.read_text(encoding="utf-8")
 
 
 # --- R7: a hand edit while saving ------------------------------------------------------
@@ -662,9 +671,6 @@ def test_field_messages_name_the_field(client: UiClient, path: Path) -> None:
     action, fields = find_form(page(client), section="category-add")
     _, text = submit(client, action, replace(fields, "name", "x" * 65))
     assert "the name is longer than 64 characters" in text
-    action, fields = find_form(page(client), section="reminders")
-    _, text = submit(client, action, replace(fields, "days", None))  # an empty field
-    assert "Days before the due date needs a number" in text
 
 
 def test_restore_warns_that_comments_and_hand_edits_go(client: UiClient) -> None:

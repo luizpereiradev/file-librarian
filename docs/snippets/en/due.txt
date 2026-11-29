@@ -1,8 +1,0 @@
-Due from 2026-10-30 to 2026-12-06 (today is 2026-11-29):
-  2026-11-26  (3 days ago, overdue)  BRL 287.43  Companhia Elétrica Aurora  bill
-    /Users/you/Downloads/Organized/Finance/2026/2026-11-17_aurora-electricity-bill.pdf
-  2026-12-01  (in 2 days)  BRL 96.20  Águas do Vale  bill
-    /Users/you/Downloads/Organized/Finance/2026/2026-11-19_water-bill.pdf
-  2026-12-04  (in 5 days)  USD 48.00  Lumen Cloud Hosting  invoice
-    /Users/you/Downloads/Organized/Finance/2026/2026-11-21_lumen-cloud-invoice.pdf
-Total open: BRL 383.63 (2 documents); USD 48.00 (1 document)

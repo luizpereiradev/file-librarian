@@ -35,8 +35,8 @@ MAX_RUNS = 200
 MAX_MOVES = 50
 """Most moves listed per run; the rest are counted."""
 MIN_SCHEMA = 17
-"""The oldest index the interface reads (``due.MIN_SCHEMA`` too): every column a row
-holds is there. Never migrated from here; an older one is updated by the next run."""
+"""The oldest index the interface reads: every column a row holds is there. Never
+migrated from here; an older one is updated by the next run."""
 
 
 class ActivityError(ValueError):
@@ -86,10 +86,8 @@ class RunActivity:
     more: int = 0
     """Moves left out past ``MAX_MOVES``."""
     sensitive: int = 0
-    settled: int = 0
-    """Documents marked done (or open again): ``flib fix --done``."""
     index_changes: int = 0
-    """Other changes to the index that moved nothing."""
+    """Changes to the index that moved nothing."""
     unlock: Unlock = Unlock()
     undoable: bool = False
     """``flib undo --run`` has something to revert: a move or index change in effect."""
@@ -199,16 +197,14 @@ def _run(
     done = any(op.status is OperationStatus.DONE for op in operations)
     # Undo is offered when it would put something back: a move whose file is still
     # where it put it, with its old place free; or, for a run that moved nothing,
-    # its index changes (marked done, say). Never for moves taken further since.
+    # its index changes. Never for moves taken further since.
     in_effect = bool(can) or (not done and bool(changes))
-    settled = sum(1 for c in changes if c.target == "files.settled_at")
     return RunActivity(
         run=run,
         moves=moves[:MAX_MOVES],
         more=max(0, len(moves) - MAX_MOVES),
         sensitive=sensitive,
-        settled=settled,
-        index_changes=len(changes) - settled,
+        index_changes=len(changes),
         unlock=read_unlock(config.database, run.id),
         undoable=in_effect and not sensitive_moved,
         failed=[(name, error_kind(error)) for name, error in failed or []],

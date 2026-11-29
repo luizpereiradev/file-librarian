@@ -3,7 +3,7 @@
 One catalogue, kept in one module per part of the interface so each reads on its
 own: ``common`` (the page frame, refusals, words shared by several pages),
 ``pages`` (the packaged pages: Status, session ended, the handoff), ``status``
-(what ``status.js`` writes), ``views`` (Activity, Search, Due), ``review``
+(what ``status.js`` writes), ``views`` (Activity, Search), ``review``
 (Review and undo), ``settings``, ``menu`` (the menu bar item) and ``terminal``
 (the command line and the notifications, #141). Each defines
 ``EN`` and ``PT_BR``, message id to text (``str``) or ``Plural``. An id is used in
@@ -11,11 +11,10 @@ one module only (checked here, at import); the tests check that every id is in
 both languages with the same placeholders, and that every id is used.
 
 Glossary (pt-BR), kept the same everywhere: Status, Revisão, Busca, Atividade,
-Vencimentos, Configurações; Organizar agora, Desfazer, Mostrar no Finder, Abrir;
-run: execução; library: biblioteca; input folder: pasta de entrada; index:
-índice; cost cap: limite de custo; due: vencimento; overdue: vencido; mark done:
-marcar como concluído; open again: reabrir; sensitive: sensível; set aside
-(duplicates): separado; AI: IA; End session: Encerrar sessão. "flib", command
+Configurações; Organizar agora, Desfazer, Mostrar no Finder, Abrir; run: execução;
+library: biblioteca; input folder: pasta de entrada; index: índice; cost cap: limite
+de custo; due date: vencimento; sensitive: sensível; set aside (duplicates):
+separado; AI: IA; End session: Encerrar sessão. "flib", command
 names, folder and category names from the configuration are never translated.
 """
 

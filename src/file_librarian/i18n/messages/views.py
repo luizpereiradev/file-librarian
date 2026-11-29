@@ -1,4 +1,4 @@
-"""Activity, Search and Due (``ui/views.py``), and flib's core texts these pages show
+"""Activity and Search (``ui/views.py``), and flib's core texts these pages show
 (``i18n.core``); see ``file_librarian.i18n.messages``."""
 
 from __future__ import annotations
@@ -34,10 +34,6 @@ EN: dict[str, Entry] = {
     "activity.sensitive": Plural(
         one="{count} sensitive file left in place, unread (not listed here).",
         other="{count} sensitive files left in place, unread (not listed here).",
-    ),
-    "activity.settled": Plural(
-        one="{count} document marked done or open again.",
-        other="{count} documents marked done or open again.",
     ),
     "activity.index_changes": Plural(
         one="{count} change to flib's records.", other="{count} changes to flib's records."
@@ -170,48 +166,6 @@ EN: dict[str, Entry] = {
     "search.csv_cut": (
         "# cut: more than {count} matches; only the first {count} are here. Narrow the search."
     ),
-    # Due
-    "due.within.7d": "7 days",
-    "due.within.2w": "2 weeks",
-    "due.within.1m": "1 month",
-    "due.within.3m": "3 months",
-    "due.overdue_chip": "Only overdue",
-    "due.show_all": "Include paid and other documents",
-    "due.lead": (
-        "Bills and other documents with a due date that flib read in them. Nothing is guessed."
-    ),
-    "due.span_overdue": "Everything overdue, however long ago.",
-    "due.span": Plural(
-        one="Due by {end}, and anything overdue from the last {count} day.",
-        other="Due by {end}, and anything overdue from the last {count} days.",
-    ),
-    "due.nothing": "Nothing is due in this window.",
-    "due.totals": "Total open",
-    "due.without_amount": Plural(
-        one=("{count} document states no amount. It is not counted."),
-        other=("{count} documents state no amount. They are not counted."),
-    ),
-    "due.hidden": Plural(
-        one="{count} document marked done or of another kind not shown.",
-        other="{count} documents marked done or of another kind not shown.",
-    ),
-    "due.reopen": "Open again",
-    "due.mark_done": "Mark done",
-    "due.reopen_named": "Open again: {name}",
-    "due.mark_done_named": "Mark done: {name}",
-    "due.done": "done",
-    "due.done_tag": "done (Finder tag)",
-    "due.overdue": "overdue",
-    "due.col.due": "Due",
-    "due.col.amount": "Amount",
-    "due.col.issuer": "Issuer",
-    "due.col.file": "File",
-    "due.col.actions": "Actions",
-    "due.today": "today",
-    "due.tomorrow": "tomorrow",
-    "due.yesterday": "yesterday",
-    "due.in_days": Plural(one="in {count} day", other="in {count} days"),
-    "due.days_ago": Plural(one="{count} day ago", other="{count} days ago"),
     # Open and Show in Finder
     "open.no_file": "No file was named.",
     "open.not_indexed": "That file is not in the index.",
@@ -263,13 +217,8 @@ EN: dict[str, Entry] = {
     "search.note_and": "{note} {rest}",
     "activity.show_all": Plural(one="Show {count} file", other="Show all {count} files"),
     "search.total_files": Plural(one="({count} file)", other="({count} files)"),
-    "due.total_files": Plural(one="{count} document", other="{count} documents"),
     "activity.no_files": "no files",
     "activity.failed_label": "Files it failed on",
-    "due.today_is": "Today: {today}.",
-    "due.within_label": "Due within:",
-    "due.mark_paid": "Mark paid",
-    "due.mark_paid_named": "Mark paid: {name}",
     "activity.name_kept": "(name kept)",
     "activity.why.cannot_plan": "flib could not work out where it goes",
     "activity.why.classification": "flib could not classify it",
@@ -324,11 +273,6 @@ PT_BR: dict[str, Entry] = {
         zero="Nenhum arquivo sensível.",
         one="{count} arquivo sensível ficou onde estava, sem ser lido (não aparece aqui).",
         other="{count} arquivos sensíveis ficaram onde estavam, sem ser lidos (não aparecem aqui).",
-    ),
-    "activity.settled": Plural(
-        zero="Nenhum documento marcado como concluído ou reaberto.",
-        one="{count} documento marcado como concluído ou reaberto.",
-        other="{count} documentos marcados como concluídos ou reabertos.",
     ),
     "activity.index_changes": Plural(
         zero="Nenhuma alteração nos registros do flib.",
@@ -488,52 +432,6 @@ PT_BR: dict[str, Entry] = {
     "search.csv_cut": (
         "# cortado: mais de {count} resultados; só os primeiros {count} estão aqui. Refine a busca."
     ),
-    # Vencimentos
-    "due.within.7d": "7 dias",
-    "due.within.2w": "2 semanas",
-    "due.within.1m": "1 mês",
-    "due.within.3m": "3 meses",
-    "due.overdue_chip": "Só os vencidos",
-    "due.show_all": "Incluir pagos e outros documentos",
-    "due.lead": (
-        "Contas e outros documentos com uma data de vencimento que o flib leu neles. "
-        "Nada é adivinhado."
-    ),
-    "due.span_overdue": "Tudo o que está vencido, há quanto tempo for.",
-    "due.span": Plural(
-        zero="O que vence até {end}.",
-        one="O que vence até {end}, e o que está vencido desde ontem.",
-        other="O que vence até {end}, e o que está vencido dos últimos {count} dias.",
-    ),
-    "due.nothing": "Nada vence neste período.",
-    "due.totals": "Total em aberto",
-    "due.without_amount": Plural(
-        zero="Todos os documentos informam valor.",
-        one=("{count} documento não informa valor. Ele fica fora da conta."),
-        other=("{count} documentos não informam valor. Eles ficam fora da conta."),
-    ),
-    "due.hidden": Plural(
-        zero="Nenhum documento escondido.",
-        one="{count} documento concluído ou de outro tipo não aparece.",
-        other="{count} documentos concluídos ou de outros tipos não aparecem.",
-    ),
-    "due.reopen": "Reabrir",
-    "due.mark_done": "Marcar como concluído",
-    "due.reopen_named": "Reabrir: {name}",
-    "due.mark_done_named": "Marcar como concluído: {name}",
-    "due.done": "concluído",
-    "due.done_tag": "concluído (tag do Finder)",
-    "due.overdue": "vencido",
-    "due.col.due": "Vencimento",
-    "due.col.amount": "Valor",
-    "due.col.issuer": "Emissor",
-    "due.col.file": "Arquivo",
-    "due.col.actions": "Ações",
-    "due.today": "hoje",
-    "due.tomorrow": "amanhã",
-    "due.yesterday": "ontem",
-    "due.in_days": Plural(zero="hoje", one="em {count} dia", other="em {count} dias"),
-    "due.days_ago": Plural(zero="hoje", one="há {count} dia", other="há {count} dias"),
     # Abrir e Mostrar no Finder
     "open.no_file": "Nenhum arquivo foi indicado.",
     "open.not_indexed": "Esse arquivo não está no índice.",
@@ -597,15 +495,8 @@ PT_BR: dict[str, Entry] = {
     "search.total_files": Plural(
         zero="(nenhum arquivo)", one="({count} arquivo)", other="({count} arquivos)"
     ),
-    "due.total_files": Plural(
-        zero="nenhum documento", one="{count} documento", other="{count} documentos"
-    ),
     "activity.no_files": "nenhum arquivo",
     "activity.failed_label": "Arquivos com falha",
-    "due.today_is": "Hoje: {today}.",
-    "due.within_label": "Vence em:",
-    "due.mark_paid": "Marcar como pago",
-    "due.mark_paid_named": "Marcar como pago: {name}",
     "activity.name_kept": "(nome mantido)",
     "activity.why.cannot_plan": "o flib não conseguiu definir para onde ele vai",
     "activity.why.classification": "o flib não conseguiu classificá-lo",

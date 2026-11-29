@@ -2,9 +2,9 @@
 
 Every page a person can reach, rendered by the server for a library whose
 configuration says ``language: pt-BR``: the pages of the menu, Search with results,
-Due in each window, the confirmations (Accept all, Undo a run, Undo a file), what
-each action did (an outcome after accepting, after an undo, after Mark done), the
-error pages, and the same pages before the first run. What a person reads (the
+the confirmations (Accept all, Undo a run, Undo a file), what each action did (an
+outcome after accepting, after an undo), the error pages, and the same pages before
+the first run. What a person reads (the
 text, and the ``aria-label``, ``title`` and ``placeholder`` a screen reader or a
 tooltip says) must hold none of a list of common English interface words. User
 data is left out first: file names (in ``<bdi>``), commands (in ``<code>``) and
@@ -132,8 +132,8 @@ def test_every_portuguese_page_is_in_portuguese(
     c = start(served, cfg, path)
     pages: dict[str, str] = {}
     for where in (
-        "/status", "/review", "/search", "/activity", "/activity?days=90", "/due",
-        "/due?within=3m&all=1", "/due?overdue=1", "/settings", "/settings/restore",
+        "/status", "/review", "/search", "/activity", "/activity?days=90", "/settings",
+        "/settings/restore",
     ):  # fmt: skip
         reply = c.get(where)
         assert reply.status == 200, where
@@ -160,16 +160,9 @@ def test_every_portuguese_page_is_in_portuguese(
     file = re.search(r'href="/undo\?(file=\d+)"', c.get("/review").text)
     assert file is not None
     pages["undo a file"] = c.get(f"/undo?{file.group(1)}").text
-    due = c.get("/due").text
-    settle = re.search(
-        r'name="id" value="(\d+)"><input type="hidden" name="pin" value="(\w+)"', due
-    )
-    assert settle is not None
-    pages["marked done"] = act(
-        c, "/due/settle", id=settle.group(1), pin=settle.group(2), done="1", within="7d"
-    ).text
     pages["not found"] = c.get("/nada-aqui", headers=HTML).text
-    pages["bad address"] = c.get("/due?within=9y", headers=HTML).text
+    pages["a bookmark to the Due page"] = c.get("/due?within=7d", headers=HTML).text
+    pages["bad address"] = c.get("/activity?days=9", headers=HTML).text
     for where, page in pages.items():
         assert 'lang="pt-BR"' in page, where
         assert english_in(page) == [], (where, english_in(page))
@@ -180,7 +173,7 @@ def test_every_portuguese_page_before_the_first_run(
 ) -> None:
     cfg, path = portuguese(tmp_path, downloads)
     c = start(served, cfg, path)
-    for where in ("/status", "/review", "/search", "/activity", "/due", "/settings"):
+    for where in ("/status", "/review", "/search", "/activity", "/settings"):
         page = c.get(where).text
         assert english_in(page) == [], (where, english_in(page))
     assert not cfg.database.exists()
