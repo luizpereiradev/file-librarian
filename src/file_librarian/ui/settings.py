@@ -178,6 +178,7 @@ LABELS = {
         "ocr.enabled",
         "ocr.languages",
         "search.semantic.enabled",
+        "naming.keep_original",
         "limits.max_cost_usd_per_run",
         "limits.max_cost_usd_per_day",
         "summary.notify",
@@ -392,6 +393,7 @@ SECTION_OF = {
     "inputs": "inputs",
     "duplicates": "inputs",
     "categories": "categories",
+    "naming": "categories",
     "limits": "costs",
     "summary": "notifications",
     "language": "language",
@@ -1419,15 +1421,16 @@ def rules_text(config: Config, entry: InputConfig) -> Msg | str:
     if entry.category is not None:
         category = config.category(entry.category)
         layout_value = entry.layout or (category.layout if category else None)
+        renamed = config.renames_by_rule(entry)
         if layout_value:
             msg_id = (
                 "settings.rules.fixed_layout_renamed"
-                if entry.rename
+                if renamed
                 else "settings.rules.fixed_layout_kept"
             )
             parts.append(t(msg_id, category=shown(entry.category), layout=shown(layout_value)))
         else:
-            msg_id = "settings.rules.fixed_renamed" if entry.rename else "settings.rules.fixed_kept"
+            msg_id = "settings.rules.fixed_renamed" if renamed else "settings.rules.fixed_kept"
             parts.append(t(msg_id, category=shown(entry.category)))
     else:
         parts.append(t("settings.rules.ai"))
@@ -1707,10 +1710,19 @@ def _categories_section(view: _View, config: Config) -> Markup:
         class_="fold other",
         open=bool(new_name),
     )
+    keep = _fields(
+        _check(
+            "keep_names",
+            t("settings.category.keep_names"),
+            view.checked("keep_names", "1", config.naming.keep_original),
+            t("settings.category.keep_names_help"),
+        )
+    )
     return _section(
         view,
         "categories",
         _help(t("settings.category.help")),
+        keep,
         el("ul", *items, class_="hits", aria_label=LABELS["categories"]),
         add,
         terminals(t("settings.category.terminal")),
@@ -2260,6 +2272,14 @@ def _categories_values(ctx: Context) -> list[Edit]:
     return categories_edit(ctx.raw, ctx.config, edits)
 
 
+def _naming_edits(ctx: Context) -> list[Edit]:
+    """Keep every file's name (``naming.keep_original``), above the categories."""
+    edits: list[Edit] = []
+    keep = flag(ctx.fields, "keep_names")
+    _set(edits, ("naming", "keep_original"), ctx.config.naming.keep_original, keep)
+    return edits
+
+
 def _category_remove(ctx: Context) -> list[Edit]:
     if set(ctx.fields) - {"csrf", "pin", "category"}:
         raise Malformed("fields")
@@ -2313,6 +2333,7 @@ VALUES: tuple[tuple[str, Builder], ...] = (
     ("provider", _provider_edits),
     ("reading", _reading_edits),
     ("inputs", _duplicates_edits),
+    ("categories", _naming_edits),
     ("categories", _categories_values),
     ("costs", _costs_edits),
     ("notifications", _notifications_edits),
@@ -2328,7 +2349,7 @@ ACTIONS: dict[str, tuple[str, Builder]] = {
 """What is an action rather than a value: each its own form, route and outcome."""
 _SINGLE = frozenset(
     {"csrf", "pin", "schedule", "mode", "time", "takeover", "choice", "vision", "ocr", "semantic",
-     "duplicates", "per_run", "per_day", "day_amount", "notify",
+     "duplicates", "keep_names", "per_run", "per_day", "day_amount", "notify",
      "language", "new.name", "new.hint", "new.layout", "new.rename"}
 )  # fmt: skip
 _PER_CATEGORY = frozenset({"category", "name", "hint", "hint_field", "layout", "rename"})

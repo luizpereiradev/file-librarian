@@ -13,6 +13,7 @@ from file_librarian.config import NamingConfig
 from file_librarian.fsops import DestinationExistsError, ensure_folder, move_no_replace
 from file_librarian.naming import (
     build_name,
+    numbered_form,
     original_subject,
     safe_component,
     slugify,
@@ -92,6 +93,29 @@ def test_safe_component() -> None:
 def test_with_counter() -> None:
     assert with_counter("report.pdf", 2) == "report-2.pdf"
     assert with_counter("backup.tar.gz", 3) == "backup-3.tar.gz"
+
+
+@pytest.mark.parametrize(
+    ("name", "base", "expected"),
+    [
+        ("water.txt", "water.txt", True),
+        ("water-2.txt", "water.txt", True),
+        ("water-999.txt", "water.txt", True),
+        ("backup-3.tar.gz", "backup.tar.gz", True),
+        ("water-1a2b3c4d.txt", "water.txt", True),  # a taken name, after -999
+        ("water-1a2b3c4d-2.txt", "water.txt", True),
+        ("water-1000.txt", "water.txt", False),
+        ("water-1.txt", "water.txt", False),
+        ("water-2.md", "water.txt", False),  # another extension is another name
+        ("water-2-2.txt", "water.txt", False),
+        ("waters-2.txt", "water.txt", False),
+        ("water.txt", "water-2.txt", False),
+        ("Water-2.txt", "water.txt", False),
+        (with_counter("a" * 251 + ".txt", 2), "a" * 251 + ".txt", True),  # cut to 255 bytes
+    ],
+)
+def test_numbered_form(name: str, base: str, expected: bool) -> None:
+    assert numbered_form(name, base) is expected
 
 
 def test_move_never_overwrites(tmp_path: Path) -> None:

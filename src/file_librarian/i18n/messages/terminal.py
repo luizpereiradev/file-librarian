@@ -593,6 +593,9 @@ EN: dict[str, Entry] = {
     "term.reason.layout_not_used_alone": "layout not used ({why})",
     "term.reason.category_rule": "category {name} (input rule, no AI)",
     "term.reason.category_kept": "category {name}, original name kept",
+    "term.reason.category_rule_kept": "category {name} (input rule, no AI), original name kept",
+    "term.reason.category_restored": "category {name}, original name restored",
+    "term.reason.name_restored": "original name restored",
     "term.reason.category": "category {name}",
     "term.reason.confidence": "confidence {got} < {need}",
     "term.reason.unknown_category": "model chose unknown category {value}",
@@ -959,6 +962,13 @@ EN: dict[str, Entry] = {
     "term.check.key_none": (
         "  api key: none (fine for a server that needs none; otherwise run "
         "`flib key set --provider {provider}`, or set {env})"
+    ),
+    "term.check.keep_original": (
+        "  names: kept as they arrive (naming.keep_original); the AI's name is not used"
+    ),
+    "term.check.keep_original_rename": (
+        "input {path} has `rename: true`, which does nothing while naming.keep_original "
+        "is on: its files keep their names."
     ),
     "term.check.fixed_no_only": (
         "input {path} has a fixed category and no `only`: everything "
@@ -2589,6 +2599,11 @@ PT_BR: dict[str, Entry] = {
     "term.reason.layout_not_used_alone": "layout não usado ({why})",
     "term.reason.category_rule": "categoria {name} (regra da entrada, sem IA)",
     "term.reason.category_kept": "categoria {name}, nome original mantido",
+    "term.reason.category_rule_kept": (
+        "categoria {name} (regra da entrada, sem IA), nome original mantido"
+    ),
+    "term.reason.category_restored": "categoria {name}, nome original de volta",
+    "term.reason.name_restored": "nome original de volta",
     "term.reason.category": "categoria {name}",
     "term.reason.confidence": "confiança {got} < {need}",
     "term.reason.unknown_category": "o modelo escolheu a categoria desconhecida {value}",
@@ -2996,6 +3011,13 @@ PT_BR: dict[str, Entry] = {
     "term.check.key_none": (
         "  chave de API: nenhuma (tudo bem para um servidor que não precisa de chave; senão "
         "rode `flib key set --provider {provider}`, ou defina {env})"
+    ),
+    "term.check.keep_original": (
+        "  nomes: mantidos como chegaram (naming.keep_original); o nome da IA não é usado"
+    ),
+    "term.check.keep_original_rename": (
+        "a entrada {path} tem `rename: true`, que não faz nada enquanto naming.keep_original "
+        "está ligado: os arquivos dela mantêm o nome."
     ),
     "term.check.fixed_no_only": (
         "a entrada {path} tem uma categoria fixa e nenhum `only`: tudo nesta pasta é "

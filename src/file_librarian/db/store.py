@@ -37,7 +37,7 @@ from file_librarian.models import (
     RunMode,
     RunTrigger,
 )
-from file_librarian.naming import issuer_key
+from file_librarian.naming import issuer_key, numbered_form
 from file_librarian.privacy import stored_url
 
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
@@ -918,7 +918,8 @@ class Store:
 
     def current_corrections(self) -> list[CorrectionRow]:
         """Corrections still in effect, newest first: the last one per file and field,
-        and only while the file still has that value (an undone fix no longer counts).
+        and only while the file still has that value (an undone fix no longer counts;
+        a name still counts with a ``-2`` a later move added, see ``numbered_form``).
         Sensitive files are left out here; ``never_send`` is the classifier's to apply."""
         rows = self.conn.execute(
             """SELECT c.field, c.old_value, c.new_value, f.extension, f.is_unit,
@@ -930,28 +931,35 @@ class Store:
                              WHERE file_id = c.file_id AND field = c.field)
                  AND ((c.field = 'category' AND f.status = 'organized'
                        AND f.category = c.new_value)
-                      OR (c.field = 'name' AND f.current_name = c.new_value))
+                      OR c.field = 'name')
                ORDER BY c.id DESC"""
         )
-        return [CorrectionRow.from_row(r) for r in rows]
+        return [
+            CorrectionRow.from_row(r)
+            for r in rows
+            if r["field"] != "name" or numbered_form(r["current_name"], r["new_value"])
+        ]
 
     def corrected_fields(self) -> dict[int, set[str]]:
         """Per file id, the fields (``category``, ``name``) with a correction still in effect.
 
         The same rule as ``current_corrections``: the newest correction per file
-        and field, and only while the file still has the value it set.
+        and field, and only while the file still has the value it set (a name with
+        a ``-2`` a later move added still has it).
         """
         rows = self.conn.execute(
-            """SELECT c.file_id, c.field
+            """SELECT c.file_id, c.field, c.new_value, f.current_name
                FROM corrections c JOIN files f ON f.id = c.file_id
                WHERE c.id = (SELECT MAX(id) FROM corrections
                              WHERE file_id = c.file_id AND field = c.field)
                  AND ((c.field = 'category' AND f.status = 'organized'
                        AND f.category = c.new_value)
-                      OR (c.field = 'name' AND f.current_name = c.new_value))"""
+                      OR c.field = 'name')"""
         )
         fields: dict[int, set[str]] = {}
         for row in rows:
+            if row[1] == "name" and not numbered_form(str(row[3]), str(row[2])):
+                continue
             fields.setdefault(int(row[0]), set()).add(str(row[1]))
         return fields
 

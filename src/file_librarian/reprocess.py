@@ -13,7 +13,8 @@ ones whose answer now differs, in four steps the command line runs in order:
    prices the rest, before anything is sent.
 3. ``plan_reprocess`` classifies (the cost cap and the cache apply as in a
    run) and plans with the normal planner. Names are kept unless renaming
-   was asked for. A file the provider is now unsure about stays in its
+   was asked for (with ``naming.keep_original``, renaming gives a file back
+   the name it came with). A file the provider is now unsure about stays in its
    category; one that cannot be classified stays where it is. A file that
    goes to (or stays in) review gets the planner's review reason. A file the
    user put in a sub-folder of its category stays there unless its category
@@ -83,7 +84,7 @@ import os
 import re
 import string
 import unicodedata
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -109,8 +110,15 @@ from file_librarian.models import (
     RunMode,
     RunTrigger,
 )
+from file_librarian.naming import split_name
 from file_librarian.pipeline import rules_for
-from file_librarian.planner import Placement, UnsafeDestinationError, plan, same_folder
+from file_librarian.planner import (
+    Placement,
+    UnsafeDestinationError,
+    plan,
+    safe_file_name,
+    same_folder,
+)
 from file_librarian.privacy import scrub, scrub_name, scrub_tags
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.providers.base import Provider
@@ -148,6 +156,9 @@ class Selection:
     targets: list[Target] = field(default_factory=list)
     left: list[tuple[Path, str]] = field(default_factory=list)
     """Files of the library left out, and why."""
+    restore: list[Target] = field(default_factory=list)
+    """Files filed by their input's rule that ``--rename`` with ``naming.keep_original``
+    gives the name they arrived with: never sent, nothing else about them changes."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,13 +278,21 @@ def select(
     for row in store.all_files():
         if not _wanted(row, config, filters, removed):
             continue
-        if removed is None and filed_by_rule(row):
-            selection.left.append((row.current_path, RULE_FILED))
-            continue
         fields = corrected.get(row.id, set())
-        keep_category = "category" in fields and removed is None
         nested = placed_by_hand(row, moves.get(row.id, []), config)
         keep_name = not rename or nested or "name" in fields
+        if removed is None and filed_by_rule(row):
+            first = arrival_name(row)
+            if keep_name or not config.naming.keep_original or first == row.current_name:
+                selection.left.append((row.current_path, RULE_FILED))
+                continue
+            context, problem = _check(row, config, read=False)
+            if context is None:
+                selection.left.append((row.current_path, problem))
+                continue
+            selection.restore.append(Target(row, context, keep_category=True))
+            continue
+        keep_category = "category" in fields and removed is None
         if keep_category and keep_name:
             selection.left.append((row.current_path, t("term.reprocess.correction_kept")))
             continue
@@ -283,6 +302,16 @@ def select(
             continue
         selection.targets.append(Target(row, context, keep_category, keep_name, nested))
     return selection
+
+
+def arrival_name(row: FileRow) -> str:
+    """The name ``row``'s file arrived with, under its current extension: what
+    ``naming.keep_original`` gives back (a name never changes a file's extension)."""
+    if row.is_unit:
+        return row.original_name
+    stem, _ = split_name(row.original_name)
+    _, extension = split_name(row.current_name)
+    return stem + extension if stem else row.original_name
 
 
 RULE_FILED = t("term.reprocess.rule_filed")
@@ -439,8 +468,11 @@ def plan_reprocess(
     store: Store,
     *,
     today: date | None = None,
+    restore: Sequence[Target] = (),
 ) -> ReprocessPlan:
-    """Classify the targets again and plan where each now belongs."""
+    """Classify the targets again and plan where each now belongs. ``restore``
+    (``Selection.restore``): files that only get back the name they arrived with, in
+    the folder they are in, with no AI."""
     by_path = {t.context.path: t for t in targets}
     classified = classify_all(
         [t.context for t in targets], provider, rules_for(config, store), config, cache=store
@@ -455,7 +487,18 @@ def plan_reprocess(
         for t in targets
     }  # fmt: skip
     layout_dates = {path: when for path, (when, _) in dates.items()}
-    planned = plan(decisions, config, today=today, keep_names=keep_names, layout_dates=layout_dates)
+    # With naming.keep_original, a file renamed gets back the name it came with.
+    first = {t.context.path: arrival_name(t.row) for t in targets if not t.keep_name}
+    placement = Placement()
+    planned = plan(
+        decisions,
+        config,
+        today=today,
+        keep_names=keep_names,
+        layout_dates=layout_dates,
+        original_names=first,
+        placement=placement,
+    )
     result = ReprocessPlan(
         deferred=len(classified.deferred),
         cost_usd=classified.cost_usd,
@@ -507,7 +550,33 @@ def plan_reprocess(
             result.learned.setdefault(row.id, {})["layout_date"] = when.isoformat()
     for ctx in classified.deferred:
         result.kept.append((ctx.path, t("term.reprocess.cost_limit")))
+    for target in restore:
+        _restore_name(target, placement, result)
     return result
+
+
+def _restore_name(target: Target, placement: Placement, result: ReprocessPlan) -> None:
+    """A file filed by its input's rule gets back the name it arrived with, in its folder
+    (``-N`` when that name is taken there); its category and the rest stay."""
+    row, path = target.row, target.context.path
+    try:
+        wanted = safe_file_name(arrival_name(row), row.sha256)  # as any destination
+        name = placement.names.claim(path.parent, wanted, path, row.sha256[:8])
+    except UnsafeDestinationError as exc:
+        result.kept.append((path, detail(f"cannot plan: {exc}"[:300])))
+        return
+    if name == path.name:
+        return
+    relocation = Relocation(
+        file_id=row.id,
+        context=target.context,
+        destination=path.parent / name,
+        status=row.status,
+        category=row.category,
+        reason=detail("original name restored"),
+        previous=(row.status, row.category),
+    )
+    result.changes.append(Change(row, relocation))
 
 
 def _respect_correction(decision: Decision, target: Target) -> Decision:

@@ -31,7 +31,19 @@ All notable changes to this project are documented here. The format follows
   and adding a category never drops the others. A configuration without a
   `categories:` key keeps the five English defaults: a library already filed
   sees no change.
-
+- **Sort without renaming: `naming.keep_original`.** With `naming:
+  {keep_original: true}` (or **Keep original file names** in the Settings
+  page's Categories), every file is filed into its category under the name it
+  arrived with: no name from the AI, no date in front, whatever a category's
+  or a fixed-category input's `rename` says. Only flib's safety rules (a `:`
+  becomes `-`) and a `-2` on a taken name change it; the extension never
+  changes. The AI's description and tags are still indexed, so search finds
+  the file by what is in it. A name set by hand (`flib fix --name`, Review)
+  still wins; `flib reprocess --rename` gives files flib renamed earlier the
+  names they arrived with (files an input's `rename: true` renamed too,
+  without asking the AI), and `flib undo` reverts it. `flib check-config`
+  says when names are kept and warns about an input's `rename: true` it
+  overrules. Off by default.
 - **`flib init` offers to install Ollama with Homebrew.** The local setup
   (`flib init --local`, or the `local` answer, whose line now says whether
   Ollama is ready, installed but not running, or not installed) no longer
@@ -1115,7 +1127,13 @@ All notable changes to this project are documented here. The format follows
   an overloaded provider (Anthropic's 529) no longer suggests lowering
   `provider.requests_per_minute`.
 - **Portuguese: a skipped trial says what to do next.**
-
+- **A name you corrected still counts after a move adds `-2` to it.** A
+  file renamed with `flib fix --name` (or by hand, recorded by `flib
+  reconcile`) that a later move had to number (`water-2.txt`, the name taken
+  in the new folder) lost its correction: `flib reprocess --rename` could
+  rename it again and the classifier stopped sending it as an example. The
+  correction now stays in effect while the name is the one you chose or one
+  of its numbered forms.
 - **No API key is a guided stop, not "This is a bug"**: with the anthropic
   provider and no key anywhere (environment, Keychain, `env_file`, or the
   SDK's own token or profile), every run, simulation, reprocess and eval stops

@@ -116,6 +116,7 @@ naming:
   date_order: DMY               # how to read ambiguous dates in documents: DMY | MDY | YMD
   max_length: 80                # 16-255 characters, extension included
   rename_confidence_threshold: 0.8
+  keep_original: false          # true: sort files into their categories, never rename them
 
 # Closed list: the AI can only pick one of these. Omit it to use the defaults
 # of your language. Setting it replaces the defaults entirely.

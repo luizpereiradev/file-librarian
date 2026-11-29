@@ -22,6 +22,7 @@ for you, with the same checks.
 | `limits.confidence_threshold` | `0.7` | Below this, a file goes to review |
 | `limits.max_cost_usd_per_run`, `max_cost_usd_per_day`, `max_files_per_run`, `max_files_per_day` | see [Costs and caps](providers.md#costs-and-caps) | What a run, and a day of automatic runs, may spend and send |
 | `naming.pattern` | `{date}_{subject}` | New names; see [Names](#names) |
+| `naming.keep_original` | `false` | `true` files every file under the name it arrived with: sorted, never renamed ([Keeping the original names](#keeping-the-original-names)) |
 | `duplicates` | `move` | `leave` keeps copies where they are ([Duplicates](#duplicates)) |
 | `finder_tags.enabled` | `true` | Tag each filed item with its category in Finder ([Finder tags](#finder-tags)) |
 | `ocr.enabled` | `true` | Read the text in images and scanned PDFs on your Mac ([OCR](#text-in-images-and-scanned-pdfs-ocr)) |
@@ -168,6 +169,36 @@ scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 flib, not the model, builds the final name from `naming.pattern`
 (`{date}_{subject}` by default); [the guide](guide.md#names) has the
 rules.
+
+### Keeping the original names
+
+To have files sorted into their categories but never renamed, turn on
+`naming.keep_original` (or **Keep original file names** in the Settings
+page's Categories):
+
+```yaml
+naming:
+  keep_original: true
+```
+
+Every file then keeps the name it arrived with: no name from the AI, no date
+in front, whatever a category's `rename` or a fixed-category input's
+`rename: true` says (`flib check-config` warns about the latter). The name
+changes only where flib's safety rules require it (a `:` or a control
+character becomes `-`, a leading dot goes) and when the name is already
+taken in the folder (`report.pdf` becomes `report-2.pdf`); the extension
+never changes. The AI still reads each file: its description and tags are
+indexed, so `flib search` finds a file by what is in it, not only by its
+name. `flib simulate` says "original name kept" for each file it files into
+a category (a file that goes to review keeps its name in any case).
+
+A name you give a file yourself (`flib fix --name`, or a new name typed in
+Review) is still the name it gets, even after a later move adds `-2` to it.
+Files flib already renamed keep their current names; `flib reprocess
+--rename` gives them back the names they arrived with ("original name
+restored"), files an input's `rename: true` renamed included (those without
+asking the AI). It keeps names you corrected and the current extension, and
+`flib undo` reverts it like any reprocess.
 
 ## Sub-folders by year or issuer
 

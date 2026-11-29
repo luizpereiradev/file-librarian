@@ -276,6 +276,8 @@ def check_config(config: ConfigOption = None) -> None:
     _echo(f"  review_folder: {cfg.review_folder}")
     _echo(f"  categories: {', '.join(c.name for c in cfg.categories)}")
     _report_own_categories(cfg)
+    if cfg.naming.keep_original:
+        _echo(t("term.check.keep_original"))
     _echo(f"  provider: {cfg.provider.name} ({cfg.provider.model})")
     spec = credentials.key_spec(cfg.provider)
     if spec is not None:
@@ -289,6 +291,8 @@ def check_config(config: ConfigOption = None) -> None:
     for entry in cfg.inputs:
         if entry.category is not None and entry.only is None:
             _warn(t("term.check.fixed_no_only", path=str(entry.path), category=entry.category))
+        if entry.rename and cfg.naming.keep_original:
+            _warn(t("term.check.keep_original_rename", path=str(entry.path)))
         risk = input_folder_risk(entry.path)
         if risk is not None:
             real = os.path.realpath(entry.path)
@@ -4010,7 +4014,7 @@ def _reprocess_plan(
     )
     for path, reason in selection.left:
         _echo(_leave_row(path, reason, cfg))
-    if not selection.targets:
+    if not selection.targets and not selection.restore:
         _echo(t("term.reprocess.nothing"))
         return None
     if provider is None:
@@ -4028,7 +4032,9 @@ def _reprocess_plan(
     ):
         _echo(t("term.reprocess.nothing_sent"))
         return None
-    planned = reprocess_mod.plan_reprocess(selection.targets, provider, cfg, store)
+    planned = reprocess_mod.plan_reprocess(
+        selection.targets, provider, cfg, store, restore=selection.restore
+    )
     cost = _cost_line(planned.cost_usd, known=planned.cost_known)
     if cost:
         _echo(cost)
