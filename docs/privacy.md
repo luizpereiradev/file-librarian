@@ -28,7 +28,9 @@ keep these guarantees:
   download it in Finder first.
 - **Secrets stay put.** Files with credential names or secrets in their
   content are never sent to the AI and never moved; `never_send` patterns
-  send only metadata.
+  send only metadata. The scan for secrets reads [what flib reads of a
+  file](#what-the-secret-scan-covers); a file it could not read at all goes to
+  the review folder instead of being filed.
 
 ## What leaves your Mac
 
@@ -170,6 +172,22 @@ Two kinds of files are treated differently, with every provider:
   and `flib status --sensitive` names it (`--simulate` changes nothing). To
   the MCP server a sensitive file is not in the index at all: every tool,
   reading or writing, answers about it as about a path flib never saw.
+
+### What the secret scan covers { #what-the-secret-scan-covers }
+
+The scan sees what flib reads of a file, and no more: the first 256,000
+characters of its text, a PDF's first 20 pages (those read within 5
+seconds), a file with no reader for its format when it is 1 MB or smaller,
+the names in an archive's list (a compressed tarball when it is 512 MB or
+smaller, and the names its first 64 MB inflated reach). A secret further in,
+or in a file larger than those limits, is not seen: that file is filed like
+any other (its content is still not sent beyond the provider's excerpt). A
+file flib could not read at all (reading took longer than 15 seconds, or
+its reader failed on it and it is not plain text either: a damaged or
+password-protected document) was never checked, so it goes to the review
+folder with the reason "flib could not read this file, so it could not check
+it for secrets", and nothing of its content is sent. A file whose reader
+failed but that is plain text is scanned as raw text.
 
 A screenshot of a password or an API key counts too: the text
 [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises in an

@@ -124,6 +124,7 @@ EN: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "its category was removed from the configuration",
     "term.explain.moved_by_hand": "it was moved to the review folder outside flib",
+    "term.explain.unread": "flib could not read this file, so it could not check it for secrets",
     "term.explain.unknown": "unknown (filed before flib recorded review reasons)",
     "term.status.failed": "Failed: {files}",
     "term.status.retried": "{attempts} of {limit} attempts; the next run tries again",
@@ -1933,6 +1934,9 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "a categoria dele foi removida da configuração",
     "term.explain.moved_by_hand": "ele foi movido para a pasta de revisão por fora do flib",
+    "term.explain.unread": (
+        "o flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos"
+    ),
     "term.explain.unknown": (
         "desconhecido (arquivado antes de o flib registrar os motivos de revisão)"
     ),

@@ -68,6 +68,9 @@ EN: dict[str, Entry] = {
     "js.reason.moved_by_hand": Plural(
         one="{count} file moved there by hand", other="{count} files moved there by hand"
     ),
+    "js.reason.unread": Plural(
+        one="{count} file flib could not read", other="{count} files flib could not read"
+    ),
     "js.reason.none": Plural(
         one="{count} file filed before flib kept a reason",
         other="{count} files filed before flib kept a reason",
@@ -157,6 +160,11 @@ PT_BR: dict[str, Entry] = {
         zero="nenhum arquivo movido para lá à mão",
         one="{count} arquivo movido para lá à mão",
         other="{count} arquivos movidos para lá à mão",
+    ),
+    "js.reason.unread": Plural(
+        zero="nenhum arquivo que o flib não conseguiu ler",
+        one="{count} arquivo que o flib não conseguiu ler",
+        other="{count} arquivos que o flib não conseguiu ler",
     ),
     "js.reason.none": Plural(
         zero="nenhum arquivo organizado antes de o flib guardar o motivo",

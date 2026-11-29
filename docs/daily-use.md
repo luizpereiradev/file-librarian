@@ -308,7 +308,8 @@ file back by hand from there.
 Files `flib undo` put back stay where you put them: later runs leave them
 alone, and `flib undo` says so. The same goes for a file that failed
 `limits.max_attempts` times (3 by default; `flib status` lists it as "gave
-up"). To let flib file them after all, for example once you have fixed the
+up"), and for a new copy of a filed file you deleted that failed that many
+times to take its place. To let flib file them after all, for example once you have fixed the
 settings:
 
 ```sh
@@ -336,7 +337,16 @@ When the provider is in trouble:
   or two such files never hold up the rest.
 - **Three files in a row** failing that way, with no answer between them, stop
   the run: the files not sent yet are left as they are, and those three wait a
-  day, so the next run starts with others.
+  day, so the next run starts with others. A sensitive file or an answer from
+  the cache between them changes nothing: the three that failed are the ones
+  that wait.
+- **The cost cap reached between a file's retries:** that file was sent and
+  billed already, so it fails with an attempt counted (and waits like the
+  others once out of attempts), and the files not sent yet wait for the next
+  run, free. It is never sent first again on every run.
+- **An answer flib cannot use** (a number out of range, a field of the wrong
+  type, text a file steered the model into): that file fails as an invalid
+  answer, and the run goes on with the others. No answer can stop a run.
 - A file out of attempts on such errors is not given up on at once: it waits
   1 day, then 3, then 7 (plus a few hours, so files that failed together come
   back apart), skipped without a word until then, and when it comes back it is

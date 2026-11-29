@@ -99,6 +99,9 @@ class ReviewReason(StrEnum):
     """Its category was removed (``flib reprocess --remove-category --to-review``)."""
     MOVED_BY_HAND = "moved_by_hand"
     """``flib reconcile`` found it in the review folder, moved there outside flib."""
+    UNREAD = "unread"
+    """Its content could not be read within the limits (too slow, or its reader failed),
+    so it could not be checked for secrets: never filed automatically."""
 
 
 def explain_review(
@@ -116,6 +119,8 @@ def explain_review(
         return "its category was removed from the configuration"
     if reason is ReviewReason.MOVED_BY_HAND:
         return "it was moved to the review folder outside flib"
+    if reason is ReviewReason.UNREAD:
+        return "flib could not read this file, so it could not check it for secrets"
     return "unknown (filed before flib recorded review reasons)"
 
 
@@ -208,6 +213,10 @@ class FileMetadata:
     """Why no text is sent: ``"no readable text"``, ``"withheld (never_send)"``..."""
     extraction_error: str | None = None
     """Why reading the file failed (RF-27); it is then classified from metadata."""
+    unscanned: bool = False
+    """Its content could not be read within the limits, not even as raw text, so the
+    secret scan never saw it: it goes to review, never filed automatically (audit 2,
+    M6; ``planner.unread``)."""
     sensitive: str | None = None
     """What made the file sensitive, in words (``name looks like a credential file:
     password``, ``content: looks like private key``)."""

@@ -82,7 +82,9 @@ install [from source](getting-started.md#from-source) (`git clone` and
   and a model on this Mac, nothing at all (an Ollama cloud model, or a
   `base_url` on another machine, sends it on).
 - **Never:** files with credential names or secrets in them (they stay where
-  they are, unread by any AI), your index, your logs, your undo history.
+  they are, unread by any AI; the scan covers [what flib reads of a
+  file](privacy.md#what-the-secret-scan-covers), and a file it cannot read
+  goes to review), your index, your logs, your undo history.
 - **Only if you turn them on:** semantic search and the MCP server, each
   saying what it sends and where. [Privacy and safety](privacy.md) has every detail.
 

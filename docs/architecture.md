@@ -236,6 +236,16 @@ under.
 
 Found in safety reviews (the first one of M1) and accepted for now:
 
+- **The secret scan sees what flib reads.** The first `SCAN_WINDOW`
+  (256,000) characters of a file's text, a PDF's first 20 pages (within 5 s),
+  a file with no reader when it is 1 MB or smaller (`SNIFF_LIMIT`), and the
+  names of an archive's list (a compressed tarball up to 512 MB,
+  `MAX_TAR_BYTES`, as far as 64 MB inflated reach). A secret past those
+  limits is not seen and the file is filed as usual. A file not read at all
+  (`TooSlowError` after `READ_SECONDS`, an unreadable file, or a reader that
+  failed on a file that is not plain text either: `FileMetadata.unscanned`)
+  goes to review with the reason `unread` (migration 0023) instead of being
+  filed (second security audit, M6; issue #175).
 - **Same-user races.** Between checking a category folder and renaming into
   it, another process running as you could swap the folder for a symlink.
   Closing that needs `renameatx_np` relative to a directory opened with

@@ -840,6 +840,8 @@ def explained(reason: ReviewReason | None, suggested: str | None) -> Msg:
         return t("term.explain.category_removed")
     if reason is ReviewReason.MOVED_BY_HAND:
         return t("term.explain.moved_by_hand")
+    if reason is ReviewReason.UNREAD:
+        return t("term.explain.unread")
     return t("term.explain.unknown")
 
 

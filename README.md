@@ -78,8 +78,9 @@ scripts.demo /tmp/flib-demo`.
 - **To the AI provider you choose:** each new file's name, metadata and at most
   4,000 characters of its text; with Ollama and a model on this Mac, nothing
   at all (an Ollama cloud model or a `base_url` elsewhere sends it on).
-- **Never:** files with credential names or secrets (left in place, never sent),
-  your index, logs and undo history.
+- **Never:** files with credential names or secrets (left in place, never sent;
+  the scan reads [what flib reads of a file](docs/privacy.md#what-the-secret-scan-covers),
+  and a file it cannot read goes to review), your index, logs and undo history.
 - **Only if you turn them on:** semantic search and the MCP server.
 
 ## Read more

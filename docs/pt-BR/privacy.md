@@ -29,7 +29,9 @@ de revisão. Os comandos que organizam mantêm estas garantias:
   que você o baixe no Finder antes.
 - **Segredos ficam onde estão.** Arquivos com nomes de credenciais ou com
   segredos no conteúdo nunca são enviados à IA e nunca são movidos; padrões
-  de `never_send` enviam só metadados.
+  de `never_send` enviam só metadados. A busca por segredos lê [o que o flib
+  lê de um arquivo](#what-the-secret-scan-covers); um arquivo que ele não
+  conseguiu ler vai para a pasta de revisão em vez de ser organizado.
 
 ## O que sai do seu Mac { #what-leaves-your-mac }
 
@@ -182,6 +184,23 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   mostra (`--simulate` não muda nada). Para o servidor MCP um arquivo
   sensível não está no índice: toda ferramenta, de leitura ou de escrita,
   responde sobre ele como sobre um caminho que o flib nunca viu.
+
+### O que a busca por segredos cobre { #what-the-secret-scan-covers }
+
+A busca vê o que o flib lê de um arquivo, e nada mais: os primeiros 256.000
+caracteres do texto, as primeiras 20 páginas de um PDF (as lidas em 5
+segundos), um arquivo sem leitor para o seu formato quando tem até 1 MB, os
+nomes da lista de um arquivo compactado (um tarball compactado quando tem
+até 512 MB, e os nomes que os primeiros 64 MB descompactados alcançam). Um
+segredo mais adiante, ou num arquivo maior que esses limites, não é visto:
+esse arquivo é organizado como qualquer outro (o conteúdo continua sem ser
+enviado além do trecho do provedor). Um arquivo que o flib não conseguiu
+ler (a leitura passou de 15 segundos, ou o leitor falhou e ele também não é
+texto simples: um documento danificado ou protegido por senha) nunca foi
+verificado, então vai para a pasta de revisão com o motivo "o flib não
+conseguiu ler este arquivo, então não pôde verificar se ele tem segredos", e
+nada do conteúdo é enviado. Um arquivo cujo leitor falhou mas que é texto
+simples é verificado como texto bruto.
 
 Uma captura de tela de uma senha ou de uma chave de API também conta: o texto
 que o [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) reconhece

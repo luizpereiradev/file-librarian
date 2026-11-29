@@ -116,6 +116,7 @@ EN: dict[str, Entry] = {
     "review.reason.unknown_category": "Category not set up",
     "review.reason.category_removed": "Category removed",
     "review.reason.moved_by_hand": "Moved there by hand",
+    "review.reason.unread": "Could not be read",
     "review.reason.none": "Filed before flib kept a reason",
     "review.group_suggested": "{reason}: suggested {suggested}",
     "review.explain.low_confidence": "flib was not sure where it goes.",
@@ -127,6 +128,10 @@ EN: dict[str, Entry] = {
     ),
     "review.explain.category_removed": "Its category was removed from the configuration.",
     "review.explain.moved_by_hand": "It was moved to the Review folder outside flib.",
+    "review.explain.unread": (
+        "flib could not read this file, so it could not check it for secrets. "
+        "Look at it before you file it."
+    ),
     "review.explain.unknown": "Unknown (filed before flib recorded review reasons).",
     "review.nothing": "Nothing waits for review.",
     "review.group_chip": "{title} ({count})",
@@ -574,6 +579,7 @@ PT_BR: dict[str, Entry] = {
     "review.reason.unknown_category": "Categoria não configurada",
     "review.reason.category_removed": "Categoria removida",
     "review.reason.moved_by_hand": "Movido para lá à mão",
+    "review.reason.unread": "Não pôde ser lido",
     "review.reason.none": "Arquivado antes de o flib guardar um motivo",
     "review.group_suggested": "{reason}: sugestão {suggested}",
     "review.explain.low_confidence": "O flib não teve certeza de onde ele vai.",
@@ -585,6 +591,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.explain.category_removed": "A categoria dele foi removida da configuração.",
     "review.explain.moved_by_hand": "Ele foi movido para a pasta de revisão fora do flib.",
+    "review.explain.unread": (
+        "O flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos. "
+        "Dê uma olhada nele antes de organizá-lo."
+    ),
     "review.explain.unknown": "Desconhecido (arquivado antes de o flib guardar motivos).",
     "review.nothing": "Nada esperando revisão.",
     "review.group_chip": "{title} ({count})",

@@ -86,8 +86,10 @@ instalação [a partir do código-fonte](getting-started.md#from-source)
   Mac, absolutamente nada (um modelo de nuvem do Ollama, ou um `base_url` em
   outra máquina, repassa tudo isso).
 - **Nunca:** arquivos com nome de credencial ou com segredos dentro (eles
-  ficam onde estão, sem que nenhuma IA os leia), o seu índice, os seus logs, o
-  seu histórico de desfazer.
+  ficam onde estão, sem que nenhuma IA os leia; a busca cobre [o que o flib
+  lê de um arquivo](privacy.md#what-the-secret-scan-covers), e um arquivo que
+  ele não consegue ler vai para a revisão), o seu índice, os seus logs, o seu
+  histórico de desfazer.
 - **Só se você ativar:** a busca por significado e o servidor MCP, cada um
   dizendo o que envia e para onde. [Privacidade e segurança](privacy.md) tem
   todos os detalhes.

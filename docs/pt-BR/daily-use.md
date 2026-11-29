@@ -324,7 +324,8 @@ arquivo à mão a partir dali.
 Os arquivos que o `flib undo` devolveu ficam onde você os deixou: as próximas
 execuções não mexem neles, e o `flib undo` avisa. O mesmo vale para um arquivo
 que falhou `limits.max_attempts` vezes (3 por padrão; o `flib status` o lista
-como "desistiu"). Para o flib organizá-los afinal, por exemplo depois de
+como "desistiu"), e para uma nova cópia de um arquivo organizado que você
+apagou que falhou esse tanto de vezes ao tomar o lugar dele. Para o flib organizá-los afinal, por exemplo depois de
 ajustar as configurações:
 
 ```sh
@@ -352,7 +353,18 @@ Quando o provedor está com problemas:
   execução segue com os outros. Um ou dois arquivos assim nunca seguram o resto.
 - **Três arquivos seguidos** falhando desse jeito, sem nenhuma resposta entre
   eles, param a execução: os arquivos ainda não enviados ficam como estão, e
-  esses três esperam um dia, para a próxima execução começar com outros.
+  esses três esperam um dia, para a próxima execução começar com outros. Um
+  arquivo sensível ou uma resposta do cache entre eles não muda nada: os três
+  que falharam são os que esperam.
+- **O limite de custo atingido entre as novas tentativas de um arquivo:** esse
+  arquivo já foi enviado e cobrado, então falha com uma tentativa contada (e
+  espera como os outros quando esgota as tentativas), e os arquivos ainda não
+  enviados esperam a próxima execução, sem custo. Ele nunca volta a ser
+  enviado primeiro em toda execução.
+- **Uma resposta que o flib não consegue usar** (um número fora do intervalo,
+  um campo do tipo errado, um texto ao qual um arquivo levou o modelo): esse
+  arquivo falha como resposta inválida, e a execução segue com os outros.
+  Nenhuma resposta consegue parar uma execução.
 - Um arquivo que esgotou as tentativas com esses erros não é abandonado de
   imediato: ele espera 1 dia, depois 3, depois 7 (mais algumas horas, para que
   arquivos que falharam juntos voltem separados), é pulado em silêncio até lá

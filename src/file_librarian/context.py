@@ -67,7 +67,7 @@ from file_librarian._entry import incomplete
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
 from file_librarian.extractors.archive import ArchiveListing, Listing
-from file_librarian.extractors.base import read_deadline
+from file_librarian.extractors.base import TooSlowError, read_deadline
 from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
@@ -112,7 +112,9 @@ def build_context_safely(
             inode=candidate.inode,
             downloaded=date.fromtimestamp(candidate.created) if candidate.created else None,
             is_unit=candidate.is_unit,
-            metadata=FileMetadata(extraction_error=f"{type(exc).__name__}: {exc}"[:200]),
+            metadata=FileMetadata(
+                extraction_error=f"{type(exc).__name__}: {exc}"[:200], unscanned=True
+            ),
             input=candidate.input,
         )
 
@@ -164,6 +166,7 @@ def build_context(
     text: str | None = None
     inner: list[str] = []
     sendable = True
+    unscanned = False
     try:
         if isinstance(extractor, ArchiveListing):
             listing: Listing | None = extractor.listing(path)
@@ -176,15 +179,23 @@ def build_context(
         elif candidate.size_bytes <= SNIFF_LIMIT:
             text = _sniff_text(path)
             sendable = False
+    except TooSlowError as exc:
+        error, unscanned = str(exc)[:200], True  # the time is up: nothing more is read
     except ExtractionError as exc:
         error = str(exc)[:200]
     except OSError as exc:
-        error = f"unreadable: {exc.strerror or exc}"[:200]
+        error, unscanned = f"unreadable: {exc.strerror or exc}"[:200], True
     except Exception as exc:
         # This is the boundary that keeps one damaged file from stopping every run
         # (RF-27); an installation missing a dependency stops the run instead.
         incomplete(exc)
         error = f"{type(exc).__name__}: {exc}"[:200]
+    if error is not None and not unscanned:
+        # Its reader failed (damaged, not what its extension says, password-protected):
+        # the secret scan still reads it as raw text when it is text-like and small
+        # enough. Never sent. Otherwise nothing scanned it (audit 2, M6).
+        text, sendable, inner = _raw_text(path, candidate.size_bytes), False, []
+        unscanned = text is None
 
     if detect and inner:
         inside = next((n for n in inner if _sensitive_entry(n, allow)), None)
@@ -227,6 +238,7 @@ def build_context(
     metadata = FileMetadata(
         content=content,
         extraction_error=error,
+        unscanned=unscanned,
         text_source="ocr" if from_ocr else None,
         ocr_error=ocr_error,
         picture=picture,
@@ -257,6 +269,17 @@ def _visual(
 def _needs_ocr(base: FileContext, text: str | None) -> bool:
     """An image, or a PDF the extractor found no text layer in."""
     return is_image(base.path) or (base.extension == ".pdf" and text is None)
+
+
+def _raw_text(path: Path, size: int) -> str | None:
+    """``path`` as text for the secret scan, when its reader failed: ``None`` when it is
+    larger than ``SNIFF_LIMIT``, binary, or cannot be read."""
+    if size > SNIFF_LIMIT:
+        return None
+    try:
+        return _sniff_text(path)
+    except OSError:
+        return None
 
 
 def _sniff_text(path: Path) -> str | None:

@@ -690,6 +690,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **`flib init --yes` never sends files to a remote provider and installs
+  nothing.** The trial runs only with a provider on this Mac, the daily run
+  needs `--schedule` and the menu bar item `--menu`.
+- An agent written before `-I` now shows "program current: no"; run `flib
+  schedule --refresh`.
+- **A file whose retries reach the cost cap fails with an attempt counted**
+  (M1) instead of waiting for the next run: it had been sent and billed, and
+  was billed first again on every later run. Files not sent yet still wait
+  for free.
+
 - **The MCP server is read-only by default** (behaviour change). `mcp.read_only`
   now defaults to `true`: an assistant connected to `flib mcp` can search,
   describe and count, and cannot move, rename or undo anything. A
@@ -1040,6 +1050,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A copy that takes the place of a filed file you deleted, and fails the way
+  a server can, waits 1, 3 and 7 days like any other file instead of being
+  skipped for good, also with `duplicates: leave`; `flib retry` lists it
+  (L4).
+- The three-in-a-row stop pauses the three files that failed, not a
+  sensitive file or a cache hit between them (L5).
+- `flib status --sensitive` also lists copies of a sensitive file waiting
+  unfiled in an input folder (#175). A file with a credential-like name is
+  never set aside as a duplicate any more.
+- Two flib processes opening an index from an older version at once no
+  longer fail with "duplicate column".
+- MCP `source_hosts` never gives a user name as a host.
+- `scripts/install.sh` runs one at a time (a lock in the uv tool folder),
+  leaves a live run's backup alone, and after a kill puts back the complete
+  backup instead of keeping a half-made environment.
+
 - **No API key is a guided stop, not "This is a bug"**: with the anthropic
   provider and no key anywhere (environment, Keychain, `env_file`, or the
   SDK's own token or profile), every run, simulation, reprocess and eval stops
@@ -1140,6 +1166,64 @@ All notable changes to this project are documented here. The format follows
   place. The server now asks before it replies.
 
 ### Security
+
+- **One downloaded file can no longer stop every run** (second security
+  audit, H1). A file whose text steered the model into a confidence of `1`
+  and 400 zeros (valid JSON, but no float) ended every run with "unexpected
+  OverflowError", nothing recorded, the same file first again next time.
+  Every provider's answer now goes through one parser that accepts only
+  finite numbers in range, strings of bounded length, at most six levels of
+  nesting and 64,000 characters, no `NaN`/`Infinity`, and replaces lone
+  surrogates; anything else is that file's invalid answer. Any other
+  exception a provider raises fails that one file as an invalid answer (its
+  type logged), with the backoff, and the run goes on.
+- **The scan for secrets says what it covers, and a file it could not read
+  is not filed unchecked** (M6, #175). A file whose content flib could not
+  read (longer than 15 seconds, or its reader failed and it is not plain
+  text either) goes to the review folder with the reason "flib could not
+  read this file, so it could not check it for secrets" (`unread`, migration
+  0023, which rebuilds the `files` table once); a file whose reader failed
+  but that is plain text is scanned as raw text. A file read only in part
+  (past 256,000 characters, a PDF's first 20 pages, larger than 1 MB with no
+  reader, a tarball over 512 MB) is filed as before, and the privacy page,
+  the README, the home page and the architecture's known limits say exactly
+  that.
+- English password lines are caught like the other languages: `Gmail
+  password: …`, `- password: …`, `User: maria  Password: …`, and four to eight
+  digits after any password word (`senha do cartão: 4821`).
+- An identifier that is a whole part of a download path (`/529.982.247-25/`,
+  `/078-05-1120/`, a CNPJ across two parts) or an e-mail encoded twice
+  (`%2540`) is replaced before the address is sent or stored. Stored
+  addresses are cleaned again once.
+- `never_send` applies to names inside archives, folders moved as one item
+  and e-mail attachments; a match withholds the whole item.
+- `flib reprocess` marks a library file that today's sensitive rules catch as
+  sensitive, where it is. The MCP server and search stop listing it and
+  `flib status --sensitive` names it.
+- MCP `recategorize_file` and `undo` answer about a sensitive file as about an
+  unknown path, and the undo of a run that moved one is left to the terminal.
+- The classification prompt treats the file name, the download address and
+  the bundle name as untrusted data, like the excerpt.
+- On a Homebrew install, `flib schedule`, `flib schedule --status`, `flib
+  status` and `flib doctor` warn when another account (another
+  administrator, through Homebrew's group-writable folders) can change what
+  `flib-python` loads, and so reach the Full Disk Access you gave it. `flib
+  schedule` refuses when every account can write such a folder, or when the
+  Python framework is not the installed `python@3.x` of the running version.
+  See SECURITY.md, "Homebrew and other accounts" (#178 tracks a
+  self-contained environment).
+- A `.pth` file or `sitecustomize` added next to `flib.pth` in the Homebrew
+  interpreter's environment makes it out of date; `flib schedule --refresh`
+  removes it.
+- `flib undo` (and the interface's and MCP's undo) and `flib fix` no longer
+  read a filed file macOS moved to iCloud, which made it download. They leave
+  it and say to download it in Finder first.
+- A renamed Ollama cloud model (`FROM …-cloud`) counts as remote in `flib
+  check-config`, `flib doctor`, the Settings page and `flib simulate` (which
+  then asks before sending), as Ollama reports. The docs say Ollama keeps
+  everything on the Mac only with a model on this Mac.
+- SECURITY.md states the documentation deploy job's `pages: write` and
+  `id-token: write` permissions.
 
 - Fixes from an audit of prompt injection, the MCP server and privacy:
   - A presigned download link is a key to the file: download addresses go to

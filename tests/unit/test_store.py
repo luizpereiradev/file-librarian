@@ -409,3 +409,41 @@ def test_migration_0020_drops_the_query_of_stored_urls(
         "c.pdf": "https://x.example/c.pdf",
         "d.pdf": None,
     }
+
+
+def test_migration_0023_keeps_every_row_and_accepts_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """0023 rebuilds ``files`` for one more review reason (audit 2, M6): same rows, ids,
+    columns, full-text index and embeddings."""
+    path = tmp_path / "library.db"
+    before = [m for m in load_migrations() if m.version < 23]
+    with monkeypatch.context() as patch:
+        patch.setattr("file_librarian.db.store.load_migrations", lambda: before)
+        old = Store.open(path)
+    with old:
+        file_id = insert_file(old, "quarterly-report.pdf", "numbers of the quarter")
+        old.conn.execute(
+            "UPDATE files SET retry_after = 'later', kind = 'report' WHERE id = ?", (file_id,)
+        )
+        old.conn.execute(
+            "INSERT INTO embeddings (file_id, model, dimension, text_hash, vector, created_at)"
+            " VALUES (?, 'm', 1, 'h', x'00', 'now')",
+            (file_id,),
+        )
+        with pytest.raises(sqlite3.IntegrityError):  # not a reason before 0023
+            old.conn.execute("UPDATE files SET review_reason = 'unread' WHERE id = ?", (file_id,))
+        columns = [r[1] for r in old.conn.execute("PRAGMA table_info(files)")]
+    with Store.open(path) as store:
+        assert store.schema_version == len(load_migrations()) >= 23
+        assert [r[1] for r in store.conn.execute("PRAGMA table_info(files)")] == columns
+        row = store.conn.execute(
+            "SELECT id, retry_after, kind FROM files WHERE id = ?", (file_id,)
+        ).fetchone()
+        assert tuple(row) == (file_id, "later", "report")
+        assert store.conn.execute("SELECT count(*) FROM embeddings").fetchone()[0] == 1
+        assert search(store, "quarter") == ["quarterly-report.pdf"]
+        store.conn.execute("UPDATE files SET review_reason = 'unread' WHERE id = ?", (file_id,))
+        store.conn.execute("UPDATE files SET description = 'changed text' WHERE id = ?", (file_id,))
+        assert search(store, "changed") == ["quarterly-report.pdf"]  # triggers made again
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
