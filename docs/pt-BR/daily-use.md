@@ -158,6 +158,15 @@ categoria sua nem com as pastas do próprio flib; senão o cartão diz por quê,
 você ainda pode adicionar uma categoria sua nas Configurações. No terminal, o mesmo é: adicionar a categoria em `categories:` no
 arquivo de configuração e depois `flib fix ARQUIVO --category Receitas`.
 
+À esquerda de cada arquivo há uma pequena imagem dele: uma imagem, ou a
+primeira página de um PDF, desenhada no seu Mac pelo Quick Look, para julgar
+uma "foto, talvez de um quadro branco" sem abri-la. Qualquer outro arquivo, e
+qualquer imagem que não possa ser desenhada, mostra uma página simples com a
+extensão do arquivo. As imagens ficam na pasta de cache privada da sua conta,
+nunca ao lado dos seus arquivos, e são apagadas quando os arquivos saem da
+revisão (quando a página Revisão ou o `flib ui` começa ou termina, e depois de
+30 dias em qualquer caso).
+
 ## Busca { #search }
 
 ![A página Busca: três documentos encontrados para "fatura", totais por moeda,

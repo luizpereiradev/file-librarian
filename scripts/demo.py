@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import shlex
@@ -224,6 +225,77 @@ def _png(width: int, height: int, shade: int) -> Writer:
     from file_librarian.evals.documents import make_png
 
     return lambda path: make_png(path, width, height, shade)
+
+
+def _whiteboard(variant: int) -> Writer:
+    """A small generated photo of a whiteboard (a PNG, whatever its name says): a wall,
+    the board in its frame, marker boxes and arrows, a sticky note or two, so the Review
+    page's thumbnails (#155) show something worth deciding on. Nothing in it is real."""
+
+    def write(path: Path) -> object:
+        import struct
+        import zlib
+
+        width, height = 320, 240
+        pixels = bytearray(width * height * 3)
+
+        def rect(x0: int, y0: int, x1: int, y1: int, colour: tuple[int, int, int]) -> None:
+            for y in range(max(0, y0), min(height, y1)):
+                for x in range(max(0, x0), min(width, x1)):
+                    pixels[(y * width + x) * 3 : (y * width + x) * 3 + 3] = bytes(colour)
+
+        def line(points: list[tuple[int, int]], colour: tuple[int, int, int]) -> None:
+            for (ax, ay), (bx, by) in itertools.pairwise(points):
+                steps = max(abs(bx - ax), abs(by - ay), 1)
+                for i in range(steps + 1):
+                    x, y = ax + (bx - ax) * i // steps, ay + (by - ay) * i // steps
+                    rect(x - 1, y - 1, x + 2, y + 2, colour)
+
+        tilt = (variant % 2) * 6 - 3  # the camera a little to the left or right
+        for y in range(height):  # a warm wall, lighter at the top
+            shade = 214 - y // 6
+            rect(0, y, width, y + 1, (shade, shade - 12, shade - 30))
+        rect(22 + tilt, 18, 300 + tilt, 208, (120, 122, 126))  # the frame
+        for y in range(22, 204):  # the board, a soft light from one side
+            for x in range(26 + tilt, 296 + tilt):
+                glare = 236 + (x - tilt) * 14 // 300 - abs(y - 90) // 20
+                pixels[(y * width + x) * 3 : (y * width + x) * 3 + 3] = bytes((glare,) * 3)
+        rect(40 + tilt, 205, 280 + tilt, 212, (150, 150, 152))  # the marker tray
+        blue, red, green = (36, 76, 168), (186, 48, 44), (40, 128, 72)
+        boxes = [(48, 44, 118, 84), (150, 44, 222, 84), (98, 128, 172, 170)][: 2 + variant % 2]
+        for x0, y0, x1, y1 in boxes:
+            line(
+                [
+                    (x0 + tilt, y0),
+                    (x1 + tilt, y0),
+                    (x1 + tilt, y1),
+                    (x0 + tilt, y1),
+                    (x0 + tilt, y0),
+                ],
+                blue,
+            )
+            for row in range(y0 + 12, y1 - 6, 9):  # writing inside, as short strokes
+                line([(x0 + 8 + tilt, row), (x1 - 10 - variant * 3 + tilt, row)], (90, 96, 110))
+        line([(118 + tilt, 64), (150 + tilt, 64), (144 + tilt, 58)], red)
+        line([(186 + tilt, 84), (160 + tilt, 128)], red)
+        line([(236 + tilt, 120), (262 + tilt, 150), (284 + tilt, 112)], green)
+        notes = [(240, 40, (250, 220, 90)), (252, 160, (246, 160, 180))][: 1 + variant % 3 // 2]
+        for x, y, colour in notes:
+            rect(x + tilt, y, x + 30 + tilt, y + 28, colour)
+
+        def chunk(kind: bytes, body: bytes) -> bytes:
+            crc = struct.pack(">I", zlib.crc32(kind + body))
+            return struct.pack(">I", len(body)) + kind + body + crc
+
+        rows = b"".join(
+            b"\0" + bytes(pixels[y * width * 3 : (y + 1) * width * 3]) for y in range(height)
+        )
+        header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+        data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+        data += chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+        return path.write_bytes(data)
+
+    return write
 
 
 def _raw(text: str) -> Writer:
@@ -541,7 +613,7 @@ DAY_3 = [
     *[
         Item(
             f"IMG_{2041 + i}.jpg",
-            _png(48 + i, 64, 140 + i),
+            _whiteboard(i),
             A(
                 "work", "whiteboard-photo", "foto-do-quadro",
                 "A photo, possibly of a whiteboard.", "Uma foto, talvez de um quadro branco.",
@@ -845,7 +917,7 @@ def sandboxed(home: Path) -> Iterator[None]:
         status,
     )
     from file_librarian.extractors import ocr, visual
-    from file_librarian.ui import server
+    from file_librarian.ui import server, thumbnails
 
     patches: list[tuple[Any, str, Any]] = [
         (keychain, "SECURITY", NOWHERE),
@@ -855,6 +927,7 @@ def sandboxed(home: Path) -> Iterator[None]:
         (visual, "SIPS", NOWHERE),
         (onboarding, "DEFAULTS", NOWHERE),
         (server, "OPEN", NOWHERE),
+        (thumbnails, "QLMANAGE", NOWHERE),
         (protection, "IOREG", NOWHERE),
         (protection, "screen_locked", lambda: False),
         (menubar_state, "POST", lambda _name: False),

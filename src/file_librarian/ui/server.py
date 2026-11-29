@@ -112,7 +112,7 @@ from file_librarian.config import Config
 from file_librarian.i18n import Msg, t
 from file_librarian.i18n.messages import status as status_messages
 from file_librarian.lock import AlreadyRunningError, ui_holder, ui_lock
-from file_librarian.ui import actions, api, markup, review, settings, suggested, views
+from file_librarian.ui import actions, api, markup, review, settings, suggested, thumbnails, views
 
 OPEN = "/usr/bin/open"
 """Opens the handoff file in the default browser; tests swap in a fake."""
@@ -217,6 +217,7 @@ _CONTENT_LENGTH = re.compile(r"[0-9]{1,5}")
 _TEXT = "text/plain; charset=utf-8"
 _HTML = "text/html; charset=utf-8"
 _JSON = "application/json"
+_PNG = "image/png"
 _TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -496,6 +497,7 @@ class Ui:
         on_event: Callable[[str], None] = lambda event: None,
         config_path: Path | None = None,
         named: bool = True,
+        pictures: thumbnails.Thumbnails | None = None,
     ) -> None:
         if page not in PAGES:
             raise UiError(f"no page {page!r}; one of: {', '.join(PAGES)}")
@@ -518,6 +520,10 @@ class Ui:
         self._last_save: tuple[str, bytes, str, str] | None = None
         self.assets = load_assets()
         self.pages = load_pages()
+        self.thumbnails = (
+            thumbnails.Thumbnails(index=config.database) if pictures is None else pictures
+        )
+        """The Review page's pictures (#155): made one at a time, kept by content."""
         self.reason: str | None = None
         self.on_event = on_event
         self._clock = clock
@@ -588,6 +594,8 @@ class Ui:
     # could deadlock the main thread.
 
     def start(self) -> None:
+        # Pictures of files no longer in review go now, and again when the server ends.
+        self.thumbnails.keep_in_review(self.config)
         self._thread = threading.Thread(target=self._serve, name="flib-ui", daemon=True)
         self._thread.start()
 
@@ -628,8 +636,11 @@ class Ui:
         self.reason = reason
         try:
             self._close_listeners()
+            # First, so a request waiting for a picture gets its answer within the grace.
+            self.thumbnails.close()
             self._server.close_connections(self._grace)
             self.remove_handoff()
+            self.thumbnails.keep_in_review(self.config)
         finally:
             self._done.set()
 
@@ -689,6 +700,7 @@ class Ui:
             self.reason = self.reason or "closed"
             self._close_listeners()
             self.remove_handoff()
+            self.thumbnails.close()
             self._done.set()
         else:
             self.stop("closed")
@@ -1356,6 +1368,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._opening(urlsplit(self.path).query)
             return
         session = self._session()
+        if path == thumbnails.ROUTE:
+            self._thumbnail(session)
+            return
         if path.startswith("/api/"):
             if session is None:
                 self._json(HTTPStatus.UNAUTHORIZED, {"error": "no session"})
@@ -1503,6 +1518,7 @@ class _Handler(BaseHTTPRequestHandler):
                         gone=gone,
                         secret=session.secret,
                         config_path=ui.config_path,
+                        pictures=ui.thumbnails,
                     )
                 else:
                     code, body = review.undo_page(
@@ -1511,6 +1527,44 @@ class _Handler(BaseHTTPRequestHandler):
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         self._reply(code, body, _HTML)
+
+    def _thumbnail(self, session: Session | None) -> None:
+        """``GET /review/thumbnail?id=<id>&v=<token>``: the picture of a file in review
+        (#155), always a PNG this server wrote (``thumbnails.clean_png``), never the file.
+
+        Only an image the session's own Review page asks for: the cookie, and, when the
+        browser says (``Sec-Fetch-*``), an image (``Sec-Fetch-Dest: image``) for a page of
+        this origin (``same-origin``, never ``none``: not an address typed or opened). Any
+        other request, a stale or unknown address, a file not in review now and any type
+        or file that gets no picture is a plain 404, whatever the client accepts."""
+        ui = self.server.ui
+        dests = self.headers.get_all("Sec-Fetch-Dest") or []
+        sites = self.headers.get_all("Sec-Fetch-Site") or []
+        if (
+            session is None
+            or len(dests) > 1
+            or (dests and dests[0] != "image")
+            or (sites and sites[0] != "same-origin")
+        ):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        try:
+            params = views.query_params(urlsplit(self.path).query, frozenset({"id", "v"}))
+            value, given = views.one_choice(params, "id"), views.one_choice(params, "v")
+        except views.BadRequest:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        found = thumbnails.find(ui.config, value, given, session.secret)
+        if found is None:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        data = ui.thumbnails.get(*found)
+        if data is None:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        # ``no-store`` like every reply: the browser never keeps a picture of a file on
+        # its disk, where flib could not remove it (the cache on the server is enough).
+        self._reply(HTTPStatus.OK, data, _PNG)
 
     def _origin(self) -> str:
         """The page a link to Undo was followed from, by the path of the referrer this

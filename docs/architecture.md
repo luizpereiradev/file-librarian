@@ -593,7 +593,79 @@ works the same way: `GET /review/accept?g=<group>` (a digest of the reason
 and suggestion, never the model's words) lists the oldest
 `actions.BULK_CAP` (100) files of the group, and its button posts their
 ids. Review lists at most 500 files, by reason and suggestion, the biggest
-group first; a missing file is shown with no buttons. Activity links Undo
+group first; a missing file is shown with no buttons.
+
+**Thumbnails** (#155, `ui/thumbnails.py`). Each Review card shows a picture at
+its left: for an image (`png`, `jpg`, `jpeg`, `gif`, `webp`, `heic`, `heif`,
+`tif`, `tiff`, `bmp`) or a PDF, an `<img>` (`alt=""`: the name and description
+beside it say what it is; `loading="lazy"`, 96 by 96, 56 on a phone) over a
+neutral page with the extension that the stylesheet draws, which shows when
+the picture fails (a CSS `::before` covers the browser's broken-image mark).
+The `<img>` asks `GET /review/thumbnail?id=<id>&v=<token>`: `v` is an HMAC,
+with the session's secret, of the file's pin (`actions.file_pin`), so an
+address from another session, for another file or for a state the page did not
+show is 404. The route needs the session cookie and, when the browser sends
+them, `Sec-Fetch-Dest: image` and `Sec-Fetch-Site: same-origin` (never `none`,
+an address typed or opened); every refusal is a plain 404, after the usual
+guard (exact `Host`, no other `Origin`, no cross-site `Sec-Fetch-Site`, which
+are 421 and 403 as everywhere). The file must be in review now, not a folder
+unit, inside the library with no link below it (`views.real_location`), a
+regular file, of an allowed extension, and not sensitive: its status, either
+of its names (`sensitive.sensitive_name`) or `never_send` refuses it, although
+a sensitive file never reaches review. What is served is never the file: the
+worker copies it (at most 50 MB, `O_NOFOLLOW | O_NONBLOCK`, an iCloud-only file
+is never read) into a 0700 folder inside the cache, checks that its SHA-256 is
+the index's, reads its first bytes (`sniff`: PNG, JPEG, GIF, WebP, HEIC/HEIF,
+TIFF, BMP or PDF; an image name must hold an image, `.pdf` a PDF; an SVG or
+HTML named `.png` stops here), and runs `/usr/bin/qlmanage -x -t -s 256 -c
+<type from the first bytes> -o <that folder> <the copy>` (a fixed argument
+list, no shell, its own process group, an environment of `PATH`, `TMPDIR` and
+`HOME` only; `qlmanage` is killed after 8 s, though Quick Look's own extension
+may go on with the file for some seconds more). Before Quick Look sees an
+image, its own headers are read from the copy (`pixel_size`: PNG, BMP and WebP
+headers, a JPEG's first frame header however far its other segments push it, a
+GIF's screen and first frame, a TIFF's first image directory wherever it is),
+and one that says more than 100 million pixels, or whose size cannot be
+found, is refused: a 2 MB PNG can say 26000 by 26000, a 4.6 MB TIFF 40000 by
+40000. HEIC/HEIF and PDF are not read this way (`UNCHECKED`): only the timeout
+bounds them. Its PNG is then
+taken apart and written anew (`clean_png`: every CRC checked, at most 256
+pixels a side, 8 bits, not interlaced, pixels that inflate to exactly the
+header's size; only the header, palette, transparency and pixels go into the
+new file, so no EXIF, text or ICC profile). It is served as `image/png` with
+`nosniff` and `Cache-Control: no-store` like every reply (no validator: the
+browser's disk cache, which flib cannot prune, never holds a picture; the
+server's cache is enough); the CSP is unchanged (`img-src 'self' data:`
+already allowed it). One picture is made at a time, on one worker thread; a
+request waits at most 4 s, and at most 6 wait at once (as many connections as
+a browser opens to one host): one more gets 404 at once, without waiting for a
+place, so at least 2 of the 8 request threads stay free for pages. A job nobody waits for any more is cancelled before it
+starts. A lasting failure (not what its name says, too large in bytes or
+pixels, nothing drawn, a PNG `clean_png` refuses) is remembered as
+`<key>.failed` and never tried again; the page then asks for nothing. A
+timeout is not: killing `qlmanage` does not stop Quick Look's extension, so
+after one the worker rests 10 s before the next file. A timeout counts only
+when the file ran clean, that is when no *other* file timed out within 30 s
+before it started (a file's own timeouts never excuse it, so reloading Review
+cannot keep a slow file from being counted, nor make an innocent one pay for
+it); after 3 counted timeouts, kept across runs in `<key>.tries`, the file is
+given up for a day (`<key>.failed` holding `timed out`), then tried again. A passing failure is not
+remembered on disk (locked, in iCloud); a file changed since it was indexed
+is remembered in memory by its inode, size and modification time, so it is
+not copied and hashed again until it changes. Pictures are kept in
+`confstr("CS_DARWIN_USER_CACHE_DIR")/file-librarian/thumbnails/<digest of the
+index's path>` (one folder per index, so two `flib ui` of two configurations
+never prune each other's pictures or counters; folders 0700, files 0600,
+written to a new file and renamed), keyed by a digest of the content's SHA-256
+and a version; a kept picture goes through `clean_png` again
+when read. Entries of files no longer in review are removed when the server
+starts and ends, and when the Review page lists every file in review; any
+entry goes after 30 days, and there are never more than 1000. The first use of
+the folder removes what a server that ended badly left (work folders, which
+hold a whole copy of a file, and half-written files) once older than 10
+minutes. If that folder cannot be made the user's alone, there are no
+pictures. Ending the server kills a drawing in progress and joins the worker,
+before it gives requests in progress their grace. Activity links Undo
 for each run with something to revert, and for each move that is its
 file's last one (what `flib undo --file` reverts). The pages have no
 JavaScript: the Move form folds under a `<details>`.
@@ -988,11 +1060,12 @@ browser's cookies). How each is handled:
 | A secret, a path or an address from the Settings page | API keys only as set / not set, never read into a page; addresses by host only; no field takes a path, an address or a command: folders, providers, layouts and modes are fixed choices checked again on the server (`folder_problem` refuses `/`, the home folder, `~/Library`, hidden folders, links, the library); a provider choice is an index into what the file allows (no new address, Ollama only on this Mac); `open -t` gets the server's own path; YAML errors never quote the file | `test_the_api_key_never_reaches_any_byte`, `test_addresses_show_their_host_only`, `test_a_provider_choice_the_page_never_offered_is_refused`, `test_ollama_is_offered_only_on_this_mac_and_a_server_only_as_the_file_has_it`, `test_a_folder_is_never_taken_from_the_form`, `test_what_may_be_an_input`, `test_a_desktop_that_is_a_link_is_refused`, `test_open_in_a_text_editor_opens_the_servers_own_path`, `test_a_yaml_error_names_the_place_and_never_quotes_the_file` |
 | Renaming or removing a category that holds files | refused, with the `flib reprocess --rename-category` / `--remove-category` command (the one path that moves its files); the language change writes its defaults into the file first, so the library never moves | `test_a_category_that_holds_files_is_renamed_only_by_reprocess`, `test_a_category_whose_folder_has_files_is_not_renamed`, `test_a_category_an_input_files_into_is_kept`, `test_the_language_never_moves_the_library` |
 | Clickjacking, cross-origin windows | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `-Resource-Policy: same-origin` | `test_every_reply_carries_the_security_headers` (all seven headers on every kind of reply, the 503 and malformed requests included), `test_the_turned_away_reply_carries_the_security_headers` |
-| Reading files through the server | static files from an in-memory map of packaged resources, looked up by exact path: no traversal, no directory listing; no file contents are ever served; Status serves counts only (suggested categories the model wrote are masked when not configured); sensitive files are never listed with details, only counted | `test_nothing_outside_the_packaged_files_is_served`, `test_status_holds_counts_and_never_a_file_name`, `test_sensitive_files_never_appear_in_search`, `test_activity_shows_each_run_and_what_it_moved` |
+| A file in Downloads rendered by the browser through a thumbnail (#155) | `GET /review/thumbnail` takes an index id and a token keyed with the session's secret over the state the page showed, never a path; cookie required, `Sec-Fetch-Dest` must be `image` and `Sec-Fetch-Site` `same-origin` when sent, anything else 404; only files in review, inside the library, regular, of an allowed extension whose first bytes agree, never sensitive (status, names, `never_send`); the bytes served are a PNG the server wrote from Quick Look's pixels (`clean_png`, again on every read from the cache), `image/png`, `nosniff`, `no-store`, `Cross-Origin-Resource-Policy: same-origin`, so an SVG, HTML page or polyglot is never served as itself; Quick Look runs on a private copy whose hash matches the index, with a fixed argument list, a minimal environment and a timeout, one at a time; images whose headers say too many pixels, or no size, are refused (HEIC and PDF are not read: the timeout bounds them); a slow file is given up after 3 timeouts and one slow file never costs others theirs; requests never wait for a place to wait | `tests/unit/test_ui_thumbnails.py`: `test_only_the_sessions_own_page_gets_a_picture`, `test_an_address_the_page_never_made_is_404`, `test_a_file_that_left_review_or_changed_gets_no_picture`, `test_an_svg_or_html_named_png_is_never_drawn_nor_served`, `test_a_type_outside_the_allow_list_is_404_even_with_a_good_token`, `test_an_oversized_file_is_never_read`, `test_a_sensitive_file_is_refused_even_in_review`, `test_whatever_quick_look_gets_wrong_ends_in_the_icon_and_is_remembered`, `test_a_slow_file_is_tried_again_and_given_up_after_three_timeouts`, `test_only_a_file_that_ran_clean_is_held_to_its_timeout`, `test_two_indexes_keep_their_pictures_apart`, `test_an_image_whose_header_says_too_many_pixels_is_never_drawn`, `test_requests_never_wait_for_a_place_to_wait`, `test_a_kept_picture_is_checked_again_when_read`, `test_leftovers_of_a_crash_and_old_entries_go_on_first_use`, `test_the_picture_is_a_new_small_png_never_the_file`, `test_clean_png_refuses_anything_but_a_small_plain_png`; `tests/integration/test_thumbnails_real.py` (real `qlmanage`, opt-in: `FLIB_TEST_QUICKLOOK=1`) |
+| Reading files through the server | static files from an in-memory map of packaged resources, looked up by exact path: no traversal, no directory listing; no file contents are ever served (a thumbnail is a picture the server drew and wrote, above); Status serves counts only (suggested categories the model wrote are masked when not configured); sensitive files are never listed with details, only counted | `test_nothing_outside_the_packaged_files_is_served`, `test_status_holds_counts_and_never_a_file_name`, `test_sensitive_files_never_appear_in_search`, `test_activity_shows_each_run_and_what_it_moved` |
 | Exhausting it | request line ≤ 4 KiB, headers ≤ 16 KiB (and at most 100), POST body ≤ 96 KiB (the Settings page's one form; at most 1000 fields) with one `Content-Length` of 1 to 5 ASCII digits, no `Transfer-Encoding`; requests read in the accepting thread, so idle or trickling connections hold no request thread; 5 s for the whole request (then 408), at most 128 waiting connections (the oldest dropped), one request per connection, at most 8 requests at once (one more gets 503), 10 s per write | `test_clients_that_never_finish_their_request_hold_no_thread`, `test_past_the_pending_cap_the_oldest_connection_is_dropped`, `test_a_head_too_long_is_refused_without_a_thread`, `test_a_body_that_never_arrives_gets_a_timeout`, `test_a_body_shorter_than_its_length_gets_a_reply`, `test_long_request_lines_and_headers_are_refused`, `test_a_large_body_is_refused_before_it_is_read`, `test_a_post_needs_a_plain_length`, `test_a_slow_client_is_dropped`, `test_a_client_that_trickles_its_request_is_cut_off_at_the_deadline`, `test_a_keep_alive_connection_gets_one_reply_and_is_closed`, `test_requests_beyond_the_thread_cap_are_turned_away` |
 | Outliving its use | ends on idle (only the session resets the timer), End session or a signal; `stop` is signal-safe; every end closes the sockets, deletes the handoff file and joins all threads | `test_the_server_ends_after_the_idle_minutes`, `test_only_the_session_keeps_the_server_alive`, `test_a_signal_handler_never_waits_on_a_lock`, `test_close_cuts_off_a_request_in_progress`, `test_the_server_ends_if_its_loop_fails` |
 | Referrer policy and origin checks | not `no-referrer`: under it a browser sends `Origin: null` on a same-origin form post, which the origin check refuses, so every form failed in a real browser; `same-origin` sends the real origin; `Origin: null` is still accepted on `POST /launch` only | `test_the_referrer_policy_lets_a_browser_send_its_origin_on_a_post`, `tests/integration/test_ui_browser.py` (headless Chrome, opt-in: `FLIB_TEST_BROWSER=1`) |
-| Leaking through errors | GET and POST only (405, unknown methods 501); every error body is its status phrase, or for a browser's page a short page with the menu, with a status line even for a request line that makes no sense; a bug gets a plain 500 and no traceback; `Server: flib`; `Cache-Control: no-store` | `test_only_get_and_post_are_allowed`, `test_error_pages_reveal_nothing`, `test_a_bug_gets_a_plain_500_and_no_traceback` |
+| Leaking through errors | GET and POST only (405, unknown methods 501); every error body is its status phrase, or for a browser's page a short page with the menu, with a status line even for a request line that makes no sense; a bug gets a plain 500 and no traceback; `Server: flib`; `Cache-Control: no-store` (thumbnails too) | `test_only_get_and_post_are_allowed`, `test_error_pages_reveal_nothing`, `test_a_bug_gets_a_plain_500_and_no_traceback` |
 
 **Page scripts.** The pages are built on the server and work without script. A
 script is an enhancement a page may have when a server-built page cannot give the
@@ -1048,6 +1121,19 @@ warns. A browser that sends `.localhost` names to a proxy or a DNS server
 (set up to) would not reach the interface at all; macOS, Safari, Chrome and
 Firefox resolve them to the Mac itself. With `--no-browser` the first page after the link
 gets the link as its `Referer`, from and to this server only.
+A thumbnail is parsed by macOS's own image and PDF code (Quick Look, as Finder
+does for Downloads, and as flib's OCR already does on every run): a file
+crafted against that code is out of flib's hands; the copy, the content check,
+the size cap, the timeout, one drawing at a time and `clean_png` bound what it
+can do to the server and the browser, not to Quick Look itself. Quick Look
+may keep thumbnails of its own (its cache folder is root-owned, so this could
+not be checked); `qlmanage` is only ever given flib's private copy. A file
+that keeps Quick Look busy without saying so in its header (a PDF, a HEIC: their
+size is not read before Quick Look) costs up to 8 s and a 10 s rest per try,
+three counted tries a day. A
+file swapped for a link
+between the check and the copy is caught on its last part (`O_NOFOLLOW`); a
+folder above it swapped for a link would take a process of the user's own.
 Many local connections that reconnect as soon as they are dropped can still
 crowd out the session's: with 200 of them, about 1 request in 10 from the
 session is dropped (with 16 or 100, none). A client that asks for a large
@@ -1268,7 +1354,7 @@ Everything is in `src/file_librarian/`:
 | `menubar.py`, `menubar_state.py`, `assets/menubar.applescript` | the menu bar item (#116): the applet's source and build, its LaunchAgent, `flib menu`'s install, refresh and removal; the state file it reads and the hook that writes it ([The menu bar item](#the-menu-bar-item-flib-menu)) |
 | `credentials.py`, `keychain.py` | where an API key comes from; the macOS Keychain through `/usr/bin/security` |
 | `mcp_server.py` | `flib mcp` (optional `mcp` extra) |
-| `ui/` | `flib ui`: the loopback server and its session (`server.py`), the JSON API (`api.py`), the pages built on the server (`views.py`, `review.py`, escaped by `markup.py`), the actions that move files (`actions.py`: review, undo, mark done, through `fix`/`undo`/`due`), the Settings page and its changes (`settings.py`, with `config_edit.py`), the static pages (`pages/`, `static/`) |
+| `ui/` | `flib ui`: the loopback server and its session (`server.py`), the JSON API (`api.py`), the pages built on the server (`views.py`, `review.py`, escaped by `markup.py`), the actions that move files (`actions.py`: review, undo, mark done, through `fix`/`undo`/`due`), the Settings page and its changes (`settings.py`, with `config_edit.py`), the Review page's thumbnails (`thumbnails.py`, drawn by Quick Look), the static pages (`pages/`, `static/`) |
 | `activity.py` | the runs of the last days, what each moved and what its log says about the Mac being locked (the interface's Activity page) |
 | `evals/` | `flib eval`: the synthetic corpus and its gold labels, the isolated simulate-mode harness and the scoring ([quality.md](quality.md)) |
 
