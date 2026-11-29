@@ -34,12 +34,10 @@ any file is read. The key is never stored in the config file.
 from __future__ import annotations
 
 import base64
-import json
 import os
 from typing import Any
 
 import anthropic
-from pydantic import ValidationError
 
 from file_librarian import credentials
 from file_librarian.config import ProviderConfig
@@ -54,7 +52,9 @@ from file_librarian.providers.base import (
 )
 from file_librarian.providers.http import plain_remote
 from file_librarian.providers.prompt import (
-    normalize_answer,
+    InvalidAnswer,
+    load_answer,
+    parse_answer,
     response_schema,
     system_prompt,
     user_message,
@@ -214,11 +214,8 @@ class AnthropicProvider:
         if not text:
             raise ProviderError("the answer had no text")
         try:
-            data = json.loads(text)
-            if not isinstance(data, dict):
-                raise ValueError("not an object")
-            return Classification.model_validate(normalize_answer(data))
-        except (ValueError, ValidationError) as exc:
+            return parse_answer(load_answer(text))
+        except InvalidAnswer as exc:
             raise ProviderError(f"invalid answer: {exc}"[:300]) from exc
 
 

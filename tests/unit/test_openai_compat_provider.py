@@ -208,7 +208,7 @@ def test_json_object_mode_answer_in_a_fence_is_accepted(fake_openai: FakeOpenAI)
     ("reply", "match"),
     [
         (completion("not json at all"), "invalid answer"),
-        (completion("[1, 2]"), "not an object"),
+        (completion("[1, 2]"), "not a JSON object"),
         (completion(GOOD | {"category": "Taxes"}), "'Taxes' is not one of"),
         (completion(GOOD | {"path": "/etc/passwd"}), "invalid answer"),
         (completion({k: v for k, v in GOOD.items() if k != "category"}), "None is not one of"),

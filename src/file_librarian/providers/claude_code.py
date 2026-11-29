@@ -49,13 +49,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
-
 from file_librarian.config import ProviderConfig
 from file_librarian.models import Classification, FileContext, Rules
 from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
 from file_librarian.providers.prompt import (
-    normalize_answer,
+    InvalidAnswer,
+    parse_answer,
     response_schema,
     system_prompt,
     user_message,
@@ -253,8 +252,8 @@ class ClaudeCodeProvider:
         if not isinstance(data, dict):
             raise ProviderError("the model gave no structured answer (it may have declined)")
         try:
-            return Classification.model_validate(normalize_answer(data))
-        except (ValueError, ValidationError) as exc:
+            return parse_answer(data)
+        except InvalidAnswer as exc:
             raise ProviderError(f"invalid answer: {exc}"[:300]) from exc
 
 
@@ -262,7 +261,7 @@ def _result(stdout: str) -> dict[str, Any] | None:
     """The ``result`` message from ``--output-format json``, or None if there is none."""
     try:
         data = json.loads(stdout)
-    except ValueError:
+    except (ValueError, RecursionError, OverflowError):
         return None
     if isinstance(data, list):  # some versions print every message; the result is last
         data = next((m for m in reversed(data) if isinstance(m, dict)), None)

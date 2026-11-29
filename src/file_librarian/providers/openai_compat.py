@@ -64,8 +64,6 @@ import urllib.error
 import urllib.request
 from typing import Any, Literal
 
-from pydantic import ValidationError
-
 from file_librarian import credentials
 from file_librarian.config import ProviderConfig, stays_on_this_mac
 from file_librarian.models import Attachment, Classification, FileContext, Rules
@@ -77,7 +75,9 @@ from file_librarian.providers.base import (
 )
 from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail, temporary
 from file_librarian.providers.prompt import (
-    normalize_answer,
+    InvalidAnswer,
+    load_answer,
+    parse_answer,
     response_schema,
     system_prompt,
     user_message,
@@ -268,14 +268,14 @@ class OpenAICompatProvider:
         if not text:
             raise ProviderError("the answer had no text")
         try:
-            data = json.loads(strip_wrapping(text))
-            if not isinstance(data, dict):
-                raise ValueError("not an object")
+            data = load_answer(strip_wrapping(text))
             allowed = [c.name for c in rules.categories]
             if data.get("category") not in allowed:
-                raise ValueError(f"category {data.get('category')!r} is not one of {allowed}")
-            return Classification.model_validate(normalize_answer(data))
-        except (ValueError, TypeError, ValidationError) as exc:
+                raise InvalidAnswer(
+                    f"category {data.get('category')!r:.80} is not one of {allowed}"
+                )
+            return parse_answer(data)
+        except InvalidAnswer as exc:
             raise ProviderError(f"invalid answer: {exc}"[:300]) from exc
 
     # --- HTTP ----------------------------------------------------------------------------

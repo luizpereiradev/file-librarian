@@ -57,7 +57,6 @@ from __future__ import annotations
 
 import base64
 import dataclasses
-import json
 import re
 import shutil
 import unicodedata
@@ -65,8 +64,6 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from typing import Any
-
-from pydantic import ValidationError
 
 from file_librarian.config import OLLAMA_BASE_URL, ProviderConfig
 from file_librarian.i18n import t
@@ -79,7 +76,10 @@ from file_librarian.providers.openai_compat import (
     strip_wrapping,
 )
 from file_librarian.providers.prompt import (
-    normalize_answer,
+    MAX_ANSWER_CHARS,
+    InvalidAnswer,
+    load_answer,
+    parse_answer,
     response_schema,
     system_prompt,
     user_message,
@@ -152,20 +152,21 @@ def repair_json(text: str) -> tuple[dict[str, Any], bool]:
     """The JSON object in ``text``, and whether it had to be repaired to read it.
 
     Repairs: a ``<think>`` block or code fence around it, text before or after
-    the object, and trailing commas. Raises ``ValueError`` when no object can be read.
+    the object, and trailing commas. Raises ``InvalidAnswer`` (a ``ValueError``) when no
+    object can be read.
     """
     stripped = strip_wrapping(text)
+    if len(stripped) > MAX_ANSWER_CHARS:
+        raise InvalidAnswer(f"the answer is longer than {MAX_ANSWER_CHARS} characters")
     try:
-        data = json.loads(stripped)
+        data = load_answer(stripped)
         repaired = stripped != text.strip()
-    except ValueError:
+    except InvalidAnswer:
         start, end = stripped.find("{"), stripped.rfind("}")
         if start < 0 or end <= start:
-            raise ValueError("no JSON object in the answer") from None
-        data = json.loads(_TRAILING_COMMA.sub(r"\1", stripped[start : end + 1]))
+            raise InvalidAnswer("no JSON object in the answer") from None
+        data = load_answer(_TRAILING_COMMA.sub(r"\1", stripped[start : end + 1]))
         repaired = True
-    if not isinstance(data, dict):
-        raise ValueError("the answer is not a JSON object")
     return data, repaired
 
 
@@ -330,26 +331,18 @@ class OllamaProvider(OpenAICompatProvider):
         allowed = [c.name for c in rules.categories]
         category = match_category(data.get("category"), allowed)
         if category is None:
-            raise _Unusable(f"category {data.get('category')!r} is not in the list")
+            raise _Unusable(f"category {data.get('category')!r:.80} is not in the list")
         if category != data.get("category"):
             self.answers["category_matched"] += 1
             data["category"] = category
         try:
-            return Classification.model_validate(normalize_answer(data))
-        except (ValueError, TypeError, ValidationError) as exc:
-            raise _Unusable(f"it did not match the schema ({_first_error(exc)})") from exc
+            return parse_answer(data)
+        except InvalidAnswer as exc:
+            raise _Unusable(f"it did not match the schema ({exc})") from exc
 
 
 def _count(value: object) -> int:
     return value if isinstance(value, int) and value > 0 else 0
-
-
-def _first_error(exc: Exception) -> str:
-    if isinstance(exc, ValidationError):
-        error = exc.errors()[0]
-        where = ".".join(str(p) for p in error["loc"])
-        return f"{where}: {error['msg']}"[:120]
-    return str(exc)[:120]
 
 
 # --- Setup checks ------------------------------------------------------------------------

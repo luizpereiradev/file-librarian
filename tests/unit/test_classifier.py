@@ -154,8 +154,12 @@ def test_the_cost_cap_is_checked_before_every_retry() -> None:
     cfg = config(max_retries=5, limits={"max_cost_usd_per_run": 0.25})
     result, _ = run([ctx("a"), ctx("b")], prov, cfg)
     assert prov.calls == ["a", "a", "a"]  # the fourth attempt would pass the cap
-    assert [c.path.name for c in result.deferred] == ["a", "b"]  # retried next run
-    assert result.decisions == []
+    # "a" was sent and billed: it fails with an attempt counted and the backoff (audit 2,
+    # M1), never deferred to be billed first again; "b", never sent, waits for free.
+    (failed,) = result.decisions
+    assert failed.context.path.name == "a" and failed.backoff and not failed.pause
+    assert failed.error is not None and "cost cap" in failed.error
+    assert [c.path.name for c in result.deferred] == ["b"]
     assert result.cost_usd == pytest.approx(0.30)
 
 
