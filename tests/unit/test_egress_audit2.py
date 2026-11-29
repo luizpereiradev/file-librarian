@@ -308,7 +308,7 @@ def test_password_lines_in_any_language_are_withheld(downloads: Path, line: str)
         "password (str): the password to use",
         "Your password: strong-and-unique.",
         "passwords = 12",  # three digits too few and no secret shape: a count
-        "Password expires: 2026-12-01",  # about a password, not one (review of #183)
+        "Password expires: 2026-12-01",  # about a password, not one
         "Password expiry date: 12/2026",
         "Password changed on: 20261129",
         "Password length: 12345678",
