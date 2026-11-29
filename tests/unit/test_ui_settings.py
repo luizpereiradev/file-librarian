@@ -2057,3 +2057,18 @@ def test_the_save_bar_announces_in_a_region_that_is_never_hidden(client: UiClien
     assert state is not None and "aria-live" not in state.group(0)
     assert 'data-dirty-one="1 unsaved change"' in text
     assert 'data-dirty-other="{count} unsaved changes"' in text
+    # outside the bar (hidden while clean), right after it
+    assert re.search(r'</div></div><p class="sr-only" id="save-said"', text)
+    with i18n.using("pt-BR"):
+        words = i18n.t("settings.unsaved_many", count="{count}")
+        assert words.text() == "{count} alterações não salvas"
+
+
+def test_a_refused_save_keeps_its_bar_unless_the_files_values_were_read() -> None:
+    """settings.js: a bar served dirty is hidden only when the file's values parsed; a
+    page shown again from the history is compared again."""
+    script = (Path(settings.__file__).parent / "static" / "settings.js").read_text("utf-8")
+    assert 'const trusted = !bar.classList.contains("is-dirty") || file !== null;' in script
+    assert "if (!dirty && !trusted) {" in script
+    show = script[script.index('addEventListener("pageshow"') :].split("});", 1)[0]
+    assert "update();" in show

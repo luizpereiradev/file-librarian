@@ -31,6 +31,9 @@
   } catch (error) {
     file = null;
   }
+  // A bar served dirty (a refused Save) is hidden only once the file's values could be
+  // read: without them the comparison is with what was typed, and would call it clean.
+  const trusted = !bar.classList.contains("is-dirty") || file !== null;
 
   // What was served: each field's value or whether it is on.
   function fields() {
@@ -97,8 +100,12 @@
       if (section && section.id.startsWith("s-")) keys.add(section.id.slice(2));
     }
     dirty = names.size > 0;
-    say(names.size);
     mark(keys);
+    if (!dirty && !trusted) {
+      dirty = true; // as served: unsaved, the bar and its words stay
+      return;
+    }
+    say(names.size);
     bar.classList.toggle("is-dirty", dirty);
     bar.classList.toggle("is-clean", !dirty);
   }
@@ -119,6 +126,7 @@
   for (const link of bar.querySelectorAll("a[href]")) link.addEventListener("click", leave);
   window.addEventListener("pageshow", () => {
     leaving = false;
+    update(); // a page shown again from the history: its fields may differ from before
   });
   window.addEventListener("beforeunload", (event) => {
     if (dirty && !leaving) {

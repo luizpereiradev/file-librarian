@@ -13,8 +13,8 @@ EN: dict[str, Entry] = {
     # the page
     "settings.title": "Settings",
     "settings.lead": (
-        "“Save changes” saves every change together, or none. You can restore the "
-        "previous settings at any time."
+        "“Save changes” saves every change together, or none. A backup of the previous "
+        "settings is kept, and Restore brings it back."
     ),
     "settings.toc": "Sections",
     "settings.unusable": "The configuration file cannot be used: {problem}",
@@ -528,13 +528,14 @@ EN: dict[str, Entry] = {
     "settings.schedule.time_help": "Used only when flib runs every day.",
     "settings.list.sentences": "{first} {rest}",
     "settings.unsaved": Plural(one="{count} unsaved change", other="{count} unsaved changes"),
+    "settings.unsaved_many": "{count} unsaved changes",
 }
 
 PT_BR: dict[str, Entry] = {
     "settings.title": "Configurações",
     "settings.lead": (
-        "“Salvar alterações” grava todas as alterações juntas, ou nenhuma. Dá para "
-        "restaurar as configurações anteriores a qualquer momento."
+        "“Salvar alterações” grava todas as alterações juntas, ou nenhuma. Um backup "
+        "das configurações anteriores fica guardado, e Restaurar o traz de volta."
     ),
     "settings.toc": "Seções",
     "settings.unusable": "O arquivo de configuração não pode ser usado: {problem}",
@@ -1080,4 +1081,5 @@ PT_BR: dict[str, Entry] = {
         one="{count} alteração não salva",
         other="{count} alterações não salvas",
     ),
+    "settings.unsaved_many": "{count} alterações não salvas",
 }

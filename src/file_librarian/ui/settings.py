@@ -960,7 +960,7 @@ def _save_bar(unsaved: int) -> Markup:
         discard = el("a", t("settings.discard"), href="/settings", class_="button small quiet")
     else:
         discard = el("button", t("settings.discard"), type="reset", class_="small quiet")
-    return el(
+    bar = el(
         "div",
         el(
             "p",
@@ -969,12 +969,10 @@ def _save_bar(unsaved: int) -> Markup:
             id="save-state",
             data_clean="",
             data_dirty_one=t("settings.unsaved", count=1),
-            data_dirty_other=t("settings.unsaved", count=2).text().replace("2", "{count}", 1),
+            # the script puts the number in place of {count} (a placeholder it fills)
+            data_dirty_other=t("settings.unsaved_many", count="{count}"),
             data_changed=t("settings.changed_mark"),
         ),
-        # the same words for a screen reader, in a live region that is never hidden
-        # (the bar itself hides while nothing has changed)
-        el("p", now, class_="sr-only", id="save-said", aria_live="polite"),
         el(
             "div",
             discard,
@@ -983,6 +981,9 @@ def _save_bar(unsaved: int) -> Markup:
         ),
         class_="save-bar is-dirty" if unsaved else "save-bar",
     )
+    # the same words for a screen reader, in a live region outside the bar, so never
+    # hidden with it (the bar hides while nothing has changed)
+    return join(bar, el("p", now, class_="sr-only", id="save-said", aria_live="polite"))
 
 
 def _not_saved_list(found: list[typed.Difference]) -> Markup | None:
