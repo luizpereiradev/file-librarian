@@ -24,15 +24,23 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
 classifica os seus arquivos ("só experimentar: sem IA e sem conta"). Ele grava
 `provider: {name: fake, model: offline}` em `~/.config/file-librarian/config.yaml`.
 Nenhuma IA olha os seus arquivos e nada é enviado para lugar nenhum: todo
-arquivo vai para a categoria geral (`Outros`, `Other`) com o próprio nome, para
+arquivo vai para a categoria geral (`Outros`, `Other`), com a data e o próprio
+nome (`2026-11-01_notas.txt`), para
 você ver como `flib simulate`, `flib run`, a revisão e `flib undo` funcionam, e
-não o quanto o flib acerta. O `flib run` move os arquivos para lá de verdade
-(`flib undo` os devolve), então no modo de demonstração o `flib init` não
-oferece execução diária nem item na barra de menus. Enquanto ele estiver
+não o quanto o flib acerta. O `flib run` move os arquivos para lá de verdade.
+No modo de demonstração a execução diária e o modo de observação ficam
+pausados (um agendamento que já existia registra uma linha e não faz nada; o
+`flib schedule --remove` o remove), e nem o `flib init`, nem o `flib schedule`,
+nem o `flib menu` configuram eles ou o item da barra de menus. Enquanto ele estiver
 ligado, o `flib status` começa com "modo de demonstração", o item da barra de
-menus diz "Modo de demonstração, sem IA" e toda página do `flib ui` mostra
-"Modo de demonstração". Para trocar por uma IA de verdade, rode `flib init` de
-novo, ou escolha uma na página Configurações do `flib ui`.
+menus diz "Modo de demonstração: execuções automáticas pausadas" e toda página do `flib ui` mostra
+"Modo de demonstração".
+
+Para sair dele, nesta ordem: `flib undo` devolve os arquivos (as próximas
+execuções então os deixam em paz); configure uma IA de verdade com `flib init`
+de novo ou na página Configurações do `flib ui`; depois `flib retry`, para que a
+próxima execução classifique esses arquivos de verdade. Arquivos que você
+deixar em `Outros` só são classificados de novo com `flib reprocess`.
 
 ## Experimente numa biblioteca de demonstração { #try-it-on-a-demo-library }
 

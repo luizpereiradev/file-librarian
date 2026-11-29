@@ -238,6 +238,19 @@ def test_a_paid_provider_asks_before_sending(monkeypatch: pytest.MonkeyPatch) ->
     assert "cost US$ 0.0180" in result.stdout
 
 
+def test_a_paid_provider_without_a_keyboard_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same rule as `flib simulate`: no keyboard and no --yes is a refusal."""
+    paid = Oracle("en", local=False, price=0.001)
+    use(monkeypatch, paid)
+    monkeypatch.setattr(cli, "_at_terminal", lambda: False)
+    result = runner.invoke(cli.app, ["eval", "--limit", "20"])
+    assert result.exit_code == 1
+    assert "`flib eval` asks before it sends files" in result.stderr
+    assert paid.calls == []
+
+
 def test_yes_skips_the_question_and_the_cap_still_holds(monkeypatch: pytest.MonkeyPatch) -> None:
     paid = Oracle("en", local=False, price=0.25)
     use(monkeypatch, paid)

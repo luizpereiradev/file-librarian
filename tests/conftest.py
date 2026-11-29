@@ -192,6 +192,17 @@ def at_the_keyboard(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def fake_is_not_demo(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suite's ``provider: fake`` stands for any provider that works, offline: the
+    daily run, watch mode and the menu bar item are tested with it. For a person it is
+    demo mode, which pauses automatic runs and refuses to set them up
+    (``cli.demo_mode``); a test of that is marked ``demo``. What flib *shows* about demo
+    mode (``flib status``, the menu bar line, the interface's badge) is not affected."""
+    if request.node.get_closest_marker("demo") is None:
+        monkeypatch.setattr("file_librarian.cli.demo_mode", lambda _cfg: False)
+
+
+@pytest.fixture(autouse=True)
 def no_lock_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Automatic runs give way at once to a held lock unless a test says otherwise; no
     test sleeps for minutes."""

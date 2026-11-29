@@ -89,7 +89,8 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 
 No API key or Claude account yet? Choose `demo` when `flib init` asks which AI
 classifies your files: no AI looks at them and nothing is sent; every file goes
-to `Other` under its own name, so you see how it works (not how well it sorts).
+to `Other`, named by the date and its own name, so you see how it works (not how
+well it sorts); automatic runs stay paused.
 `flib init` again, or the Settings page of `flib ui`, switches to a real AI.
 From a clone, `uv sync && uv run python -m scripts.demo /tmp/flib-demo` also
 builds a fictional library to look around, offline.

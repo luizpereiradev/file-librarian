@@ -290,6 +290,7 @@ def test_a_trial_without_a_keyboard_sends_nothing(
     assert classifications(fake_claude) == []
 
 
+@pytest.mark.demo
 def test_a_local_trial_runs_without_asking_and_says_nothing_left(
     downloads: Path, tmp_path: Path
 ) -> None:

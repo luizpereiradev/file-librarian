@@ -23,13 +23,20 @@ the setup tries flib on *copies* of your files first.
 your files ("just try it: no AI and no account"). It writes `provider: {name:
 fake, model: offline}` into `~/.config/file-librarian/config.yaml`. No AI looks
 at your files and nothing is sent anywhere: every file goes to the catch-all
-category (`Other`, `Outros`) under its own name, so you see how `flib
-simulate`, `flib run`, review and `flib undo` work, not how well flib sorts.
-`flib run` really moves files there (`flib undo` puts them back), so `flib
-init` offers no daily run or menu bar item in demo mode. While it is on, `flib
-status` starts with "demo mode", the menu bar item says "Demo mode, no AI" and
-every page of `flib ui` shows "Demo mode". To switch to a real AI, run `flib
-init` again, or choose one on the Settings page of `flib ui`.
+category (`Other`, `Outros`), named by the date and its own name
+(`2026-11-01_notes.txt`), so you see how `flib simulate`, `flib run`, review and
+`flib undo` work, not how well flib sorts. `flib run` really moves files there.
+In demo mode the daily run and watch mode are paused (an existing schedule logs
+one line and does nothing; `flib schedule --remove` removes it), and `flib
+init`, `flib schedule` and `flib menu` set up neither them nor the menu bar
+item. While it is on, `flib status` starts with "demo mode", the menu bar item
+says "Demo mode: automatic runs paused" and every page of `flib ui` shows "Demo
+mode".
+
+To leave it, in this order: `flib undo` puts the files back (later runs then
+leave them alone); set up a real AI with `flib init` again or on the Settings
+page of `flib ui`; then `flib retry`, so the next run classifies those files for
+real. Files you keep in `Other` are classified again only by `flib reprocess`.
 
 ## Try it on a demo library
 

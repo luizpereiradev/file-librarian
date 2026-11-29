@@ -73,7 +73,8 @@ EN: dict[str, Entry] = {
     "frame.local_title": "Served by this Mac only, while flib ui runs",
     "frame.demo": "Demo mode",
     "frame.demo_title": (
-        "No AI classifies anything: every file goes to one category. Settings sets up a real AI."
+        "Demo mode: automatic runs are paused; `flib run` works by hand. No AI classifies "
+        "anything: every file goes to one category. Settings sets up a real AI."
     ),
     "frame.in_terminal": "In Terminal",
     "frame.privacy": (
@@ -167,8 +168,9 @@ PT_BR: dict[str, Entry] = {
     "frame.local_title": "Servido só por este Mac, enquanto o flib ui estiver rodando",
     "frame.demo": "Modo de demonstração",
     "frame.demo_title": (
-        "Nenhuma IA classifica nada: todo arquivo vai para uma categoria só. As "
-        "Configurações escolhem uma IA de verdade."
+        "Modo de demonstração: as execuções automáticas estão pausadas; organizar à mão "
+        "funciona. Nenhuma IA classifica nada: todo arquivo vai para uma categoria só. "
+        "As Configurações escolhem uma IA de verdade."
     ),
     "frame.in_terminal": "No Terminal",
     "frame.privacy": (

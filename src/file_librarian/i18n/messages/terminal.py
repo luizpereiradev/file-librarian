@@ -113,8 +113,25 @@ EN: dict[str, Entry] = {
     # flib status
     "term.status.no_run": "No run yet: the index is created by the first `flib run`.",
     "term.status.demo": (
-        "demo mode: no AI classifies anything, and every file goes to {category} under its "
-        "own name. `flib init` again, or the Settings page of `flib ui`, sets up a real AI."
+        "demo mode: no AI classifies anything, and every file goes to {category}, named by "
+        "the date and its own name. Automatic runs are paused; `flib run` works by hand. "
+        "`flib init` again, or the Settings page of `flib ui`, sets up a real AI."
+    ),
+    "term.run.demo_paused": (
+        "demo mode: automatic runs are paused, so nothing was looked at; `flib run` works by "
+        "hand, and `flib init` sets up a real AI."
+    ),
+    "term.run.simulation_going_on": (
+        "a `flib simulate` is sending these files right now: this run leaves them to the next one."
+    ),
+    "term.unattended.demo": "demo mode is on (no AI: every new file would go into one folder)",
+    "term.unattended.no_key": "there is no Anthropic API key yet (`flib key set` stores one)",
+    "term.schedule.refused": (
+        "no daily run or watch mode was set up: {why}. Once flib can run, `flib schedule` "
+        "sets it up."
+    ),
+    "term.menu.refused": (
+        "the menu bar item was not set up: {why}. Once flib can run, `flib menu` adds it."
     ),
     "term.status.review_none": "Review: nothing waits in {folder}.",
     "term.status.review": "Review: {files} in {folder}, the oldest for {age}",
@@ -716,9 +733,6 @@ EN: dict[str, Entry] = {
     ),
     "term.schedule.homebrew_interpreter": (
         "cannot make flib's own interpreter in Homebrew's var folder: {error}"
-    ),
-    "term.schedule.no_key": (
-        "no API key found; the daily run will fail until you run `flib key set`."
     ),
     "term.schedule.save_key": (
         "The API key is only in this shell's environment, which the daily run cannot "
@@ -1339,10 +1353,18 @@ EN: dict[str, Entry] = {
     ),
     "term.init.demo_explained": (
         "Demo mode: no AI looks at your files, and nothing is sent anywhere. Every file is "
-        "planned into {category} under its own name, so you see how `flib simulate`, "
-        "`flib run`, review and `flib undo` work, not how well flib sorts. `flib run` really "
-        "moves files there (`flib undo` puts them back). For a real AI later: `flib init` "
-        "again, or the Settings page of `flib ui`."
+        "planned into {category}, named by the date and its own name (like "
+        "2026-11-01_notes.txt), so you see how flib works, not how well it sorts. Daily and "
+        "watch runs are paused in demo mode; `flib run` works by hand.\n"
+        "To try it and leave it: `flib run` (files really move into {category}), `flib undo` "
+        "(they come back, and later runs leave them alone), then set up a real AI (`flib "
+        "init` again, or the Settings page of `flib ui`), then `flib retry` so the next run "
+        "classifies them for real. Files you keep in {category} are not classified again "
+        "unless `flib reprocess`."
+    ),
+    "term.init.demo_schedule_paused": (
+        "A daily run or watch mode is already set up for flib: in demo mode it is paused, and "
+        "does nothing until a real AI is set up. To remove it: `flib schedule --remove`."
     ),
     "term.init.later_demo": (
         "No daily run or menu bar item in demo mode: they would file every new download into "
@@ -1359,7 +1381,8 @@ EN: dict[str, Entry] = {
         "  flib simulate   the plan for your real folders; nothing moves\n"
         "  flib run        try it for real; `flib undo` reverts it\n"
         "  flib status     what waits for you, and which AI is set up\n"
-        "For a real AI: `flib init` again, or the Settings page of `flib ui`."
+        "Then a real AI: `flib init` again (or Settings in `flib ui`), and `flib retry` for "
+        "the files `flib undo` put back."
     ),
     "term.init.mcp_ready": (
         "Optional: let Claude search your library through the MCP server (`flib mcp`, "
@@ -1374,6 +1397,7 @@ EN: dict[str, Entry] = {
         "`./scripts/install.sh --with-mcp` from your clone of file-librarian"
     ),
     "term.mcp.enable.development": "`uv sync --extra mcp` in this checkout",
+    "term.mcp.enable.other": "the `mcp` extra of the file-librarian package ({docs})",
     "term.init.language": "Language of names, descriptions and folders",
     "term.init.choose_one": "choose one of {options}.",
     "term.init.folders_again": "Let's try the folders again.",
@@ -1986,9 +2010,32 @@ PT_BR: dict[str, Entry] = {
     # flib status
     "term.status.no_run": "Nenhuma execução ainda: o índice é criado pelo primeiro `flib run`.",
     "term.status.demo": (
-        "modo de demonstração: nenhuma IA classifica nada, e todo arquivo vai para {category} "
-        "com o próprio nome. `flib init` de novo, ou a página Configurações do `flib ui`, "
-        "configura uma IA de verdade."
+        "modo de demonstração: nenhuma IA classifica nada, e todo arquivo vai para "
+        "{category}, com a data e o próprio nome. As execuções automáticas estão pausadas; o "
+        "`flib run` funciona à mão. `flib init` de novo, ou a página Configurações do "
+        "`flib ui`, configura uma IA de verdade."
+    ),
+    "term.run.demo_paused": (
+        "modo de demonstração: as execuções automáticas estão pausadas, então nada foi "
+        "olhado; o `flib run` funciona à mão, e o `flib init` configura uma IA de verdade."
+    ),
+    "term.run.simulation_going_on": (
+        "um `flib simulate` está enviando estes arquivos agora: esta execução os deixa para a "
+        "próxima."
+    ),
+    "term.unattended.demo": (
+        "o modo de demonstração está ligado (sem IA: todo arquivo novo iria para uma pasta só)"
+    ),
+    "term.unattended.no_key": (
+        "ainda não há chave de API da Anthropic (o `flib key set` guarda uma)"
+    ),
+    "term.schedule.refused": (
+        "nenhuma execução diária nem modo de observação foi configurado: {why}. Quando o flib "
+        "puder rodar, o `flib schedule` configura."
+    ),
+    "term.menu.refused": (
+        "o item da barra de menus não foi configurado: {why}. Quando o flib puder rodar, o "
+        "`flib menu` o adiciona."
     ),
     "term.status.review_none": "Revisão: nada espera em {folder}.",
     "term.status.review": "Revisão: {files} em {folder}, o mais antigo há {age}",
@@ -2697,10 +2744,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.schedule.homebrew_interpreter": (
         "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"
-    ),
-    "term.schedule.no_key": (
-        "nenhuma chave de API encontrada; a execução diária vai falhar até você rodar "
-        "`flib key set`."
     ),
     "term.schedule.save_key": (
         "A chave de API está só no ambiente deste shell, que a execução diária não enxerga. "
@@ -3411,11 +3454,21 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.init.demo_explained": (
         "Modo de demonstração: nenhuma IA olha os seus arquivos, e nada é enviado para lugar "
-        "nenhum. Todo arquivo é planejado para {category} com o próprio nome, para você ver "
-        "como `flib simulate`, `flib run`, a revisão e `flib undo` funcionam, e não o quanto "
-        "o flib acerta. O `flib run` move os arquivos para lá de verdade (`flib undo` os "
-        "devolve). Para usar uma IA de verdade depois: `flib init` de novo, ou a página "
-        "Configurações do `flib ui`."
+        "nenhum. Todo arquivo é planejado para {category}, com a data e o próprio nome (como "
+        "2026-11-01_notas.txt), para você ver como o flib funciona, e não o quanto ele acerta. "
+        "As execuções diárias e de observação ficam pausadas no modo de demonstração; o `flib "
+        "run` funciona à mão.\n"
+        "Para experimentar e sair dele: `flib run` (os arquivos vão de verdade para "
+        "{category}), `flib undo` (eles voltam, e as próximas execuções os deixam em paz), "
+        "depois configure uma IA de verdade (`flib init` de novo, ou a página Configurações "
+        "do `flib ui`), e então `flib retry` para que a próxima execução os classifique de "
+        "verdade. Arquivos que você deixar em {category} não são classificados de novo, a não "
+        "ser com `flib reprocess`."
+    ),
+    "term.init.demo_schedule_paused": (
+        "Já há uma execução diária ou o modo de observação configurado para o flib: no modo "
+        "de demonstração ele fica pausado, e não faz nada até haver uma IA de verdade. Para "
+        "removê-lo: `flib schedule --remove`."
     ),
     "term.init.later_demo": (
         "Sem execução diária nem item na barra de menus no modo de demonstração: eles "
@@ -3432,7 +3485,8 @@ PT_BR: dict[str, Entry] = {
         "  flib simulate   o plano para as suas pastas de verdade; nada é movido\n"
         "  flib run        experimente de verdade; `flib undo` desfaz\n"
         "  flib status     o que espera por você, e qual IA está configurada\n"
-        "Para uma IA de verdade: `flib init` de novo, ou a página Configurações do `flib ui`."
+        "Depois, uma IA de verdade: `flib init` de novo (ou Configurações no `flib ui`), e "
+        "`flib retry` para os arquivos que o `flib undo` devolveu."
     ),
     "term.init.mcp_ready": (
         "Opcional: deixe o Claude buscar na sua biblioteca pelo servidor MCP (`flib mcp`, "
@@ -3445,6 +3499,7 @@ PT_BR: dict[str, Entry] = {
     "term.mcp.enable.homebrew": "`brew reinstall flib` (a instalação pelo Homebrew já o inclui)",
     "term.mcp.enable.uv_tool": "`./scripts/install.sh --with-mcp` no seu clone do file-librarian",
     "term.mcp.enable.development": "`uv sync --extra mcp` nesta cópia do código",
+    "term.mcp.enable.other": "o extra `mcp` do pacote file-librarian ({docs})",
     "term.init.language": "Idioma dos nomes, descrições e pastas",
     "term.init.choose_one": "escolha uma opção: {options}.",
     "term.init.folders_again": "Vamos tentar as pastas de novo.",

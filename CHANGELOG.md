@@ -12,10 +12,14 @@ All notable changes to this project are documented here. The format follows
   provider list ends with `demo` ("just try it: no AI and no account, sample
   results"): it writes `provider: {name: fake, model: offline}` and says what
   it does and does not do. No AI looks at the files and nothing is sent; every
-  file goes to the catch-all category (`Other`, `Outros`) under its own name,
+  file goes to the catch-all category (`Other`, `Outros`), named by the date and its own name,
   no longer to the last category, which a category added on the Settings page
-  would have become. Demo mode offers no daily run or menu bar item, and `flib
-  status` (first line), the menu bar item ("Demo mode, no AI") and every page
+  would have become. In demo mode the daily run, watch mode and their catch-up
+  are paused (one logged line, exit 0; a manual `flib run` works), `flib init`
+  says so when a schedule already exists and names `flib schedule --remove`, and
+  `flib schedule`, `flib menu` and `flib init` refuse to set up the schedule or
+  the menu bar item for demo mode or for a missing Anthropic key. `flib
+  status` (first line), the menu bar item ("Demo mode: automatic runs paused") and every page
   of `flib ui` (a "Demo mode" badge linking to Settings) say it is on, so it
   is never left on by mistake. `flib init` again, or Settings, switches to a
   real AI. The demo library script (`scripts/demo.py`) still needs a clone: it
@@ -1097,7 +1101,9 @@ All notable changes to this project are documented here. The format follows
 
 - **`flib simulate` no longer sends what a `flib run` going on is sending:** it
   takes the instance lock for its sending (not while it asks) and otherwise
-  stops with "another flib process is running".
+  stops with "another flib process is running". A scheduled run that finds a
+  simulation sending gives way quietly (exit 0; the next run takes the files),
+  and the menu bar item does not say "Organizing" for a simulation.
 - **`flib run | head` keeps the run's log:** the log is written before the
   output, and a reader that goes away no longer stops the command or prints a
   `BrokenPipeError`.

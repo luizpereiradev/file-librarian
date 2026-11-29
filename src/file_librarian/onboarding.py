@@ -394,7 +394,7 @@ provider:
   # openai-compat: any OpenAI-compatible API at base_url
   #   (key: `flib key set --provider openai-compat`)
   # fake: demo mode, no AI and nothing sent: every file goes to the catch-all
-  #   category under its own name (`flib init` again sets up a real AI)
+  #   category; automatic runs are paused (`flib init` again sets up a real AI)
   name: {answers.provider}
   model: {answers.model}{command}
 

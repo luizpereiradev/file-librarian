@@ -90,6 +90,7 @@ def test_the_rule_is_in_the_help_of_every_command_that_asks() -> None:
 # --- 3. demo mode, from flib init --------------------------------------------------------
 
 
+@pytest.mark.demo
 def test_init_offers_a_demo_that_needs_no_account(
     downloads: Path, tmp_path: Path, fake_claude: FakeClaude
 ) -> None:
@@ -104,7 +105,12 @@ def test_init_offers_a_demo_that_needs_no_account(
     cfg = load_config(path)
     assert (cfg.provider.name, cfg.provider.model) == ("fake", "offline")
     assert "Demo mode: no AI looks at your files, and nothing is sent anywhere." in out
-    assert "Every file is planned into Other under its own name" in out
+    assert "Every file is planned into Other, named by the date and its own name" in out
+    # How to leave it, in the order a person needs it.
+    said = " ".join(out.split())
+    order = ["`flib run` (files really move", "`flib undo` (they come back", "set up a real AI",
+             "`flib retry` so the next run classifies them", "unless `flib reprocess`"]  # fmt: skip
+    assert [said.index(step) for step in order] == sorted(said.index(step) for step in order)
     assert "`flib init` again, or the Settings page of `flib ui`" in out
     # The trial runs on this Mac, without a question, and says nothing left it.
     assert "Send " not in out and "Trial on 1 copy" in out
@@ -117,12 +123,16 @@ def test_init_offers_a_demo_that_needs_no_account(
     assert "# fake: demo mode, no AI and nothing sent" in path.read_text(encoding="utf-8")
 
 
+@pytest.mark.demo
 def test_init_demo_in_portuguese(downloads: Path, tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     result = flib("init", "-c", str(path), "--sample", "0", input="pt-BR\n\n\n\ndemo\n")
     assert result.exit_code == 0, result.stdout + result.stderr
     assert "só experimentar: sem IA e sem conta" in result.stdout
-    assert "Todo arquivo é planejado para Outros com o próprio nome" in result.stdout
+    assert "Todo arquivo é planejado para Outros, com a data e o próprio nome" in result.stdout
+    assert "`flib retry` para que a próxima execução os classifique" in " ".join(
+        result.stdout.split()
+    )
     assert "Sem execução diária nem item na barra de menus" in result.stdout
 
 
@@ -151,7 +161,9 @@ def test_status_menu_and_interface_say_demo_mode(
         "warning: demo mode: no AI classifies anything, and every file goes to Other"
     )
     cfg = load_config(path)
-    assert menubar_state.view(cfg.database, path).line.startswith("Demo mode, no AI")
+    assert menubar_state.view(cfg.database, path).line.startswith(
+        "Demo mode: automatic runs paused"
+    )
     token = markup.DEMO.set(True)
     try:
         bar = markup.header("status", "csrf")
@@ -162,6 +174,69 @@ def test_status_menu_and_interface_say_demo_mode(
     real = write_config(tmp_path, downloads, provider=ANTHROPIC)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-" + "fictional-" + "k" * 20)
     assert "demo mode" not in flib("status", "-c", str(real)).stdout
+
+
+@pytest.mark.demo
+@pytest.mark.parametrize("trigger", ["schedule", "watch"])
+def test_automatic_runs_are_paused_in_demo_mode(
+    trigger: str, tmp_path: Path, downloads: Path
+) -> None:
+    """A schedule set up before demo mode (or a configuration edited to `fake` by hand)
+    must not file every new download into Other: it logs one line and does nothing."""
+    path = write_config(tmp_path, downloads)
+    note = put(downloads, "notes.txt", b"notes")
+    result = flib("run", "--trigger", trigger, "-c", str(path))
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "demo mode: automatic runs are paused, so nothing was looked at" in result.stdout
+    assert note.exists() and not load_config(path).database.exists()
+    by_hand = flib("run", "-c", str(path))  # a run started by hand still works
+    assert by_hand.exit_code == 0 and not note.exists()
+
+
+@pytest.mark.demo
+def test_demo_mode_sets_up_no_schedule_or_menu_bar_item(tmp_path: Path, downloads: Path) -> None:
+    path = write_config(tmp_path, downloads)
+    scheduled = flib("schedule", "-c", str(path), "--no-check")
+    assert scheduled.exit_code == 1
+    assert "no daily run or watch mode was set up: demo mode is on" in scheduled.stderr
+    assert not scheduler.plist_path().exists()
+    assert not cli._install_menu(path, load_config(path))
+
+
+@pytest.mark.demo
+def test_choosing_demo_with_a_schedule_says_it_is_paused_and_how_to_remove_it(
+    tmp_path: Path, downloads: Path, fake_claude: FakeClaude
+) -> None:
+    real = write_config(tmp_path, downloads, "{name: claude-code, model: haiku}")
+    assert flib("schedule", "-c", str(real), "--no-check").exit_code == 0
+    assert scheduler.plist_path().exists()
+    # Replace it (y), language, folders: Enter; provider: demo.
+    result = flib("init", "-c", str(real), "--sample", "0", input="y\n\n\n\n\ndemo\n")
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "A daily run or watch mode is already set up for flib: in demo mode it is paused" in (
+        result.stdout
+    )
+    assert "`flib schedule --remove`" in result.stdout
+    assert scheduler.plist_path().exists()  # never removed for the person
+
+
+def test_a_scheduled_run_gives_way_quietly_to_a_simulation(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from file_librarian.lock import simulation_lock
+
+    path = write_config(tmp_path, downloads)
+    cfg = load_config(path)
+    put(downloads, "notes.txt", b"notes")
+    with simulation_lock(cfg.database):
+        assert menubar_state.view(cfg.database, path).running is False  # not "Organizing"
+        result = flib("run", "--trigger", "schedule", "-c", str(path))
+        by_hand = flib("run", "-c", str(path))
+    assert result.exit_code == 0
+    assert "a `flib simulate` is sending these files right now" in result.stdout
+    assert by_hand.exit_code == 1 and "another flib process" in by_hand.stderr
+    with instance_lock(cfg.database):
+        assert menubar_state.view(cfg.database, path).running is True
 
 
 # --- 4. no daily run or menu bar item for a setup that cannot run ------------------------
@@ -189,6 +264,7 @@ def test_no_schedule_or_menu_question_without_a_key(
 @pytest.mark.parametrize(
     ("method", "mcp", "expected"),
     [
+        ("pip", False, "the `mcp` extra of the file-librarian package (https://"),
         ("Homebrew", True, "(`flib mcp`, installed)"),
         ("Homebrew", False, "add it with `brew reinstall flib` (the Homebrew install"),
         ("uv tool", False, "`./scripts/install.sh --with-mcp` from your clone"),
@@ -198,14 +274,18 @@ def test_no_schedule_or_menu_question_without_a_key(
 def test_the_mcp_line_depends_on_the_install(
     method: str | None, mcp: bool, expected: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(scheduler, "install_method", lambda: method)
+    monkeypatch.setattr(scheduler, "install_method", lambda: None if method == "pip" else method)
     monkeypatch.setattr(setup_hints, "mcp_installed", lambda: mcp)
+    monkeypatch.setattr(setup_hints, "_in_checkout", lambda: method is None)
     said = setup_hints.mcp_line().text()
     assert expected in said
+    if method in ("Homebrew", "pip"):
+        assert "./scripts/install.sh" not in said and "uv sync" not in said
     if method == "Homebrew":
         assert "./scripts/install.sh" not in said and "file-librarian folder" not in said
 
 
+@pytest.mark.demo
 def test_init_never_tells_a_homebrew_user_to_run_the_install_script(
     downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

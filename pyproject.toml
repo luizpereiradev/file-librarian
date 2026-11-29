@@ -133,4 +133,5 @@ markers = [
     "browser: drives flib ui in a headless Chrome or Chromium; opt-in with FLIB_TEST_BROWSER=1",
     "menu: compiles the real menu bar applet and runs its parser (never shown); opt-in with FLIB_TEST_MENU=1",
     "quicklook: draws thumbnails with the real qlmanage (no window); opt-in with FLIB_TEST_QUICKLOOK=1",
+    "demo: the offline `fake` provider acts as demo mode (no automatic runs, no schedule or menu bar item)",
 ]

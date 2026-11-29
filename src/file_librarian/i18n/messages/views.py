@@ -219,8 +219,8 @@ EN: dict[str, Entry] = {
     "search.total_files": Plural(one="({count} file)", other="({count} files)"),
     "activity.no_files": "no files",
     "activity.quiet_runs": Plural(
-        one="{count} run that found nothing new is not listed.",
-        other="{count} runs that found nothing new are not listed.",
+        one="{count} run that filed nothing is not listed.",
+        other="{count} runs that filed nothing are not listed.",
     ),
     "activity.failed_label": "Files it failed on",
     "activity.name_kept": "(name kept)",
@@ -502,8 +502,8 @@ PT_BR: dict[str, Entry] = {
     "activity.no_files": "nenhum arquivo",
     "activity.quiet_runs": Plural(
         zero="Nenhuma execução deixada de fora.",
-        one="{count} execução que não achou nada novo não aparece aqui.",
-        other="{count} execuções que não acharam nada novo não aparecem aqui.",
+        one="{count} execução que não arquivou nada não aparece aqui.",
+        other="{count} execuções que não arquivaram nada não aparecem aqui.",
     ),
     "activity.failed_label": "Arquivos com falha",
     "activity.name_kept": "(nome mantido)",

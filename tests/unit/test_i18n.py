@@ -778,7 +778,9 @@ def test_the_state_line_follows_the_configuration(cfg: Config, tmp_path: Path) -
         f"inputs: [{cfg.input_paths[0]}]\nprovider: {{name: fake, model: x}}\n"
     )
     shown = menubar_state.view(cfg.database, config)
-    assert shown.line == "Modo de demonstração, sem IA"  # the offline provider
+    assert (
+        shown.line == "Modo de demonstração: execuções automáticas pausadas"
+    )  # the offline provider
 
 
 def test_the_state_file_stays_ascii_in_portuguese(cfg: Config) -> None:

@@ -82,7 +82,13 @@ from file_librarian.hashing import file_sha256, unit_manifest
 from file_librarian.i18n import Msg, counted, english, formats, t
 from file_librarian.i18n.core import detail, refusal
 from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, Language
-from file_librarian.lock import AlreadyRunningError, holder, instance_lock, reprocess_lock
+from file_librarian.lock import (
+    AlreadyRunningError,
+    holder,
+    instance_lock,
+    reprocess_lock,
+    simulating,
+)
 from file_librarian.models import FileContext, FileStatus, RunTrigger, explain_review
 from file_librarian.planner import Plan
 from file_librarian.providers import PLANNED, ProviderError, get_provider, is_implemented
@@ -127,7 +133,7 @@ LOCK_WAIT_SECONDS = 600.0
 """How long an automatic run (daily or watch) waits for another run to finish."""
 INIT_SAMPLE = 30
 """Recent items ``flib init`` tries its configuration on, unless ``--sample`` says."""
-SIMULATE, RETRY, REPROCESS = "flib simulate", "flib retry", "flib reprocess"
+SIMULATE, RETRY, REPROCESS, EVAL = "flib simulate", "flib retry", "flib reprocess", "flib eval"
 """The commands ``term.needs_yes`` names when one cannot ask and was not given ``--yes``."""
 LISTED_ROWS = 50
 """Rows of each list ``flib undo`` and ``flib reprocess`` print, then a count of the
@@ -902,6 +908,15 @@ def _pipeline(
     # A run launchd started prints to a log (schedule.out.log, watch.out.log): English.
     cfg = _load(config_path, speak=not (trigger.automatic and not simulate))
     scheduled = trigger.automatic and not simulate
+    if scheduled and demo_mode(cfg):
+        # The daily run, watch mode and their catch-up would file every new download
+        # into one folder: only a run started by hand does anything in demo mode.
+        _say(t("term.run.demo_paused"))
+        return None
+    if scheduled and simulating(cfg.database):
+        # A simulation is sending these files: the next run takes them, with no error.
+        _say(t("term.run.simulation_going_on"))
+        return None
     lock_wait = LOCK_WAIT_SECONDS if scheduled and not catch_up else 0.0
     progress = _progress() if not trigger.automatic else None
     provider: Provider | None = None
@@ -921,6 +936,9 @@ def _pipeline(
             if progress is not None:
                 progress.clear()
     except AlreadyRunningError as exc:
+        if scheduled and simulating(cfg.database):
+            _say(t("term.run.simulation_going_on"))
+            return None
         if catch_up:
             _say(t("term.run.not_again", error=exc.args[0]))
             return None
@@ -1064,14 +1082,15 @@ def _asking_err() -> bool:
     return not sys.stdout.isatty()
 
 
-def _agreed(question: str, *, yes: bool, command: str) -> bool:
+def _agreed(question: str, *, yes: bool, command: str, err: bool | None = None) -> bool:
     """A yes/no question with no as the default, under the rule of ``_at_terminal``:
-    ``yes`` answers it; without a keyboard ``command`` refuses (``term.needs_yes``)."""
+    ``yes`` answers it; without a keyboard ``command`` refuses (``term.needs_yes``).
+    ``err``: ask on stderr whatever the output is (``flib eval``, whose output is data)."""
     if yes:
         return True
     if not _at_terminal():
         _fatal(t("term.needs_yes", command=command))
-    return _confirm(question, default=False, err=_asking_err())
+    return _confirm(question, default=False, err=_asking_err() if err is None else err)
 
 
 def _provider_label(cfg: Config) -> str:
@@ -1265,6 +1284,9 @@ def _watch(config_path: Path | None) -> None:
     Exits at once, with no run, when nothing new is ready (see ``scheduler.watch``).
     """
     cfg = _load(config_path, warn_orphans=False, speak=False)  # to watch.out.log
+    if demo_mode(cfg):
+        _say(t("term.run.demo_paused"))
+        return
     logs = logs_dir(cfg.database)
     for name in ("watch.out.log", "watch.err.log"):  # names of files: never let them pile up
         trim(logs / name)
@@ -2290,7 +2312,10 @@ def _install_schedule(
     path: Path, cfg: Config, when: str, save_key: bool | None, mode: str = "daily"
 ) -> None:
     """Install the agents of ``mode`` for the configuration at ``path``; raises
-    ``ScheduleError``."""
+    ``ScheduleError``, also for a provider that cannot run unattended (``_unattended``)."""
+    problem = _unattended(cfg)
+    if problem is not None:
+        raise scheduler.ScheduleError(t("term.schedule.refused", why=problem))
     if not scheduler.is_installed_tool():
         _warn(t("term.schedule.development"))
     _ensure_key_for_schedule(cfg, save_key)
@@ -2390,15 +2415,31 @@ def _stale_watch_note(state: scheduler.Status) -> str | None:
     return scheduler.stale_watch_message(state, inputs)
 
 
+def demo_mode(cfg: Config) -> bool:
+    """The configuration uses the demo provider: no AI, every file into one folder."""
+    return cfg.provider.name == "fake"
+
+
+def _unattended(cfg: Config) -> Msg | None:
+    """Why a daily run, watch mode or the menu bar item must not be set up for ``cfg``,
+    whoever asks (``flib schedule``, ``flib menu``, ``flib init``): demo mode, or an
+    Anthropic key that is nowhere. ``None`` when they may be."""
+    if demo_mode(cfg):
+        return t("term.unattended.demo")
+    spec = credentials.key_spec(cfg.provider)
+    anthropic = spec is not None and spec.provider == "anthropic"
+    if anthropic and credentials.resolve(cfg.provider).value is None:
+        return t("term.unattended.no_key")
+    return None
+
+
 def _ensure_key_for_schedule(cfg: Config, save_key: bool | None) -> None:
     spec = credentials.key_spec(cfg.provider)
     if spec is None:
         return
     found = credentials.resolve(cfg.provider)
     if found.value is None:
-        if spec.provider == "anthropic":
-            _warn(t("term.schedule.no_key"))
-        return  # openai-compat: a server that needs no key is fine
+        return  # openai-compat: a server that needs no key is fine (anthropic: refused)
     if found.source != "environment":
         return  # Keychain or env_file: launchd can read those
     try:
@@ -2680,9 +2721,10 @@ def _init_steps(
         _echo(t("term.init.wrote", path=str(path)))
     cfg = _load(path)
     _echo("")
-    demo = cfg.provider.name == "fake" and is_implemented("fake")
+    demo = demo_mode(cfg) and is_implemented("fake")
     if demo:
         _echo(t("term.init.demo_explained", category=demo_category(cfg)))
+        _say_schedule_paused()
         ready = True
     else:
         ready = _provider_ready(cfg, ask)
@@ -2714,6 +2756,17 @@ def _init_steps(
         _echo(t("term.init.first_fix"))
         _echo(t("term.init.then"))
     _echo(setup_hints.mcp_line())
+
+
+def _say_schedule_paused() -> None:
+    """In demo mode: a daily run or watch mode set up earlier is paused, never removed
+    for the person; how to remove it."""
+    try:
+        state = scheduler.status()
+    except scheduler.ScheduleError:
+        return
+    if state.installed:
+        _echo(t("term.init.demo_schedule_paused"))
 
 
 def _ask_answers(
@@ -3381,7 +3434,12 @@ MENU_NEEDS_TOOLS = "term.menu.needs_tools"
 
 
 def _install_menu(path: Path, cfg: Config) -> bool:
-    """Build, install and start the menu bar item for the configuration at ``path``."""
+    """Build, install and start the menu bar item for the configuration at ``path``;
+    never for a provider that cannot run unattended (``_unattended``)."""
+    problem = _unattended(cfg)
+    if problem is not None:
+        _echo(t("term.error", text=t("term.menu.refused", why=problem)), err=True)
+        return False
     missing = menubar.missing_tools()
     if missing:
         problem = t(MENU_NEEDS_TOOLS, missing=", ".join(missing))
@@ -4249,7 +4307,7 @@ def eval_command(
                     f"{'is' if estimate.withheld == 1 else 'are'} never sent.",
                     err=True,
                 )
-                if not yes and not typer.confirm("Send them?", default=False, err=True):
+                if not _agreed("Send them?", yes=yes, command=EVAL, err=True):
                     _echo("Nothing sent.", err=True)
                     return
             result = harness.run(prep, provider)

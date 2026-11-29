@@ -186,7 +186,8 @@ def view(
             status = status_mod.collect(config, now=now, menu_bar=False, probe=probe)
         except Exception:  # an index it cannot read, whatever the reason: trouble
             status = None
-    running = lock.holder(database) is not None
+    # A simulation that is sending holds the lock too, but organizes nothing.
+    running = lock.holder(database) is not None and not lock.simulating(database)
     problem = read_problem()
     shown = poses.menu_state(status, running=running, blocked=problem is not None)
     with i18n.using(_language(config_path)):

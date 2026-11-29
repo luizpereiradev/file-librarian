@@ -3,12 +3,12 @@
 It never touches the network. Answers come from a fixed table keyed by file
 name; anything not in the table gets ``default``. With ``echo=True`` (what
 ``provider.name: fake`` in a configuration uses: the demo mode ``flib init``
-offers) every file goes to one category under its own name (``name_choice:
-original``), which lets you try ``flib simulate`` and ``flib run`` end to end
-without an API key: the language's catch-all category (Other, Outros) when the
-configuration has it, else the last one (``demo_category``). Not simply the last
-one: a category added at the end (the Settings page adds there) would then take
-every file.
+offers) every file goes to one category, its own name kept as the subject
+(``name_choice: original``; the naming pattern adds the date), which lets you
+try ``flib simulate`` and ``flib run`` end to end without an API key: the
+language's catch-all category (Other, Outros) when the configuration has it,
+else the last one (``demo_category``). Not simply the last one: a category added
+at the end (the Settings page adds there) would then take every file.
 It reads no attachments unless ``attachments`` says so; ``calls`` keeps every
 context, attachment included.
 """

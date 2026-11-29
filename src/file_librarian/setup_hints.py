@@ -66,11 +66,22 @@ def mcp_line() -> Msg:
     return t("term.init.mcp_missing", how=mcp_enable())
 
 
+def _in_checkout() -> bool:
+    """flib runs from a development checkout: its ``pyproject.toml`` and
+    ``config.example.yaml`` are next to the package's ``src`` folder. Not an install by
+    pip or pipx, which ``install_method`` does not know either."""
+    root = Path(__file__).resolve().parents[2]
+    return (root / "pyproject.toml").is_file() and _checkout_example() is not None
+
+
 def mcp_enable() -> Msg:
-    """How this install adds the MCP server."""
+    """How this install adds the MCP server: a command for the installs flib knows, and
+    for any other (pip, pipx) the extra's name and the docs."""
     method = scheduler.install_method()
     if method == "Homebrew":
         return t("term.mcp.enable.homebrew")
     if method == "uv tool":
         return t("term.mcp.enable.uv_tool")
-    return t("term.mcp.enable.development")
+    if _in_checkout():
+        return t("term.mcp.enable.development")
+    return t("term.mcp.enable.other", docs=MCP_DOCS)

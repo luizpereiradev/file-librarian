@@ -35,9 +35,10 @@ never taken as an item.
 ``before_send``, when given, hears how many files would go to the provider and
 roughly what they cost (``classifier.Estimate``) before any is sent; it says
 whether to go on (``flib simulate`` asks the user). A simulation then takes the
-instance lock for its sending, and gives way (``AlreadyRunningError``) to a run
-going on, which is sending the same files. ``progress`` hears of each
-file before it is classified (``classifier.Progress``).
+instance lock for its sending (``lock.simulation_lock``: not while it asks), and
+gives way (``AlreadyRunningError``) to a run going on, which is sending the same
+files; a scheduled run that finds a simulation sending gives way quietly instead.
+``progress`` hears of each file before it is classified (``classifier.Progress``).
 
 When the provider stops the run (``FatalProviderError``), the error carries how
 many items the run left where they were (``untouched``). When the sending
@@ -77,7 +78,7 @@ from file_librarian.db.store import Store
 from file_librarian.embeddings import RefreshReport, refresh
 from file_librarian.executor import RECHECK_HASH_MAX_BYTES, RunReport, execute, recover
 from file_librarian.i18n import Msg, t
-from file_librarian.lock import instance_lock
+from file_librarian.lock import instance_lock, simulation_lock
 from file_librarian.models import CategoryRule, FileStatus, Rules, RunMode, RunTrigger
 from file_librarian.planner import Plan, plan
 from file_librarian.providers.base import FatalProviderError, Outage, Provider
@@ -276,7 +277,7 @@ def _run(
     # A simulation holds the instance lock while it sends, as a run does: never the same
     # files sent (and paid for) twice by a simulation and the run going on beside it.
     # Not while ``before_send`` waits for an answer, which would hold up the daily run.
-    sending = instance_lock(config.database) if simulate and contexts else nullcontext()
+    sending = simulation_lock(config.database) if simulate and contexts else nullcontext()
     try:
         back = {c.sha256 for c in found.candidates if c.returning}
         with sending:
