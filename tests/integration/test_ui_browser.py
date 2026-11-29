@@ -351,9 +351,10 @@ def test_review_and_undo_in_a_real_browser(
 def test_settings_in_a_real_browser(
     loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
 ) -> None:
-    """Change a setting by a real click (#117): it is in the file on disk, with its
-    comment; Back and Forward change nothing again; Restore, confirmed by a click, puts
-    the file back byte for byte."""
+    """One Save for the page (#117): two sections changed by real clicks, one Save, both
+    in the file on disk (with their comments) in one write; Back and Forward change
+    nothing again; Restore, confirmed by a click, puts both back byte for byte; Enter
+    in a text field submits that one Save; at 390 px the Save bar covers no field."""
     assert BROWSER is not None
     path = tmp_path / "config.yaml"
     path.write_text(
@@ -374,22 +375,25 @@ def test_settings_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.click("nav a[href='/settings']")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
-            # Vision on, by a click on its box and on the section's Save.
+            # Two sections changed by clicks, then the page's one Save.
             tab.click("#s-reading input[name=vision]")
-            tab.click("#s-reading button[type=submit]")
+            tab.click("#s-inputs input[name=duplicates][value=leave]")
+            tab.click(".save-bar button[type=submit]")
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             after = tab.url()
             assert "Saved." in tab.text() and "off → on" in tab.text()
-            assert "  enabled: true  # images stay here" in path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8")
+            assert "  enabled: true  # images stay here" in text
+            assert load_config(path).duplicates == "leave"
             changed = path.read_bytes()
-            assert len(config_edit.backups(path)) == 1
+            assert len(config_edit.backups(path)) == 1  # one write for both
             # Back and Forward: plain GETs, nothing written again.
             tab.evaluate("history.back()")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
             tab.evaluate("history.forward()")
             tab.wait_for(lambda: tab.url() == after and tab.ready())
             assert path.read_bytes() == changed and len(config_edit.backups(path)) == 1
-            # Restore: the confirmation page (a GET), then a click.
+            # Restore: the confirmation page (a GET), then a click: both changes go back.
             tab.click(".outcome a[href='/settings/restore']")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings/restore" and tab.ready())
             assert "on → off" in tab.text() and path.read_bytes() == changed
@@ -400,7 +404,29 @@ def test_settings_in_a_real_browser(
             tab.evaluate("location.reload()")
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert path.read_bytes() == original
-            # At 390 px neither page scrolls sideways.
+            # Enter in a text field submits the one Save, never an action's form.
+            tab.goto(f"{ui.origin}/settings")
+            tab.evaluate(
+                "(() => { const f = document.querySelector('input[name=per_run]');"
+                " f.value = '2'; f.focus(); })()"
+            )
+            for kind in ("keyDown", "keyUp"):
+                tab.call(
+                    "Input.dispatchKeyEvent",
+                    {
+                        "type": kind,
+                        "key": "Enter",
+                        "code": "Enter",
+                        "windowsVirtualKeyCode": 13,
+                        **({"text": "\r"} if kind == "keyDown" else {}),
+                    },
+                )
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            assert "Saved." in tab.text()
+            assert load_config(path).limits.max_cost_usd_per_run == 2.0
+            assert load_config(path).duplicates == "move"  # nothing else changed
+            # At 390 px neither page scrolls sideways, and at the end of the page the
+            # Save bar sits below the last field instead of over it.
             tab.call(
                 "Emulation.setDeviceMetricsOverride",
                 {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True},
@@ -411,6 +437,22 @@ def test_settings_in_a_real_browser(
                     "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
                 )
                 assert wide <= 0, (page, wide)
+            tab.goto(f"{ui.origin}/settings")
+            tab.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            gap = tab.evaluate(
+                "(() => { const form = document.getElementById('settings');"
+                " const fields = [...form.querySelectorAll('input:not([type=hidden]), select')]"
+                ".filter(e => e.getBoundingClientRect().height > 0);"
+                " const last = fields[fields.length - 1].getBoundingClientRect();"
+                " const bar = form.querySelector('.save-bar').getBoundingClientRect();"
+                " return bar.top - last.bottom; })()"
+            )
+            assert gap >= 0, gap
+            on_screen = tab.evaluate(
+                "(() => { const r = document.querySelector('.save-bar button')"
+                ".getBoundingClientRect(); return r.bottom <= window.innerHeight; })()"
+            )
+            assert on_screen  # the Save is reachable without scrolling to it
     finally:
         ui.close()
 
@@ -763,7 +805,7 @@ def test_every_page_in_portuguese_in_a_real_browser(
             # A cost cap typed with a decimal comma, as the page shows numbers.
             tab.goto(f"{ui.origin}/settings")
             tab.evaluate("document.querySelector('input[name=per_run]').value = '3,00'")
-            tab.click("#s-costs button[type=submit]")
+            tab.click(".save-bar button[type=submit]")  # the page's one Save
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert "Salvo." in tab.text()
             assert load_config(path).limits.max_cost_usd_per_run == 3.0

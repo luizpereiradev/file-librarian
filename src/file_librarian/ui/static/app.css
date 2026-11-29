@@ -1296,3 +1296,33 @@ section.settings .facts { margin: var(--s4) 0; }
 
 /* After a change the browser lands on its outcome: keep the section heading in view. */
 .outcome[id] { scroll-margin-top: 4rem; }
+
+/* Settings: one Save for the page, in a bar that stays at the bottom of the window
+   while the form is in view (sticky: in the flow, so at the end it covers nothing),
+   and a field brought into view by Tab or Enter is never left under it. */
+html { scroll-padding-bottom: 6rem; }
+
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin: var(--s4) 0 var(--s5);
+  padding: var(--s3) var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+}
+
+.save-bar .meta { margin: 0; flex: 1 1 16rem; }
+
+@media (max-width: 480px) {
+  .save-bar { padding: var(--s2) var(--s3); }
+  .save-bar .meta { display: none; }  /* the lead says it; the bar keeps to its button */
+  .save-bar button { width: 100%; }
+}

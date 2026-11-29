@@ -178,9 +178,14 @@ REQUEST_DEADLINE = 5.0
 """Seconds a client has to send its whole request: line, headers and body."""
 MAX_REQUEST_LINE = 4096
 MAX_HEADER_BYTES = 16 * 1024
-MAX_BODY = 16 * 1024
-MAX_FORM_FIELDS = 100
-"""Fields of a form body or a query: the search form has a chip per category."""
+MAX_BODY = 96 * 1024
+"""Bytes of a form body: the Settings page posts every setting at once, six fields per
+category with a hint of up to 300 characters (percent-encoded, up to three times that):
+room for about 100 categories. A ``Content-Length`` has at most five digits
+(``_CONTENT_LENGTH``), so this stays under 100 000; read within ``REQUEST_DEADLINE``."""
+MAX_FORM_FIELDS = 1000
+"""Fields of a form body or a query: the search form has a chip per category; the
+Settings page's one form has six per category, the kinds of document and its values."""
 IDLE_POLL_SECONDS = 1.0
 CLOSE_GRACE = 1.0
 """Seconds a request in progress may take to finish once the server ends."""
@@ -1696,8 +1701,14 @@ class _Handler(BaseHTTPRequestHandler):
     def _settings_save(self, session: Session) -> None:
         self._change_settings(session, settings.save)
 
-    def _settings_schedule(self, session: Session) -> None:
-        self._change_settings(session, settings.schedule)
+    def _settings_category_remove(self, session: Session) -> None:
+        self._change_settings(session, settings.action("category-remove"))
+
+    def _settings_input_add(self, session: Session) -> None:
+        self._change_settings(session, settings.action("input-add"))
+
+    def _settings_input_remove(self, session: Session) -> None:
+        self._change_settings(session, settings.action("input-remove"))
 
     def _settings_restore(self, session: Session) -> None:
         self._change_settings(session, settings.restore)
@@ -1789,7 +1800,9 @@ POST_ROUTES: dict[str, PostRoute] = {
     "/undo": _Handler._undo,
     "/due/settle": _Handler._settle,
     "/settings/save": _Handler._settings_save,
-    "/settings/schedule": _Handler._settings_schedule,
+    "/settings/category-remove": _Handler._settings_category_remove,
+    "/settings/input-add": _Handler._settings_input_add,
+    "/settings/input-remove": _Handler._settings_input_remove,
     "/settings/restore": _Handler._settings_restore,
     "/settings/open": _Handler._settings_open,
 }

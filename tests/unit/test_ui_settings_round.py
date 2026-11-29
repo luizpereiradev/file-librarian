@@ -14,7 +14,6 @@ import os
 import plistlib
 import re
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -28,7 +27,7 @@ from file_librarian.locales import LOCALES
 from file_librarian.lock import instance_lock
 from file_librarian.ui import settings
 from file_librarian.ui.server import Ui
-from tests._helpers import UiClient, text_of
+from tests._helpers import UiClient, page_forms, text_of
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -38,8 +37,10 @@ from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is check
 from tests.unit.test_ui_pages import assert_safe
 from tests.unit.test_ui_settings import (  # noqa: F401 - fixtures
     FILE,
+    category_index,
     cfg,
     client,
+    main_form,
     page,
     path,
     post,
@@ -47,62 +48,62 @@ from tests.unit.test_ui_settings import (  # noqa: F401 - fixtures
     start,
 )
 
-
-class _Forms(HTMLParser):
-    """Each <form>: (action, the fields a browser sends with nobody touching it)."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.forms: list[tuple[str, list[tuple[str, str]]]] = []
-        self._cur: list[tuple[str, str]] | None = None
-        self._select: str | None = None
-        self._first: str | None = None
-        self._chosen: str | None = None
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = dict(attrs)
-        if tag == "form":
-            self._cur = []
-            self.forms.append((a.get("action") or "", self._cur))
-        elif self._cur is None:
-            return
-        elif tag == "input" and a.get("name"):
-            kind, name, value = a.get("type") or "text", a["name"] or "", a.get("value") or ""
-            if kind in ("checkbox", "radio"):
-                if "checked" in a:
-                    self._cur.append((name, value or "on"))
-            else:
-                if kind == "text":  # a browser drops a text field's line breaks
-                    value = value.replace("\r", "").replace("\n", "")
-                self._cur.append((name, value))
-        elif tag == "select":
-            self._select, self._first, self._chosen = a.get("name"), None, None
-        elif tag == "option" and self._select is not None:
-            if self._first is None:
-                self._first = a.get("value") or ""
-            if "selected" in a:
-                self._chosen = a.get("value") or ""
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "select" and self._cur is not None and self._select is not None:
-            chosen = self._chosen if self._chosen is not None else self._first
-            self._cur.append((self._select, chosen or ""))
-            self._select = None
-        elif tag == "form":
-            self._cur = None
+ACTION_SECTIONS = {
+    "category-remove": "/settings/category-remove",
+    "input-add": "/settings/input-add",
+    "input-remove": "/settings/input-remove",
+}
+_CAT = "__category"
+_NEW = "__new"
+"""Markers ``find_form`` leaves for ``submit``: the fields of one category (or of a new
+one) under their plain names, put back under the page's names when posted."""
 
 
 def forms(text: str) -> list[tuple[str, list[tuple[str, str]]]]:
-    parser = _Forms()
-    parser.feed(text)
-    return parser.forms
+    return [(attrs.get("action", ""), fields) for attrs, fields in page_forms(text)]
 
 
 def find_form(text: str, **match: str) -> tuple[str, list[tuple[str, str]]]:
-    for action, fields in forms(text):
-        if all(dict(fields).get(k) == v for k, v in match.items()):
-            return action, fields
-    raise AssertionError(f"no form {match}")
+    """The form a person uses to change ``section`` (``match``), as the page shows it.
+    A value is in the page's one form, posted with its one Save (the other sections
+    as shown); one category's fields come under their plain names (``name``, ``hint``,
+    ...) and go back under the page's when posted. An action is its own small form."""
+    section = match.pop("section", None)
+    if section in ACTION_SECTIONS:
+        for action, fields in forms(text):
+            if action == ACTION_SECTIONS[section] and all(
+                dict(fields).get(k) == v for k, v in match.items()
+            ):
+                return action, fields
+        raise AssertionError(f"no form {section} {match}")
+    fields = main_form(text)
+    if section == "category-edit":
+        i = category_index(fields, match["category"])
+        assert i is not None, match
+        prefix = f"cat.{i}."
+        mine = [(k[len(prefix) :], v) for k, v in fields if k.startswith(prefix)]
+        rest = [(k, v) for k, v in fields if not k.startswith(prefix)]
+        return "/settings/save", [*rest, *mine, (_CAT, str(i))]
+    if section == "category-add":
+        mine = [(k[4:], v) for k, v in fields if k.startswith("new.")]
+        rest = [(k, v) for k, v in fields if not k.startswith("new.")]
+        return "/settings/save", [*rest, *mine, (_NEW, "1")]
+    return "/settings/save", fields
+
+
+_PLAIN = frozenset({"category", "name", "hint", "hint_field", "layout", "rename"})
+
+
+def _as_posted(fields: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The page's names again for the fields ``find_form`` gave plain names."""
+    marks = dict(fields)
+    if _CAT in marks:
+        prefix = f"cat.{marks[_CAT]}."
+    elif _NEW in marks:
+        prefix = "new."
+    else:
+        return fields
+    return [(prefix + k if k in _PLAIN else k, v) for k, v in fields if k not in (_CAT, _NEW)]
 
 
 def replace(fields: list[tuple[str, str]], name: str, value: str | None) -> list[tuple[str, str]]:
@@ -115,7 +116,7 @@ def submit(c: UiClient, action: str, fields: list[tuple[str, str]]) -> tuple[str
     reply = c.request(
         "POST",
         action,
-        body=urlencode(fields).encode(),
+        body=urlencode(_as_posted(fields)).encode(),
         headers={
             "Origin": c.origin,
             "Sec-Fetch-Site": "same-origin",
@@ -198,7 +199,7 @@ def test_the_schedule_of_another_file_is_moved_only_when_asked(
     text = page(c)
     assert "The installed schedule uses another configuration file" in text
     assert "~/.config/file-librarian/main.yaml" in text
-    action, fields = next(f for f in forms(text) if f[0] == "/settings/schedule")
+    action, fields = find_form(text, section="schedule")
     assert "takeover" not in dict(fields)  # unticked by default
     for mode in ("daily", "off"):
         _, after = submit(c, action, replace(fields, "mode", mode))
@@ -414,7 +415,7 @@ def test_write_refuses_bytes_that_are_not_the_ones_it_was_given(tmp_path: Path) 
 @pytest.mark.parametrize("time", ["12:\u0663\u0660", "09:\uff13\uff10", "\u0661\u0662:30"])
 def test_a_time_takes_ascii_digits_only(serve: list[Ui], path: Path, time: str) -> None:
     c = fresh(serve, path)
-    action, fields = next(f for f in forms(page(c)) if f[0] == "/settings/schedule")
+    action, fields = find_form(page(c), section="schedule")
     _, text = submit(c, action, replace(replace(fields, "mode", "daily"), "time", time))
     assert "Daily run at needs a 24-hour time" in text
     assert data(path)["schedule"] == {"time": "12:30"}
@@ -433,7 +434,7 @@ def test_the_page_asks_whether_there_is_a_key_never_for_it(
     monkeypatch.setattr(keychain, "read", lambda account=keychain.ACCOUNT: read.append(account))
     c = fresh(serve, path)
     assert "Anthropic API key: set (in the Keychain)" in page(c)
-    action, fields = next(f for f in forms(page(c)) if f[0] == "/settings/schedule")
+    action, fields = find_form(page(c), section="schedule")
     submit(c, action, replace(fields, "mode", "daily"))
     assert read == []
     assert keychain.exists(keychain.ACCOUNT) and not keychain.exists(keychain.EMBEDDINGS_ACCOUNT)
@@ -528,12 +529,21 @@ def test_a_category_folder_that_cannot_be_read_holds_files(
 # --- B1: the outcome where the form was ------------------------------------------------
 
 
-def test_the_outcome_is_shown_in_its_section_where_the_browser_lands(client: UiClient) -> None:
+def test_the_outcome_of_the_one_save_is_at_the_top(client: UiClient) -> None:
+    """One Save for the page: what it did is said once, at the top, where the browser
+    lands; what changed is listed field by field."""
     location, text = submit(client, *replace_form(client, "costs", "per_run", "2"))
-    assert location.endswith("#o-costs")
-    section = text[text.index('id="s-costs"') :]
-    assert section.index('id="o-costs"') < section.index("</section>")
-    assert text.index("Saved.") > text.index('id="s-costs"')
+    assert "#" not in location
+    assert text.index("Saved.") < text.index('id="s-schedule"')
+    assert "<strong>Cost cap per run</strong>: 1.0 → 2.0" in text
+
+
+def test_an_actions_outcome_is_shown_in_its_section(client: UiClient, fake_home: Path) -> None:
+    (fake_home / "Desktop").mkdir()
+    location, text = submit(client, *find_form(page(client), section="input-add"))
+    assert location.endswith("#o-inputs")
+    section = text[text.index('id="s-inputs"') :]
+    assert section.index('id="o-inputs"') < section.index("</section>")
 
 
 def test_a_refusal_keeps_what_was_typed(client: UiClient, path: Path) -> None:
@@ -559,7 +569,7 @@ def test_a_refused_schedule_says_written_but_not_loaded(
     client: UiClient, path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FAKE_LAUNCHD_FAIL", "bootstrap")
-    action, fields = next(f for f in forms(page(client)) if f[0] == "/settings/schedule")
+    action, fields = find_form(page(client), section="schedule")
     _, text = submit(client, action, replace(fields, "mode", "daily"))
     assert "Written but not loaded, so not running: daily at 12:30" in text
     assert "Loaded and running" not in text
@@ -693,7 +703,7 @@ def test_a_language_switch_changes_nothing_else(
 def test_a_run_in_progress_keeps_the_section(client: UiClient, cfg: Any) -> None:
     with instance_lock(cfg.database):
         location, text = submit(client, *replace_form(client, "reading", "vision", "1"))
-    assert location.endswith("#o-reading") and "going on now" in text
+    assert "#" not in location and "going on now" in text  # said at the top
 
 
 def test_editing_one_category_leaves_the_others_lines_alone(serve: list[Ui], path: Path) -> None:

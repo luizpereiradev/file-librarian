@@ -602,10 +602,29 @@ JavaScript: the Move form folds under a `<details>`.
 changes the configuration and launchd. `flib ui` passes it the path of the
 file it loaded (`Ui.config_path`); `GET /settings` reads that file, the index
 (read-only, for the categories' file counts) and launchd's state, and changes
-nothing. Each section is a form posted to `POST /settings/save` (with a
-`section` field), `/settings/schedule` or `/settings/restore`, all in
-`POST_ROUTES`, answered 303 to `GET /settings?n=<id>` like the actions. Each
-form carries a *pin*, a digest of the file's bytes as the page read them.
+nothing. Every value of the page is in **one form** with **one Save**
+(`POST /settings/save`), in a bar that stays at the bottom of the window (CSS
+`position: sticky`; the page has no script, so it cannot know whether anything
+changed: the bar is always there). The actions that are not values have their
+own small forms after the main one (forms cannot nest; their buttons name them
+with `form=`): remove a category (`/settings/category-remove`), organize another
+folder (`/settings/input-add`), stop organizing one (a confirmation page, then
+`/settings/input-remove`), open the file, restore. Enter in a text field
+submits the main form's only button, Save. All are in `POST_ROUTES`, answered
+303 to `GET /settings?n=<id>` like the actions. Each form carries a *pin*, a
+digest of the file's bytes as the page read them.
+
+The Save is **all or nothing**. Under the lock, against the pinned file, every
+section builds its edits from the form (a field the page never sends, or one it
+sends once sent twice, is a 400); every refusal is collected, not only the
+first; the edits are then made in one text edit and validated by the parser.
+Any refusal (a value, the parser, another database) writes nothing: the page
+comes back with each problem in its section, a summary at the top linking to
+them, and every field as it was typed. Otherwise there is one write, one
+backup, one "what changed" list and one Restore step. The schedule is part of
+the same Save: launchd is asked once, after the file is written, and only when
+the mode or time differs from what the page showed; its refusal is said next to
+what was saved, never undoing or hiding it.
 Under `instance_lock` (a run in progress: said, nothing done) the file is read
 again; a different pin (edited by hand, another tab, flib itself) is refused
 and nothing is written. The change is then made **in the text**:
@@ -639,17 +658,17 @@ hold (line breaks, tabs, longer than 300 characters) is shown as text, not
 offered for editing. A cost cap is shown with every digit the file has (never
 `1e-05`), and a value posted as shown is not written again; `due.kinds`
 keeps the file's order. What changed is said field by field ("Category Work
-hint: old → new", "Category Taxes: added"). The outcome, or the refusal with
-what was typed, is shown inside the section that was sent, where the
-redirect's anchor lands. Removing an input folder has a confirmation page
+hint: old → new", "Category Taxes: added"). The Save's outcome is said at the
+top; an action's, or its refusal with what was typed, inside its section, where
+the redirect's anchor lands. Removing an input folder has a confirmation page
 (`GET /settings/input-remove?index=<i>`), and the comment lines right above a
 removed list item, at its indentation, go with it. A command the page
 suggests in a refusal (`flib reprocess --rename-category ...`) is quoted with
 `shlex.quote` and carries `-c <file>` when this is not the default
 configuration file; text from the file or the user is never turned into
 `<code>`. When the installed agents belong to another configuration file, the
-page says so: Save the schedule changes nothing in launchd unless "Use this
-file for the schedule" is ticked, and a change of input folders never
+page says so: a changed schedule changes nothing in launchd, and the whole Save
+is refused, unless "Use this file for the schedule" is ticked, and a change of input folders never
 refreshes them. A refused install reports what launchd has loaded, or that
 the agent is written but not loaded.
 
