@@ -73,7 +73,7 @@ def test_the_page_speaks_portuguese(path: Path) -> None:
         "Quem classifica",
         "O que o flib lê e envia",
         "Limites de custo",
-        "Notificações e vencimentos",
+        "Notificações",
         "Salvar alterações",
         "Quando chegarem arquivos",
         "O flib lê só o primeiro nível de cada pasta de entrada.",

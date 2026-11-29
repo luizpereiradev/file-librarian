@@ -154,7 +154,6 @@ class Page(StrEnum):
     REVIEW = "review"
     SEARCH = "search"
     ACTIVITY = "activity"
-    DUE = "due"
     SETTINGS = "settings"
 
 
@@ -1405,8 +1404,6 @@ class _Handler(BaseHTTPRequestHandler):
                 self._redirect(f"/{ui.page}")
             elif path == "/search":
                 self._search_page(session, query)
-            elif path == "/due":
-                self._due_page(session, query)
             elif path == "/activity":
                 self._activity_page(session, query)
             elif path == "/settings":
@@ -1461,21 +1458,6 @@ class _Handler(BaseHTTPRequestHandler):
                 key=key if fields is not None else None,
                 outcome=shown,
             )
-        except views.BadRequest as exc:
-            raise _Reject(HTTPStatus.BAD_REQUEST) from exc
-        self._reply(code, body, _HTML)
-
-    def _due_page(self, session: Session, query: str) -> None:
-        """``GET /due``, and with ``?n=<id>`` what Mark done or Open again did."""
-        ui = self.server.ui
-        try:
-            params = views.query_params(query, frozenset({*views.DUE_PARAMS, "n"}))
-            key = views.one_choice(params, "n")
-            params.pop("n", None)
-            outcome = None if key is None else ui.kept_outcome(session, key)
-            notice = review.outcome_notice(outcome, key is not None and outcome is None)
-            rest = urlencode(params, doseq=True)
-            code, body = views.due_page(ui.config, session.csrf, rest, notice=notice)
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         self._reply(code, body, _HTML)
@@ -1865,23 +1847,6 @@ class _Handler(BaseHTTPRequestHandler):
         origin = actions.an_origin(fields)
         self._act(session, f"/{origin if origin in review.ORIGINS else 'activity'}", do)
 
-    def _settle(self, session: Session) -> None:
-        fields = self._fields()
-
-        def do() -> actions.Outcome:
-            file_id, pin = actions.an_id(fields), actions.a_pin(fields)
-            done = actions.one(fields, "done")
-            if done not in ("1", "0"):
-                raise actions.Malformed("done")
-            config = self.server.ui.config
-            return actions.settle_one(config, file_id, pin, done=done == "1")
-
-        try:  # back to the window the list was in
-            window = views.due_window(fields)
-        except views.BadRequest as exc:
-            raise _Reject(HTTPStatus.BAD_REQUEST) from exc
-        self._act(session, f"/due?{window}" if window else "/due", do)
-
     # --- settings (#117): each change ends in a redirect to the page, like the actions ---
 
     def _change_settings(
@@ -2042,7 +2007,6 @@ POST_ROUTES: dict[str, PostRoute] = {
     "/review/accept": _Handler._review_accept,
     suggested.ROUTE: _Handler._review_new_category,
     "/undo": _Handler._undo,
-    "/due/settle": _Handler._settle,
     SAVE_ROUTE: _Handler._settings_save,
     "/settings/category-remove": _Handler._settings_category_remove,
     "/settings/input-add": _Handler._settings_input_add,

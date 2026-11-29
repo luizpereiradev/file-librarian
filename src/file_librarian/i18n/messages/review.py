@@ -1,5 +1,5 @@
 """Review, Accept all and Undo (``ui/review.py``), what the actions say (``ui/actions.py``)
-and flib's core texts about fixes, undo and due dates (``i18n.core``); see
+and flib's core texts about fixes and undo (``i18n.core``); see
 ``file_librarian.i18n.messages``.
 
 An outcome about one file is shown as the file's name followed by what happened
@@ -77,11 +77,6 @@ EN: dict[str, Entry] = {
     ),
     "review.not_moved": "It could not be moved.",
     "review.not_moved_index": "Not moved: the index could not be written.",
-    "due.marked_done": "is marked done: it leaves the Due list.",
-    "due.reopened": "is open again: it is back on the Due list.",
-    "due.done_again": "is marked done again.",
-    "due.undo_reopen": "Undo: open it again…",
-    "due.undo_mark_done": "Undo: mark it done again…",
     "undo.reason.folder_gone": "its original folder is gone",
     "undo.reason.taken": "something else has its original name now",
     "undo.reason.not_moved_back": "it could not be moved back",
@@ -223,16 +218,12 @@ EN: dict[str, Entry] = {
         "This puts flib's records back as they were (no file moves). Nothing is ever "
         "forced or overwritten."
     ),
-    "undo.is_open": "is open again.",
-    "undo.settle_lead": "Undoing this puts the Due list back as it was:",
-    "undo.open_it_again": "Open it again",
-    "undo.undo_it": "Undo it",
     "undo.inputs_note": (
         "A file put back in an input folder stays there: the next runs leave it where you put it."
     ),
     "undo.file_blocked": "This file's last move cannot be undone now:",
     "undo.file_lead": "Undoing this file's last move puts it back:",
-    # flib's core (i18n.core): fix, undo and due, with "This file" in place of the path
+    # flib's core (i18n.core): fix and undo, with "This file" in place of the path
     "core.fix.not_organized": "This file is not a file flib organized (see `flib search`).",
     "core.fix.status": "This file is {status}; only organized or review files can be fixed.",
     "core.fix.locked": (
@@ -247,10 +238,6 @@ EN: dict[str, Entry] = {
     "core.undo.no_move": "This file has no move to undo.",
     "core.undo.no_run": "No run has moved anything yet.",
     "core.undo.nothing_left": "Run {run} has nothing left to undo.",
-    "core.due.status": "This file is {status}; only organized or review files have a due.",
-    "core.due.no_due_date": "This file states no due date, so it is never listed as due.",
-    "core.due.already_done": "This file is already marked as done.",
-    "core.due.not_done": "This file is not marked as done.",
     "core.undo.gone": "no longer there (moved or deleted by hand)",
     "core.undo.moved_again": "moved again since, by run {run} (undo that first)",
     "core.undo.locked": "protected by macOS while the Mac is locked; unlock it and try again",
@@ -307,7 +294,6 @@ EN: dict[str, Entry] = {
         one="Put this file back where it was", other="Put these {count} files back where they were"
     ),
     "undo.restored": Plural(one="{count} restored", other="{count} restored"),
-    "due.marked_paid": "is marked paid: it leaves the Due list.",
     # Add the suggested category (#155, ui.suggested)
     "review.reason.set_up_since": "Category set up since",
     "review.explain.set_up_since": (
@@ -516,11 +502,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.not_moved": "Não foi possível mover o arquivo.",
     "review.not_moved_index": "Não movido: não foi possível gravar no índice.",
-    "due.marked_done": "foi marcado como concluído: sai da lista de Vencimentos.",
-    "due.reopened": "foi reaberto: está de volta na lista de Vencimentos.",
-    "due.done_again": "está marcado como concluído de novo.",
-    "due.undo_reopen": "Desfazer: reabrir…",
-    "due.undo_mark_done": "Desfazer: marcar como concluído de novo…",
     "undo.reason.folder_gone": "a pasta de origem não existe mais",
     "undo.reason.taken": "outro arquivo tem o nome original agora",
     "undo.reason.not_moved_back": "não foi possível devolvê-lo",
@@ -692,10 +673,6 @@ PT_BR: dict[str, Entry] = {
         "Isto devolve os registros do flib ao que eram (nenhum arquivo se move). Nada é "
         "forçado nem sobrescrito."
     ),
-    "undo.is_open": "está reaberto.",
-    "undo.settle_lead": "Desfazer isto deixa a lista de Vencimentos como estava:",
-    "undo.open_it_again": "Reabrir",
-    "undo.undo_it": "Desfazer",
     "undo.inputs_note": (
         "Um arquivo devolvido para uma pasta de entrada fica lá: as próximas execuções o "
         "deixam onde você colocou."
@@ -720,14 +697,6 @@ PT_BR: dict[str, Entry] = {
     "core.undo.no_move": "Este arquivo não tem movimentação para desfazer.",
     "core.undo.no_run": "Nenhuma execução moveu nada ainda.",
     "core.undo.nothing_left": "A execução {run} não tem mais nada para desfazer.",
-    "core.due.status": (
-        "Este arquivo está como {status}; só arquivos organizados ou em revisão têm vencimento."
-    ),
-    "core.due.no_due_date": (
-        "Este arquivo não informa data de vencimento, então nunca aparece nos Vencimentos."
-    ),
-    "core.due.already_done": "Este arquivo já está marcado como concluído.",
-    "core.due.not_done": "Este arquivo não está marcado como concluído.",
     "core.undo.gone": "não está mais lá (movido ou apagado à mão)",
     "core.undo.moved_again": "foi movido de novo depois, pela execução {run} (desfaça essa antes)",
     "core.undo.locked": (
@@ -806,7 +775,6 @@ PT_BR: dict[str, Entry] = {
     "undo.restored": Plural(
         zero="nenhum devolvido", one="{count} devolvido", other="{count} devolvidos"
     ),
-    "due.marked_paid": "foi marcado como pago: sai da lista de Vencimentos.",
     "review.reason.set_up_since": "Categoria configurada depois",
     "review.explain.set_up_since": (
         "O flib sugeriu {suggested}. Na hora não era uma categoria. Agora é."

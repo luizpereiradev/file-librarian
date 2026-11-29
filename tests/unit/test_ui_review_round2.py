@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import file_librarian.fix as fix_mod
-from file_librarian import due, pipeline
+from file_librarian import pipeline
 from file_librarian.classifier import correction_examples
 from file_librarian.config import Config
 from file_librarian.db.store import CorrectionRow, FileRow, Store
@@ -267,14 +267,11 @@ def two_rows_on_one_path(cfg: Config, downloads: Path) -> tuple[FileRow, FileRow
     return rows[0], rows[1]
 
 
-def test_settle_and_undo_plans_honour_the_row_they_are_given(cfg: Config, downloads: Path) -> None:
+def test_undo_plans_honour_the_row_they_are_given(cfg: Config, downloads: Path) -> None:
     old, new = two_rows_on_one_path(cfg, downloads)
     with Store.open(cfg.database) as store:
         assert file_undo_plan(store, new.current_path, file_id=new.id).file_id == new.id
         assert file_undo_plan(store, old.current_path, file_id=old.id).file_id == old.id
-        due.settle(store, new.current_path, done=True, file_id=new.id)
-        assert store.file_by_id(new.id).settled_at is not None
-        assert store.file_by_id(old.id).settled_at is None
 
 
 def test_activity_offers_no_undo_when_the_old_place_is_taken(

@@ -7,7 +7,6 @@ flib undo                 # revert the last run (--run ID for another, --file PA
 flib search "lease"       # find a file again by what it is about
 flib status               # what waits for you
 flib ui                   # the same, in your browser
-flib due                  # bills due this week, and what is overdue
 ```
 
 Files the AI is not sure about go to the review folder (`_Review` inside
@@ -49,7 +48,7 @@ see [Troubleshooting](troubleshooting.md#no-notification-appears).
 
 ```sh
 flib ui                  # opens the default browser
-flib ui --open review    # starts on another page: status, review, search, activity, due, settings
+flib ui --open review    # starts on another page: status, review, search, activity, settings
 flib ui --no-browser     # prints a one-time link instead
 flib ui --port 8765      # a fixed port (default: a free one)
 ```
@@ -62,8 +61,8 @@ PAGE` opens that page in the one running (in the browser where it runs) and
 exits. How it keeps the session to you is in
 [Privacy and safety](privacy.md#the-interface-flib-ui).
 
-![The Status page: 5 files in review, 1 failed, 3 due, 1 sensitive file left in
-place, 1 duplicate set aside, the last run and this month's
+![The Status page: 5 files in review, 1 failed, 1 sensitive file left in place,
+1 duplicate set aside, the last run and this month's
 cost](assets/screenshots/en/status.webp)
 
 - **Status**: the counts of `flib status`.
@@ -88,9 +87,6 @@ cost](assets/screenshots/en/status.webp)
 - **Activity**: the runs of the last 7, 30 or 90 days, by day: what each one
   moved where, duplicates set aside, sensitive files left in place (counted,
   never named), a wait for the Mac to be unlocked, and the cost.
-- **Due**: `flib due`, with its window (7 days to 3 months, or overdue) and
-  totals per currency, and **Mark done** / **Open again** (`flib fix --done`
-  / `--not-done`).
 - **Settings**: the essentials, without opening the file. When to organize
   (off, daily at a time, as files arrive, or both: `flib schedule` from the
   page), who classifies (a choice among the providers the file already
@@ -98,8 +94,8 @@ cost](assets/screenshots/en/status.webp)
   set), vision, text recognition and search by meaning (each says what
   leaves the Mac), Downloads and the Desktop as input folders (the Desktop
   with `flib init`'s careful rules), duplicates, categories (add, rename,
-  remove, hint, sub-folders), the cost caps, the summary notification and
-  what is due, and the language (which is also the interface's: English or
+  remove, hint, sub-folders), the cost caps, the summary notification, and
+  the language (which is also the interface's: English or
   Brazilian Portuguese, from the next page on). Each change is checked as `flib
   check-config` checks it **before** it is written; a value it refuses is
   shown with its field and why, and nothing is written. Only the keys you
@@ -184,7 +180,7 @@ query, or used without one, in which case matches are listed newest first:
 
 Documents can also be narrowed by what the AI read in them (kind, issuer,
 amount, due date, period) and their amounts added up: see
-[Bills, amounts and due dates](#bills-amounts-and-due-dates).
+[Bills and amounts](#bills-and-amounts).
 
 ```sh
 flib search "lease" --category contracts --since 2026-01-01
@@ -346,18 +342,18 @@ looks every `schedule.watch_fallback_minutes` (30) for anything missed. Automati
 (daily and watch) also keep to `limits.max_cost_usd_per_day` (three times
 the per-run cap by default); once today's cost reaches it they send nothing
 more to the AI until midnight, and `flib status` says so. The periodic
-summary and the due reminders come only after the daily run, so `both` is
-the mode to pick if you want them. Set `schedule.mode` in the configuration
+summary comes only after the daily run, so `both` is the mode to pick if you
+want it. Set `schedule.mode` in the configuration
 to make the mode the default for `flib schedule`; `--refresh` and `--at`
 keep the mode installed and `--remove` stops both. Details, and what flib
 cannot detect: [the guide](guide.md#watch-mode-organizing-files-as-they-arrive).
 
-## Bills, amounts and due dates
+## Bills and amounts
 
 Bills, invoices, receipts, payslips and taxes are filed like any other file.
 For every document, flib also keeps a few facts it states (its kind, issuer,
-amount and dates); for these ones, that lets you add up what you paid and see
-what is coming due.
+amount and dates); for these ones, that lets you find them by those facts and
+add up what you paid.
 
 ### Amounts, dates and issuers
 
@@ -396,7 +392,7 @@ words or filter adds up every filed document:
 flib search --sum --by kind                             # everything, per kind of document
 flib search --issuer "Power Co" --period 2026 --sum     # what did I pay Power Co in 2026?
 flib search --kind bill --period 2026 --sum --by month --json
-flib search --kind bill --due-after 2026-11-20          # bills still to pay
+flib search --kind bill --due-after 2026-11-20          # bills stating a later due date
 ```
 
 ```text
@@ -408,25 +404,3 @@ Files filed before flib kept these fields have none: `flib reprocess
 records the fields in the index (nothing moves, categories and names stay)
 and `flib undo` reverts it. With `--sum`, a query matches words only, not
 meaning. More in [the guide](guide.md#amounts-dates-and-issuers).
-
-### What is due
-
-`flib due` answers "what is due this week?" from the due dates the AI read in
-your documents:
-
-```text
---8<-- "en/due.txt"
-```
-
-![The Due page: one overdue bill and two due this week, with totals per
-currency and Mark done](assets/screenshots/en/due.webp)
-
-Bills, invoices and taxes (`due.kinds`) overdue up to 30 days ago and due in
-the next 7 days; `--within 2w` looks further ahead, `--overdue` lists
-everything past due, `--issuer` and `--kind` narrow it, `--json` is for
-scripts. A document without a stated due date is never listed. When you have
-paid one, `flib fix PATH --done` takes it off the list (`flib undo` reverts
-it, `--all` still shows it), and `due.done_tag: Paid` lets a Finder tag do the
-same. `flib status` adds one line ("Due: 3 documents within 7 days, 1
-overdue"), and the periodic summary reminds you once per document when one
-comes due within 3 days; details in the [guide](guide.md#what-is-due).

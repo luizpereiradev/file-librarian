@@ -42,8 +42,8 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
   assistant paths, metadata and the AI's descriptions, never file content.
   See [Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/).
 - **Extras for bills and other documents:** when a document states an amount
-  or a due date, flib keeps it, so `flib search --sum --by issuer` adds up
-  what you paid and `flib due` lists what is coming due.
+  or a date, flib keeps it, so `flib search` finds it by those facts and
+  `flib search --sum --by issuer` adds up what you paid.
 
 ## Install
 
@@ -71,7 +71,7 @@ scripts.demo /tmp/flib-demo`.
 | | |
 | --- | --- |
 | [Getting started](https://luizpereiradev.github.io/file-librarian/getting-started/) | requirements, install, `flib init`, the daily run, the menu bar cat |
-| [Daily use](https://luizpereiradev.github.io/file-librarian/daily-use/) | review, search, activity and undo, watch mode, `flib ui`, amounts and due dates |
+| [Daily use](https://luizpereiradev.github.io/file-librarian/daily-use/) | review, search, activity and undo, watch mode, `flib ui`, bills and amounts |
 | [Privacy and safety](https://luizpereiradev.github.io/file-librarian/privacy/) | what is sent where, sensitive files, fully local with Ollama, how undo protects files |
 | [Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/) | the MCP server: what an assistant can ask and do, and how to add it to Claude Code or Claude Desktop |
 | [Providers](https://luizpereiradev.github.io/file-librarian/providers/) | Anthropic, Claude Code, Ollama, any OpenAI-compatible API; costs and caps |

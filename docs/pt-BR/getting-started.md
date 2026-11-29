@@ -145,26 +145,25 @@ flib menu            # põe o flib na barra de menus; ele abre no login
 flib menu --remove   # tira de lá
 ```
 
-![As cinco poses numa barra de menus clara e numa escura: ocupado,
-vencimento, problema, atenção, dormindo](images/menu-bar.png)
+![As quatro poses numa barra de menus clara e numa escura: ocupado,
+problema, atenção, dormindo](images/menu-bar.png)
 
 O gato do ícone do flib fica na barra de menus, na pose que diz o que precisa
-de você: carregando uma folha enquanto uma execução está em andamento, com a
-pata levantada quando um documento vence em breve ou está vencido, arrepiado
-quando o flib não consegue rodar (sem chave, sem acesso a uma pasta, um índice
-que ele não consegue ler), sentado olhando para você quando há arquivos
-esperando na revisão ou com falha, enrolado dormindo quando não há nada
-pendente. Um numerozinho ao lado conta o motivo da pose. Ele acompanha o
+de você: carregando uma folha enquanto uma execução está em andamento,
+arrepiado quando o flib não consegue rodar (sem chave, sem acesso a uma pasta,
+um índice que ele não consegue ler), sentado olhando para você quando há
+arquivos esperando na revisão ou com falha, enrolado dormindo quando não há
+nada pendente. Um numerozinho ao lado conta o motivo da pose. Ele acompanha o
 visual claro ou escuro da barra de menus.
 
 ![O item da barra de menus com o menu aberto: a linha de estado, a linha do
-agendamento, Abrir o flib, Revisão, Vencimentos, Organizar agora,
-Configurações… e Sair](assets/screenshots/pt-BR/menu.webp){ width="420" }
+agendamento, Abrir o flib, Revisão, Organizar agora, Configurações… e
+Sair](assets/screenshots/pt-BR/menu.webp){ width="420" }
 
 O menu é curto: uma linha dizendo como estão as coisas ("2 arquivos para
 revisar, 1 com falha", "Organizando…", "Nada pendente"), quando é a próxima
-execução, **Abrir o flib** (a página Status da interface), **Revisão (n)** e
-**Vencimentos (n)** quando há algo lá, **Organizar agora** (exatamente o que a
+execução, **Abrir o flib** (a página Status da interface), **Revisão (n)**
+quando há algo lá, **Organizar agora** (exatamente o que a
 execução diária faz; com uma execução em andamento, ele avisa e não faz nada),
 **Configurações…** e **Sair**. Se uma execução for interrompida à força (um
 travamento, uma queda de energia), o menu diz "A última execução não terminou"
@@ -176,8 +175,8 @@ página nela.
 O menu mostra só contagens, nunca um nome de arquivo: a barra de menus fica
 visível para qualquer um olhando a sua tela, e no compartilhamento de tela. O
 item só lê um pequeno arquivo de estado que o flib grava (quando uma execução
-começa e termina, depois de uma revisão, correção, desfazer ou mudança de
-vencimento, e quando o agendamento muda) e não roda nada além do próprio
+começa e termina, depois de uma revisão, correção ou desfazer, e quando o
+agendamento muda) e não roda nada além do próprio
 flib, com argumentos fixos. É um app minúsculo que o `flib menu` monta no seu
 Mac com ferramentas que vêm com o macOS (`osacompile`), dentro do ambiente do
 próprio flib, como o notificador; nada é baixado e nada precisa do Xcode.

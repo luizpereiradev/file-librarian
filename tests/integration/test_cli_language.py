@@ -17,14 +17,14 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import cli, due, i18n
+from file_librarian import cli, i18n
 from file_librarian import status as st
 from file_librarian.config import Config, load_config
 from file_librarian.db.store import Store
 from file_librarian.doctor import Options, build_report
 from file_librarian.i18n import formats, t
 from file_librarian.models import Classification
-from tests._helpers import answer, organize, put, write_config
+from tests._helpers import answer, old_done_mark, organize, put, row_for, write_config
 
 runner = CliRunner()
 
@@ -51,11 +51,6 @@ FILES: Files = {
     "phone-bill.txt": (b"phone", doc("Fabrikam Mobile", 5, "49.90", "USD")),
     "garden-notes.txt": (b"garden", "Financeiro"),
 }
-
-
-@pytest.fixture(autouse=True)
-def fixed_today(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(due, "clock", lambda: NOON)
 
 
 def flib(*args: str) -> Any:
@@ -120,7 +115,7 @@ def test_help_stays_english(pt: Path) -> None:
 def test_status_in_portuguese(filed: Path) -> None:
     shown = lines(flib("status", "-c", str(filed)))
     assert shown[0] == "Revisão: nada espera em _Revisar."
-    assert "Vencimentos: 2 documentos nos próximos 7 dias, 1 vencido (`flib due`)." in shown
+    assert not any("venc" in line.casefold() for line in shown)  # no tracker of what is due
     last = next(line for line in shown if line.startswith("Última execução: "))
     # the Status page's words for the same run (one source): trigger and counts
     assert ", manual: 4 organizados, nenhum para revisar, nenhum com falha; US$ 0,0000" in last
@@ -156,7 +151,6 @@ def test_status_review_groups_and_plurals(pt: Path, downloads: Path) -> None:
     ("msg_id", "texts"),
     [
         ("term.files", ("nenhum arquivo", "1 arquivo", "2 arquivos")),
-        ("term.documents", ("nenhum documento", "1 documento", "2 documentos")),
         (
             "notify.review",
             (
@@ -274,40 +268,19 @@ def test_the_summary_follows_the_configuration_not_the_environment(
     ]
 
 
-def test_a_due_reminder_in_portuguese() -> None:
-    reminder = due.Reminder(soon=1, overdue=2, new=[])
-    text = st.summary_text(0, 0, due=reminder.text(3))
-    assert text.text("pt-BR") == (
-        "1 documento vence em até 3 dias, 2 documentos vencidos. "
-        "Rode `flib status` para ver os detalhes."
-    )
-    assert text.text("en") == (
-        "1 document is due within 3 days, 2 documents overdue. Run `flib status` for details."
-    )
-    today = due.Reminder(soon=2, overdue=0, new=[]).text(0)
-    assert today is not None and today.text("pt-BR") == "2 documentos vencem hoje"
+# --- what is left of flib due ------------------------------------------------------------
 
 
-# --- flib due --------------------------------------------------------------------------------
-
-
-def test_due_in_portuguese(filed: Path) -> None:
-    shown = lines(flib("due", "-c", str(filed)))
-    assert shown[0] == "Vencimentos de 21/10/2026 até 27/11/2026 (hoje é 20/11/2026):"
-    assert shown[1] == "  18/11/2026  (há 2 dias, vencido)  R$ 80,06  Água & Saneamento  conta"
-    assert shown[3] == "  23/11/2026  (em 3 dias)  R$ 1.234,56  Northwind Power  conta"
-    assert shown[-1] == "Total em aberto: R$ 1.314,62 (2 documentos); US$ 49,90 (1 documento)"
-
-
-def test_due_refusals_in_portuguese(filed: Path) -> None:
-    result = flib("due", "--within", "3x", "-c", str(filed))
-    assert result.exit_code == 1
-    assert result.stderr == "erro: --within '3x' não é um intervalo como 7d, 2w ou 1m\n"
-
-
-def test_due_json_stays_english(filed: Path) -> None:
-    data = json.loads(flib("due", "--json", "-c", str(filed)).stdout)
-    assert {item["relative"] for item in data["items"]} >= {"in 3 days", "2 days ago"}
+def test_the_removed_due_says_so_in_portuguese(
+    filed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for args in (("-c", str(filed)), (f"--config={filed}",), ()):
+        if not args:
+            monkeypatch.setenv("FLIB_CONFIG", str(filed))  # the stub reads only the language
+        result = flib("due", "--within", "3x", *args)
+        assert result.exit_code == 1
+        assert result.stderr.startswith("erro: `flib due` foi removido: o flib não acompanha")
+        assert "`flib search` (--due-before, --due-after)" in result.stderr
 
 
 # --- flib search -----------------------------------------------------------------------------
@@ -354,16 +327,14 @@ def test_search_refusals_in_portuguese(filed: Path) -> None:
 # --- flib fix and flib undo ------------------------------------------------------------------
 
 
-def test_fix_done_and_undo_in_portuguese(filed: Path, downloads: Path) -> None:
+def test_fix_done_is_refused_and_an_old_one_undone_in_portuguese(
+    filed: Path, downloads: Path
+) -> None:
     power = next((downloads / "Organizado").rglob("power-bill.txt"))
-    shown = lines(flib("fix", str(power), "--done", "-c", str(filed)))
-    assert shown[0].startswith("  marcado como concluído  ")
-    assert shown[0].endswith("(vence em 23/11/2026)")
-    assert shown[1].startswith("Registrado na execução ") and shown[1].endswith(
-        "; `flib undo` desfaz."
-    )
-    again = flib("fix", str(power), "--done", "-c", str(filed))
-    assert again.stderr == f"erro: {power} já está marcado como concluído\n"
+    refused = flib("fix", str(power), "--done", "-c", str(filed))
+    assert refused.exit_code == 1
+    assert refused.stderr.startswith("erro: `flib fix --done` e `--not-done` foram removidos")
+    old_done_mark(load_config(filed), row_for(load_config(filed), "power-bill.txt").id)
     undone = lines(flib("undo", "-c", str(filed)))
     assert undone == [
         "Desfeito: nenhum devolvido, nenhum ignorado, 1 alteração no índice desfeita."

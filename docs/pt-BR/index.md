@@ -18,7 +18,7 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
 <div class="flib-strip" markdown>
 
 <figure>
-<img src="assets/screenshots/pt-BR/menu.webp" alt="O gato do flib na barra de menus do macOS, com o menu aberto: 5 arquivos para revisar, 1 com falha, 1 vencido, 2 vencem em breve; Sem agendamento; Abrir o flib, Revisão (5), Vencimentos (3), Organizar agora, Configurações…, Sair" width="520">
+<img src="assets/screenshots/pt-BR/menu.webp" alt="O gato do flib na barra de menus do macOS, com o menu aberto: 5 arquivos para revisar, 1 com falha; Sem agendamento; Abrir o flib, Revisão (5), Organizar agora, Configurações…, Sair" width="520">
 <figcaption>O gato na barra de menus diz o que precisa de você.</figcaption>
 </figure>
 
@@ -54,9 +54,9 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
   IA, nunca o conteúdo dos arquivos. [Use pelo Claude](mcp.md) explica como
   configurar.
 - **Extras para boletos e outros documentos:** quando um documento informa um
-  valor ou um vencimento, o flib guarda isso, para você somar quanto pagou a
-  cada emissor e ver o que está para vencer
-  ([Contas, valores e vencimentos](daily-use.md#bills-amounts-and-due-dates)).
+  valor ou uma data, o flib guarda isso, para você encontrá-lo por esses dados
+  e somar quanto pagou a cada emissor
+  ([Contas e valores](daily-use.md#bills-and-amounts)).
 
 ## Instalação { #install }
 

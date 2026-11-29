@@ -62,7 +62,6 @@ EN: dict[str, Entry] = {
     "term.indented": "  {text}",
     "term.this_mac": "this Mac",
     "term.files": Plural(one="{count} file", other="{count} files"),
-    "term.documents": Plural(one="{count} document", other="{count} documents"),
     "term.runs": Plural(one="{count} run", other="{count} runs"),
     "term.less_than_a_day": "less than a day",
     "term.left_in_place": Plural(one="{count} left in place", other="{count} left in place"),
@@ -283,14 +282,6 @@ EN: dict[str, Entry] = {
         one="{count} could only be read while the Mac is unlocked",
         other="{count} could only be read while the Mac is unlocked",
     ),
-    "notify.due_today": Plural(
-        one="{count} document is due today", other="{count} documents are due today"
-    ),
-    "notify.due_within": Plural(
-        one="{count} document is due within {days}",
-        other="{count} documents are due within {days}",
-    ),
-    "notify.overdue": Plural(one="{count} document overdue", other="{count} documents overdue"),
     "notify.intro": "Summaries will show here: counts only, never file names.",
     "notify.app.not_built": "the notifier app is not built; `flib schedule --refresh` builds it",
     "notify.app.incomplete": (
@@ -301,37 +292,6 @@ EN: dict[str, Entry] = {
     ),
     "notify.app.current": "built and current",
     "notify.app.not_ready": "the notifier app is not ready",
-    # flib due
-    "term.due.bad_within": "--within {value} is not a span like 7d, 2w or 1m",
-    "term.due.too_far": "--within {value} reaches more than a year ahead",
-    "term.due.overdue_within": "--overdue lists what is past due; leave out --within",
-    "term.due.status_nothing": "Due: nothing within {days} days.",
-    "term.due.status": "Due: {documents} within {days} days (`flib due`).",
-    "term.due.status_overdue": "Due: {documents} within {days} days, {overdue} (`flib due`).",
-    "term.due.status_refused": ("{path} is {status}; only organized or review files have a due"),
-    "term.due.no_due_date": "{path} states no due date, so it is never listed as due",
-    "term.due.already_done": "{path} is already marked as done",
-    "term.due.not_done": "{path} is not marked as done",
-    "term.due.span_any": "from any time to {end} (today is {today})",
-    "term.due.span": "from {since} to {end} (today is {today})",
-    "term.due.nothing": "Nothing due {span}.",
-    "term.due.heading": "Due {span}:",
-    "term.due.total": "Total open: {overall}",
-    "term.due.without_amount": Plural(
-        one="{count} document states no amount; not counted.",
-        other="{count} documents state no amount; not counted.",
-    ),
-    "term.due.hidden": Plural(
-        one="{count} document marked done or of another kind not shown (--all shows them).",
-        other="{count} documents marked done or of another kind not shown (--all shows them).",
-    ),
-    "term.due.item": "  {date}  ({when})  {amount}  {issuer}  {kind}",
-    "term.due.done": "{when}, done",
-    "term.due.done_tag": "{when}, done (Finder tag)",
-    "term.due.overdue": "{when}, overdue",
-    "term.due.item_where": "    {where}",
-    "term.due.item_missing": "    {where}  (missing: moved by hand?)",
-    "term.due.item_review": "    {where}  (in review)",
     # flib search
     "term.search.due": "due {date}",
     "term.search.period": "for {period}",
@@ -416,14 +376,18 @@ EN: dict[str, Entry] = {
     "term.fix.unknown_category": "unknown category {value} (configured: {known})",
     "term.fix.bad_name": "{value} is not a plain file name (no '/', ':' or leading '.')",
     "term.fix.too_long": "the new name is longer than macOS allows (255 bytes)",
-    "term.fix.done_alone": "--done and --not-done go alone, without --category or --name",
+    "term.removed.due": (
+        "`flib due` was removed: flib no longer tracks due dates or reminds you of them. "
+        "The due dates it read are still in `flib search` (--due-before, --due-after)."
+    ),
+    "term.removed.fix_done": (
+        "`flib fix --done` and `--not-done` were removed with `flib due`: flib no longer "
+        "tracks what is paid or done."
+    ),
     "term.fix.learned_category": "  learned category: {old} -> {new}",
     "term.fix.learned_name": "  learned name: {old} -> {new}",
     "term.fix.warning": "  warning {warning}",
     "term.fix.done": "Fixed in run {run}; `flib undo` reverts it.",
-    "term.fix.marked_done": "  marked done  {path}  (due {due})",
-    "term.fix.marked_open": "  marked not done (open again)  {path}  (due {due})",
-    "term.fix.recorded": "Recorded in run {run}; `flib undo` reverts it.",
     # flib undo
     "term.undo.hint": "; to go further back, name a run with --run ID",
     "term.undo.reprocess_nothing": (
@@ -644,7 +608,7 @@ EN: dict[str, Entry] = {
         "It also looks every {minutes} min, for anything a change did not show."
     ),
     "term.schedule.watch_only": (
-        "Note: the periodic summary and the due reminders come only after the daily run; "
+        "Note: the periodic summary comes only after the daily run; "
         "`flib schedule --mode both` keeps both."
     ),
     "term.schedule.remove_hint": "`flib schedule --remove` stops it.",
@@ -818,7 +782,6 @@ EN: dict[str, Entry] = {
     "term.config.ocr_language": "{value} is not a language code like en-US or pt-BR",
     "term.config.time_form": "schedule.time must look like 12:30",
     "term.config.time_invalid": "schedule.time must be a valid 24-hour time",
-    "term.config.done_tag": "due.done_tag must be a Finder tag name",
     "term.config.same_folder.category": (
         "category {name} is the same folder as {other} on macOS "
         "(names are compared ignoring case and Unicode form)"
@@ -905,6 +868,10 @@ EN: dict[str, Entry] = {
     ),
     "term.check.inactive_option": (
         "{option} is planned for {when} and does nothing yet; your value is accepted but ignored."
+    ),
+    "term.check.retired_option": (
+        "{option} no longer does anything: flib stopped tracking what is due. It is "
+        "ignored; you can delete it from the file."
     ),
     "term.check.compat_only": (
         "provider.{option} applies to openai-compat and ollama only; {provider} ignores it."
@@ -1465,9 +1432,6 @@ PT_BR: dict[str, Entry] = {
     "term.indented": "  {text}",
     "term.this_mac": "este Mac",
     "term.files": Plural(zero="nenhum arquivo", one="{count} arquivo", other="{count} arquivos"),
-    "term.documents": Plural(
-        zero="nenhum documento", one="{count} documento", other="{count} documentos"
-    ),
     "term.runs": Plural(zero="nenhuma execução", one="{count} execução", other="{count} execuções"),
     "term.less_than_a_day": "menos de um dia",
     "term.left_in_place": Plural(
@@ -1731,21 +1695,6 @@ PT_BR: dict[str, Entry] = {
         one="{count} só pôde ser lido com o Mac desbloqueado",
         other="{count} só puderam ser lidos com o Mac desbloqueado",
     ),
-    "notify.due_today": Plural(
-        zero="nenhum documento vence hoje",
-        one="{count} documento vence hoje",
-        other="{count} documentos vencem hoje",
-    ),
-    "notify.due_within": Plural(
-        zero="nenhum documento vence em até {days}",
-        one="{count} documento vence em até {days}",
-        other="{count} documentos vencem em até {days}",
-    ),
-    "notify.overdue": Plural(
-        zero="nenhum documento vencido",
-        one="{count} documento vencido",
-        other="{count} documentos vencidos",
-    ),
     "notify.intro": "Os resumos vão aparecer aqui: só contagens, nunca nomes de arquivo.",
     "notify.app.not_built": (
         "o app de notificações não foi criado; `flib schedule --refresh` cria o app"
@@ -1758,45 +1707,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "notify.app.current": "criado e atualizado",
     "notify.app.not_ready": "o app de notificações não está pronto",
-    # flib due
-    "term.due.bad_within": "--within {value} não é um intervalo como 7d, 2w ou 1m",
-    "term.due.too_far": "--within {value} vai mais de um ano à frente",
-    "term.due.overdue_within": "--overdue lista o que já venceu; deixe de fora o --within",
-    "term.due.status_nothing": "Vencimentos: nada nos próximos {days} dias.",
-    "term.due.status": "Vencimentos: {documents} nos próximos {days} dias (`flib due`).",
-    "term.due.status_overdue": (
-        "Vencimentos: {documents} nos próximos {days} dias, {overdue} (`flib due`)."
-    ),
-    "term.due.status_refused": (
-        "{path} está {status}; só arquivos organizados ou em revisão têm vencimento"
-    ),
-    "term.due.no_due_date": (
-        "{path} não informa data de vencimento, então nunca aparece nos vencimentos"
-    ),
-    "term.due.already_done": "{path} já está marcado como concluído",
-    "term.due.not_done": "{path} não está marcado como concluído",
-    "term.due.span_any": "de qualquer data até {end} (hoje é {today})",
-    "term.due.span": "de {since} até {end} (hoje é {today})",
-    "term.due.nothing": "Nenhum vencimento {span}.",
-    "term.due.heading": "Vencimentos {span}:",
-    "term.due.total": "Total em aberto: {overall}",
-    "term.due.without_amount": Plural(
-        zero="Todos os documentos informam o valor.",
-        one="{count} documento não informa o valor; não entra na conta.",
-        other="{count} documentos não informam o valor; não entram na conta.",
-    ),
-    "term.due.hidden": Plural(
-        zero="Nenhum documento ficou de fora.",
-        one="{count} documento concluído ou de outro tipo não aparece (--all mostra).",
-        other="{count} documentos concluídos ou de outros tipos não aparecem (--all mostra).",
-    ),
-    "term.due.item": "  {date}  ({when})  {amount}  {issuer}  {kind}",
-    "term.due.done": "{when}, concluído",
-    "term.due.done_tag": "{when}, concluído (tag do Finder)",
-    "term.due.overdue": "{when}, vencido",
-    "term.due.item_where": "    {where}",
-    "term.due.item_missing": "    {where}  (sumiu: movido à mão?)",
-    "term.due.item_review": "    {where}  (em revisão)",
     # flib search
     "term.search.due": "vence em {date}",
     "term.search.period": "referente a {period}",
@@ -1897,14 +1807,19 @@ PT_BR: dict[str, Entry] = {
         "{value} não é um nome de arquivo simples (sem '/', ':' nem '.' no início)"
     ),
     "term.fix.too_long": "o novo nome é maior do que o macOS permite (255 bytes)",
-    "term.fix.done_alone": "--done e --not-done vão sozinhos, sem --category nem --name",
+    "term.removed.due": (
+        "`flib due` foi removido: o flib não acompanha mais vencimentos nem lembra deles. "
+        "As datas de vencimento que ele leu continuam no `flib search` (--due-before, "
+        "--due-after)."
+    ),
+    "term.removed.fix_done": (
+        "`flib fix --done` e `--not-done` foram removidos junto com o `flib due`: o flib "
+        "não acompanha mais o que foi pago ou concluído."
+    ),
     "term.fix.learned_category": "  categoria aprendida: {old} -> {new}",
     "term.fix.learned_name": "  nome aprendido: {old} -> {new}",
     "term.fix.warning": "  aviso {warning}",
     "term.fix.done": "Corrigido na execução {run}; `flib undo` desfaz.",
-    "term.fix.marked_done": "  marcado como concluído  {path}  (vence em {due})",
-    "term.fix.marked_open": "  reaberto  {path}  (vence em {due})",
-    "term.fix.recorded": "Registrado na execução {run}; `flib undo` desfaz.",
     # flib undo
     "term.undo.hint": "; para voltar mais, indique uma execução com --run ID",
     "term.undo.reprocess_nothing": (
@@ -2166,8 +2081,8 @@ PT_BR: dict[str, Entry] = {
         "Ele também confere a cada {minutes} min, para pegar o que uma mudança não mostrou."
     ),
     "term.schedule.watch_only": (
-        "Observação: o resumo periódico e os lembretes de vencimento só vêm depois da execução "
-        "diária; `flib schedule --mode both` mantém os dois."
+        "Observação: o resumo periódico só vem depois da execução diária; "
+        "`flib schedule --mode both` mantém os dois."
     ),
     "term.schedule.remove_hint": "`flib schedule --remove` desliga o agendamento.",
     "term.schedule.script_editor": (
@@ -2368,7 +2283,6 @@ PT_BR: dict[str, Entry] = {
     "term.config.ocr_language": "{value} não é um código de idioma como en-US ou pt-BR",
     "term.config.time_form": "schedule.time precisa ser como 12:30",
     "term.config.time_invalid": "schedule.time precisa ser um horário válido de 24 horas",
-    "term.config.done_tag": "due.done_tag precisa ser um nome de tag do Finder",
     "term.config.same_folder.category": (
         "a categoria {name} é a mesma pasta que {other} no macOS "
         "(os nomes são comparados ignorando maiúsculas e a forma Unicode)"
@@ -2455,6 +2369,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.check.inactive_option": (
         "{option} está previsto para {when} e ainda não faz nada; seu valor é aceito, mas ignorado."
+    ),
+    "term.check.retired_option": (
+        "{option} não faz mais nada: o flib deixou de acompanhar vencimentos. A opção é "
+        "ignorada; pode apagá-la do arquivo."
     ),
     "term.check.compat_only": (
         "provider.{option} só vale para openai-compat e ollama; {provider} o ignora."

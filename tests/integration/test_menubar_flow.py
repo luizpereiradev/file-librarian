@@ -24,7 +24,6 @@ from file_librarian import status as st
 from file_librarian.cli import app
 from file_librarian.config import Config, load_config
 from file_librarian.doctor import Options, build_report
-from file_librarian.due import DueCounts
 from file_librarian.i18n import t
 from file_librarian.lock import instance_lock, ui_lock
 from file_librarian.providers.fake import FakeProvider
@@ -108,7 +107,6 @@ def test_flib_menu_builds_installs_and_starts_it(
         "line": "Nothing pending",
         "next": "Not scheduled",
         "review": 0,
-        "due": 0,
         "running": False,
     }
     # The nudge is a distributed notification, never `open`: it cannot start the app.
@@ -218,6 +216,35 @@ def test_refresh_rebuilds_only_when_needed(
     assert menubar.app_path().exists()
 
 
+def test_an_applet_built_before_the_due_entry_went_is_rebuilt_with_a_new_state(
+    installed: Config,
+    config_file: Path,
+    fake_launchd: Path,
+    fake_notifier_tools: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After the update that took the list of what is due away: the app's stamp no
+    longer matches (its version, its script, its icons: no "due" pose), so `flib menu
+    --refresh` rebuilds it, and writes the state as this flib writes it before the new
+    build starts, never leaving it an earlier flib's "due" pose to show."""
+    earlier = (
+        b'{"version":1,"pose":"due","count":2,"line":"2 due soon","next":"",'
+        b'"review":0,"due":2,"running":false}\n'
+    )
+    menubar.write_private(menubar.state_path(), earlier)
+    stamp = menubar.app_path() / "Contents" / "Resources" / menubar.STAMP
+    old = json.loads(stamp.read_text(encoding="utf-8")) | {"version": "2"}
+    stamp.write_text(json.dumps(old), encoding="utf-8")  # as an earlier flib built it
+    assert menubar.problem(config_file.resolve()) is not None
+    result = runner.invoke(app, ["menu", "--refresh"])
+    assert result.stdout.strip() == "Menu bar item rebuilt and restarted."
+    assert shown()["pose"] == "asleep" and "due" not in shown()
+    built = menubar.app_path() / "Contents" / "Resources"
+    assert not (built / "due.svg").exists() and (built / "asleep.svg").exists()
+    source = menubar.source_for(config_file.resolve())
+    assert "openDue" not in source and "dueItem" not in source
+
+
 def test_refresh_without_the_item(fake_notifier_tools: Path) -> None:
     result = runner.invoke(app, ["menu", "--refresh"])
     assert result.stdout.strip() == "The menu bar item is not installed; nothing to refresh."
@@ -292,7 +319,6 @@ def test_a_run_shows_busy_then_what_waits(
         "line": "2 files to review, 1 failed",
         "next": "Not scheduled",
         "review": 2,
-        "due": 0,
         "running": False,
     }
     # Counts only: no file name reaches the menu bar.
@@ -483,8 +509,6 @@ def test_describe(cfg: Config) -> None:
         "Cannot read flib's index"
     )
     assert menubar_state.describe(base, running=False, problem=None)[0] == "Nothing pending"
-    due = _status(cfg, due=DueCounts(7, 2, 1))
-    assert menubar_state.describe(due, running=False, problem=None)[0] == "1 overdue, 2 due soon"
     assert (
         menubar_state.describe(base, running=False, problem="nonsense")[0]
         == (menubar_state.PROBLEMS["run_failed"])
@@ -508,23 +532,25 @@ def test_next_line() -> None:
     assert menubar_state.next_line(st.NextRun(True, True, None, None, mode="daily")) == ""
 
 
-def test_due_documents_choose_the_pose_and_the_direct_entry(
-    installed: Config, config_file: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_state_an_earlier_flib_wrote_is_written_again(
+    installed: Config, config_file: Path
 ) -> None:
-    real = st.collect
-
-    def with_due(*args: Any, **kwargs: Any) -> st.Status:
-        return dataclasses.replace(real(*args, **kwargs), due=DueCounts(7, 2, 1))
-
-    monkeypatch.setattr(st, "collect", with_due)
-    view = menubar_state.view(installed.database, config_file)
-    assert (view.pose, view.count, view.due) == (poses.Pose.DUE, 3, 3)
+    """A state.json from before the list of what is due went (its "due" pose and count)
+    is replaced by the next write: the content differs, so it is never kept."""
+    earlier = (
+        b'{"version":1,"pose":"due","count":2,"line":"2 due soon","next":"",'
+        b'"review":0,"due":2,"running":false}\n'
+    )
+    menubar.write_private(menubar.state_path(), earlier)
+    assert menubar.sanitize(earlier)["pose"] == str(menubar.DEFAULT_POSE)  # not a pose now
+    assert menubar_state.write_state(installed.database, config_file) is True
+    assert "due" not in shown() and shown()["pose"] == "asleep"
 
 
 def test_the_state_is_bounded(installed: Config) -> None:
-    view = menubar_state.View(poses.Pose.ATTENTION, 123456, "x" * 200, "", -4, 10**6, False)
+    view = menubar_state.View(poses.Pose.ATTENTION, 123456, "x" * 200, "", -4, False)
     data = json.loads(view.to_json())
-    assert data["count"] == data["due"] == menubar.MAX_COUNT and data["review"] == 0
+    assert data["count"] == menubar.MAX_COUNT and data["review"] == 0
     assert len(data["line"]) == menubar.MAX_TEXT and data["line"].endswith(ELLIPSIS)
     assert menubar.sanitize(view.to_json()) == data
 
@@ -634,7 +660,7 @@ def test_status_and_doctor_say_how_it_is(
         menubar.folder() / menubar.SEEN_NAME, json.dumps({**shown(), "pid": 4242}).encode()
     )
     report = build_report(Options(config_path=config_file))
-    assert "last shown: asleep (count 0, review 0, due 0), " in report
+    assert "last shown: asleep (count 0, review 0), " in report
     monkeypatch.setattr(menubar, "APP_VERSION", "9")
     # flib status stays cheap (the source is not regenerated); doctor and --status check.
     status = runner.invoke(app, ["status", "-c", str(config_file)])
@@ -683,7 +709,7 @@ def test_open_goes_to_the_page_of_the_interface_already_running(
         assert "opened its review page in the browser where it runs" in lines[-1]
         # With --no-browser it only says so, as before.
         lines.clear()
-        assert ui_server.run(cfg, page="due", browser=False, echo=lines.append) == "running"
+        assert ui_server.run(cfg, page="activity", browser=False, echo=lines.append) == "running"
         assert "flib ui is already running" in lines[-1] and len(calls(fake_browser)) == 1
         ui_server.remove_running(cfg.database)
     assert not ui_server.running_path(cfg.database).exists()
@@ -744,12 +770,12 @@ def test_an_opener_that_cannot_be_opened_is_removed(
 ) -> None:
     monkeypatch.setenv("FAKE_OPEN_FAIL", "1")
     where = ui_server.Running(os.getpid(), 54321, ui_server.session_name())
-    assert ui_server.open_running(where, "due") is not None
+    assert ui_server.open_running(where, "activity") is not None
     assert list(ui_server.handoff_root().iterdir()) == []
     # One that cannot be written: said, and nothing opened.
     monkeypatch.delenv("FAKE_OPEN_FAIL")
     monkeypatch.setattr(ui_server, "handoff_root", lambda: Path("/nonexistent/T"))
-    assert ui_server.open_running(where, "due") == "FileNotFoundError"
+    assert ui_server.open_running(where, "activity") == "FileNotFoundError"
     assert len(calls(fake_browser)) == 1  # the first, failed attempt only
 
 
@@ -784,7 +810,7 @@ def test_an_opener_that_cannot_be_written_leaves_no_folder(
     monkeypatch.setattr(os, "fdopen", refuse)  # rmtree itself needs os.open
     where = ui_server.Running(os.getpid(), 54321, ui_server.session_name())
     with pytest.raises(PermissionError):
-        ui_server.write_opener(where, "due")
+        ui_server.write_opener(where, "activity")
     assert list(ui_server.handoff_root().iterdir()) == []
 
 
@@ -1188,7 +1214,7 @@ def test_a_killed_run_is_healed_by_a_look(
     # A run that died under SIGKILL: its pid is in the lock file, its "running" in the state.
     lock_file = lock.lock_path(installed.database)
     lock_file.write_text("99999999")
-    view = menubar_state.View(poses.Pose.BUSY, 0, "Organizing" + ELLIPSIS, "", 0, 0, True)
+    view = menubar_state.View(poses.Pose.BUSY, 0, "Organizing" + ELLIPSIS, "", 0, True)
     menubar.write_private(menubar.state_path(), view.to_json())
     assert shown()["running"] is True
     result = runner.invoke(app, ["status", "-c", str(config_file)])
@@ -1203,7 +1229,7 @@ def test_a_killed_run_is_healed_by_a_look(
 
 
 def test_organize_now_heals_a_killed_run(installed: Config, config_file: Path) -> None:
-    view = menubar_state.View(poses.Pose.BUSY, 0, "Organizing" + ELLIPSIS, "", 0, 0, True)
+    view = menubar_state.View(poses.Pose.BUSY, 0, "Organizing" + ELLIPSIS, "", 0, True)
     menubar.write_private(menubar.state_path(), view.to_json())
     result = runner.invoke(app, ["menu", "--organize", "-c", str(config_file)])
     assert result.exit_code == 0, result.stdout + result.stderr
@@ -1240,7 +1266,7 @@ def test_a_look_at_another_library_leaves_the_item_alone(installed: Config, tmp_
 
 def test_texts_lose_quotes_backslashes_and_what_is_not_printable() -> None:
     line = 'a"b\\c\x07d' + chr(0x200E) + "e" + chr(0xD800) + "f"
-    data = json.loads(menubar_state.View(poses.Pose.ASLEEP, 0, line, "", 0, 0, False).to_json())
+    data = json.loads(menubar_state.View(poses.Pose.ASLEEP, 0, line, "", 0, False).to_json())
     assert data["line"] == "a'b'cdef"
-    raw = menubar_state.View(poses.Pose.ASLEEP, 0, line, "", 0, 0, False).to_json()
+    raw = menubar_state.View(poses.Pose.ASLEEP, 0, line, "", 0, False).to_json()
     assert menubar.sanitize(raw)["line"] == "a'b'cdef"

@@ -297,6 +297,9 @@ def test_the_default_month_starts_at_local_midnight_on_the_first(store: Store) -
 def test_migration_0017_adds_settled_and_journals_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """0017's columns (``settled_at``, ``due_reminded_for``) hold what the list of what is
+    due kept; they are dormant now, never dropped, and a done-mark already journaled
+    can still be reverted."""
     path = tmp_path / "library.db"
     before = [m for m in load_migrations() if m.version < 17]
     with monkeypatch.context() as patch:
@@ -314,16 +317,21 @@ def test_migration_0017_adds_settled_and_journals_it(
             )
     with Store.open(path) as store:
         assert store.schema_version == len(load_migrations()) >= 17
-        row = store.file_by_id(file_id)
-        assert (row.due_date, row.settled_at, row.due_reminded_for) == ("2026-11-23", None, None)
+
+        def dormant() -> tuple[object, ...]:
+            found = store.conn.execute(
+                "SELECT due_date, settled_at, due_reminded_for FROM files WHERE id = ?",
+                (file_id,),
+            )
+            return tuple(found.fetchone())
+
+        assert dormant() == ("2026-11-23", None, None)
         [change] = store.index_changes(1)
         assert (change.target, change.new_value) == ("files.due_date", "2026-11-23")
         store.change_index(1, "files.settled_at", file_id, None, "2026-11-20T12:00:00+00:00")
-        assert store.file_by_id(file_id).settled_at == "2026-11-20T12:00:00+00:00"
-        store.set_reminded([(file_id, "2026-11-23")])
-        assert store.file_by_id(file_id).due_reminded_for == "2026-11-23"
+        assert dormant()[1] == "2026-11-20T12:00:00+00:00"
         assert all(store.revert_index_change(c) for c in reversed(store.index_changes(1)))
-        assert store.file_by_id(file_id).settled_at is None
+        assert dormant() == (None, None, None)
         assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 

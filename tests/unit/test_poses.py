@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 import pytest
 
 from file_librarian import poses
-from file_librarian.due import DueCounts
 from file_librarian.poses import ICON_SIZE, PRIORITY, MenuState, Pose, icon, menu_state, pose_for
 from file_librarian.status import FailedGroup, NextRun, ReviewGroup, Status
 from tests._helpers import REPO_ROOT
@@ -72,11 +71,16 @@ def test_the_icons_are_all_different_and_nothing_else_is_shipped() -> None:
 
 
 def test_the_priority_is_the_issues_order() -> None:
-    assert PRIORITY == (Pose.BUSY, Pose.DUE, Pose.TROUBLE, Pose.ATTENTION, Pose.ASLEEP)
-    assert [str(p) for p in PRIORITY] == ["busy", "due", "trouble", "attention", "asleep"]
+    assert PRIORITY == (Pose.BUSY, Pose.TROUBLE, Pose.ATTENTION, Pose.ASLEEP)
+    assert [str(p) for p in PRIORITY] == ["busy", "trouble", "attention", "asleep"]
 
 
-def _status(*, review: int = 0, failed: int = 0, due: DueCounts | None = None) -> Status:
+def test_the_due_pose_is_gone_with_the_list_of_what_is_due() -> None:
+    assert "due" not in {str(p) for p in Pose}
+    assert not poses.icon("due").is_file()  # type: ignore[arg-type]
+
+
+def _status(*, review: int = 0, failed: int = 0) -> Status:
     return Status(
         database_exists=True,
         review=[ReviewGroup(None, None, review, WHEN)] if review else [],
@@ -88,16 +92,12 @@ def _status(*, review: int = 0, failed: int = 0, due: DueCounts | None = None) -
         month_cost_usd=0.0,
         month_unpriced_runs=0,
         last_summary=None,
-        due=due,
     )
 
 
 def test_nothing_pending_is_asleep() -> None:
     assert menu_state(_status(), running=False, blocked=False) == MenuState(Pose.ASLEEP, 0)
-    # Before the first run, and on an index from before due dates (#91).
-    assert pose_for(_status(due=None), running=False, blocked=False) is Pose.ASLEEP
-    nothing_due = _status(due=DueCounts(7, 0, 0))
-    assert pose_for(nothing_due, running=False, blocked=False) is Pose.ASLEEP
+    assert pose_for(_status(), running=False, blocked=False) is Pose.ASLEEP
 
 
 def test_files_in_review_or_failed_get_attention_with_their_count() -> None:
@@ -110,29 +110,21 @@ def test_files_in_review_or_failed_get_attention_with_their_count() -> None:
     assert menu_state(_status(review=3, failed=2), running=False, blocked=False).count == 5
 
 
-def test_due_counts_upcoming_and_overdue() -> None:
-    for upcoming, overdue in ((2, 0), (0, 1), (2, 1)):
-        counts = DueCounts(7, upcoming, overdue)
-        state = menu_state(_status(due=counts), running=False, blocked=False)
-        assert state == MenuState(Pose.DUE, upcoming + overdue)
-
-
 def test_an_unreadable_status_is_trouble() -> None:
     assert menu_state(None, running=False, blocked=False) == MenuState(Pose.TROUBLE, 0)
     assert pose_for(None, running=True, blocked=False) is Pose.BUSY
 
 
 @pytest.mark.parametrize(
-    ("running", "due", "blocked", "waiting"),
-    list(itertools.product([False, True], repeat=4)),
+    ("running", "blocked", "waiting"),
+    list(itertools.product([False, True], repeat=3)),
 )
 def test_every_combination_shows_the_first_pose_that_applies(
-    running: bool, due: bool, blocked: bool, waiting: bool
+    running: bool, blocked: bool, waiting: bool
 ) -> None:
-    status = _status(review=4 if waiting else 0, due=DueCounts(7, 1 if due else 0, 0))
+    status = _status(review=4 if waiting else 0)
     applies = {
         Pose.BUSY: running,
-        Pose.DUE: due,
         Pose.TROUBLE: blocked,
         Pose.ATTENTION: waiting,
         Pose.ASLEEP: True,
@@ -140,7 +132,7 @@ def test_every_combination_shows_the_first_pose_that_applies(
     expected = next(p for p in PRIORITY if applies[p])
     state = menu_state(status, running=running, blocked=blocked)
     assert state.pose is expected
-    assert state.count == {Pose.DUE: 1, Pose.ATTENTION: 4}.get(expected, 0)
+    assert state.count == {Pose.ATTENTION: 4}.get(expected, 0)
 
 
 def test_the_icon_is_read_from_the_package() -> None:

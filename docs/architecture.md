@@ -250,7 +250,7 @@ One SQLite file, outside the organized folders (default
 
 | Table | Holds |
 | --- | --- |
-| `files` | one row per file or folder unit. Identity: `sha256` (a folder unit's manifest digest, with `is_unit` 1), `extension`, `size_bytes`. Where: `original_name`/`original_path` and `current_name`/`current_path`. What: `source_url` (the download origin), `category`, `description`, `tags` (JSON array), `confidence`, and which name the model judged better (`name_choice`: `original` or `proposed`, with `name_choice_reason`; NULL when no rename was considered), and what category layouts file by (#86): the date the document refers to (`document_date`, YYYY-MM-DD) and the organisation it comes from (`issuer`), both from the answer and NULL when the model gave none or on rows filed before migration 0014, and the date the file's `{year}`/`{month}` were taken from when it was filed (`layout_date`: the document date, else the download date, else the processing date), kept from then on so file metadata never moves a filed file. What the document states (#88, migration 0015), from the answer and NULL when the model gave none or on rows filed before: its total or amount due in the currency's minor units (`amount_minor`, an integer, so sums are exact) with its ISO 4217 code (`currency`), when it is due (`due_date`, YYYY-MM-DD), the month or year it refers to (`period`, YYYY-MM or YYYY) and what sort of document it is (`kind`, a CHECK on the closed list of `fields.KINDS`); never a document, account or ID number. State: `status` (`organized`, `review`, `skipped`, `missing`, `failed`, `sensitive`, `duplicate`), `attempts` and `last_error` (RF-30), `provider`, `model`, `run_id`, `processed_at`. For a file in review, why (`review_reason`: `low_confidence`, `unknown_category`, `category_removed`, `moved_by_hand`) and the category the model suggested (`review_category`), both NULL outside review. For a duplicate (status `duplicate`, RF-21), the row of its original (`duplicate_of`), kept whatever its status becomes later. The input folder it was taken from (`source_input`, #89, migration 0016; NULL on older rows, whose input is the folder of `original_path`), kept from then on, and whether its input's fixed category filed it with no AI (`filed_by_rule`, cleared by any correction). For a sensitive file, whether its name alone or its content made it so (`sensitive_by`: `name` is looked at again on every scan) and why, in words (`sensitive_reason`). A content has one row besides its duplicates' (a partial unique index on `sha256`) |
+| `files` | one row per file or folder unit. Identity: `sha256` (a folder unit's manifest digest, with `is_unit` 1), `extension`, `size_bytes`. Where: `original_name`/`original_path` and `current_name`/`current_path`. What: `source_url` (the download origin), `category`, `description`, `tags` (JSON array), `confidence`, and which name the model judged better (`name_choice`: `original` or `proposed`, with `name_choice_reason`; NULL when no rename was considered), and what category layouts file by (#86): the date the document refers to (`document_date`, YYYY-MM-DD) and the organisation it comes from (`issuer`), both from the answer and NULL when the model gave none or on rows filed before migration 0014, and the date the file's `{year}`/`{month}` were taken from when it was filed (`layout_date`: the document date, else the download date, else the processing date), kept from then on so file metadata never moves a filed file. What the document states (#88, migration 0015), from the answer and NULL when the model gave none or on rows filed before: its total or amount due in the currency's minor units (`amount_minor`, an integer, so sums are exact) with its ISO 4217 code (`currency`), when it is due (`due_date`, YYYY-MM-DD), the month or year it refers to (`period`, YYYY-MM or YYYY) and what sort of document it is (`kind`, a CHECK on the closed list of `fields.KINDS`); never a document, account or ID number. State: `status` (`organized`, `review`, `skipped`, `missing`, `failed`, `sensitive`, `duplicate`), `attempts` and `last_error` (RF-30), `provider`, `model`, `run_id`, `processed_at`. For a file in review, why (`review_reason`: `low_confidence`, `unknown_category`, `category_removed`, `moved_by_hand`) and the category the model suggested (`review_category`), both NULL outside review. For a duplicate (status `duplicate`, RF-21), the row of its original (`duplicate_of`), kept whatever its status becomes later. The input folder it was taken from (`source_input`, #89, migration 0016; NULL on older rows, whose input is the folder of `original_path`), kept from then on, and whether its input's fixed category filed it with no AI (`filed_by_rule`, cleared by any correction). For a sensitive file, whether its name alone or its content made it so (`sensitive_by`: `name` is looked at again on every scan) and why, in words (`sensitive_reason`). Dormant since the list of what is due was removed, kept with what they hold and never read: `settled_at` (when a document was marked paid or done) and `due_reminded_for` (migration 0017; a done-mark already journaled can still be undone). A content has one row besides its duplicates' (a partial unique index on `sha256`) |
 | `runs` | one row per `flib run`, `flib fix` or `flib reprocess` (and each MCP `recategorize_file`), with `mode` (always `run`: simulations record none), what started it (`trigger`: `schedule`, `manual`, `mcp`, `reprocess`), `started_at`/`finished_at`, counts (`files_seen`, `files_moved`, `files_review`, `errors`, and `files_duplicates`, the duplicates set aside) and the estimated provider cost (`cost_usd`: 0 for a fix, NULL when the provider's prices are unknown and on runs recorded before migration 0010; `files_duplicates` is NULL on runs before 0013) |
 | `operations` | the journal behind `flib undo`: one entry per move (`src_path`, `dst_path`, `status`: `planned`, `done`, `undone`, `failed`, `skipped`), with the device and inode moved (`src_dev`, `src_ino`, so recovery and reconcile know the very item even if it was edited), the Finder tag the move added (`finder_tag`), the phase of a cross-volume copy in progress (`copy_phase`, with `copy_key` naming its staging and trash paths and `copy_src_dev`/`copy_dst_dev`), for `flib fix` and `flib reprocess` the status and category it sets (`fix_status`, `fix_category`) and, for `flib reprocess`, the ones the file had before (`prev_status`, `prev_category`; undo gives those back), when it was undone (`undone_at`, set by undo and by the recovery of an interrupted undo), and, for a move that takes over a `missing` row (RF-21), the record the row gets (`pending_record`, JSON) |
 | `index_changes` | what a run changed in the index without moving a file (a category renamed in rows and corrections, a Finder tag renamed in the journal, a new description, tags, confidence, document date, issuer, layout date, amount, currency, due date, period or kind, a review reason set or cleared by `flib reprocess` or `flib fix`): `target` (one of a fixed list of columns), `row_id`, `old_value`, `new_value`, `status` (`done`, `undone`). Reverted by `flib undo` with the run, and with one file by `flib undo --file` |
@@ -337,7 +337,6 @@ and without it the command explains how to enable it:
 | --- | --- |
 | `search_files` | `search.py`, as `flib search`; `semantic` is `--semantic`; the field filters are `--issuer`, `--kind`... |
 | `summarize_amounts` | `search.sum_amounts`, as `flib search --sum`: totals per currency, optionally grouped |
-| `list_due` | `due.find`, as `flib due`: documents with a due date in a window, totals per currency |
 | `get_file` | the index row and its journaled moves, plus the download origin and iCloud-only check `flib inspect` uses (a cloud-only file is never read) |
 | `list_recent` | the index: the newest organized files, optionally in one category |
 | `list_review` | the index: what waits in the review folder and why (`review_reason`) |
@@ -366,14 +365,14 @@ standard library. Pages are static HTML, CSS and JavaScript in the package
 a versioned JSON API (`/api/v1/...`, `ui/api.py`) built from the same modules
 as the command line. Status (`status.collect`, as counts) is such a page.
 
-Activity, Search and Due (#114) are built on the server instead
+Activity and Search (#114) are built on the server instead
 (`ui/views.py`), so they read without JavaScript: `ui/markup.py` makes every
 element, and escapes every value with `html.escape`, text and attributes
 alike; only what it built itself goes in as markup, and the page frame is
 filled in one pass, so a file named `{{csrf}}.pdf` stays a name. They read
 through the same modules as the command line and the MCP server
-(`activity.collect`, `search.search` / `semantic_search` / `sum_amounts`,
-`due.find`), with the index opened read-only (never created or migrated).
+(`activity.collect`, `search.search` / `semantic_search` / `sum_amounts`),
+with the index opened read-only (never created or migrated).
 Activity lists the runs of the last 7, 30 or 90 days (never simulations)
 from the undo journal, sensitive files as a count only, and what each run's
 log says about the Mac being locked (the lines `catchup.py` writes). Search
@@ -383,8 +382,8 @@ browser's history. `POST /search` keeps the form on the server, under a
 random id tied to the session (the latest 32, dropped with the session), and
 answers 303 to `GET /search?r=<id>`: post, redirect, get, so Back and Forward
 reload a GET instead of asking to resubmit a form; an id no longer kept shows
-the empty form and says so. Due and Activity put only fixed choices in the address
-(`?within=2w`, `?days=30`); any other value or any other name is 400, and so
+the empty form and says so. Activity puts only fixed choices in the address
+(`?days=30`); any other value or any other name is 400, and so
 is a query on `GET /search`. The search form's own fixed choices (`by`,
 `limit`) are enforced the same way. Search never lists a sensitive file: it
 says how many matched. Its title and count say how many matched in all, not
@@ -423,7 +422,7 @@ its history. Refused, a browser (`Accept: text/html`) is sent with 303 back to
 the page the button was on, which says why (#127): post, redirect, get, as the
 actions do, so Back and Forward never land on a form's reply ("Confirm Form
 Resubmission"). The forms say which page with fixed fields (`back` = `search`
-with the kept search's `r`, `due` with its window, or `review`), checked before
+with the kept search's `r`, or `review`), checked before
 anything is opened, and the address is built from those fixed parts only, so
 it is never an open redirect; what was refused is kept for the session like an
 action's outcome (`?n=<id>`). A script (no `text/html`) gets the status and a
@@ -487,7 +486,7 @@ whatever the language:
 Formatted values that a log may need are passed as `formats.later(...)`, so the
 English rendering formats them again as English (`US$ 0.0123`).
 
-The core modules (`status`, `due`, `search`, `fix`, `undo`, `lock`,
+The core modules (`status`, `search`, `fix`, `undo`, `lock`,
 `scheduler`, `notifier`, `menubar`) build their messages and refusals with `t()`:
 
 - In the terminal, the message is in the configuration's language.
@@ -530,20 +529,20 @@ outside the catalogue. `tests/unit/test_i18n_terminal.py` and
 **Review and undo** (#115, `ui/review.py` for the pages, `ui/actions.py` for
 the actions) are the first routes that move files. They never move a file
 by a path of their own: each action calls what the command line calls,
-`fix.fix_file` (`flib fix`), `undo.undo_run` / `undo.undo_file` (`flib
-undo`) and `due.settle` (`flib fix --done`), plus `fix.fix_files`, which
+`fix.fix_file` (`flib fix`) and `undo.undo_run` / `undo.undo_file` (`flib
+undo`), plus `fix.fix_files`, which
 does several fixes as **one** run, so one undo reverts an "Accept all";
 the run's counts come from its journal, also when recovery finishes a batch
 a crash cut off. Each action:
 
-- is a POST in `POST_ROUTES` (`/review/file`, `/review/accept`, `/undo`,
-  `/due/settle`), so it gets the cookie, exact-origin and CSRF checks, and
+- is a POST in `POST_ROUTES` (`/review/file`, `/review/accept`, `/undo`),
+  so it gets the cookie, exact-origin and CSRF checks, and
   answers 303 to a GET page with `?n=<id>`: what happened is kept on the
   server for the session (the latest 32, like searches), so no name goes in
   the address and reload, Back and Forward never act again;
 - names files by index id, never a path (a `path` field is ignored), and
   carries a *pin*: a digest of the state the page showed (id, status, path,
-  content hash, category, review reason and suggestion, done date; for an
+  content hash, category, review reason and suggestion; for an
   undo, the journal entries it would revert; for Accept all, the ids and
   pins of every file listed). Under the lock the pin is computed again from
   the index; a file moved, renamed, undone, deleted or handled in another tab
@@ -563,8 +562,8 @@ a crash cut off. Each action:
   a file now sensitive (`flib undo` in Terminal does it);
 - reports with `flib`'s own words, the path taken out (`This file has no
   move to undo`), and general words for anything that carries an `OSError`;
-- acts on the row the form named: `fix_file`, `fix_files`, `undo_file` and
-  `due.settle` take the index id (`file_id`), since several rows can share a
+- acts on the row the form named: `fix_file`, `fix_files` and `undo_file`
+  take the index id (`file_id`), since several rows can share a
   path; `fix_files` stops at an index error, keeps what moved journaled, and
   says how many moved, with the run to undo.
 
@@ -869,8 +868,9 @@ field (line breaks dropped) and the page's own (ends trimmed, NFC), so saving
 one field of a category never rewrites another; a hint a text field cannot
 hold (line breaks, tabs, longer than 300 characters) is shown as text, not
 offered for editing. A cost cap is shown with every digit the file has (never
-`1e-05`), and a value posted as shown is not written again; `due.kinds`
-keeps the file's order. What changed is said field by field ("Category Work
+`1e-05`), and a value posted as shown is not written again. A section the
+file still has that this flib no longer reads (`due`, `config.RETIRED_SECTIONS`) is
+neither refused nor touched by a Save. What changed is said field by field ("Category Work
 hint: old → new", "Category Taxes: added"). The Save's outcome is said at the
 top; an action's, or its refusal with what was typed, inside its section, where
 the redirect's anchor lands. Removing an input folder has a confirmation page
@@ -1035,7 +1035,7 @@ works the same way). `/open` takes a GET with no `Origin` and any
 `127.0.0.1` the address holds no secret and is opened directly. In effect
 `/open` makes the fixed, read-only pages behave as if the cookie were
 `SameSite=Lax`: anyone who knows the name can land the user's browser on
-Status, Review, Search, Activity, Due or Settings from another site. They
+Status, Review, Search, Activity or Settings from another site. They
 see nothing of it (another origin), nothing changes on a GET, and every
 action is still a POST with the exact origin, the cookie and the CSRF token. Actions that change files or the index, when they come, take the
 instance lock for that action only.
@@ -1088,9 +1088,9 @@ browser's cookies). How each is handled:
 | A cookie planted for the session's host | under a name nobody else can set one; at `127.0.0.1` (no name) browsers share cookies across ports, so any cookie of the name that holds the session counts and a planted one cannot lock the user out; each is compared in constant time | `test_a_planted_cookie_of_the_same_name_does_not_lock_the_user_out`, `test_the_session_id_is_compared_in_constant_time` |
 | Guessing or replaying the link | 256-bit token, constant-time compare, single use; a wrong guess does not burn it; `Referrer-Policy: same-origin` everywhere (a referrer goes to this server only, never to another site; the handoff page itself is `no-referrer`); never logged | `test_the_launch_token_works_once`, `test_a_wrong_or_missing_token_gets_the_not_started_page`, `test_a_wrong_launch_post_gets_the_not_started_page`, `test_the_token_is_compared_in_constant_time`, `test_nothing_is_logged` |
 | Script injection | `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'`; no inline script, style or handler; scripts put text in with `textContent` only; server-built pages escape every value from the index (names, descriptions, issuers, tags, search words) through `markup.el`; `nosniff` | `test_every_page_references_only_packaged_files_and_has_no_inline_code`, `test_the_policy_allows_no_inline_code`, `test_the_policy_requires_trusted_types`, `test_each_page_is_escaped_and_has_no_inline_code`, `test_search_finds_by_words_and_escapes_everything`, `test_el_escapes_text_and_attributes`, `test_the_layout_fills_its_slots_in_one_pass` |
-| Names and words in the history | search words and filters go in a POST body; the address holds only fixed choices, any other name is 400; Open and Show in Finder post an index id | `test_a_search_in_the_address_is_never_run`, `test_due_refuses_choices_it_does_not_offer`, `test_activity_windows`, `test_names_the_page_does_not_offer_are_refused` |
+| Names and words in the history | search words and filters go in a POST body; the address holds only fixed choices, any other name is 400; Open and Show in Finder post an index id | `test_a_search_in_the_address_is_never_run`, `test_activity_windows`, `test_names_the_page_does_not_offer_are_refused` |
 | Opening what the page names | the id is looked up in the index; the path is checked again (status; no `..`; real path inside the library or an input with no link below it; exists) and passed to `open` after `--`; a path in the form is ignored; Open takes documents only (allow-listed extension, regular file, no execute bit, not an alias), everything else gets Show in Finder only; names lose format characters; failures get a general message; a refusal sends a browser back (303) to the page the button was on, an address built from fixed choices checked before anything is opened (never an open redirect), with what was refused kept for that session only | `test_open_and_reveal_ask_macos_by_id`, `test_open_never_takes_a_path`, `test_open_refuses_a_sensitive_file`, `test_open_rechecks_the_path_from_the_index`, `test_a_dotdot_in_the_index_never_leaves_the_library`, `test_a_symlinked_folder_never_leaves_the_library`, `test_open_refuses_what_could_run_and_offers_show_in_finder`, `test_open_refuses_folders_bundles_executables_and_aliases`, `test_format_characters_never_reach_the_page`, `test_when_macos_cannot_open_it_the_page_says_so_plainly`, `test_a_refused_open_goes_back_to_the_page_it_came_from`, `test_where_a_refusal_goes_is_never_taken_from_the_form`, `test_a_refusal_is_kept_for_its_session_only`, `tests/integration/test_ui_browser.py::test_a_refused_open_in_a_real_browser` |
-| Moving the wrong file, or the same one twice | actions take an index id and a pin of the state the page showed, checked again under the instance lock; a stale pin, a double submit, a second tab or a run in between is refused and nothing moves; post, redirect, get, so reload and Back never act again; categories only from the configuration, names through `fix`'s sanitiser; never overwritten; sensitive files neither listed nor acted on; a run holding the lock is said and nothing is done; only `fix`/`undo`/`due.settle` move or change anything | `tests/unit/test_ui_review.py`: `test_a_stale_row_is_refused`, `test_a_double_submit_moves_once`, `test_two_tabs_one_wins`, `test_a_run_in_progress_holds_everything`, `test_a_taken_name_gets_the_next_number_and_nothing_is_overwritten`, `test_a_sensitive_file_cannot_be_acted_on`, `test_a_form_the_page_never_sends_is_refused`, `test_a_path_in_the_form_is_ignored`, `test_reload_back_and_forward_never_act_again`, `test_getting_every_page_changes_nothing`, `test_each_action_refuses_a_forged_post_and_moves_nothing`, `test_accept_all_is_refused_when_the_group_changed`, `test_a_stale_undo_is_refused`, `tests/integration/test_ui_browser.py::test_review_and_undo_in_a_real_browser` |
+| Moving the wrong file, or the same one twice | actions take an index id and a pin of the state the page showed, checked again under the instance lock; a stale pin, a double submit, a second tab or a run in between is refused and nothing moves; post, redirect, get, so reload and Back never act again; categories only from the configuration, names through `fix`'s sanitiser; never overwritten; sensitive files neither listed nor acted on; a run holding the lock is said and nothing is done; only `fix`/`undo` move or change anything | `tests/unit/test_ui_review.py`: `test_a_stale_row_is_refused`, `test_a_double_submit_moves_once`, `test_two_tabs_one_wins`, `test_a_run_in_progress_holds_everything`, `test_a_taken_name_gets_the_next_number_and_nothing_is_overwritten`, `test_a_sensitive_file_cannot_be_acted_on`, `test_a_form_the_page_never_sends_is_refused`, `test_a_path_in_the_form_is_ignored`, `test_reload_back_and_forward_never_act_again`, `test_getting_every_page_changes_nothing`, `test_each_action_refuses_a_forged_post_and_moves_nothing`, `test_accept_all_is_refused_when_the_group_changed`, `test_a_stale_undo_is_refused`, `tests/integration/test_ui_browser.py::test_review_and_undo_in_a_real_browser` |
 | A spreadsheet running the export | `Content-Disposition: attachment` with `nosniff`; cells that start like a formula get a leading apostrophe | `test_the_export_is_an_attachment_a_spreadsheet_cannot_run`, `test_cells_that_look_like_formulas_are_quoted` |
 | Changing the configuration behind the user's back, or wrongly | every change is a POST in the route table (cookie, exact origin, CSRF) with a pin of the file's bytes, checked again under the instance lock: a file changed since the page (by hand, another tab, a run) is never overwritten; validated by `parse_config` before writing; written in place (`config_edit`: only the keys asked for, comments kept, the result checked by parsing it), atomically (temporary file in the same folder, rename), 0600, after a 0600 backup; a link is never replaced; a run holding the lock is said and nothing is done; post, redirect, get, so reload and Back never write again; Restore only after a confirmation page | `tests/unit/test_ui_settings.py`: `test_a_file_changed_since_the_page_is_never_overwritten`, `test_two_tabs_the_second_is_refused`, `test_a_run_in_progress_holds_every_change`, `test_reload_back_and_forward_never_change_again`, `test_getting_every_page_changes_nothing`, `test_a_forged_post_changes_nothing`, `test_a_bad_amount_is_said_and_nothing_is_written`, `test_a_bad_category_name_is_said_with_its_field`, `test_a_linked_file_is_never_replaced`, `test_aliases_are_refused_not_half_done`, `test_restore_the_previous_settings`; `tests/unit/test_config_edit.py`; `tests/integration/test_ui_browser.py::test_settings_in_a_real_browser` |
 | A category named by the model, from Review (#155) | the name is read from the index, never the request (a `name` or `category` field is ignored); an allow-list of characters (letters a to z with or without accents, ASCII digits, single spaces, `- & ' + ( ) ,`), so no look-alike of another script and nothing invisible or blank; judged as the Settings page judges a typed name, stricter (nothing cleaned up into another name, nothing too like an existing category or any language's review and duplicates folders once case, accents, spaces and punctuation are folded, nothing over a link or file in the library), and accepted by `parse_config` before anything is written; not offered otherwise, with why; pins of the files and of the configuration file checked again under the instance lock; every move planned before the write; the configuration written first (backup, atomic, as a Save), the move second, and any failure after the write said with the category kept; one at a time with Saves, an exact double submit answered with its first outcome | `tests/unit/test_ui_new_category.py`: `test_a_hostile_suggestion_is_never_offered_nor_written`, `test_the_punctuation_a_name_may_hold_is_written_as_text`, `test_names_in_the_languages_flib_speaks_pass`, `test_a_repeat_is_never_answered_across_routes`, `test_a_name_in_the_request_is_ignored`, `test_forged_forms_are_refused_and_write_nothing`, `test_a_configuration_changed_since_the_page_is_never_written`, `test_a_file_handled_since_the_page_is_refused`, `test_a_run_holding_the_lock_holds_everything`, `test_a_move_that_fails_after_the_write_is_said_and_the_category_stays`, `test_two_clicks_at_once_add_once`, `test_something_in_the_library_that_is_not_a_folder_is_never_used`; `tests/integration/test_ui_browser.py::test_add_the_suggested_category_in_a_real_browser` |
@@ -1219,12 +1219,16 @@ signed ad hoc, with no compiler and nothing downloaded. Three parts:
   it in whole, writes the first state, loads the agent and only then records
   `target.json`; if launchd refuses, the app, agent and record that were
   there are put back (or, on a first install, nothing is left loaded). `refresh` rebuilds when the stamp (version, script, icons) no
-  longer matches and loads the agent again, so the new build runs.
+  longer matches, writes the state as this flib writes it, and loads the agent
+  again, so the new build runs and first reads a current state.
 - **`menubar_state.py`** writes `state.json` in
   `~/Library/Application Support/file-librarian/menu/` (a folder of the
   user's own, 0700, never through a link; the file 0600, written to a
   temporary file and renamed): `version`, `pose`, `count`, `line`, `next`,
-  `review`, `due`, `running`, as compact ASCII JSON (`menubar.FORM`),
+  `review`, `running`, as compact ASCII JSON (`menubar.FORM`; `due`, which an
+  earlier flib wrote, is still accepted and ignored on both sides, so an applet
+  built before the update and the state written after it, or the other way
+  round, still read each other),
   computed from `status.collect(probe=False)` (read-only; the schedule from
   its plists, no `launchctl`), the lock's holder (`lock.holder`, which reads
   the pid without taking the lock) and the last run's problem, if any
@@ -1282,9 +1286,7 @@ now without a daily agent, is made by a child of the applet, so macOS
 attributes folder access to the applet's identity, and may ask for it; the
 ad hoc identity changes when the applet is rebuilt. A pid left in a lock file
 by a process that died can be reused by an unrelated process, which shows as
-busy until the next change. The due counts change with the date, which
-flib writes only when something else happens (the daily run, at least).
-The menu's next-run line, on the hot path, reads the schedule's plists, not
+busy until the next change. The menu's next-run line, on the hot path, reads the schedule's plists, not
 launchd; `flib status`, the interface, `flib doctor` and `flib schedule`,
 which ask launchd anyway, rewrite it with the real answer (and drop a
 "running" left by a killed run, since running is the live lock holder).
@@ -1387,7 +1389,6 @@ Everything is in `src/file_librarian/`:
 | `lock.py`, `protection.py`, `catchup.py` | the instance, reprocess and `flib ui` locks; Data Protection (files readable only while the Mac is unlocked); the wait for an unlock after a scheduled run |
 | `undo.py`, `fix.py`, `reconcile.py`, `reprocess.py` | `flib undo`, `flib fix`, `flib reconcile`, `flib reprocess` |
 | `status.py`, `doctor.py`, `runlog.py` | `flib status` and the periodic summary; the redacted `flib doctor` report; one log file per run |
-| `due.py` | `flib due`, `flib fix --done`, the "Due:" line of `flib status` and the due reminder in the periodic summary (#91) |
 | `onboarding.py` | `flib init`, except its questions |
 | `scheduler/` | the launchd agent behind `flib schedule` |
 | `notifier.py`, `assets/` | the notifier app that posts notifications as "file-librarian", and its icon |
@@ -1395,7 +1396,7 @@ Everything is in `src/file_librarian/`:
 | `menubar.py`, `menubar_state.py`, `assets/menubar.applescript` | the menu bar item (#116): the applet's source and build, its LaunchAgent, `flib menu`'s install, refresh and removal; the state file it reads and the hook that writes it ([The menu bar item](#the-menu-bar-item-flib-menu)) |
 | `credentials.py`, `keychain.py` | where an API key comes from; the macOS Keychain through `/usr/bin/security` |
 | `mcp_server.py` | `flib mcp` (optional `mcp` extra) |
-| `ui/` | `flib ui`: the loopback server and its session (`server.py`), the JSON API (`api.py`), the pages built on the server (`views.py`, `review.py`, escaped by `markup.py`), the actions that move files (`actions.py`: review, undo, mark done, through `fix`/`undo`/`due`), the Settings page and its changes (`settings.py`, with `config_edit.py`), the Review page's thumbnails (`thumbnails.py`, drawn by Quick Look), the static pages (`pages/`, `static/`) |
+| `ui/` | `flib ui`: the loopback server and its session (`server.py`), the JSON API (`api.py`), the pages built on the server (`views.py`, `review.py`, escaped by `markup.py`), the actions that move files (`actions.py`: review and undo, through `fix`/`undo`), the Settings page and its changes (`settings.py`, with `config_edit.py`), the Review page's thumbnails (`thumbnails.py`, drawn by Quick Look), the static pages (`pages/`, `static/`) |
 | `activity.py` | the runs of the last days, what each moved and what its log says about the Mac being locked (the interface's Activity page) |
 | `evals/` | `flib eval`: the synthetic corpus and its gold labels, the isolated simulate-mode harness and the scoring ([quality.md](quality.md)) |
 
