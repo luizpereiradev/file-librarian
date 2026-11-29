@@ -90,7 +90,9 @@ under.
   cache are written to the index (journaled), so the next run finds the
   same place from the index alone.
 - `flib undo` walks a run's operations in reverse, checks each file's hash, and
-  skips (and lists) files that were edited or whose original path is taken.
+  skips (and lists) files that were edited or whose original path is taken,
+  and files whose original input folder is no longer the very folder they
+  came from (a symbolic link now, or another folder in its place).
 - A move to another volume (RF-33), where a rename is impossible, is copy,
   verify, delete (`fsops.copy_move`), and so is an undo back across volumes.
   The destination volume must support `RENAME_EXCL`; exFAT and FAT do not,
@@ -115,9 +117,16 @@ under.
   (`.flib-<key>.delete`, put back if what was renamed is not what was
   checked) and deleted, read-only folders included. Deleting walks open
   folder descriptors (`O_NOFOLLOW`, names relative to them), so a folder
-  swapped for a symlink meanwhile cannot lead it outside; only flib's own
-  staging and trash paths are deleted this way. A source that changed after
-  the copy is kept, with a warning.
+  swapped for a symlink meanwhile cannot lead it outside. Only flib's own
+  staging and trash paths are deleted this way, and only while the entry
+  under that name is still the one flib set aside: the trash must have the
+  device and inode of the source just checked (after a crash, the identity
+  journaled when the copy started, `copy_item_dev`/`copy_item_ino`; an undo's
+  trash journaled before that is kept, with a warning), and a staging folder
+  the identity it had when it was made (after a crash, it is removed only
+  while it holds nothing but flib's `item`). Another entry put under such a
+  name is left alone. A source that changed after the copy is kept, with a
+  warning.
   `copyfile(3)` was chosen over `shutil.copy2` because it copies every
   extended attribute, ACLs and file flags, as Finder does. A full disk, a
   failed copy or a mismatch removes the staging folder (a cleanup error is
@@ -227,6 +236,41 @@ Found in safety reviews (the first one of M1) and accepted for now:
   it, another process running as you could swap the folder for a symlink.
   Closing that needs `renameatx_np` relative to a directory opened with
   `O_NOFOLLOW`; it requires an attacker already running as you.
+- **Input folders other accounts can change.** An input folder owned by
+  another account, or writable by one (group or world writable, such as
+  `/Users/Shared`), is theirs to change at any time. flib never reads an
+  input folder that is a symbolic link another account could have made or
+  changed (one of yours, in a folder only you can write to, is followed one
+  hop, `readlink` not `realpath`, to a folder that is not a link and that no
+  other account can change on the way, `fsops.trusted_path`; that folder's
+  inode, device and volume UUID are kept in `meta` (`scan.input_links`) and
+  any other folder there later is refused until the link is made again),
+  lists it through a
+  descriptor opened without following one, records its
+  device and inode, and before each move checks the item's folder is still
+  that very folder; each move journals the folder it took the item from
+  (`src_parent_ino` with `src_parent_dev` and the volume's UUID,
+  `src_parent_volume`, migration 0021: the UUID survives a remount, the
+  device number does not) and `flib undo` puts it back only into that
+  folder, through a descriptor of it, never through a link or a folder put in
+  its place; when the folder cannot be confirmed (a volume with no UUID that
+  was mounted again) it refuses and says where the file is, to move it back
+  by hand; a matching UUID on another device (a remount, or a copy of the
+  volume mounted in its place) is accepted only for a folder no other
+  account can have arranged (`trusted_path`). A move journaled before 0021 goes back only into a real folder of
+  yours whose every folder and link on the way is yours or the system's and
+  none in a folder others can write to (unless sticky). `flib check-config`, `flib
+  doctor` and the Settings page warn about such a folder. What remains: each
+  item is still read by path after the folder is listed, so another account
+  swapping the folder in the moments between listing and reading can make
+  flib read (and send to the provider) one file of a folder of yours that
+  has the same name, though it then refuses to move it (a different inode);
+  an undo across volumes copies into the original folder by path once its
+  identity is checked; and the last step of deleting a cross-volume source
+  (a file's `unlink`, a folder's `rmdir`) is by name after its identity was
+  checked, so a swap in that instant is not excluded. Flib organizes only
+  folders that are yours as safely as described above: keep shared folders
+  out of `inputs`.
 - **One lock per database.** Two configurations with different databases
   but the same input folders are not excluded from each other. A race there
   ends in a failed move, never a lost file.
@@ -258,7 +302,7 @@ One SQLite file, outside the organized folders (default
 | --- | --- |
 | `files` | one row per file or folder unit. Identity: `sha256` (a folder unit's manifest digest, with `is_unit` 1), `extension`, `size_bytes`. Where: `original_name`/`original_path` and `current_name`/`current_path`. What: `source_url` (the download origin), `category`, `description`, `tags` (JSON array), `confidence`, and which name the model judged better (`name_choice`: `original` or `proposed`, with `name_choice_reason`; NULL when no rename was considered), and what category layouts file by (#86): the date the document refers to (`document_date`, YYYY-MM-DD) and the organisation it comes from (`issuer`), both from the answer and NULL when the model gave none or on rows filed before migration 0014, and the date the file's `{year}`/`{month}` were taken from when it was filed (`layout_date`: the document date, else the download date, else the processing date), kept from then on so file metadata never moves a filed file. What the document states (#88, migration 0015), from the answer and NULL when the model gave none or on rows filed before: its total or amount due in the currency's minor units (`amount_minor`, an integer, so sums are exact) with its ISO 4217 code (`currency`), when it is due (`due_date`, YYYY-MM-DD), the month or year it refers to (`period`, YYYY-MM or YYYY) and what sort of document it is (`kind`, a CHECK on the closed list of `fields.KINDS`); never a document, account or ID number. State: `status` (`organized`, `review`, `skipped`, `missing`, `failed`, `sensitive`, `duplicate`), `attempts` and `last_error` (RF-30), `provider`, `model`, `run_id`, `processed_at`. For a file in review, why (`review_reason`: `low_confidence`, `unknown_category`, `category_removed`, `moved_by_hand`) and the category the model suggested (`review_category`), both NULL outside review. For a duplicate (status `duplicate`, RF-21), the row of its original (`duplicate_of`), kept whatever its status becomes later. The input folder it was taken from (`source_input`, #89, migration 0016; NULL on older rows, whose input is the folder of `original_path`), kept from then on, and whether its input's fixed category filed it with no AI (`filed_by_rule`, cleared by any correction). For a sensitive file, whether its name alone or its content made it so (`sensitive_by`: `name` is looked at again on every scan) and why, in words (`sensitive_reason`). Dormant since the list of what is due was removed, kept with what they hold and never read: `settled_at` (when a document was marked paid or done) and `due_reminded_for` (migration 0017; a done-mark already journaled can still be undone). A content has one row besides its duplicates' (a partial unique index on `sha256`) |
 | `runs` | one row per `flib run`, `flib fix` or `flib reprocess` (and each MCP `recategorize_file`), with `mode` (always `run`: simulations record none), what started it (`trigger`: `schedule`, `manual`, `mcp`, `reprocess`), `started_at`/`finished_at`, counts (`files_seen`, `files_moved`, `files_review`, `errors`, and `files_duplicates`, the duplicates set aside) and the estimated provider cost (`cost_usd`: 0 for a fix, NULL when the provider's prices are unknown and on runs recorded before migration 0010; `files_duplicates` is NULL on runs before 0013) |
-| `operations` | the journal behind `flib undo`: one entry per move (`src_path`, `dst_path`, `status`: `planned`, `done`, `undone`, `failed`, `skipped`), with the device and inode moved (`src_dev`, `src_ino`, so recovery and reconcile know the very item even if it was edited), the Finder tag the move added (`finder_tag`), the phase of a cross-volume copy in progress (`copy_phase`, with `copy_key` naming its staging and trash paths and `copy_src_dev`/`copy_dst_dev`), for `flib fix` and `flib reprocess` the status and category it sets (`fix_status`, `fix_category`) and, for `flib reprocess`, the ones the file had before (`prev_status`, `prev_category`; undo gives those back), when it was undone (`undone_at`, set by undo and by the recovery of an interrupted undo), and, for a move that takes over a `missing` row (RF-21), the record the row gets (`pending_record`, JSON) |
+| `operations` | the journal behind `flib undo`: one entry per move (`src_path`, `dst_path`, `status`: `planned`, `done`, `undone`, `failed`, `skipped`), with the device and inode moved (`src_dev`, `src_ino`, so recovery and reconcile know the very item even if it was edited) and of the folder it was taken from (`src_parent_dev`, `src_parent_ino`, migration 0021: undo returns the item only into that very folder; NULL on older rows and on `flib fix`), the Finder tag the move added (`finder_tag`), the phase of a cross-volume copy in progress (`copy_phase`, with `copy_key` naming its staging and trash paths, `copy_src_dev`/`copy_dst_dev`, and the device and inode of the item copied, `copy_item_dev`/`copy_item_ino`, the only entry recovery deletes once moved aside), for `flib fix` and `flib reprocess` the status and category it sets (`fix_status`, `fix_category`) and, for `flib reprocess`, the ones the file had before (`prev_status`, `prev_category`; undo gives those back), when it was undone (`undone_at`, set by undo and by the recovery of an interrupted undo), and, for a move that takes over a `missing` row (RF-21), the record the row gets (`pending_record`, JSON) |
 | `index_changes` | what a run changed in the index without moving a file (a category renamed in rows and corrections, a Finder tag renamed in the journal, a new description, tags, confidence, document date, issuer, layout date, amount, currency, due date, period or kind, a review reason set or cleared by `flib reprocess` or `flib fix`): `target` (one of a fixed list of columns), `row_id`, `old_value`, `new_value`, `status` (`done`, `undone`). Reverted by `flib undo` with the run, and with one file by `flib undo --file` |
 | `corrections` | user recategorizations and renames (`flib fix`, and those `flib reconcile` finds): `field` (`category` or `name`), `old_value`, `new_value`; the latest per file and field, while still in effect, are sent as examples and are part of the cache key |
 | `layout_folders` | the folders flib created while moving files (`path`, NFC, with `run_id` and `created_at`): of two folders holding the same issuer, the planner prefers one of these |

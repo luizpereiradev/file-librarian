@@ -328,6 +328,11 @@ def warned(text: str) -> str:
 
 _UNDO_REASONS = (
     ("original folder is gone", "undo.reason.folder_gone"),
+    ("original folder cannot be read", "undo.reason.folder_unreadable"),
+    ("original folder is now a symbolic link", "undo.reason.folder_link"),
+    ("original folder is not the one", "undo.reason.folder_replaced"),
+    ("original folder cannot be confirmed", "undo.reason.folder_unconfirmed"),
+    ("original folder belongs to", "undo.reason.folder_untrusted"),
     ("original path is taken", "undo.reason.taken"),
     ("could not move back", "undo.reason.not_moved_back"),
     ("changed since it was moved", "undo.reason.changed"),

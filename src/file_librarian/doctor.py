@@ -10,8 +10,14 @@ everything personal is replaced before it is written:
   ``none``).
 - **Paths** start with a placeholder for the folder they are in: ``<home>``,
   ``<input-1>``, ``<output>``, ``<data>`` (flib's own folder). Every other folder
-  name becomes ``<dir-N>``, except category names and the review folder (they
-  come from the configuration) and a few standard macOS folders.
+  name becomes ``<dir-N>``, except the names flib suggests itself (default
+  categories, review and duplicates folders) and a few standard macOS
+  folders; a category or folder name the person chose becomes
+  ``<category-N>``, ``<review-folder>`` or ``<duplicates-folder>``.
+- **The configuration** is shown by allow-list (``redacted_config``): only
+  numbers, switches, closed choices and defaults stay. A file that is not
+  YAML is described by line and column only, and every key flib can find is
+  replaced even when the configuration does not load.
 - **File names** become ``<file-N>`` plus the extension (``<file-3>.pdf``). The
   same name always gets the same number within one report, so a reader can
   still follow one file through the logs.
@@ -27,6 +33,7 @@ collected shows its (redacted) error instead.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.metadata
 import importlib.util
 import os
@@ -39,9 +46,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from types import UnionType
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 import yaml
+from pydantic import BaseModel
+from pydantic.fields import FieldInfo
 
 from file_librarian import (
     __version__,
@@ -55,18 +65,24 @@ from file_librarian import (
 )
 from file_librarian import status as status_mod
 from file_librarian.config import (
+    DEFAULT_EMBEDDING_MODEL,
+    Category,
     Config,
+    ConfigError,
     InputConfig,
     default_config_path,
     default_database_path,
     inactive_options_set,
     is_loopback_url,
     load_config,
+    package_names,
 )
 from file_librarian.db.store import load_migrations
 from file_librarian.extractors import ocr
+from file_librarian.locales import LOCALES
 from file_librarian.models import FileStatus
 from file_librarian.runlog import logs_dir
+from file_librarian.scanner import input_folder_risk
 
 # The detection patterns of sensitive.py, reused to replace values instead of naming kinds.
 from file_librarian.sensitive import EMAIL_PATTERN, SECRET_PATTERNS
@@ -98,12 +114,13 @@ _EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}")
 
 _URL = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>]+")
 _QUOTED = re.compile(r"'([^'\n]*)'|\"([^\"\n]*)\"")
-# An unquoted path may hold spaces: up to the first extension when there is one (taking
-# too much only hides more), else up to the first space.
+# An unquoted path may hold spaces: up to the first extension when there is one, else
+# to the end of the line, a quote, two spaces, or ": " / "; " (where a message goes on
+# after a path). Taking too much only hides more.
 _PATH = re.compile(
     r"(?<![\w<>~/.])(?:~/|/)(?:"
     r"[^\n'\"<>]*?\.[A-Za-z0-9]{1,8}(?=[\s'\",;:)<>]|$)"
-    r"|(?:Application Support|Mobile Documents|[^\s'\"(),;<>])*)"
+    r"|(?:(?!: |; |  )[^\n'\"<>])*)"
 )
 _FILE_TOKEN = re.compile(
     r"(?<![\w<>./-])([^\s/\\'\"()<>\[\]{},;:=|]+)(\.[A-Za-z0-9]{1,8})(?![\w.])"
@@ -124,6 +141,7 @@ class Redactor:
         home: Path,
         roots: Iterable[tuple[Path, str]] = (),
         keep: Iterable[str] = (),
+        named: Iterable[tuple[str, str]] = (),
     ) -> None:
         self.home = home
         pairs = [(str(home), "<home>"), *((str(path), name) for path, name in roots)]
@@ -133,6 +151,9 @@ class Redactor:
             key=lambda pair: -len(pair[0]),
         )
         self.keep = {_nfc(name) for name in keep}
+        self.named = {_nfc(name): placeholder for name, placeholder in named}
+        """Names from the configuration the person chose (a category of their own):
+        always the same placeholder, in paths, quotes and the configuration block."""
         user = home.name
         self._user = re.compile(rf"\b{re.escape(user)}\b") if len(user) >= 3 else None
         self._files: dict[str, str] = {}
@@ -144,6 +165,8 @@ class Redactor:
 
     def file_name(self, name: str) -> str:
         name = _nfc(name)
+        if name in self.named:
+            return self.named[name]
         if name in self.keep or name in _SAFE_DIRS or _OWN_FILES.fullmatch(name):
             return name
         stem, dot, ext = name.rpartition(".")
@@ -155,6 +178,8 @@ class Redactor:
 
     def dir_name(self, name: str) -> str:
         name = _nfc(name)
+        if name in self.named:
+            return self.named[name]
         if name in self.keep or name in _SAFE_DIRS or name in ("", ".", ".."):
             return name
         key = name.casefold()
@@ -192,7 +217,7 @@ class Redactor:
         """Free text (an error message, a note): every rule of the module docstring."""
         text = self.secrets_and_contacts(_nfc(text))
         text = _QUOTED.sub(self._quoted, text)
-        text = _PATH.sub(lambda m: self.path(m.group(0)), text)
+        text = _PATH.sub(self._free_path, text)
         text = _FILE_TOKEN.sub(self._file_token, text)
         if self._user is not None:
             text = self._user.sub("<user>", text)
@@ -207,13 +232,23 @@ class Redactor:
         for kind, pattern in SECRET_PATTERNS:
             if assignments or kind != _ASSIGNMENT:
                 text = pattern.sub(f"<secret: {kind}>", text)
-        if assignments:
-            text = _URL.sub("<url>", text)
+        text = _URL.sub("<url>", text)
         return EMAIL_PATTERN.sub("<email>", text)
+
+    def _free_path(self, match: re.Match[str]) -> str:
+        """A path found in free text; a closing parenthesis it took from the text
+        around it (``(cannot read /a/b c)``) is given back."""
+        found = match.group(0).rstrip()
+        tail = match.group(0)[len(found) :]
+        while found.endswith(")") and found.count(")") > found.count("("):
+            found, tail = found[:-1], ")" + tail
+        return self.path(found) + tail if found not in ("/", "~/") else match.group(0)
 
     def _quoted(self, match: re.Match[str]) -> str:
         quote = match.group(0)[0]
         inner = match.group(1) if match.group(1) is not None else match.group(2)
+        if inner in self.named:
+            return quote + self.named[inner] + quote
         if inner in self.keep:
             return match.group(0)
         if inner.startswith(("/", "~/")):
@@ -263,21 +298,45 @@ def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
 
 
+def builtin_names() -> frozenset[str]:
+    """The folder names flib itself suggests, in every language: they say nothing about
+    the person, so they stay in the report."""
+    names: set[str] = set()
+    for locale in LOCALES.values():
+        names.update(c.name for c in locale.categories)
+        names.update((locale.output_folder, locale.review_folder, locale.duplicates_folder))
+    return frozenset(names)
+
+
+def configured_names(config: Config) -> list[tuple[str, str]]:
+    """Each folder name the person chose (not a built-in one) and its placeholder."""
+    builtin = builtin_names()
+    named: list[tuple[str, str]] = []
+    for i, category in enumerate(config.categories, start=1):
+        if category.name not in builtin:
+            named.append((category.name, f"<category-{i}>"))
+    for name, placeholder in (
+        (config.review_folder, "<review-folder>"),
+        (config.duplicates_folder, "<duplicates-folder>"),
+    ):
+        if name not in builtin:
+            named.append((name, placeholder))
+    return named
+
+
 def redactor_for(config: Config | None) -> Redactor:
     home = Path.home()
     roots: list[tuple[Path, str]] = [(default_database_path().parent, "<data>")]
-    keep: list[str] = []
+    named: list[tuple[str, str]] = []
     if config is not None:
         roots.append((config.database.parent, "<data>"))
         roots.extend((path, f"<input-{i}>") for i, path in enumerate(config.input_paths, start=1))
         roots.append((config.output_root, "<output>"))
-        keep.extend(c.name for c in config.categories)
-        keep.append(config.review_folder)
-        keep.append(config.duplicates_folder)
+        named = configured_names(config)
     # Also the resolved spelling (/private/var for /var, a symlinked Downloads).
     roots.extend((Path(os.path.realpath(path)), name) for path, name in list(roots))
     roots.append((Path(os.path.realpath(home)), "<home>"))
-    return Redactor(home=home, roots=roots, keep=keep)
+    return Redactor(home=home, roots=roots, keep=builtin_names(), named=named)
 
 
 # --- the report --------------------------------------------------------------------
@@ -315,7 +374,7 @@ def collect(options: Options) -> tuple[list[Section], Redactor]:
     builders: list[tuple[str, Callable[[Section], None]]] = [
         ("flib", _versions),
         ("Configuration", lambda s: _configuration(s, redactor, path, config, config_error)),
-        ("API key", lambda s: _api_key(s, redactor, config)),
+        ("API key", lambda s: _api_key(s, redactor, config, path)),
         ("Schedule", lambda s: _schedule(s, redactor, path)),
         ("Menu bar", lambda s: _menu_bar(s, path)),
         ("Database", lambda s: _database(s, redactor, config, options.runs)),
@@ -433,15 +492,18 @@ def _configuration(
     section.lines.append(f"file: {r.path(str(path))}")
     section.lines.append(f"FLIB_CONFIG set: {'yes' if os.environ.get('FLIB_CONFIG') else 'no'}")
     if config is None:
-        section.lines.append(f"valid: no ({r.text(str(error))})")
+        section.lines.append(f"valid: no ({_load_error(error, r)})")
         return
     section.lines.append("valid: yes")
     for option, milestone in inactive_options_set(config):
         section.lines.append(f"inactive option set: {option} (planned for {milestone})")
-    for option in config.retired_options:
+    for option in dict.fromkeys(_retired_name(o) for o in config.retired_options):
         section.lines.append(f"retired option set: {option} (no longer does anything)")
+    for option, _name in package_names(config):
+        section.lines.append(f"folder name ending like a package: {option}")
     for i, entry in enumerate(config.inputs, start=1):
-        section.lines.append(f"input-{i}: {_folder_state(entry.path)}")
+        risk = _INPUT_RISKS.get(input_folder_risk(entry.path) or "", "")
+        section.lines.append(f"input-{i}: {_folder_state(entry.path)}{risk}")
         if entry.has_rules:
             # Counts of patterns, never the patterns: they may hold names.
             rules = config.input_summary(entry, patterns=False)
@@ -453,6 +515,43 @@ def _configuration(
     section.lines.append(f"mcp: {mode}")
     section.lines.extend(locality.summary_lines(config, hosts=False))
     section.blocks.append(("Configuration (redacted)", redacted_config(config, r)))
+
+
+_RETIRED_KEYS = frozenset(
+    {"due", "due.kinds", "due.remind", "due.remind_days_before", "due.done_tag"}
+)
+"""The keys a retired section had: any other key there is the person's own text."""
+
+
+def _retired_name(option: str) -> str:
+    """A retired option as the report names it: flib's own keys stay, never a value,
+    and a key someone typed into a retired section becomes ``<key>``."""
+    if option in _RETIRED_KEYS:
+        return option
+    return f"{option.partition('.')[0]}.<key>"
+
+
+_INPUT_RISKS = {
+    "link": ", A SYMBOLIC LINK (not read)",
+    "other_owner": ", OWNED BY ANOTHER ACCOUNT",
+    "others_write": ", WRITABLE BY OTHER ACCOUNTS",
+}
+"""What ``scanner.input_folder_risk`` found, as the report says it."""
+
+
+def _load_error(error: Exception | None, r: Redactor) -> str:
+    """Why the configuration did not load. A file that is not YAML is described by
+    where only: the parser's message quotes the line itself, which may be a hint, a
+    name or a key pasted in the wrong place."""
+    if isinstance(error, ConfigError) and error.not_yaml:
+        if error.yaml_mark is None:
+            return "not valid YAML"
+        line, column = error.yaml_mark
+        return f"not valid YAML at line {line}, column {column}"
+    if isinstance(error, ConfigError) and error.public:
+        # A refused value is quoted in the parser's message: only where, and what kind.
+        return "invalid configuration: " + "; ".join(error.public)
+    return r.text(str(error))
 
 
 def _ocr_state(config: Config, r: Redactor) -> str:
@@ -475,45 +574,168 @@ def _folder_state(folder: Path) -> str:
 
 
 def redacted_config(config: Config, r: Redactor) -> list[str]:
-    data: dict[str, Any] = config.model_dump(mode="json")
-    data["inputs"] = [_redacted_input(entry, i) for i, entry in enumerate(config.inputs, start=1)]
-    data["output_root"] = "<output>"
-    data["database"] = r.path(str(config.database))
-    provider = data["provider"]
-    for key in ("env_file", "command"):
-        if provider.get(key) is not None:
-            provider[key] = f"<{key.replace('_', '-')}>"
-    if config.provider.base_url is not None:
-        # The host can name a private server; keep only what helps a bug report.
-        url = config.provider.base_url
-        where = "this Mac" if is_loopback_url(url) else "remote"
-        provider["base_url"] = f"<{url.partition(':')[0]}, {where}>"
-    semantic = data["search"]["semantic"]
-    url = config.search.semantic.base_url
-    where = "this Mac" if is_loopback_url(url) else "remote"
-    semantic["base_url"] = f"<{url.partition(':')[0]}, {where}>"
-    for category in data["categories"]:
-        if category.get("hint"):
-            category["hint"] = f"<hint, {len(category['hint'])} characters>"
-    for key in ("ignore", "never_send"):
-        data[key] = [_pattern(p, i) for i, p in enumerate(data[key], start=1)]
-    allowed = data["sensitive"]["allow_names"]
-    data["sensitive"]["allow_names"] = [_pattern(p, i) for i, p in enumerate(allowed, start=1)]
-    data["naming"]["pattern"] = r.text(data["naming"]["pattern"])
+    """The configuration, by allow-list: numbers, switches, the values of closed lists
+    (``Literal`` fields) and values left at their default stay; every other text is
+    replaced (``_SPECIAL`` says how, else ``<field>``), so a field added later is
+    redacted until someone decides it is safe."""
+    data = _allowed(config, "", r)
     dumped = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
     return dumped.rstrip("\n").splitlines()
 
 
-def _redacted_input(entry: InputConfig, index: int) -> str | dict[str, Any]:
+def _allowed(model: BaseModel, prefix: str, r: Redactor) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for name, info in type(model).model_fields.items():
+        dotted = prefix + name
+        value = getattr(model, name)
+        special = _SPECIAL.get(dotted)
+        if special is not None:
+            out[name] = special(value, r)
+        elif isinstance(value, BaseModel):
+            out[name] = _allowed(value, dotted + ".", r)
+        elif isinstance(value, list):
+            out[name] = [_scalar(v, info, name) for v in value]
+        else:
+            out[name] = _scalar(value, info, name)
+    return out
+
+
+def _scalar(value: Any, info: FieldInfo, name: str) -> Any:
+    if value is None or isinstance(value, bool | int | float):
+        return value
+    if isinstance(value, str) and _closed(info.annotation):
+        return value
+    default = info.get_default(call_default_factory=True)
+    if value == default or (isinstance(default, list) and value in default):
+        return value if isinstance(value, str) else f"<{name}>"
+    return f"<{name}>"
+
+
+def _closed(annotation: Any) -> bool:
+    """A ``Literal`` (possibly optional, annotated or in a list): its values are flib's."""
+    origin = get_origin(annotation)
+    if origin is Literal:
+        return True
+    if origin is Annotated:
+        return _closed(get_args(annotation)[0])
+    if origin in (list, Union, UnionType):
+        args = [a for a in get_args(annotation) if a is not type(None)]
+        return bool(args) and all(_closed(a) for a in args)
+    return False
+
+
+def _url(value: str | None, _r: Redactor) -> str | None:
+    """The host can name a private server; only what helps a bug report stays."""
+    if value is None:
+        return None
+    where = "this Mac" if is_loopback_url(value) else "remote"
+    return f"<{value.partition(':')[0]}, {where}>"
+
+
+def _model(value: str, _r: Redactor) -> str:
+    """A model flib names itself (a default, a priced Anthropic model) stays; any other
+    id is replaced: a fine-tuned model's id names the organisation."""
+    from file_librarian.onboarding import DEFAULT_MODELS, LOCAL_MODEL
+    from file_librarian.providers.anthropic import PRICES
+
+    known = {*DEFAULT_MODELS.values(), LOCAL_MODEL, DEFAULT_EMBEDDING_MODEL, *PRICES}
+    return value if value in known else "<model>"
+
+
+def _set(placeholder: str) -> Callable[[Any, Redactor], Any]:
+    return lambda value, _r: None if value is None else placeholder
+
+
+def _patterns(values: list[str], _r: Redactor) -> list[str]:
+    return [_pattern(p, i) for i, p in enumerate(values, start=1)]
+
+
+def _folder(value: str, r: Redactor) -> str:
+    return r.named.get(value, value if value in r.keep else "<folder>")
+
+
+def _text_length(what: str) -> Callable[[Any, Redactor], Any]:
+    def redact(value: str | None, _r: Redactor) -> str | None:
+        return value if not value else f"<{what}, {len(value)} characters>"
+
+    return redact
+
+
+_PLACEHOLDERS_ONLY = re.compile(r"(?:\{[a-z_]+\}|[ _.\-/()\[\]])+")
+
+
+def _template(value: str | None, _r: Redactor) -> str | None:
+    """A naming pattern or layout made only of placeholders and separators stays."""
+    if value is None or _PLACEHOLDERS_ONLY.fullmatch(value):
+        return value
+    return "<template>"
+
+
+_LANGUAGE_CODE = re.compile(r"[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2})?")
+
+
+def _languages(values: list[str], _r: Redactor) -> list[str]:
+    return [v if _LANGUAGE_CODE.fullmatch(v) else "<language>" for v in values]
+
+
+def _categories(values: list[Category], r: Redactor) -> list[dict[str, Any]]:
+    out = []
+    for category in values:
+        data = _allowed(category, "categories.", r)
+        data["name"] = _folder(category.name, r)
+        data["hint"] = _text_length("hint")(category.hint, r)
+        data["layout"] = _template(category.layout, r)
+        out.append(data)
+    return out
+
+
+def _inputs(values: list[InputConfig], r: Redactor) -> list[str | dict[str, Any]]:
     """``<input-N>``, with the input's own rules when it has any (patterns redacted)."""
-    if not entry.has_rules:
-        return f"<input-{index}>"
-    data: dict[str, Any] = entry.model_dump(mode="json", exclude_unset=True)
-    data["path"] = f"<input-{index}>"
-    for key in ("only", "ignore"):
-        if data.get(key):
-            data[key] = [_pattern(p, i) for i, p in enumerate(data[key], start=1)]
-    return data
+    out: list[str | dict[str, Any]] = []
+    for index, entry in enumerate(values, start=1):
+        if not entry.has_rules:
+            out.append(f"<input-{index}>")
+            continue
+        data = _allowed(entry, "inputs.", r)
+        data = {k: v for k, v in data.items() if k in entry.model_fields_set}
+        data["path"] = f"<input-{index}>"
+        for key in ("only", "ignore"):
+            if getattr(entry, key):
+                data[key] = _patterns(getattr(entry, key), r)
+        if entry.category is not None:
+            data["category"] = _folder(entry.category, r)
+        if entry.layout is not None:
+            data["layout"] = _template(entry.layout, r)
+        out.append(data)
+    return out
+
+
+_SPECIAL: dict[str, Callable[[Any, Redactor], Any]] = {
+    "inputs": _inputs,
+    "output_root": lambda _v, _r: "<output>",
+    "database": lambda value, r: r.path(str(value)),
+    "review_folder": _folder,
+    "duplicates_folder": _folder,
+    "categories": _categories,
+    "ignore": _patterns,
+    "never_send": _patterns,
+    "sensitive.allow_names": _patterns,
+    "naming.pattern": _template,
+    "ocr.languages": _languages,
+    "provider.name": lambda value, _r: value,  # one of the providers flib knows
+    "provider.model": _model,
+    "provider.base_url": _url,
+    "provider.env_file": _set("<env-file>"),
+    "provider.command": _set("<command>"),
+    "provider.api_key_env": _set("<env-var>"),
+    "schedule.time": lambda value, _r: value,  # HH:MM, checked
+    "search.semantic.model": _model,
+    "search.semantic.base_url": _url,
+    "search.semantic.api_key_env": _set("<env-var>"),
+    "search.semantic.query_prefix": _text_length("prefix"),
+    "search.semantic.document_prefix": _text_length("prefix"),
+}
+"""Fields whose values are redacted their own way (or known to be safe)."""
 
 
 def _pattern(pattern: str, index: int) -> str:
@@ -523,8 +745,10 @@ def _pattern(pattern: str, index: int) -> str:
     return f"<pattern-{index}>"
 
 
-def _api_key(section: Section, r: Redactor, config: Config | None) -> None:
+def _api_key(section: Section, r: Redactor, config: Config | None, path: Path) -> None:
     if config is None:
+        # The keys are still looked up, so none can leak through the broken file or a log.
+        r.secrets += [value for value in _keys_without_config(path) if value]
         section.lines.append("source: unknown (the configuration did not load)")
         return
     # Every key flib could find, so none can leak through a log line; each read once
@@ -533,6 +757,10 @@ def _api_key(section: Section, r: Redactor, config: Config | None) -> None:
         credentials.resolve(config.provider, spec)
         for spec in credentials.all_specs(config.provider)
     ]
+    # Semantic search's own variable, if it has one (its Keychain entry was read above).
+    semantic = credentials.spec_for("embeddings", config.search.semantic.api_key_env)
+    if semantic is not None and all(s.env_var != semantic.env_var for s in _specs(config)):
+        keys.append(credentials.resolve_spec(semantic, "environment", None))
     r.secrets += [key.value for key in keys if key.value]
     # A provider without a key reports the Anthropic one, as before keys were per provider.
     found = keys[0]
@@ -546,6 +774,55 @@ def _api_key(section: Section, r: Redactor, config: Config | None) -> None:
             "missing" if not env_file.exists() else ("private" if private else "READABLE BY OTHERS")
         )
         section.lines.append(f"env_file: {state}")
+
+
+def _specs(config: Config) -> list[credentials.KeySpec]:
+    return credentials.all_specs(config.provider)
+
+
+def _keys_without_config(path: Path) -> list[str | None]:
+    """Every key flib could use, when the configuration did not load: each provider's
+    from the environment and the Keychain, under the variable names a file that is still
+    YAML gives (``api_key_env``), and from its ``env_file``. Each place is read once."""
+    provider: dict[str, Any] = {}
+    semantic: dict[str, Any] = {}
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, yaml.YAMLError):
+        raw = None
+    if isinstance(raw, dict):
+        provider = _mapping(raw.get("provider"))
+        semantic = _mapping(_mapping(raw.get("search")).get("semantic"))
+    env_name = provider.get("api_key_env")
+    names = [env_name if isinstance(env_name, str) else None, None]
+    env_semantic = semantic.get("api_key_env")
+    specs = [
+        credentials.spec_for("anthropic"),
+        *(credentials.spec_for("openai-compat", n) for n in names),
+        credentials.spec_for("embeddings", env_semantic if isinstance(env_semantic, str) else None),
+        credentials.spec_for("embeddings"),
+    ]
+    env_file = provider.get("env_file")
+    env_path = Path(env_file).expanduser() if isinstance(env_file, str) else None
+    values: list[str | None] = []
+    variables: set[str] = set()
+    accounts: set[str] = set()
+    for spec in specs:
+        if spec is None or (spec.env_var in variables and spec.account in accounts):
+            continue
+        variables.add(spec.env_var)
+        values.append(os.environ.get(spec.env_var, "").strip() or None)
+        if env_path is not None:
+            with contextlib.suppress(OSError, UnicodeError):
+                values.append(credentials.read_env_file(env_path, spec.env_var))
+        if spec.account not in accounts:
+            accounts.add(spec.account)
+            values.append(credentials.resolve_spec(spec, "keychain", None).value)
+    return values
+
+
+def _mapping(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _schedule(section: Section, r: Redactor, config_path: Path) -> None:

@@ -119,7 +119,33 @@ may not overlap or sit inside `output_root`. `flib init` offers the Desktop
 (documents and images untouched for a week, folders left alone) and your
 screenshots folder when it holds nothing else; both default to no. An input
 folder that cannot be read is skipped with a warning; the others are still
-organized.
+organized. An input that is a symbolic link is followed only when it is your
+own link in a folder only you can change (a Downloads folder linked to an
+external drive). flib follows that one link only: the folder it names must
+not be a link itself, and it and every folder on the way to it must be yours
+(or the system's) and not in a folder others can write to. The first run
+records which folder that is; if it is ever another folder (replaced, or a
+folder on the way swapped), flib refuses the input until you make the link
+again (`ln -sfn <folder> <link>`), which is how you accept a folder you
+replaced yourself. A link of another account's, in a folder others can write
+to, or into a folder another account can change is never read (another
+account could point it at a private folder of yours): put the folder it leads
+to in `inputs` instead, as `flib check-config` says. Keep
+folders other accounts own or can write to out of `inputs`; `flib
+check-config`, `flib doctor` and the Settings page warn about them. A file
+larger than `limits.max_hash_bytes` (32 GiB) is left where it is, as "too
+large": identifying it would mean reading all of it on every run; a folder
+larger than that is not copied to another volume either.
+
+A folder name ending like a macOS package or bundle (`.app`, `.pkg`,
+`.bundle`, `.framework`, `.plugin`, `.rtfd` and the like) makes Finder show
+the folder as a single item, an application or package, and hide what is
+filed in it. flib never makes such a folder for an issuer (`Acme.app` becomes
+`Acme app`), the Settings page refuses such a name for a new category or
+folder, and `flib check-config`, `flib doctor` and the Settings page warn
+about one already in your configuration (it still works): rename it, for
+example to `Tools app`, and rename its folder in Finder to match. Names such
+as `Work.pages` or `Mr.Service` are not packages and are left alone.
 Each folder is a separate macOS permission for the daily run, which
 `flib schedule` checks one by one. The details, including how the age is
 counted, are in [the guide](guide.md#more-than-one-inbox).

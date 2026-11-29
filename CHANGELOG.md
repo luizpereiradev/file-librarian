@@ -1117,6 +1117,41 @@ All notable changes to this project are documented here. The format follows
     part is refused by the XML parser itself, wherever it is and in any
     encoding (a long comment before it, or UTF-16, got past the old check).
 
+- **Findings of a security review of moving and `flib doctor`.** `flib undo`
+  puts an item back only into the very folder it was taken from (its inode
+  and volume UUID are journaled, migration 0021, so a remount does not count
+  as another folder), through a descriptor of that
+  folder: an input folder another account replaced by a symbolic link, or by
+  another folder, is refused (a move journaled before needs a real folder of
+  your own whose path no other account can change); a refusal says where the
+  file is, to move it back by hand. An input folder that is a symbolic link of
+  another account's, or in a folder others can write to, is never read
+  (configure the folder it leads to); your own link in a folder of yours is
+  followed, one link only, to a folder no other account can change, and
+  refused if that folder is ever another one until you make the link again. Each item is moved only while its folder is the one
+  scanned. `flib check-config`, `flib doctor` and the Settings page warn about
+  input folders owned by, or writable by, other accounts. A cross-volume
+  source moved aside is deleted only while it is still that entry (after a
+  crash, by the identity journaled when the copy started). A downloaded
+  folder is never taken for an issuer folder; no folder flib makes ends like
+  a package (`.app`, `.pkg`...); the Settings page refuses such a name for a
+  new category or folder, and one already configured gets a warning, never a
+  refusal. A file larger than the new `limits.max_hash_bytes` (32 GiB) is
+  left in place as "too large" instead of being read on every run (reading
+  stops at that limit even if the file grows meanwhile), and a folder larger
+  than that is not copied to another volume. `flib doctor` gives only the line
+  and column of a YAML error, only where and what kind for a refused value,
+  redacts every key it can find even
+  when the configuration does not load, replaces a path without extension up
+  to the end of its line, and shows the configuration by allow-list. An API
+  key is never sent over plain `http://` to another machine unless
+  `allow_key_over_http` is set, and only `localhost` and loopback addresses
+  count as this Mac (not other `.localhost` names); for `anthropic`, the same
+  holds for an `ANTHROPIC_BASE_URL` in the environment, which `flib
+  check-config` now names. The interface refuses a request head it would read
+  differently from `http.client` (a stray carriage return or control
+  character, a `Content-Length` line not spelled exactly).
+
 - OAuth client files and one-line JSON credentials are now sensitive. A
   client file as a cloud console names it (`client_secret_<id>.json`) was
   classified and filed like any document, so its name and an excerpt of its

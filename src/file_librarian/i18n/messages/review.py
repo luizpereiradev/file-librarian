@@ -78,6 +78,25 @@ EN: dict[str, Entry] = {
     "review.not_moved": "It could not be moved.",
     "review.not_moved_index": "Not moved: the index could not be written.",
     "undo.reason.folder_gone": "its original folder is gone",
+    "undo.reason.folder_unreadable": (
+        "its original folder cannot be read; if that folder is yours, move the file back by hand"
+    ),
+    "undo.reason.folder_link": (
+        "its original folder is now a symbolic link, which flib does not follow; if that "
+        "folder is yours, move the file back by hand"
+    ),
+    "undo.reason.folder_replaced": (
+        "its original folder is not the one it came from; if that folder is yours, move the "
+        "file back by hand"
+    ),
+    "undo.reason.folder_unconfirmed": (
+        "its original folder cannot be confirmed to be the one it came from (its volume "
+        "changed); if that folder is yours, move the file back by hand"
+    ),
+    "undo.reason.folder_untrusted": (
+        "its original folder can be changed by another account; if that folder is yours, "
+        "move the file back by hand"
+    ),
     "undo.reason.taken": "something else has its original name now",
     "undo.reason.not_moved_back": "it could not be moved back",
     "undo.reason.changed": "it changed since it was moved (edited by hand?)",
@@ -503,6 +522,24 @@ PT_BR: dict[str, Entry] = {
     "review.not_moved": "Não foi possível mover o arquivo.",
     "review.not_moved_index": "Não movido: não foi possível gravar no índice.",
     "undo.reason.folder_gone": "a pasta de origem não existe mais",
+    "undo.reason.folder_unreadable": (
+        "a pasta de origem não pode ser lida; se a pasta é sua, devolva o arquivo à mão"
+    ),
+    "undo.reason.folder_link": (
+        "a pasta de origem agora é um link simbólico, que o flib não segue; se a pasta é sua, "
+        "devolva o arquivo à mão"
+    ),
+    "undo.reason.folder_replaced": (
+        "a pasta de origem não é aquela de onde ele saiu; se a pasta é sua, devolva o arquivo à mão"
+    ),
+    "undo.reason.folder_unconfirmed": (
+        "não dá para confirmar que a pasta de origem é aquela de onde ele saiu (o volume "
+        "mudou); se a pasta é sua, devolva o arquivo à mão"
+    ),
+    "undo.reason.folder_untrusted": (
+        "a pasta de origem pode ser alterada por outra conta; se a pasta é sua, devolva o "
+        "arquivo à mão"
+    ),
     "undo.reason.taken": "outro arquivo tem o nome original agora",
     "undo.reason.not_moved_back": "não foi possível devolvê-lo",
     "undo.reason.changed": "ele mudou depois de ser movido (editado à mão?)",

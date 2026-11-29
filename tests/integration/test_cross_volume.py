@@ -78,10 +78,10 @@ def crash_while_removing_trash(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make deleting the source moved aside (``*.delete``) crash; other deletions still work."""
     real = fsops.remove_tree
 
-    def crash(path: Path) -> None:
+    def crash(path: Path, expected: tuple[int, int] | None = None) -> None:
         if path.name.endswith(".delete"):
             raise Crash
-        real(path)
+        real(path, expected)
 
     monkeypatch.setattr(fsops, "remove_tree", crash)
 
@@ -331,11 +331,11 @@ def test_recovery_of_a_unit_cut_off_while_deleting_the_source(
     make_old(downloads / "Project")
     real = fsops.remove_tree
 
-    def half_delete(path: Path) -> None:
+    def half_delete(path: Path, expected: tuple[int, int] | None = None) -> None:
         if path.name.endswith(".delete"):
             (path / "a.txt").unlink()
             raise Crash
-        real(path)
+        real(path, expected)
 
     with monkeypatch.context() as m:
         m.setattr(fsops, "remove_tree", half_delete)
@@ -785,7 +785,7 @@ def test_a_cleanup_error_does_not_hide_a_full_disk(
         dst.write_bytes(b"mi")
         raise OSError(errno.ENOSPC, "No space left on device", str(dst))
 
-    def stuck(path: Path) -> None:
+    def stuck(path: Path, _expected: object = None) -> None:
         raise PermissionError(errno.EPERM, "Operation not permitted", str(path))
 
     monkeypatch.setattr(fsops, "_copyfile", full)

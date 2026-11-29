@@ -290,6 +290,15 @@ and each move, and shows what will be put back, and where, before doing it.
 [Privacy and safety](privacy.md#how-your-files-are-kept-safe) explains how the
 journal makes that reliable.
 
+A file goes back only into the very folder it came from. Undo refuses, and
+says why, when that folder is now a symbolic link, is another folder put in
+its place, cannot be read, or cannot be confirmed to be the same one (an
+external drive whose volume flib cannot identify, after it was mounted
+again); and, for a move made before flib 0.1.0 recorded which folder it was,
+when another account could have changed the folder or anything on the way to
+it. Each refusal says where the file is now: if the folder is yours, move the
+file back by hand from there.
+
 ## Teaching it
 
 When a file lands in the wrong place, correct it:

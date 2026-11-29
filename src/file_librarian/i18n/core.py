@@ -284,6 +284,18 @@ _detail(r"move failed: (?P<why>.*)", "term.reason.move_failed")
 _detail(r"not enough space at the destination; retried next run: (?P<why>.*)",
         "term.reason.no_space")  # fmt: skip
 _detail(r"original folder is gone: (?P<path>.*)", "term.reason.folder_gone")
+_BY_HAND = r"; if this folder is yours, move the file back by hand from (?P<dst>.*)"
+_detail(r"original folder cannot be read \((?P<why>.*?)\): (?P<folder>.*?)" + _BY_HAND,
+        "term.reason.folder_unreadable")  # fmt: skip
+_detail(r"original folder is now a symbolic link, which flib does not follow: "
+        r"(?P<folder>.*?)" + _BY_HAND, "term.reason.folder_link")  # fmt: skip
+_detail(r"original folder is not the one the file came from \(replaced since the move\): "
+        r"(?P<folder>.*?)" + _BY_HAND, "term.reason.folder_replaced")  # fmt: skip
+_detail(r"original folder cannot be confirmed to be the one the file came from \(its volume "
+        r"changed\): (?P<folder>.*?)" + _BY_HAND, "term.reason.folder_unconfirmed")  # fmt: skip
+_detail(r"original folder belongs to, or is reached through a folder or link of, another "
+        r"account, and this move is older than the check that it is still the same folder: "
+        r"(?P<folder>.*?)" + _BY_HAND, "term.reason.folder_untrusted")  # fmt: skip
 _detail(r"original path is taken: (?P<path>.*)", "term.reason.path_taken")
 _detail(r"could not move back: (?P<why>.*)", "term.reason.not_moved_back")
 _detail(r"(?P<base>category .+); layout not used \((?P<why>.*)\)",

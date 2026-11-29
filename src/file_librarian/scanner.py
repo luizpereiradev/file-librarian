@@ -50,7 +50,18 @@
   size and mtime are unchanged since it was hashed (watch mode looks often).
 - Skips an input folder that cannot be listed (macOS privacy, deleted,
   unmounted) as ``input folder could not be read`` and goes on with the
-  others; raises ``ScanError`` only when no input can be read.
+  others; raises ``ScanError`` only when no input can be read. So is an
+  input folder that is a symbolic link of another account's, or in a folder
+  others can change (never followed: a folder another account owns could be
+  swapped for a link to a private folder of yours; configure the real folder
+  instead), or that is another folder after it was listed than before. A
+  link of your own in a folder only you can change (``trusted_link``: a
+  Downloads folder linked to an external drive) is resolved once, and the
+  folder it leads to is read. Each folder listed is kept by device and inode
+  (``ScanResult.inputs``), for the executor to check again before moving.
+- Never reads a regular file larger than ``limits.max_hash_bytes``: it is
+  left in place as ``too large``, so a huge (or sparse) file cannot hold
+  every run.
 - Keeps why an item was unreadable (the step and the errno) and reads it once
   more after a short pause when the error is plausibly transient.
 - Skips as ``locked`` (not ``unreadable``) a file the system refuses because
@@ -76,12 +87,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 from unicodedata import normalize
 
 from file_librarian import hashing, protection
 from file_librarian.config import Config, InputConfig, is_within
 from file_librarian.extractors.origin import read_xattr
+from file_librarian.fsops import trusted_path, volume_uuid
 from file_librarian.globs import matches_any
 from file_librarian.hashing import file_sha256, unit_manifest
 from file_librarian.lock import lock_path
@@ -229,6 +241,7 @@ class SkipReason(StrEnum):
     UNREADABLE = "unreadable"
     LOCKED = "protected by macOS while the Mac is locked"
     EMPTY = "empty file"
+    TOO_LARGE = "too large to identify (limits.max_hash_bytes); left in place"
     DUPLICATE = "same content as another item in this run"
     CLOUD_ONLY = "in iCloud only, not downloaded"
     NOT_WHERE_LEFT = (
@@ -333,6 +346,9 @@ class ScanResult:
     """Those candidates themselves (``deferred`` of them)."""
     future: list[Path] = field(default_factory=list)
     """Items with an mtime in the future, taken as settled."""
+    inputs: dict[Path, tuple[int, int]] = field(default_factory=dict)
+    """Each input folder listed, by its (device, inode) when it was: the executor moves
+    an item only while its folder is still that very folder."""
 
 
 Lookup = Callable[[str], FileState | None]
@@ -454,6 +470,16 @@ def _birth(st: os.stat_result) -> float:
 
 
 def _input_problem(folder: Path, exc: OSError) -> str:
+    if isinstance(exc, InputLinkError):
+        return exc.why
+    if exc.errno == errno.ELOOP:
+        return (
+            f"input folder {folder} is a symbolic link flib does not follow (it belongs to "
+            "another account, or is in a folder others can change); if the folder it leads "
+            f"to is yours, put that in inputs instead: {os.path.realpath(folder)}"
+        )
+    if isinstance(exc, InputChangedError):
+        return f"input folder {folder} was replaced while it was read; it is read again next run"
     if isinstance(exc, PermissionError):
         return (
             f"cannot read {folder}: macOS denied access. Give the app running flib "
@@ -463,6 +489,189 @@ def _input_problem(folder: Path, exc: OSError) -> str:
     if isinstance(exc, FileNotFoundError):
         return f"input folder does not exist: {folder}"
     return f"cannot read {folder}: {exc.strerror or exc}"
+
+
+class InputChangedError(OSError):
+    """The input folder was another folder after it was listed than before."""
+
+
+def open_input(folder: Path) -> tuple[int, int]:
+    """The (device, inode) of the input ``folder``, which must be a real folder.
+
+    Opened without following a symlink at its end (``ELOOP`` if it is one): a
+    folder another account owns can be replaced by a link to a private folder
+    of yours, and flib must not read, send or move what is there.
+    """
+    try:
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as exc:
+        # macOS says ENOTDIR, not ELOOP, for a link to a folder opened this way.
+        if folder.is_symlink():
+            raise OSError(errno.ELOOP, "is a symbolic link", str(folder)) from exc
+        raise
+    try:
+        st = os.fstat(fd)
+    finally:
+        os.close(fd)
+    return st.st_dev, st.st_ino
+
+
+def trusted_link(link: Path) -> bool:
+    """``link`` is a symbolic link only this account can have made or changed: it is
+    its own, in a folder of its own (or the system's) that no one else can write to,
+    or a sticky one of its own (where others cannot rename what is not theirs)."""
+    me = os.getuid()
+    try:
+        st, parent = os.lstat(link), os.lstat(link.parent)
+    except OSError:
+        return False
+    if not stat.S_ISLNK(st.st_mode) or st.st_uid != me:
+        return False
+    if parent.st_uid not in (0, me):
+        return False
+    shared = parent.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    return not shared or bool(parent.st_mode & stat.S_ISVTX and parent.st_uid == me)
+
+
+class InputLinkError(OSError):
+    """An input folder that is a symbolic link flib will not follow; ``why`` says why
+    and what to do, naming the folders involved."""
+
+    def __init__(self, link: Path, why: str) -> None:
+        super().__init__(errno.ELOOP, why, str(link))
+        self.why = why
+
+
+LINKS_KEY = "scan.input_links"
+"""The ``meta`` key holding ``LinkPins``: what each followed input link led to."""
+
+
+class LinkPins:
+    """For each input that is a link flib follows, what it led to when first accepted:
+    the link's own inode (made again, it is a new link of yours), the folder it names,
+    and that folder's inode, device and volume UUID. A link whose folder is another
+    one now (replaced, or a folder on the way to it swapped) is refused, not resolved
+    afresh, until you make the link again."""
+
+    def __init__(self, entries: dict[str, dict[str, Any]] | None = None) -> None:
+        self.entries = dict(entries or {})
+
+    def accept(self, link: Path, pin: dict[str, Any]) -> bool:
+        """Whether ``link`` may lead to the folder described by ``pin``; a new link (or
+        one made again) is recorded."""
+        old = self.entries.get(str(link))
+        same_link = old is not None and (old.get("link"), old.get("target")) == (
+            pin["link"],
+            pin["target"],
+        )
+        if old is not None and same_link:
+            if old.get("ino") != pin["ino"]:
+                return False
+            if old.get("volume") and pin["volume"]:
+                if old["volume"] != pin["volume"]:
+                    return False
+            elif old.get("dev") != pin["dev"]:
+                return False
+        self.entries[str(link)] = pin  # a remount gives the volume another device
+        return True
+
+    def keep(self, links: set[str]) -> None:
+        """Forget the links that are no longer inputs."""
+        self.entries = {k: v for k, v in self.entries.items() if k in links}
+
+    def dumps(self) -> str:
+        return json.dumps(self.entries, sort_keys=True)
+
+    @classmethod
+    def loads(cls, text: str | None) -> LinkPins:
+        try:
+            value = json.loads(text or "{}")
+        except ValueError:
+            return cls()
+        return cls({str(k): v for k, v in value.items() if isinstance(v, dict)})
+
+
+def input_root(folder: Path, pins: LinkPins | None = None) -> Path:
+    """The folder flib reads for the input ``folder``: itself, or, when it is a link this
+    account made in a folder only it can change (``trusted_link``, such as a Downloads
+    folder linked to an external drive), the folder that link names. One link only: the
+    folder it names must not be a link, and it and every folder on the way to it must
+    be ones no other account can change (``fsops.trusted_path``). With ``pins``, that
+    folder must also be the one the link led to when first accepted. Anything else
+    raises ``InputLinkError``, saying what to do."""
+    if not folder.is_symlink():
+        return folder
+    real = os.path.realpath(folder)
+    if not trusted_link(folder):
+        raise InputLinkError(
+            folder,
+            f"input folder {folder} is a symbolic link flib does not follow (it belongs to "
+            "another account, or is in a folder others can change); if the folder it leads "
+            f"to is yours, put that in inputs instead: {real}",
+        )
+    target = Path(os.path.normpath(folder.parent / folder.readlink()))
+    if target.is_symlink():
+        raise InputLinkError(
+            folder,
+            f"input folder {folder} leads to {target}, another symbolic link: flib follows "
+            f"one link only; put the folder at the end in inputs instead: {real}",
+        )
+    if not trusted_path(target):
+        raise InputLinkError(
+            folder,
+            f"input folder {folder} leads to {target}, which another account owns or can "
+            "change (it, or a folder on the way to it), so flib does not read it",
+        )
+    fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        st = os.fstat(fd)
+        volume = volume_uuid(fd)
+    finally:
+        os.close(fd)
+    link = os.lstat(folder)
+    pin = {
+        "link": [link.st_dev, link.st_ino],
+        "target": str(target),
+        "dev": st.st_dev,
+        "ino": st.st_ino,
+        "volume": volume,
+    }
+    if pins is not None and not pins.accept(folder, pin):
+        raise InputLinkError(
+            folder,
+            f"input folder {folder} leads to {target}, which is not the folder it led to "
+            "when flib first followed the link (replaced since, or a folder on the way "
+            "swapped), so flib does not read it. If you replaced it yourself, make the link "
+            f"again (ln -sfn {target} {folder}) and flib follows the new folder",
+        )
+    return target
+
+
+def input_folder_risk(folder: Path) -> str | None:
+    """What makes ``folder`` unsafe as an input folder, as a key, or ``None``.
+
+    ``link``: a symbolic link of another account's, or in a folder others can change
+    (flib does not read it; one of your own, in a folder of yours, is followed).
+    ``other_owner``: the folder belongs to another account, who can replace it, or
+    its items, whenever they like. ``others_write``: others can create or rename
+    items in it (group or world writable). Only the permission bits are read, not ACLs.
+    """
+    try:
+        st = os.lstat(folder)
+    except OSError:
+        return None
+    if stat.S_ISLNK(st.st_mode):
+        try:
+            st = os.lstat(input_root(folder))
+        except InputLinkError:
+            return "link"
+        except OSError:
+            return None
+    if st.st_uid != os.getuid():
+        return "other_owner"
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return "others_write"
+    return None
 
 
 def _read_twice(read: Callable[[Path], T], path: Path, sleep: Callable[[float], None]) -> T:
@@ -485,8 +694,13 @@ def scan(
     prefer: Callable[[Candidate], bool] | None = None,
     hashes: HashCache | None = None,
     settling: Settling | None = None,
+    links: LinkPins | None = None,
 ) -> ScanResult:
+    """``links``: what each input that is a followed link led to (``LinkPins``), kept
+    between runs by the caller; checked, and new ones recorded."""
     now = time.time() if now is None else now
+    if links is not None:
+        links.keep({str(entry.path) for entry in config.inputs})
     limits = config.limits
     result = ScanResult()
     ready: list[Candidate] = []
@@ -512,6 +726,9 @@ def scan(
             return False
         return now - mtime < limits.stable_seconds
 
+    def capped(path: Path) -> str:
+        return file_sha256(path, limit=limits.max_hash_bytes)
+
     def too_recent(path: Path, age: float, min_age: int) -> None:
         # Never pending work: not locked, not deferred, simply not old enough yet.
         result.skipped.append((path, SkipReason.TOO_RECENT))
@@ -523,7 +740,11 @@ def scan(
         folders = config.folders_for(rules)
         min_age = rules.min_age_days
         try:
-            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+            root = input_root(folder, links)
+            identity = open_input(root)
+            entries = sorted(os.scandir(root), key=lambda e: e.name)
+            if open_input(root) != identity:
+                raise InputChangedError(errno.EAGAIN, "replaced while it was read", str(folder))
         except OSError as exc:
             # One folder that cannot be listed (macOS privacy, deleted, unmounted)
             # does not stop the others; only when none can be read does the run stop.
@@ -531,6 +752,7 @@ def scan(
             result.details[folder] = SkipDetail.from_error("list", exc)
             failures.append(_input_problem(folder, exc))
             continue
+        result.inputs[folder] = identity
 
         names = {e.name.casefold() for e in entries}
         for entry in entries:
@@ -623,15 +845,18 @@ def scan(
                     if changing(path, st, st.st_mtime):
                         skip(SkipReason.UNSTABLE)
                         continue
+                    if st.st_size > limits.max_hash_bytes:
+                        # Never read: hashing it would hold every run (and the lock).
+                        skip(SkipReason.TOO_LARGE)
+                        continue
                     if hashes is not None:
-                        digest = hashes.digest(
-                            path, st, lambda p: _read_twice(file_sha256, p, sleep)
-                        )
+                        digest = hashes.digest(path, st, lambda p: _read_twice(capped, p, sleep))
                     else:
-                        digest = _read_twice(file_sha256, path, sleep)
+                        digest = _read_twice(capped, path, sleep)
                     step = "stat"
                     after = os.lstat(path)
-                    if (after.st_size, after.st_mtime_ns) != (st.st_size, st.st_mtime_ns):
+                    shape = (after.st_ino, after.st_size, after.st_mtime_ns)
+                    if shape != (st.st_ino, st.st_size, st.st_mtime_ns):
                         skip(SkipReason.UNSTABLE)
                         continue
                     candidate = Candidate(
@@ -648,6 +873,9 @@ def scan(
                 else:
                     skip(SkipReason.SPECIAL)
                     continue
+            except hashing.TooLargeError:
+                skip(SkipReason.TOO_LARGE)  # grew past the limit while it was read
+                continue
             except OSError as exc:
                 if step == "read" and protection.is_locked_out(exc, path):
                     skip(SkipReason.LOCKED)

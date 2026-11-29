@@ -219,14 +219,30 @@ uma issue pública, então, antes de ser escrito:
   palavra que diz de onde ela vem (`environment`, `keychain`, `env_file`,
   `none`);
 - as pastas viram `<home>`, `<input-1>`, `<output>` ou `<data>` (a pasta do
-  próprio flib), e outros nomes de pasta viram `<dir-N>`; os nomes das
-  categorias e a pasta de revisão ficam, já que vêm da configuração;
+  próprio flib), e outros nomes de pasta viram `<dir-N>`; os nomes que o
+  próprio flib sugere (as categorias padrão, `_Revisar`, `_Duplicados`)
+  ficam, e um nome de categoria ou de pasta escolhido por você vira
+  `<category-N>`, `<review-folder>` ou `<duplicates-folder>`, o mesmo em todo
+  o relatório;
 - os nomes de arquivo viram `<file-N>`, mantendo só a extensão
   (`<file-3>.pdf`), com o mesmo número para o mesmo nome, para que um arquivo
-  possa ser acompanhado pelos logs;
+  possa ser acompanhado pelos logs; um caminho sem extensão é substituído até
+  o fim da linha (ou até um `: ` depois dele), com espaços e tudo;
 - qualquer coisa que pareça um segredo, endereços de e-mail, URLs, texto entre
-  aspas, o nome da sua conta, dicas de categoria e padrões de
-  `ignore`/`never_send` que nomeiam algo também são substituídos.
+  aspas e o nome da sua conta também são substituídos, e toda chave de API que
+  o flib consegue encontrar (ambiente, Keychain, `env_file`) é substituída
+  onde quer que apareça, mesmo quando a configuração não carrega;
+- um arquivo de configuração que não é um YAML válido é descrito só pela linha
+  e coluna, nunca pela mensagem do parser (que cita a linha);
+- o bloco da configuração é uma lista do que pode ficar: números, chaves
+  liga/desliga, os valores de opções com um conjunto fixo de escolhas e os
+  valores deixados no padrão ficam; todo outro texto é substituído (`<model>`
+  para um modelo que o próprio flib não sugere, `<env-var>`, `<template>` para
+  um padrão de nome ou layout com palavras, `<hint, N characters>`,
+  `<prefix, N characters>`, `<pattern-N>` para um padrão de
+  `ignore`/`never_send` que nomeia algo, `<http, remote>` para uma URL), e de
+  uma seção aposentada só os nomes conhecidos das opções aparecem, nunca um
+  valor.
 
 Leia o arquivo antes de anexá-lo: a remoção de dados é cuidadosa, não
 infalível. `--stdout` mostra o relatório em vez de gravá-lo, `--output PATH`

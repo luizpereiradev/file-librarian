@@ -79,6 +79,18 @@ dele depende do provedor e de dois recursos opcionais.
 | `openai-compat` | o servidor em `provider.base_url` | só com `provider.vision: true` | nunca |
 | `ollama` | o modelo neste Mac (nada sai dele), a menos que `base_url` aponte para outro lugar ou o modelo seja um modelo de nuvem do Ollama (`gpt-oss:120b-cloud`, `…:cloud`): o Ollama envia esses para ollama.com | só com `provider.vision: true` | nunca |
 
+**Em toda requisição**, além do que está acima, o software que a faz se
+identifica nos cabeçalhos. Para `openai-compat`, `ollama` e o servidor de
+embeddings, o flib manda `User-Agent: file-librarian/<versão>`. Para
+`anthropic`, o SDK Python da Anthropic manda `User-Agent: Anthropic/Python
+<versão do SDK>` e seus próprios cabeçalhos `X-Stainless-*`: a linguagem
+(`python`), a versão do SDK, o sistema operacional (`MacOS`), a arquitetura
+do processador (como `arm64`), a implementação e a versão do Python (como
+`CPython`, `3.12.8`) e quantas vezes a requisição foi repetida. Para
+`claude-code`, quem faz a requisição é o CLI `claude`, que manda o que ele
+manda; o flib não define nada ali. Nenhum desses cabeçalhos tem o seu nome,
+um caminho ou o conteúdo de um arquivo.
+
 O reconhecimento de texto (OCR) não está nesta tabela porque nunca sai do seu
 Mac: o macOS lê o texto localmente, e só esse texto segue adiante, como
 descrito acima.

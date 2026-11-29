@@ -154,7 +154,12 @@ provider:
   text [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises on your Mac.
 - **Where data goes:** only to `base_url`. Redirects are refused, user names
   or passwords in the URL are rejected (use the Keychain), and `flib
-  check-config` warns about `http://` to another machine.
+  check-config` warns about `http://` to another machine. The API key is
+  never sent over plain `http://` to another machine: such a request is
+  refused before anything leaves, unless you set
+  `provider.allow_key_over_http: true` (`search.semantic.allow_key_over_http`
+  for the embeddings key). Only `localhost` itself and loopback addresses count
+  as this Mac; another `.localhost` name is treated as a remote server.
 
 ## Costs and caps
 

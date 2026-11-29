@@ -164,6 +164,19 @@ EN: dict[str, Entry] = {
     "settings.why.library": "it is the library, or inside it",
     "settings.why.already": "it is an input folder already",
     "settings.inputs.cannot_add": "{folder} can't be organized: {why}.",
+    "settings.inputs.risk.link": (
+        "This is a symbolic link flib doesn't follow (another account's, or in a folder others "
+        "can change): nothing here is organized. If the folder it leads to is yours, add that "
+        "instead."
+    ),
+    "settings.inputs.risk.other_owner": (
+        "This folder belongs to another account, who can swap it or what's in it at any time. "
+        "Organize only folders that are yours."
+    ),
+    "settings.inputs.risk.others_write": (
+        "Other accounts can change this folder: they can put files here for flib to read and "
+        "organize."
+    ),
     "settings.inputs.not_added": "{folder} was not added: {why}.",
     "settings.inputs.stop": "Stop organizing it…",
     "settings.inputs.stop_named": "Stop organizing {name}…",
@@ -336,6 +349,14 @@ EN: dict[str, Entry] = {
     "settings.hint.field": "Hint for flib (what belongs here)",
     "settings.category.subfolders": "sub-folders {layout}",
     "settings.category.names_kept": "names kept",
+    "settings.category.package_name": (
+        "its name ends in {suffix}, so Finder shows its folder as an app or package and "
+        "hides what is filed inside; rename it, for example to {example}, and its folder"
+    ),
+    "settings.why.package_name": (
+        "{name} ends in {suffix}, so Finder would show its folder as an app or package and "
+        "hide what is filed inside; try {example}"
+    ),
     "settings.category.change": "Change",
     "settings.category.name": "Name",
     "settings.category.layout": "Sub-folders",
@@ -681,6 +702,19 @@ PT_BR: dict[str, Entry] = {
     "settings.why.library": "é a biblioteca, ou fica dentro dela",
     "settings.why.already": "já é uma pasta de entrada",
     "settings.inputs.cannot_add": "Não dá para organizar {folder}: {why}.",
+    "settings.inputs.risk.link": (
+        "Isto é um link simbólico que o flib não segue (de outra conta, ou numa pasta que outras "
+        "contas podem alterar): nada aqui é organizado. Se a pasta para onde ele leva é sua, "
+        "adicione-a."
+    ),
+    "settings.inputs.risk.other_owner": (
+        "Esta pasta pertence a outra conta, que pode trocá-la, ou trocar o que há nela, a "
+        "qualquer momento. Organize só pastas que são suas."
+    ),
+    "settings.inputs.risk.others_write": (
+        "Outras contas podem alterar esta pasta: elas podem pôr arquivos aqui para o flib ler "
+        "e organizar."
+    ),
     "settings.inputs.not_added": "{folder} não foi adicionada: {why}.",
     "settings.inputs.stop": "Parar de organizar…",
     "settings.inputs.stop_named": "Parar de organizar {name}…",
@@ -871,6 +905,14 @@ PT_BR: dict[str, Entry] = {
     "settings.hint.field": "Dica para o flib (o que entra aqui)",
     "settings.category.subfolders": "subpastas {layout}",
     "settings.category.names_kept": "nomes mantidos",
+    "settings.category.package_name": (
+        "o nome termina em {suffix}, então o Finder mostra a pasta como um app ou pacote e "
+        "esconde o que for guardado nela; renomeie, por exemplo para {example}, e a pasta também"
+    ),
+    "settings.why.package_name": (
+        "{name} termina em {suffix}, então o Finder mostraria a pasta como um app ou pacote "
+        "e esconderia o que for guardado nela; tente {example}"
+    ),
     "settings.category.change": "Alterar",
     "settings.category.name": "Nome",
     "settings.category.layout": "Subpastas",

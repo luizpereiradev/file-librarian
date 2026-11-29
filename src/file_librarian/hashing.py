@@ -15,6 +15,7 @@ alone: reading one would make macOS download it.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import stat
@@ -37,10 +38,31 @@ def is_dataless(st: os.stat_result) -> bool:
     return bool(getattr(st, "st_flags", 0) & SF_DATALESS)
 
 
-def file_sha256(path: Path) -> str:
+class TooLargeError(OSError):
+    """A file grew past the limit it was read under (``file_sha256(limit=...)``)."""
+
+
+def file_sha256(path: Path, *, limit: int | None = None) -> str:
+    """The SHA-256 of ``path``'s bytes. With ``limit``, a symlink (or a file swapped
+    while it was opened) is refused and reading stops with ``TooLargeError`` past
+    ``limit`` bytes, whatever its size said before: a file swapped or still growing is
+    never read in full."""
     digest = hashlib.sha256()
+    if limit is None:
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(_CHUNK), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    read = 0
     with path.open("rb") as fh:
+        opened = os.fstat(fh.fileno())
+        here = os.stat(path, follow_symlinks=False)  # noqa: PTH116 - the entry, not a link's target
+        if (opened.st_dev, opened.st_ino) != (here.st_dev, here.st_ino):
+            raise OSError(errno.ELOOP, "a link, or replaced while it was opened", str(path))
         for chunk in iter(lambda: fh.read(_CHUNK), b""):
+            read += len(chunk)
+            if read > limit:
+                raise TooLargeError(errno.EFBIG, "larger than limits.max_hash_bytes", str(path))
             digest.update(chunk)
     return digest.hexdigest()
 

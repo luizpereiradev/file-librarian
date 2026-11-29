@@ -457,6 +457,7 @@ def fake_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monk
         "FLIB_OPENAI_COMPAT_API_KEY",
         "OPENAI_API_KEY",
         "FLIB_EMBEDDINGS_API_KEY",
+        "ANTHROPIC_BASE_URL",
     ):
         monkeypatch.delenv(name, raising=False)
     return home
@@ -494,5 +495,9 @@ def cross_volume(monkeypatch: pytest.MonkeyPatch) -> None:
     def exdev(src: Path, dst: Path) -> None:
         raise CrossVolumeError(errno.EXDEV, "cross-device link", str(dst))
 
+    def exdev_into(src: Path, _folder_fd: int, name: str) -> None:
+        raise CrossVolumeError(errno.EXDEV, "cross-device link", name)
+
     monkeypatch.setattr("file_librarian.executor.move_no_replace", exdev)
     monkeypatch.setattr("file_librarian.undo.move_no_replace", exdev)
+    monkeypatch.setattr("file_librarian.undo.move_into", exdev_into)
