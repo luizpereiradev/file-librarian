@@ -78,12 +78,10 @@
     }
   }
 
-  // A count as a number: grey when it is zero, in colour only when it asks for action.
-  function count(element, n, tone) {
+  // A count as a number: one size and colour on every card, quieter when it is zero.
+  function count(element, n) {
     element.textContent = n;
-    element.classList.remove("zero", "act", "alarm");
-    if (!n) element.classList.add("zero");
-    else if (tone) element.classList.add(tone);
+    element.classList.toggle("zero", !n);
   }
 
   const TRIGGERS = ["schedule", "manual", "mcp", "watch", "reprocess"];
@@ -148,7 +146,7 @@
       summary.append(document.createTextNode(after || ""));
     }
 
-    count($("review-total"), data.review.total); // in ink: red is for overdue and failed
+    count($("review-total"), data.review.total);
     const oldest = data.review.oldest_days;
     $("review-note").textContent =
       oldest === null ? tr("js.nothing_to_review") : oldest === 0 ? tr("js.oldest_today") :
@@ -156,7 +154,7 @@
     fillList($("review-groups"), reviewLines(data.review.groups));
     $("review-go").hidden = data.review.total === 0;
 
-    count($("failed-total"), data.failed.total, "alarm");
+    count($("failed-total"), data.failed.total);
     $("failed-note").textContent = data.failed.total ? "" : tr("js.nothing_failed");
     $("failed-note").hidden = data.failed.total > 0;
     fillList($("failed-groups"), failedLines(data.failed.groups));
@@ -164,9 +162,10 @@
 
     if (data.due) {
       const due = data.due.upcoming + data.due.overdue;
-      count($("due-total"), due); // in ink; what is overdue gets a red badge of its own
-      $("due-note").textContent = tr("js.due_note", {
-        overdue: data.due.overdue,
+      count($("due-total"), due); // what is overdue is said first in the note
+      const note = data.due.overdue ? "js.due_note_overdue" : "js.due_note";
+      $("due-note").textContent = tr(note, {
+        overdue: tr("js.part_overdue", { count: data.due.overdue }),
         upcoming: data.due.upcoming,
         days: tr("js.days", { count: data.due.within_days }),
       });

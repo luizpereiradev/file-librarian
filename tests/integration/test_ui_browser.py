@@ -322,7 +322,7 @@ def test_review_and_undo_in_a_real_browser(
             tab.click("form.confirm button")
             # back where it started, Review, with what it did on top
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
-            assert "1 file is back in review." in tab.text()
+            assert "shot.png is back in review." in tab.text()
             assert in_review.read_bytes() == b"pixels" and not filed.exists()
             tab.evaluate("location.reload()")
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
@@ -457,7 +457,9 @@ def test_settings_in_a_real_browser(
                 )
                 assert wide <= 0, (page, wide)
             tab.goto(f"{ui.origin}/settings")
+            tab.click("#s-reading input[name=vision]")  # the bar slides in
             tab.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            tab.settled()
             gap = tab.evaluate(
                 "(() => { const form = document.getElementById('settings');"
                 " const fields = [...form.querySelectorAll('input:not([type=hidden]), select')]"
@@ -534,7 +536,7 @@ def test_unsaved_changes_in_a_real_browser(
             # A field changed: said, marked, Save filled.
             tab.click("#s-reading input[name=vision]")
             words, bar, marked = _state(tab)
-            assert words == "1 unsaved change" and "is-dirty" in bar
+            assert words == "1 unsaved change in What flib reads and sends" and "is-dirty" in bar
             assert marked == ["#s-reading|What flib reads and sends (changed)"]
             # Changed back: clean again.
             tab.click("#s-reading input[name=vision]")
@@ -564,7 +566,7 @@ def test_unsaved_changes_in_a_real_browser(
             tab.call("Page.handleJavaScriptDialog", {"accept": False})
             leaving.join(10)
             assert tab.url() == f"{ui.origin}/settings"
-            assert _state(tab)[0] == "1 unsaved change"
+            assert _state(tab)[0] == "1 unsaved change in What flib reads and sends"
             # Save: no question, and the page comes back clean.
             before = len(tab.events)
             tab.click(".save-bar button[type=submit]")
@@ -646,7 +648,7 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
                 ".per_run[0]; f.dispatchEvent(new Event('input', {bubbles: true})); })()"
             )
             words, _, marked = _state(tab)
-            assert words == "1 unsaved change"
+            assert words == "1 unsaved change in Categories"  # one section: named
             assert [m.split("|")[0] for m in marked] == ["#s-categories"]
             # Leaving asks first: the typed work is not lost without a word.
             seen = len(tab.events)
@@ -1189,7 +1191,7 @@ NEW_CATEGORY: dict[str, dict[str, Any]] = {
         "title": "Add Recipes as a category and move 1 file there?",
         "done": "is now in Recipes.",
         "stays": "Recipes is now one of your categories",
-        "restored": "1 file is back in review",
+        "restored": "is back in review.",
         "accept": "Accept: Recipes",
         "group": "Add Gardening and move all 2 files…",
         "refused": "It is the name of the Review folder.",
@@ -1200,7 +1202,7 @@ NEW_CATEGORY: dict[str, dict[str, Any]] = {
         "title": "Adicionar Receitas como categoria e mover 1 arquivo para lá?",
         "done": "agora está em Receitas.",
         "stays": "Receitas agora é uma das suas categorias",
-        "restored": "1 arquivo está de volta na revisão",
+        "restored": "voltou para a revisão.",
         "accept": "Aceitar: Receitas",
         "group": "Adicionar Jardinagem e mover os 2 arquivos…",
         "refused": "É o nome da pasta de revisão.",
@@ -1313,3 +1315,132 @@ def test_add_the_suggested_category_in_a_real_browser(
     finally:
         ui.close()
         shutil.rmtree(profile, ignore_errors=True)
+
+
+# --- round 5 defects ------------------------------------------------------------------
+
+# Each row's file name, its box against the row's first button: [name right, buttons
+# left, whether the name is cut, whether its title holds the whole name].
+DUE_ROWS = """[...document.querySelectorAll('table.due tbody tr')].map(tr => {
+  const name = tr.querySelector('td.file .name');
+  const acts = tr.querySelector('td.buttons .acts').getBoundingClientRect();
+  const box = name.getBoundingClientRect();
+  return [box.right, acts.left, name.scrollWidth > name.clientWidth,
+          name.getAttribute('title') === name.textContent,
+          getComputedStyle(name).textOverflow];
+})"""
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_due_names_never_touch_the_buttons_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path, language: str
+) -> None:
+    """Due on a computer (round 5): a long file name is cut with an ellipsis, its whole
+    name in its title, and its text box ends at least 16 px before the row's buttons, in
+    both languages and at both widths."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"language: {language}\ninputs: [{json.dumps(str(downloads))}]\n"
+        f"output_root: {json.dumps(str(tmp_path / 'Library'))}\n"
+        f"database: {json.dumps(str(tmp_path / 'index.db'))}\n"
+        "provider: {name: fake, model: x}\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(path)
+    soon = (date.today() + timedelta(days=3)).isoformat()
+    late = (date.today() - timedelta(days=2)).isoformat()
+    files = {
+        "a-very-long-electricity-bill-from-the-power-company-november.pdf": answer(
+            "Finance", kind="bill", issuer="Northwind Power and Light Company",
+            amount="287.43", currency="BRL", due_date=late, description="Power",
+        ),
+        "water.pdf": answer(
+            "Finance", kind="bill", issuer="Water Co", amount="96.20", currency="BRL",
+            due_date=soon, description="Water",
+        ),
+    }  # fmt: skip
+    for name in files:
+        put(downloads, name, name.encode())
+    pipeline.run(cfg, FakeProvider(files), simulate=False)
+    ui = Ui(cfg, poll_seconds=0.05, config_path=path)
+    ui.start()
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, tmp_path / "profile") as (tab, _):
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            for width in (1440, 1280, 960):
+                tab.call(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+                )
+                tab.goto(f"{ui.origin}/due")
+                rows = tab.evaluate(DUE_ROWS)
+                assert len(rows) == 2, rows
+                for right, buttons, _cut, titled, overflow in rows:
+                    assert buttons - right >= 16, (width, rows)
+                    assert titled and overflow == "ellipsis", (width, rows)
+                assert rows[0][2], (width, rows)  # the long one is cut, not overlapped
+    finally:
+        ui.close()
+
+
+def test_the_bar_status_cards_and_a_confirmation_in_a_real_browser(
+    loopback_network: None, downloads: Path, cfg: Config, tmp_path: Path
+) -> None:
+    """Round 5: the top bar stays in view on a long page; every Status card has its label
+    and count tops on one line and its link at the bottom; under a confirmation the bar
+    is dimmed and a click on its links lands on the dim, while the phone menu still
+    opens and works."""
+    assert BROWSER is not None
+    unsure = answer("Images", confidence=0.3)
+    names = [f"shot-{i}.png" for i in range(12)]
+    for name in names:
+        put(downloads, name, name.encode())
+    pipeline.run(cfg, FakeProvider(dict.fromkeys(names, unsure)), simulate=False)
+    ui = Ui(cfg, poll_seconds=0.05)
+    ui.start()
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, tmp_path / "profile") as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            tab.wait_for(lambda: tab.evaluate("!document.getElementById('cards').hidden"))
+            heads = tab.evaluate(
+                "[...document.querySelectorAll('.card .card-head')].map(h => ["
+                " h.querySelector('h2').getBoundingClientRect().top,"
+                " h.querySelector('.number').getBoundingClientRect().top,"
+                " getComputedStyle(h.querySelector('.number')).fontSize])"
+            )
+            assert len(heads) == 5
+            assert all(abs(label - number) <= 2 for label, number, _ in heads), heads
+            assert len({size for _, _, size in heads}) == 1, heads  # one count size
+            # the bar stays at the top of a long page
+            tab.goto(f"{ui.origin}/review")
+            tab.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            assert tab.evaluate("window.scrollY") > 200
+            top = "document.querySelector('header.top').getBoundingClientRect().top"
+            assert tab.evaluate(top) == 0
+            # a confirmation: the bar is behind the dialog
+            group = tab.evaluate(
+                "document.querySelector('a.button.primary[href^=\"/review/accept\"]').href"
+            )
+            tab.goto(group)
+            link = (
+                "(() => { const r = document.querySelector('nav.pages a[href=\"/due\"]')"
+                ".getBoundingClientRect(); const e = document.elementFromPoint("
+                "r.left + r.width / 2, r.top + r.height / 2);"
+                " return e.closest('a') === null; })()"
+            )
+            assert tab.evaluate(link)  # the dim takes the click, not the link
+            # on a phone the menu still opens over it, and its links work
+            tab.call("Emulation.setDeviceMetricsOverride", PHONE)
+            tab.goto(group)
+            tab.click("details.menu > summary")
+            tab.wait_for(lambda: tab.evaluate("document.querySelector('details.menu').open"))
+            tab.click("nav.pages-menu a[href='/due']")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/due" and tab.ready())
+    finally:
+        ui.close()

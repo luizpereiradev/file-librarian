@@ -51,6 +51,8 @@
   --success-bg: #e9f6ee;    /* 5.1:1 with --success */
   --badge-bg: #ebe4d6;
   --badge-ink: #4d4840;     /* 7.2:1 on --badge-bg */
+  --amber-bg: #fbe7b0;      /* "unsure": a warm tag, apart from the neutral one */
+  --amber-ink: #5c3d00;     /* 8.1:1 on --amber-bg */
   --pick: #1b1a18;          /* a chosen segment */
   --on-pick: #f6f1e6;
 
@@ -110,6 +112,8 @@
     --success-bg: #12261a;  /* 7.9:1 with --success */
     --badge-bg: #3b3732;    /* a chip stands off a card (#25231f) */
     --badge-ink: #e4ddd0;   /* 9.4:1 on --badge-bg */
+    --amber-bg: #4a3910;
+    --amber-ink: #f5d98c;   /* 8.1:1 on --amber-bg */
     --pick: #f6f1e6;
     --on-pick: #121212;
     --shadow: 0 6px 24px rgb(0 0 0 / 0.5);
@@ -201,6 +205,9 @@ main { max-width: 64rem; margin: 0 auto; padding: var(--s5) 1.25rem 3rem; }
 /* the bar: one row, the same height on every page */
 
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 25;
   display: flex;
   align-items: center;
   gap: var(--s4) 1.5rem;
@@ -338,7 +345,15 @@ nav.pages-menu a[aria-current="page"] { border-left-color: var(--accent); font-w
 .menu-panel .end { padding: var(--s2) var(--s4) var(--s1); border-top: 1px solid var(--line); margin-top: var(--s2); }
 
 /* In the phone menu: "Local only" above End session, in the panel's colours. */
-.menu-panel .local { display: inline-block; margin: var(--s2) var(--s4) 0; border-color: var(--line); color: var(--ink-2); }
+.menu-panel .local { display: block; margin: var(--s2) var(--s4) 0; padding: 0; border: 0; border-radius: 0; color: var(--ink-2); font-size: var(--text-xs); }
+
+details.menu[open] > summary::before {
+  content: "";
+  position: fixed;
+  inset: var(--bar-h) 0 0;
+  background: rgb(0 0 0 / 0.3);
+  cursor: default;
+}
 
 .menu-panel .end button { width: 100%; background: var(--surface); border-color: var(--control); color: var(--ink); }
 
@@ -491,7 +506,7 @@ form.inline { display: inline-flex; margin: 0; }
   line-height: 1;
 }
 
-.banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.banner { display: block; }
 
 .banner.note {
   padding-left: 2.75rem;
@@ -551,7 +566,7 @@ form.inline { display: inline-flex; margin: 0; }
 
 .banner-text strong { font-weight: 650; }
 
-.banner .acts { margin: 0; }
+.banner .acts { margin: var(--s3) 0 0; }
 
 .outcome { margin: 0 0 var(--s5); }
 
@@ -876,49 +891,26 @@ tfoot th, tfoot td { border-bottom: 0; }
   align-items: stretch;
 }
 
-.card { display: flex; flex-direction: column; grid-column: span 2; padding: var(--s4) 1.15rem; }
+.card { display: flex; flex-direction: column; grid-column: span 2; padding: 1.15rem 1.3rem; }
 
-.card.lead-card { grid-column: span 3; padding: 1.15rem 1.3rem; }
+.card.lead-card { grid-column: span 3; }
 
 .card.wide { grid-column: 1 / -1; }
 
-.card h2 { color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; }
+/* One template for every card, at every width: a head row with the label at the left
+   and the count at the right, their tops on one line; what it means under them; the
+   link pinned to the bottom. One count size and one colour. */
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); margin: 0 0 var(--s2); }
 
-.number { margin: 0; color: var(--ink); font-size: 2.25rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.card h2 { margin: 0; color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
 
-.lead-card .number { font-size: 2.25rem; }  /* one size: every count reads the same */
-
-/* One pattern for every card, at every width: the label on the left, the number on
-   the right, what it means under them. */
-.card, .card.lead-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--s3);
-  align-content: start;
-}
-
-.card h2 { grid-column: 1; }
-
-.card .number { grid-column: 2; grid-row: 1; }
-
-.card > :not(h2):not(.number) { grid-column: 1 / -1; }
-
-.card .foot { align-self: end; }
+.number { margin: 0; color: var(--ink); font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 
 #summary { font-size: 1.0625rem; color: var(--ink); }
 
 #summary a { white-space: nowrap; }  /* never "1" at a line's end and "failed" on the next */
 
-.number.zero { color: var(--ink-2); font-weight: 600; }
-
-.number.act { color: var(--link); }
-
-.number.alarm { color: var(--danger); }
-
-/* Information that asks for nothing (left in place, duplicates): quieter than the
-   cards that need you, on the page's own colour, the number smaller and in grey. */
-.card.minor .number { color: var(--ink-2); font-size: 1.5rem; font-weight: 600; }
+.number.zero { color: var(--ink-2); }  /* nothing there: the same size, quieter */
 
 #set-schedule::before { content: "·"; display: inline-block; margin: 0 0.45rem 0 0.1rem; color: var(--ink-2); text-decoration: none; }
 
@@ -1073,12 +1065,11 @@ form.move:has(select option:checked:not([value=""])) .when-renaming { display: n
 
 @media (max-width: 640px) {
   form.move button { width: 100%; }
-  /* the picture beside the name and facts only; the buttons and the form keep the card's width */
-  .review-files .hit { display: flow-root; min-height: 0; padding: var(--s3); }
+  /* the picture at the left, and one text column beside it: name, facts, description
+     and buttons, as on a computer */
+  .review-files .hit { min-height: calc(56px + 2 * var(--s3)); padding: var(--s3) var(--s3) var(--s3) calc(2 * var(--s3) + 56px); }
   .review-files .thumb, .review-files .thumb img::before { background-size: 22px; background-position: center 30%; }
-  .review-files .thumb { position: relative; top: auto; left: auto; float: left; width: 56px; height: 56px; margin: 0 var(--s3) var(--s2) 0; }
-  .review-files .hit > .meta, .review-files .hit > .desc { display: flow-root; }
-  .review-files .file-acts, .review-files .hit > .note { clear: left; }
+  .review-files .thumb { top: var(--s3); left: var(--s3); width: 56px; height: 56px; }
   .review-files .thumb .ext { margin-bottom: 0.3rem; font-size: 0.625rem; }
   /* Accept and More side by side; the menu's buttons whole, each on the panel's width */
   .file-acts > .accept { flex: 1 1 auto; }
@@ -1093,9 +1084,9 @@ form.move:has(select option:checked:not([value=""])) .when-renaming { display: n
 }
 
 /* A group's heading and its count: the count never drops to a line of its own. */
-.group-head h2 { display: flex; align-items: baseline; gap: var(--s2); }
+.group-head h2 { display: block; }
 
-.group-head h2 .badge { flex: none; margin-left: 0; }
+.group-head h2 .badge { margin-left: 0.15em; white-space: nowrap; }
 
 /* the confirmations: what will happen, the button, Cancel */
 .confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s3); margin: var(--s4) 0 0; }
@@ -1242,11 +1233,11 @@ table.due { width: 100%; }
 table.due .date, table.due time { white-space: nowrap; }
 
 @media (min-width: 901px) {
-  table.due { table-layout: fixed; }
-  table.due th:nth-child(1) { width: 8.5rem; }
-  table.due th:nth-child(2) { width: 8.5rem; }
-  table.due th:nth-child(3) { width: 12rem; }
-  table.due th:nth-child(5) { width: 15rem; }
+  table.due th:nth-child(1) { width: 7.5rem; }
+  table.due th:nth-child(2) { width: 7.5rem; }
+  table.due th:nth-child(3) { width: 14rem; }
+  table.due td.file { max-width: 0; }  /* takes what the others leave; its name is cut */
+  table.due td.buttons { padding-left: var(--s4); }
 }
 
 /* a name on one line, cut with an ellipsis; the whole name is in its title */
@@ -1401,7 +1392,7 @@ nav.toc a[aria-current="location"] {
 /* On a phone: one row of chips that scrolls, on a solid strip with a line under it; the
    row fades at its right edge, so a chip cut there reads as "more this way". */
 @media (max-width: 959px) {
-  nav.toc { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav.toc { position: sticky; top: var(--bar-h); z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); }
   nav.toc ol { flex-wrap: nowrap; gap: var(--s2); padding: 0 var(--s4); margin: 0 calc(-1 * var(--s4)); overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent); }
   nav.toc ol::after { content: ""; flex: none; width: 2rem; }  /* the last chip clears the fade */
   nav.toc a { display: inline-flex; padding: 0.35rem 0.8rem; border: 1px solid var(--control); border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
@@ -1409,7 +1400,7 @@ nav.toc a[aria-current="location"] {
 
 @media (min-width: 960px) {
   .settings-layout { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); gap: var(--s5); align-items: start; }
-  nav.toc { position: sticky; top: var(--s4); margin: 0; }
+  nav.toc { position: sticky; top: calc(var(--bar-h) + var(--s4)); margin: 0; }
   nav.toc ol { flex-direction: column; gap: 0; }
   nav.toc a { padding: 0.35rem var(--s3); border-left: 2px solid var(--line); }
   nav.toc a:hover { border-left-color: var(--accent-line); }
@@ -1470,23 +1461,25 @@ section.settings .facts { margin: var(--s4) 0; }
 /* Settings: one Save for the page, in a bar that stays at the bottom of the window
    while the form is in view (sticky: in the flow, so at the end it covers nothing),
    and a field brought into view by Tab or Enter is never left under it. */
-html { scroll-padding-bottom: 6rem; }
+html { scroll-padding-top: var(--bar-h); scroll-padding-bottom: 6rem; }
 
 .save-bar {
-  position: sticky;
+  position: fixed;
+  right: 0;
   bottom: 0;
+  left: 0;
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s2) var(--s4);
-  margin: var(--s4) 0 var(--s5);
-  padding: var(--s3) var(--s4);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+  margin: 0;
+  /* the page's column: 64rem wide, centred, with its gutter */
+  padding: var(--s3) max(1.25rem, calc((100% - 64rem) / 2 + 1.25rem));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 18px rgb(0 0 0 / 0.1);
 }
 
 .save-bar .meta { margin: 0; flex: 1 1 16rem; }
@@ -1496,7 +1489,7 @@ html { scroll-padding-bottom: 6rem; }
 .save-bar .acts { margin: 0 0 0 auto; }
 
 /* the page ends clear of the bar */
-main:has(.save-bar) { padding-bottom: calc(4.5rem + 16px); }
+main:has(.save-bar) { padding-bottom: calc(5rem + 24px); }
 
 /* With settings.js: while nothing has changed, the bar is slim and muted (Save stays
    the primary); it grows when something has. Without the script it is a normal bar. */
@@ -1508,7 +1501,7 @@ main:has(.save-bar) { padding-bottom: calc(4.5rem + 16px); }
   .save-bar, .save-bar.is-clean { transition: none; }
 }
 
-.save-bar.is-dirty { border-color: var(--accent-line); }
+.save-bar.is-dirty { border-top-color: var(--accent-line); }
 
 .save-bar.is-dirty .meta { color: var(--ink); font-weight: 600; }
 
@@ -1528,7 +1521,7 @@ main:has(.save-bar) { padding-bottom: calc(4.5rem + 16px); }
 /* On a phone: the words on one line above (they are the live region: always there),
    Discard and Save side by side across the bar's width. */
 @media (max-width: 480px) {
-  .save-bar { flex-wrap: nowrap; margin-bottom: var(--s3); padding: 0.4rem var(--s2) 0.4rem var(--s3); gap: var(--s2); border-radius: var(--r); }
+  .save-bar { flex-wrap: nowrap; padding: 0.5rem var(--s4); gap: var(--s2); }
   .save-bar .meta { flex: 1 1 auto; min-width: 0; font-size: var(--text-xs); line-height: 1.25; }
   .save-bar .acts { flex: none; flex-wrap: nowrap; gap: var(--s1); }
   .save-bar .acts > * { min-height: var(--control-h-sm); padding: 0.2rem 0.6rem; }
@@ -1536,8 +1529,12 @@ main:has(.save-bar) { padding-bottom: calc(4.5rem + 16px); }
 
 /* The daily run's time looks inactive while no daily run uses it (Off, or only as
    files arrive): CSS reads the choice, no script. It stays a field: still sent. */
+input[name="time"] { color: var(--ink); }
+
 #s-schedule:has(input[name="mode"][value="off"]:checked, input[name="mode"][value="watch"]:checked) input[name="time"] {
-  opacity: 0.55;  /* only the field: its label and the line under it stay readable */
+  border-style: dashed;  /* only the field: its label and the line under it stay readable */
+  background: var(--sunken);
+  color: var(--ink-2);
 }
 
 .time-help { margin: calc(-1 * var(--s2)) 0 0; }
@@ -1560,7 +1557,7 @@ dl.commands dd { margin: 0; color: var(--ink-2); }
 
 /* Due's two toggles share one row on a phone */
 @media (max-width: 480px) {
-  .filters-row a.toggle { padding: 0.25rem 0.65rem; font-size: var(--text-sm); }
+  .filters-row a.toggle { padding: 0.25rem 0; font-size: var(--text-sm); }
 }
 
 /* a ticked filter */
@@ -1622,7 +1619,7 @@ body:has(.layer) { overflow: hidden; }  /* the page underneath does not scroll *
 /* how sure flib was, as a small tag; the group's shared facts */
 .badge.sure { margin-left: var(--s1); background: var(--badge-bg); color: var(--badge-ink); font-weight: 600; }
 
-.badge.sure.unsure { background: var(--accent-tint); color: var(--ink); }
+.badge.sure.unsure { background: var(--amber-bg); color: var(--amber-ink); }
 
 .meta.shared { margin: 0 0 var(--s2); }
 
@@ -1639,3 +1636,18 @@ body:has(.layer) { overflow: hidden; }  /* the page underneath does not scroll *
   .meta .badge.sure { display: inline-block; margin: var(--s1) 0 0; }
   .meta .when { display: block; }  /* where from and how long; how sure on its own line */
 }
+
+/* Under a confirmation the bar is dimmed like the page: it looks behind the dialog. */
+body:has(.layer) .top::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgb(0 0 0 / 0.6);
+}
+
+/* The phone menu's button sits above that dim, dimmed itself while closed: it still
+   opens the menu, which opens over the dim and the dialog. */
+body:has(.layer) details.menu { z-index: 2; }
+
+body:has(.layer) details.menu:not([open]) > summary { opacity: 0.45; }

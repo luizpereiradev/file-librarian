@@ -658,6 +658,18 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
     items += [
         Item(path.name, t("undo.warning", why=_undo_reason(w))) for path, w in report.warnings
     ]
+    if report.restored and not report.skipped and not report.warnings:
+        # all went back: the sentence names them ("a.jpg and 3 more are back in
+        # review."); the files are right below on the page, nothing to fold
+        where, name = back_to([src for _, src in report.restored], config)
+        if where != "many":
+            more = len(report.restored) - 1
+            first = report.restored[-1][1].name  # the first one moved
+            if where == "review":
+                said = t("undo.named_review", more=more)
+            else:
+                said = t("undo.named_folder", more=more, folder=name)
+            return Outcome(said, name=first)
     if report.restored or report.skipped or not report.reverted:
         count = len(report.restored)
         where, name = back_to([src for _, src in report.restored], config)

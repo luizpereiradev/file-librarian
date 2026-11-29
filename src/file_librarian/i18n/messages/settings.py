@@ -529,6 +529,10 @@ EN: dict[str, Entry] = {
     "settings.list.sentences": "{first} {rest}",
     "settings.unsaved": Plural(one="{count} unsaved change", other="{count} unsaved changes"),
     "settings.unsaved_many": "{count} unsaved changes",
+    "settings.unsaved_in": Plural(
+        one="{count} unsaved change in {section}", other="{count} unsaved changes in {section}"
+    ),
+    "settings.unsaved_many_in": "{count} unsaved changes in {section}",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -1082,4 +1086,10 @@ PT_BR: dict[str, Entry] = {
         other="{count} alterações não salvas",
     ),
     "settings.unsaved_many": "{count} alterações não salvas",
+    "settings.unsaved_in": Plural(
+        zero="Nenhuma alteração não salva em {section}",
+        one="{count} alteração não salva em {section}",
+        other="{count} alterações não salvas em {section}",
+    ),
+    "settings.unsaved_many_in": "{count} alterações não salvas em {section}",
 }

@@ -399,9 +399,9 @@ def banner(
     """The one message component of every page, in three variants: ``success`` (green,
     a check mark: what an action did), ``error`` (red, an exclamation mark: refused or
     failed), ``note`` (neutral, an "i": something to know). What happened is in bold
-    (the first clause of a result, the first sentence of anything else); its buttons
-    (Undo) are inside it, at its right. ``more``: an optional second line inside it (a
-    note, a folded list of the files)."""
+    (the first clause of a result, the first sentence of anything else). One structure
+    for all: the icon, that title, ``more`` (an optional sub-line: a note, a folded list
+    of the files), then its buttons (Undo) in a row of their own under them."""
     kind = kind or ("error" if error else "success")
     if kind not in BANNERS:
         raise ValueError(f"no banner {kind!r}")
@@ -411,9 +411,9 @@ def banner(
             "div",
             el("p", first_clause(text, ",:;." if kind == "success" else "."), class_="banner-text"),
             el("div", more, class_="banner-more") if more else None,
+            el("div", actions, class_="acts") if actions else None,
             class_="banner-body",
         ),
-        el("div", actions, class_="acts") if actions else None,
         class_=f"banner {kind}",
         role="status",
     )
