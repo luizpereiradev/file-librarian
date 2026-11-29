@@ -273,6 +273,15 @@ def test_password_lines_in_any_language_are_withheld(downloads: Path, line: str)
         "password (str): the password to use",
         "Your password: strong-and-unique.",
         "passwords = 12",  # three digits too few and no secret shape: a count
+        "Password expires: 2026-12-01",  # about a password, not one (review of #183)
+        "Password expiry date: 12/2026",
+        "Password changed on: 20261129",
+        "Password length: 12345678",
+        "Senha expira em: 2026-12-01",
+        "Validade da senha: 2026-12",
+        "senha alterada em: 01/12/2026",
+        "Password: 2026-12-01",
+        "{radio:!0,checkbox:!0,file:!0,password:!0,image:!0}",  # minified code
     ],
 )
 def test_ordinary_password_prose_and_code_are_not_secrets(line: str) -> None:

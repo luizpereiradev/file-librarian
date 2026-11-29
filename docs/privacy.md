@@ -152,7 +152,9 @@ Two kinds of files are treated differently, with every provider:
   for a password count anywhere on a line, after a list marker or another
   field (`User: maria  Password: …`), with up to three words before the `:`;
   `pass` and `PIN` only at the start of a line, since a boarding pass is not a
-  password, and never `PWD=`, the shell's current folder.
+  password, and never `PWD=`, the shell's current folder. A line about a
+  password rather than one (`Password expires: 2026-12-01`, `Password length:
+  12`, `Senha alterada em: …`) and a date after the `:` do not count.
   OAuth client files as the
   cloud consoles name them (`client_secret_<id>.json`), `token.json`,
   `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as

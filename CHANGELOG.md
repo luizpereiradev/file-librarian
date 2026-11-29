@@ -1205,7 +1205,9 @@ All notable changes to this project are documented here. The format follows
   that.
 - English password lines are caught like the other languages: `Gmail
   password: …`, `- password: …`, `User: maria  Password: …`, and four to eight
-  digits after any password word (`senha do cartão: 4821`).
+  digits after any password word (`senha do cartão: 4821`). A line about a
+  password (`Password expires: 2026-12-01`, `Password length: …`, `Senha
+  alterada em: …`) or a date after the separator does not count.
 - An identifier that is a whole part of a download path (`/529.982.247-25/`,
   `/078-05-1120/`, a CNPJ across two parts) or an e-mail encoded twice
   (`%2540`) is replaced before the address is sent or stored. Stored

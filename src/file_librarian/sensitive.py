@@ -129,6 +129,21 @@ _PASSWORD_WORDS = (
     r"|senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"
     r"|mots?[ \t]+de[ \t]+passe"
 )
+# Words that make "password …:" a line about a password, not the password itself:
+# "Password expires: 2026-12-01", "Password length: 12", "Senha alterada em: …".
+_QUALIFIERS = (
+    r"expires?|expired|expiry|expiration|expiring|changed|change|updated|update|last"
+    r"|length|policy|policies|reset|hint|hints|strength|requirements?|rules?|age|history"
+    r"|expira|expirou|expirada|expira(?:ç|c)(?:ã|a)o|validade|vence|vencimento"
+    r"|alterada|alterado|altera(?:ç|c)(?:ã|a)o|atualizada|atualizado|tamanho"
+    r"|pol(?:í|i)tica|dica|redefini(?:ç|c)(?:ã|a)o|for(?:ç|c)a|requisitos|regras"
+    r"|caduca|longitud|cambiada|longueur|politique|ablauf|l(?:ä|ae)nge|richtlinie|ge(?:ä|ae)ndert"
+)
+# A value shaped like a date: "2026-12-01", "12/2026", "01.12.26", "20261129".
+_DATE_VALUE = (
+    r"(?!\d{1,4}[-/.]\d{1,2}(?:[-/.]\d{1,4})?(?![\w.,/-]))"
+    r"(?!(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d))"
+)
 # "pwd", "pass" and "pin" as a key: alone, after a prefix (db_pass, user.pwd) or in the
 # compounds that mean a secret (passcode, pass_phrase, pin_code), never pass_rate,
 # pin_count or pass_loop. PWD and OLDPWD, the shell's current folder, never count.
@@ -143,6 +158,7 @@ _SHORT_KEYS = (
 _SECRET_VALUE = (
     r"(?![/~$(.])(?!(?:self|cls|os|sys)\.)(?![\w.]+[(\[])(?!\*+(?:['\"\s,;]|$))"  # noqa: S105
     r"(?![a-z][a-z0-9+.-]*://)"  # a link, not a secret
+    r"(?!!+[01][,;})\]])"  # minified code's true and false ("password:!0,"), not a secret
     r"(?=[^\s'\"#]*(?:\d|[!@#$%^&*+=~?]))"
     r"[^\s'\"#]{6,64}(?<![.,;:!?…])(?=['\"]?(?:\s|$|[,;}\]#]))"
 )
@@ -169,7 +185,8 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "password or secret assignment",
         re.compile(
             r"(?im)^\s*(?:export\s+)?[\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token"
-            r"|private[_-]?key|client[_-]?secret)[\w.-]*\s*[:=]\s*['\"]?[^\s'\"#]{8,}"
+            r"|private[_-]?key|client[_-]?secret)[\w.-]*\s*[:=]\s*['\"]?"
+            + _DATE_VALUE + r"[^\s'\"#]{8,}"
         ),
     ),
     (
@@ -181,8 +198,9 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "password or secret assignment",
         re.compile(
             r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])"
-            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*['\"]?"
-            r"(?:" + _SECRET_VALUE + r"|\d{4,8}(?![\w.,/-]))"
+            r"(?:[ \t]+(?!(?:" + _QUALIFIERS + r")(?![\w-]))[^\W\d_][\w-]*){0,3}"
+            r"[ \t]*[:=][ \t]*['\"]?" + _DATE_VALUE
+            + r"(?:" + _SECRET_VALUE + r"|\d{4,8}(?![\w.,/-]))"
         ),
     ),
     (
