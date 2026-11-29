@@ -19,14 +19,14 @@ EN: dict[str, Entry] = {
         one="The oldest has waited {count} day.", other="The oldest has waited {count} days."
     ),
     "js.failed_retried": Plural(
-        one="{count} file: {error}. Tried again on the next run.",
-        other="{count} files: {error}. Tried again on the next run.",
+        one="{count} file: {error}. flib will try again on the next run.",
+        other="{count} files: {error}. flib will try again on the next run.",
     ),
     "js.failed_given_up": Plural(
         one="{count} file: {error}. Not tried again.",
         other="{count} files: {error}. Not tried again.",
     ),
-    "js.due_note": "{overdue} overdue, {upcoming} in the next {days}.",
+    "js.due_note": "{upcoming} in the next {days}.",
     "js.days": Plural(one="{count} day", other="{count} days"),
     "js.due_after_run": "After the first run.",
     "js.sensitive_note": Plural(
@@ -69,6 +69,8 @@ EN: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, suggested {suggested}",
     "js.nothing_failed": "Nothing failed.",
+    "js.fresh": "Nothing filed yet.",
+    "js.overdue_badge": Plural(one="{count} overdue", other="{count} overdue"),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -87,15 +89,15 @@ PT_BR: dict[str, Entry] = {
     ),
     "js.failed_retried": Plural(
         zero="Nenhum arquivo com falha.",
-        one="{count} arquivo: {error}. Nova tentativa na próxima execução.",
-        other="{count} arquivos: {error}. Nova tentativa na próxima execução.",
+        one=("{count} arquivo: {error}. O flib vai tentar de novo na próxima execução."),
+        other=("{count} arquivos: {error}. O flib vai tentar de novo na próxima execução."),
     ),
     "js.failed_given_up": Plural(
         zero="Nenhum arquivo com falha.",
         one="{count} arquivo: {error}. Sem nova tentativa.",
         other="{count} arquivos: {error}. Sem nova tentativa.",
     ),
-    "js.due_note": "Vencidos: {overdue}; a vencer nos próximos {days}: {upcoming}.",
+    "js.due_note": "A vencer nos próximos {days}: {upcoming}.",
     "js.days": Plural(zero="nenhum dia", one="{count} dia", other="{count} dias"),
     "js.due_after_run": "Depois da primeira execução.",
     "js.sensitive_note": Plural(
@@ -128,9 +130,9 @@ PT_BR: dict[str, Entry] = {
         other="{count} arquivos com dúvida",
     ),
     "js.reason.unknown_category": Plural(
-        zero="nenhum arquivo com uma categoria que não existe",
-        one="{count} arquivo com uma categoria que não existe",
-        other="{count} arquivos com uma categoria que não existe",
+        zero="nenhum arquivo com uma categoria não configurada",
+        one="{count} arquivo com uma categoria não configurada",
+        other="{count} arquivos com uma categoria não configurada",
     ),
     "js.reason.category_removed": Plural(
         zero="nenhum arquivo cuja categoria foi removida",
@@ -149,6 +151,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, sugestão: {suggested}",
     "js.nothing_failed": "Nenhuma falha.",
+    "js.fresh": "Nada organizado ainda.",
+    "js.overdue_badge": Plural(
+        zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"
+    ),
 }
 
 SCRIPT_IDS: tuple[str, ...] = (

@@ -27,7 +27,7 @@
   // Money and dates as every page shows them: US$ 0.0123, 25 Nov 2026, 22:48 (pt-BR:
   // US$ 0,0123, 25/11/2026 22:48).
   function usd(value, places) {
-    return "US$ " + value.toFixed(places).replace(".", FORMATS.decimal);
+    return (FORMATS.usd || "US$") + " " + value.toFixed(places).replace(".", FORMATS.decimal);
   }
 
   function money(value) {
@@ -111,13 +111,15 @@
     const fresh = !data.database_exists;
     $("empty").hidden = !fresh;
     $("cards").hidden = fresh;
-    $("summary").hidden = fresh;
-    if (fresh) return;
+    if (fresh) {
+      $("summary").textContent = tr("js.fresh");
+      return;
+    }
 
     const waiting = data.review.total + data.failed.total;
     $("summary").textContent = waiting ? tr("js.waiting", { count: waiting }) : tr("js.nothing_waits");
 
-    count($("review-total"), data.review.total, "act");
+    count($("review-total"), data.review.total); // in ink: red is for overdue and failed
     const oldest = data.review.oldest_days;
     $("review-note").textContent =
       oldest === null ? tr("js.nothing_to_review") : oldest === 0 ? tr("js.oldest_today") :
@@ -133,7 +135,9 @@
 
     if (data.due) {
       const due = data.due.upcoming + data.due.overdue;
-      count($("due-total"), due, data.due.overdue ? "alarm" : "act");
+      count($("due-total"), due); // in ink; what is overdue gets a red badge of its own
+      $("due-overdue").textContent = tr("js.overdue_badge", { count: data.due.overdue });
+      $("due-overdue").hidden = data.due.overdue === 0;
       $("due-note").textContent = tr("js.due_note", {
         overdue: data.due.overdue,
         upcoming: data.due.upcoming,

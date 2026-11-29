@@ -84,7 +84,7 @@ def test_money_in_both_languages() -> None:
     assert formats.amount(1234, "USD", PT) == "US$ 12,34"
     assert formats.amount(123456, "EUR", PT) == "EUR 1.234,56"
     assert formats.amount(123456, "BRL", "en") == "BRL 1,234.56"  # as flib prints it
-    assert views.money(0.0123) == "US$ 0.0123"
+    assert views.money(0.0123) == "USD 0.0123"  # one notation with "USD 48.00" (#126)
     with i18n.using(PT):
         assert views.money(0.0123) == "US$ 0,0123"
         assert views.money(0) == "sem custo" and views.money(None) == "custo não registrado"
@@ -147,7 +147,7 @@ def test_the_undo_confirmation_in_portuguese(downloads: Path, cfg: Config) -> No
     run_id = fill(downloads, cfg, BILLS)
     with i18n.using(PT):
         text = page(review.undo_page(cfg, "tok", f"run={run_id}", None, gone=False))
-    assert "<h1>Desfazer</h1>" in text
+    assert "<h1>Desfazer esta execução?</h1>" in text  # the files went to two folders
     assert "Desfazer esta execução devolve 3 arquivos para onde eles estavam" in text
     assert "Desfazer esta execução</button>" in text and "Cancelar" in text
     assert f" · nº {run_id}</p>" in text  # the run by what and when, its number aside
