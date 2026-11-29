@@ -88,17 +88,34 @@ def undo_run(
     report = UndoReport()
     for op in reversed(ops):
         _undo_one(store, op, report, config)
-    for change in reversed(changes):
-        _revert(store, change, report)
+    _revert(store, list(reversed(changes)), report)
     return report
 
 
-def _revert(store: Store, change: IndexChange, report: UndoReport) -> None:
-    """Undo one index change (a renamed category), and for a Finder tag, the file's tag."""
-    with store.transaction():
-        reverted = store.revert_index_change(change)
-    if not reverted:
-        return  # changed again since (a later fix, say): that change stands
+REVERT_BATCH = 500
+"""Index changes put back per transaction. One commit per change made undoing a
+reprocess of a large library (several changes per file) wait on the disk for minutes."""
+
+
+def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> None:
+    """Undo index changes (a renamed category, a new description), in this order, and
+    for a Finder tag, the file's tag.
+
+    Each change is put back only if the value is still the one the run set, and is
+    marked undone in the same transaction, so a crash leaves every change of a batch
+    reverted or none: undo again reverts the rest. A Finder tag is changed only once
+    its batch is committed.
+    """
+    for start in range(0, len(changes), REVERT_BATCH):
+        batch = changes[start : start + REVERT_BATCH]
+        with store.transaction():
+            # Not put back when it changed again since (a later fix, say): that stands.
+            reverted = [change for change in batch if store.revert_index_change(change)]
+        for change in reverted:
+            _retag(store, change, report)
+
+
+def _retag(store: Store, change: IndexChange, report: UndoReport) -> None:
     report.reverted += 1
     if change.target != "operations.finder_tag":
         return
@@ -153,9 +170,12 @@ def undo_file(
     if report.restored:
         # What the same run changed in the index about this file goes back with it
         # (its renamed corrections, its new description), and nothing else of the run.
-        for change in reversed(store.index_changes(op.run_id)):
-            if store.index_change_file(change) == row.id:
-                _revert(store, change, report)
+        mine = [
+            change
+            for change in reversed(store.index_changes(op.run_id))
+            if store.index_change_file(change) == row.id
+        ]
+        _revert(store, mine, report)
     return report
 
 

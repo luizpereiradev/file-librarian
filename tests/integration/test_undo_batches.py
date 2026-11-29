@@ -1,0 +1,209 @@
+"""Undo puts a run's index changes back in batches, and a crash mid-way loses nothing.
+
+Undoing a ``flib reprocess`` of a large library reverts several index changes per
+file; one transaction each made it wait on the disk for minutes. They are grouped
+now (``undo.REVERT_BATCH``), each still conditional on its current value, and a
+crash leaves every change of a batch reverted or none of them: undo again finishes.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from file_librarian import fsops, undo
+from file_librarian import reprocess as rp
+from file_librarian.config import Config
+from file_librarian.db.store import IndexChange, Store
+from file_librarian.executor import recover
+from file_librarian.providers.fake import FakeProvider
+from file_librarian.undo import undo_file, undo_run
+from tests._helpers import Crash, answer, fake_config, library, organize
+
+pytestmark = pytest.mark.integration
+
+FILES = 24
+BATCH = 7
+SNAPSHOT = (
+    "SELECT id, status, category, current_path, description, tags, confidence, "
+    "processed_at, issuer FROM files ORDER BY id"
+)
+
+
+def _state(cfg: Config) -> list[tuple[Any, ...]]:
+    with Store.open(cfg.database) as store:
+        return [tuple(r) for r in store.conn.execute(SNAPSHOT)]
+
+
+def _reprocessed(downloads: Path) -> tuple[Config, int, list[tuple[Any, ...]]]:
+    """A library of FILES files, then a reprocess that gives each a new description,
+    confidence and issuer (index changes) and moves one to another category."""
+    cfg = fake_config(downloads, categories=[{"name": "Finance"}, {"name": "Other"}])
+    organize(
+        downloads, cfg, {f"f{n:02d}.txt": (f"bill {n}".encode(), "Finance") for n in range(FILES)}
+    )
+    before = _state(cfg)
+    new = {
+        f"f{n:02d}.txt": answer(
+            "Other" if n == 0 else "Finance",
+            confidence=0.8,
+            description=f"fresh {n}",
+            issuer=f"Issuer {n}",
+        )
+        for n in range(FILES)
+    }
+    with Store.open(cfg.database) as store:
+        store.conn.execute("DELETE FROM classification_cache")
+        selection = rp.select(cfg, store)
+        planned = rp.plan_reprocess(selection.targets, FakeProvider(new), cfg, store)
+        applied = rp.apply(planned, cfg, store, provider="fake", model="x")
+    run_id = applied.report.run_id
+    assert applied.report.moved == 1 and run_id is not None
+    return cfg, run_id, before
+
+
+def _changes(cfg: Config, run_id: int) -> list[tuple[str, int]]:
+    with Store.open(cfg.database) as store:
+        rows = store.conn.execute(
+            "SELECT status, id FROM index_changes WHERE run_id = ? ORDER BY id", (run_id,)
+        )
+        return [(str(r[0]), int(r[1])) for r in rows]
+
+
+def test_index_changes_are_put_back_a_batch_per_transaction(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, run_id, before = _reprocessed(downloads)
+    changes = len(_changes(cfg, run_id))
+    assert changes > 3 * FILES  # several per file
+    monkeypatch.setattr(undo, "REVERT_BATCH", BATCH)
+    commits = 0
+    real = Store.transaction
+
+    def counted(self: Store) -> AbstractContextManager[None]:
+        nonlocal commits
+        commits += 1
+        return real(self)
+
+    monkeypatch.setattr(Store, "transaction", counted)
+    with Store.open(cfg.database) as store:
+        report = undo_run(store, run_id, config=cfg)
+    assert report.reverted == changes and len(report.restored) == 1
+    batches = -(-changes // BATCH)
+    # One transaction per batch of changes, plus the few the single move back takes.
+    assert commits <= batches + 3, (commits, batches)
+    assert _state(cfg) == before
+    assert {status for status, _ in _changes(cfg, run_id)} == {"undone"}
+
+
+@pytest.mark.parametrize("crash_at", [1, BATCH, BATCH + 1, 3 * BATCH + 2, -1])
+def test_a_crash_while_putting_changes_back_is_finished_by_undo_again(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch, crash_at: int
+) -> None:
+    """Cut off at the first change, at a batch's last or next one, mid-batch, or at the
+    very last: every batch is all reverted or not at all, never a value put back with
+    its change still marked done (or the reverse), and ``flib undo`` again finishes it."""
+    cfg, run_id, before = _reprocessed(downloads)
+    total = len(_changes(cfg, run_id))
+    at = total if crash_at == -1 else crash_at
+    monkeypatch.setattr(undo, "REVERT_BATCH", BATCH)
+    calls = 0
+    real = Store.revert_index_change
+
+    def cut(self: Store, change: IndexChange) -> bool:
+        nonlocal calls
+        calls += 1
+        if calls == at:
+            raise Crash
+        return real(self, change)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "revert_index_change", cut)
+        with Store.open(cfg.database) as store, pytest.raises(Crash):
+            undo_run(store, run_id, config=cfg)
+
+    statuses = _changes(cfg, run_id)
+    undone = sum(1 for status, _ in statuses if status == "undone")
+    assert undone == (at - 1) // BATCH * BATCH  # whole batches only
+    _check_consistent(cfg, run_id)
+
+    with Store.open(cfg.database) as store:
+        assert recover(store, cfg) == 0  # nothing of the journal was left half done
+        report = undo_run(store, config=cfg)  # plain `flib undo` picks it up again
+    assert report.reverted == total - undone
+    assert report.restored == []  # the move went back before the crash
+    assert _state(cfg) == before
+    assert {status for status, _ in _changes(cfg, run_id)} == {"undone"}
+    with Store.open(cfg.database) as store, pytest.raises(undo.NothingToUndoError):
+        undo_run(store, run_id, config=cfg)
+
+
+def test_a_crash_between_moves_back_leaves_each_file_done_or_not(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The moves back are still journaled one file at a time: cut off after one, the
+    next undo restores the rest and the index changes."""
+    cfg = fake_config(downloads, categories=[{"name": "Finance"}, {"name": "Other"}])
+    organize(downloads, cfg, {f"g{n}.txt": (f"g {n}".encode(), "Finance") for n in range(5)})
+    lib = library(downloads)
+    calls = 0
+    real = fsops.move_no_replace
+
+    def cut(src: Path, dst: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise Crash
+        real(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("file_librarian.undo.move_no_replace", cut)
+        with Store.open(cfg.database) as store, pytest.raises(Crash):
+            undo_run(store, config=cfg)
+    with sqlite3.connect(cfg.database) as conn:
+        done = conn.execute("SELECT COUNT(*) FROM operations WHERE status = 'done'").fetchone()
+    assert done[0] == 3  # two moved back and recorded; the third never left
+    with Store.open(cfg.database) as store:
+        assert recover(store, cfg) == 0
+        report = undo_run(store, config=cfg)
+    assert len(report.restored) == 3 and report.skipped == []
+    assert sorted(p.name for p in downloads.iterdir() if p.is_file()) == [
+        f"g{n}.txt" for n in range(5)
+    ]
+    assert not list((lib / "Finance").iterdir())
+
+
+def _check_consistent(cfg: Config, run_id: int) -> None:
+    """A change marked undone has its old value back; one still done, its new value."""
+    with Store.open(cfg.database) as store:
+        for status in ("done", "undone"):
+            rows = store.conn.execute(
+                "SELECT target, row_id, old_value, new_value FROM index_changes "
+                "WHERE run_id = ? AND status = ? AND target LIKE 'files.%'",
+                (run_id, status),
+            ).fetchall()
+            for target, row_id, old, new in rows:
+                column = target.split(".", 1)[1]
+                value = store.conn.execute(
+                    f"SELECT {column} FROM files WHERE id = ?",  # noqa: S608 - fixed names
+                    (row_id,),
+                ).fetchone()[0]
+                text = None if value is None else str(value)
+                assert text == (new if status == "done" else old), (status, target, row_id)
+
+
+def test_undo_file_reverts_only_its_own_changes(downloads: Path) -> None:
+    cfg, _, before = _reprocessed(downloads)
+    with Store.open(cfg.database) as store:
+        moved = next(r for r in store.all_files() if r.category == "Other")
+        report = undo_file(store, moved.current_path, config=cfg)
+    assert len(report.restored) == 1 and report.reverted >= 3
+    after = {row[0]: row for row in _state(cfg)}
+    first = {row[0]: row for row in before}
+    assert after[moved.id] == first[moved.id]
+    others = [i for i in first if i != moved.id]
+    assert all(after[i] != first[i] for i in others)  # still reprocessed
