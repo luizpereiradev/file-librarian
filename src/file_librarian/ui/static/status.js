@@ -180,6 +180,9 @@
     if (!s.installed) {
       $("next-run").textContent = tr("js.not_scheduled");
       fix = true;
+    } else if (s.program_current === false) {
+      $("next-run").textContent = tr("js.cannot_run");
+      fix = true;
     } else if (s.mode === "watch") {
       $("next-run").textContent = s.loaded ? tr("js.watching") : tr("js.watch_not_loaded");
       fix = !s.loaded;

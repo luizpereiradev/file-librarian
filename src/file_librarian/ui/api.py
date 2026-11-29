@@ -65,6 +65,7 @@ def status(config: Config, *, now: datetime | None = None) -> dict[str, Any]:
             "loaded": schedule.loaded,
             "mode": schedule.mode,
             "next_run": None if schedule.at is None else schedule.at.isoformat(),
+            "program_current": schedule.program_current,
         },
         "today": {
             "automatic_cost_usd": state.automatic_cost_today,

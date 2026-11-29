@@ -54,7 +54,11 @@ flib simulate             # shows what it would do, without moving anything
 ```
 
 `flib simulate` is the safe first step: it prints where each file would go,
-and nothing moves. `flib init` asks before it schedules anything.
+and nothing moves. It does classify for real, though: each new file's name,
+metadata and text excerpt go to the provider you configured, and it costs
+what a run's classification costs (nothing with Ollama or the offline
+provider; a later run reuses those answers). `flib init` asks before it
+schedules anything.
 
 The Homebrew install is the `flib` command in its own environment, on
 Homebrew's Python, with:
@@ -62,13 +66,19 @@ Homebrew's Python, with:
 - the version the [tap's formula](https://github.com/luizpereiradev/homebrew-tap)
   points to: `brew info flib` says which, and its caveats say when it is a
   pre-release;
-- exactly the dependency versions in that release's `uv.lock`, each file
-  checked against the hash in the lock, as `./scripts/install.sh` does (so
-  they also went through the [7-day quarantine](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
-  They change only when the formula moves to a new release, not when the
-  repository's lock changes. `brew install` downloads them from PyPI, so it
-  needs the network;
+- exactly the dependency versions in that release's `uv.lock`, every
+  package file checked against its sha256 in the lock (so they also went
+  through the [7-day quarantine](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
+  The tools that build flib and PyYAML (hatchling, setuptools) are not in the
+  lock: they are only held to the quarantine. The versions change only when
+  the formula moves to a new release, not when the repository's lock
+  changes. Homebrew pours the environment the tap's CI built (a bottle) or,
+  where there is none, builds it on your Mac from PyPI;
 - the [MCP server](mcp.md) (`flib mcp`), included.
+
+A daily run, watch mode or the menu bar item run `flib-python`, which a
+Homebrew install keeps in `$(brew --prefix)/var/flib`, outside the versioned
+folders `brew upgrade` replaces (see [below](#run-it-every-day)).
 
 To update:
 
@@ -89,10 +99,16 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 flib init
 ```
 
-This installs what the repository has now, with the versions of its current
-`uv.lock`. To update, `git pull` and run `./scripts/install.sh` again: it
-runs `flib schedule --refresh` for you. Use one of the two installs, not
-both: whichever comes first in your `PATH` is the `flib` you run.
+This installs what the repository has now, with exactly the versions of its
+current `uv.lock` (`uv tool install` takes the versions from the lock, but
+it does not check the files' hashes the way the Homebrew formula and CI
+do). To update, `git pull` and run `./scripts/install.sh` again: it runs
+`flib schedule --refresh` for you.
+
+Use one of the two installs, not both: whichever comes first in your `PATH`
+is the `flib` you run, and the daily run, watch mode and menu bar item
+belong to whichever install ran `flib schedule` (or `flib menu`) last.
+`flib status` says when they start another install's flib.
 
 ## First run: `flib init`
 
@@ -162,12 +178,19 @@ only in your shell into the Keychain, and then checks that a *scheduled*
 process can read your folders. macOS may block background processes from
 Downloads; if so, it tells you exactly which program to add under System
 Settings > Privacy & Security > Full Disk Access. That program is
-`flib-python`, flib's own copy of the Python interpreter, so the access you
-grant covers flib only and not your other Python projects. After updating
-Python or flib, `flib schedule --refresh` refreshes it (`./scripts/install.sh`
-runs it for you; after `brew upgrade flib`, run it yourself); macOS may then
-ask for access again, and the next run says so if it cannot read a folder
-(`flib schedule` checks again and names the program to allow).
+`flib-python`, flib's own copy of the Python interpreter. Installed from
+source, it is a copy of the interpreter itself, so the access you grant
+covers flib only and not your other Python projects. Installed with
+Homebrew, it is a copy of Homebrew's Python interpreter made in
+`$(brew --prefix)/var/flib` and signed as flib's own, and it runs under its
+own name; access granted to it is expected to cover flib only and to last
+across `brew upgrade`, but that has not yet been confirmed with a real
+grant. After updating Python or flib, `flib schedule --refresh` refreshes it
+(`./scripts/install.sh` runs it for you; after `brew upgrade flib`, run it
+yourself); macOS may then ask for access again, and the next run says so if
+it cannot read a folder (`flib schedule` checks again and names the program
+to allow). `flib status` and `flib doctor` say when an installed run starts
+a program that is gone or another install's.
 
 If the Mac is asleep at the scheduled time, the run happens on wake. If it
 runs while the Mac is locked and skips files that macOS protects until the
@@ -236,7 +259,9 @@ Run `flib menu --remove` first, and `flib schedule --remove`: the menu bar app
 lives inside flib's environment, and its LaunchAgent stays in
 `~/Library/LaunchAgents` until removed. Left behind, it only fails once at
 each login (it never retries), but it is clutter. Then remove flib itself:
-`brew uninstall flib`, or, from source, `uv tool uninstall file-librarian`.
+`brew uninstall flib` and `rm -rf "$(brew --prefix)/var/flib"` (flib's
+interpreter, which Homebrew leaves), or, from source,
+`uv tool uninstall file-librarian`.
 Your organized files stay
 where they are; the index and logs are in
 `~/Library/Application Support/file-librarian`, the configuration in

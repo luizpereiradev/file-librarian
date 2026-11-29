@@ -31,10 +31,14 @@ the interpreter placed inside flib's own environment (``<env>/bin``), where
 Python recognises the environment by itself. Access granted to it covers flib
 only. ``prepare_interpreter`` refreshes the copy when the interpreter changes;
 reinstalling flib recreates the environment, so ``scripts/install.sh`` runs
-``flib schedule --refresh`` afterwards. Installed by Homebrew, the environment
-is named by its ``opt`` path (``homebrew_libexec``), which ``brew upgrade``
-keeps; the formula puts a fresh copy there after each upgrade, and
-``flib schedule --refresh`` rebuilds the rest.
+``flib schedule --refresh`` afterwards. Installed by Homebrew, a plain copy would
+not do (a launcher for a shared interpreter, linked to a path Python upgrades
+delete): the dedicated interpreter and its environment are made outside the
+keg instead, in ``<root>/var/flib``, which upgrades keep (``scheduler.homebrew``).
+
+``status`` also says whether every installed agent starts exactly ``program()``
+and that program exists: after an update, or with flib installed twice, an
+agent can name an interpreter that is gone or another install's.
 
 The menu bar item (#116, ``menubar``) is one more agent, ``<MENU_LABEL>.plist``,
 installed and removed on its own through ``install_agent`` and ``remove_agent``;
@@ -59,6 +63,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from file_librarian.i18n import t
+from file_librarian.scheduler import homebrew
 
 if TYPE_CHECKING:
     from file_librarian.config import Config
@@ -90,6 +95,9 @@ class Status:
     program: list[str]
     interpreter_current: bool = True
     """False when the copy no longer matches the interpreter flib runs on."""
+    program_current: bool = True
+    """False when an installed agent starts another program than ``program()``, or that
+    program is missing: the agent cannot run this flib (see ``program_is_current``)."""
     mode: str | None = "daily"
     """``daily``, ``watch`` or ``both``, from the agents installed; ``None`` with none."""
     watch_paths: tuple[str, ...] = ()
@@ -106,33 +114,20 @@ def plist_path(label: str = LABEL) -> Path:
     return agents_dir() / f"{label}.plist"
 
 
-def homebrew_libexec(prefix: Path) -> Path | None:
-    """``<root>/opt/<name>/libexec`` when ``prefix`` is the environment of a Homebrew
-    formula (``<root>/Cellar/<name>/<version>/libexec``) whose ``opt`` link points at
-    that very version; ``None`` otherwise.
-
-    The ``opt`` link survives ``brew upgrade`` while the versioned folder is deleted,
-    so what flib writes into its LaunchAgents (the dedicated interpreter, the menu
-    bar app) names this path. An older version still in the Cellar keeps its own
-    path: its ``opt`` link points elsewhere."""
-    real = Path(os.path.realpath(prefix))
-    keg = real.parent
-    if real.name != "libexec" or keg.parent.parent.name != "Cellar":
-        return None
-    if not (keg / "INSTALL_RECEIPT.json").is_file():  # written by Homebrew in every keg
-        return None
-    opt = keg.parent.parent.parent / "opt" / keg.parent.name
-    if os.path.realpath(opt) != str(keg):
-        return None
-    return opt / "libexec"
+def installed_by_homebrew() -> homebrew.Homebrew | None:
+    """This flib's Homebrew install, if that is how it was installed (never in tests,
+    which set ``ENV_ROOT``)."""
+    return None if ENV_ROOT is not None else homebrew.find(Path(sys.prefix))
 
 
 def environment() -> Path:
-    """flib's own environment, by the path that stays the same across updates."""
+    """The environment the dedicated interpreter, the notifier and the menu bar app
+    live in, by a path that stays the same across updates: this one, or for Homebrew
+    ``<root>/var/flib`` (``scheduler.homebrew``)."""
     if ENV_ROOT is not None:
         return ENV_ROOT
-    prefix = Path(sys.prefix)
-    return homebrew_libexec(prefix) or prefix
+    brew = installed_by_homebrew()
+    return brew.env if brew is not None else Path(sys.prefix)
 
 
 def dedicated_interpreter() -> Path:
@@ -144,6 +139,9 @@ def _source_interpreter() -> Path:
 
 
 def interpreter_is_current() -> bool:
+    brew = installed_by_homebrew()
+    if brew is not None:
+        return homebrew.is_current(brew, INTERPRETER_NAME)
     target = dedicated_interpreter()
     try:
         return target.read_bytes() == _source_interpreter().read_bytes()
@@ -155,6 +153,12 @@ def prepare_interpreter() -> Path:
     """Create or refresh flib's own copy of the interpreter; returns its path."""
     if ENV_ROOT is None and sys.prefix == sys.base_prefix:
         raise ScheduleError(t("term.schedule.no_environment"))
+    brew = installed_by_homebrew()
+    if brew is not None:
+        try:
+            return homebrew.prepare(brew, INTERPRETER_NAME)
+        except (homebrew.HomebrewError, OSError) as exc:
+            raise ScheduleError(t("term.schedule.homebrew_interpreter", error=str(exc))) from exc
     target = dedicated_interpreter()
     if not interpreter_is_current():
         tmp = target.with_name(f".{INTERPRETER_NAME}.tmp")
@@ -169,13 +173,24 @@ def program() -> list[str]:
     return [str(dedicated_interpreter()), "-m", "file_librarian"]
 
 
+def program_is_current(agents: list[dict[str, Any]]) -> bool:
+    """Every agent starts exactly ``program()``, and its interpreter is an executable
+    file. ``False`` after an update that moved or removed it, or when another install
+    of flib (the one that ran ``flib schedule`` last) owns the agents."""
+    expected = program()
+    if any(list(data.get("ProgramArguments", []))[: len(expected)] != expected for data in agents):
+        return False
+    interpreter = Path(expected[0])
+    return interpreter.is_file() and os.access(interpreter, os.X_OK)
+
+
 def install_method() -> str | None:
     """``"uv tool"`` (``scripts/install.sh``), ``"Homebrew"`` (``brew install``), or
     ``None`` for anything else, such as a development checkout."""
     prefix = Path(sys.prefix)
     if (prefix / "uv-receipt.toml").exists():
         return "uv tool"
-    if homebrew_libexec(prefix) is not None:
+    if homebrew.find(prefix) is not None:
         return "Homebrew"
     return None
 
@@ -423,6 +438,7 @@ def status(*, probe: bool = True) -> Status:
         at,
         list(main.get("ProgramArguments", [])),
         interpreter_is_current() if probe else True,
+        program_is_current([data for _, data in agents if data is not None]),
         mode,
         paths,
         interval_minutes,

@@ -70,7 +70,9 @@ flib simulate
 
 O `flib init` faz algumas perguntas, testa o flib em *cópias* dos seus
 downloads recentes e oferece a execução diária. Depois, o `flib simulate`
-mostra o que ele faria com a sua pasta de verdade, sem mover nada.
+mostra o que ele faria com a sua pasta de verdade, sem mover nada (ele
+classifica de verdade: trechos dos arquivos vão para o seu provedor, ao custo
+de uma execução).
 [Primeiros passos](getting-started.md) explica cada etapa, e também a
 instalação [a partir do código-fonte](getting-started.md#from-source)
 (`git clone` e `./scripts/install.sh`).

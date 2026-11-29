@@ -637,6 +637,15 @@ EN: dict[str, Entry] = {
         "flib's interpreter copy is missing or out of date (Python or flib was "
         "updated). Run `flib schedule --refresh`; macOS may ask for access again."
     ),
+    "term.schedule.program_stale": (
+        "the daily run or watch mode starts a program that is missing or is not this "
+        "flib's, so it does not run (flib was updated or reinstalled, or another install "
+        "of flib ran `flib schedule` last). Run `flib schedule --refresh` with the flib "
+        "that should run it."
+    ),
+    "term.schedule.homebrew_interpreter": (
+        "cannot make flib's own interpreter in Homebrew's var folder: {error}"
+    ),
     "term.schedule.no_key": (
         "no API key found; the daily run will fail until you run `flib key set`."
     ),
@@ -665,13 +674,20 @@ EN: dict[str, Entry] = {
         "run `flib schedule --refresh`"
     ),
     "term.access.checking": "Checking folder access as the scheduled run will see it...",
+    "term.access.scope": (
+        "This is flib's own copy of Python, so the access covers flib only, not your other "
+        "Python projects."
+    ),
+    "term.access.scope_homebrew": (
+        "This is flib's own copy of Homebrew's Python, signed as flib's, so the access should "
+        "cover flib only (not yet confirmed for Homebrew installs)."
+    ),
     "term.access.ok": "ok",
     "term.access.denied": (
         "macOS blocks the scheduled run from these folders. Open System Settings > "
         "Privacy & Security > Full Disk Access, click +, press Cmd+Shift+G and add:\n"
         "  {binary}\n"
-        "This is flib's own copy of Python, so the access covers flib only, not your other "
-        "Python projects. macOS guards the Desktop, Documents and Downloads one by one; "
+        "{scope} macOS guards the Desktop, Documents and Downloads one by one; "
         "Full Disk Access covers them all at once. Then run `flib schedule` again to "
         "re-check (docs/troubleshooting.md)."
     ),
@@ -2198,6 +2214,15 @@ PT_BR: dict[str, Entry] = {
         "a cópia do interpretador do flib está faltando ou desatualizada (o Python ou o flib "
         "foi atualizado). Rode `flib schedule --refresh`; o macOS pode pedir acesso de novo."
     ),
+    "term.schedule.program_stale": (
+        "a execução diária ou o modo de observação inicia um programa que não existe ou "
+        "não é deste flib, então não roda (o flib foi atualizado ou reinstalado, ou outra "
+        "instalação do flib rodou o `flib schedule` por último). Rode `flib schedule "
+        "--refresh` com o flib que deve rodá-lo."
+    ),
+    "term.schedule.homebrew_interpreter": (
+        "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"
+    ),
     "term.schedule.no_key": (
         "nenhuma chave de API encontrada; a execução diária vai falhar até você rodar "
         "`flib key set`."
@@ -2231,14 +2256,21 @@ PT_BR: dict[str, Entry] = {
         "rode `flib schedule --refresh`"
     ),
     "term.access.checking": "Verificando se a execução agendada consegue ler as pastas...",
+    "term.access.scope": (
+        "Esta é a cópia do Python do próprio flib, então o acesso vale só para o flib, não para "
+        "seus outros projetos em Python."
+    ),
+    "term.access.scope_homebrew": (
+        "Esta é a cópia do Python do Homebrew que é do próprio flib, assinada como dele, então "
+        "o acesso deve valer só para o flib (ainda não confirmado em instalações pelo Homebrew)."
+    ),
     "term.access.ok": "ok",
     "term.access.denied": (
         "O macOS bloqueia a execução agendada nestas pastas. Abra Ajustes do Sistema > "
         "Privacidade e Segurança > Acesso Total ao Disco, clique em +, aperte Cmd+Shift+G e "
         "adicione:\n"
         "  {binary}\n"
-        "Esta é a cópia do Python do próprio flib, então o acesso vale só para o flib, não para "
-        "seus outros projetos em Python. O macOS protege a Mesa, os Documentos e os Downloads "
+        "{scope} O macOS protege a Mesa, os Documentos e os Downloads "
         "um por um; o Acesso Total ao Disco cobre todos de uma vez. Depois rode "
         "`flib schedule` de novo para conferir (docs/troubleshooting.md)."
     ),

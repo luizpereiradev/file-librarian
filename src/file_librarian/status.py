@@ -141,6 +141,9 @@ class NextRun:
     watch_interval_minutes: int | None = None
     stale_watch: str | None = None
     """The watch agent watches other folders than the inputs: what to do about it."""
+    program_current: bool = True
+    """False when an agent starts a program that is gone or another install's: it
+    cannot run (``scheduler.program_is_current``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -457,6 +460,7 @@ def next_run(now: datetime, inputs: list[Path] | None = None, *, probe: bool = T
         watched=len(state.watch_paths),
         watch_interval_minutes=state.watch_interval_minutes,
         stale_watch=None if inputs is None else scheduler.stale_watch_message(state, inputs),
+        program_current=state.program_current,
     )
 
 
@@ -776,6 +780,8 @@ def _schedule_lines(schedule: NextRun) -> list[str]:
     if not schedule.installed:
         return [t("term.schedule.none")]
     lines: list[str] = []
+    if not schedule.program_current:
+        lines.append(warning(t("term.schedule.program_stale")))
     if schedule.mode in ("watch", "both"):
         state = t("term.schedule.on") if schedule.loaded else t("term.schedule.not_loaded")
         lines.append(

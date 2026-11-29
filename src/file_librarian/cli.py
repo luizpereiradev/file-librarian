@@ -1772,7 +1772,9 @@ def _print_schedule_status() -> None:
     _echo(t("term.schedule.runs", program=" ".join(state.program)))
     if stale:
         _warn(stale)
-    if not state.interpreter_current:
+    if not state.program_current:
+        _warn(t("term.schedule.program_stale"))
+    elif not state.interpreter_current:
         _warn(t("term.schedule.interpreter_stale"))
 
 
@@ -1847,7 +1849,9 @@ def _report_access(config_path: Path) -> bool:
         _echo(f"  {folder}: {shown}")
     if denied:
         binary = scheduler.dedicated_interpreter()
-        _echo("\n" + t("term.access.denied", binary=str(binary)), err=True)
+        homebrew = scheduler.installed_by_homebrew() is not None
+        scope = t("term.access.scope_homebrew" if homebrew else "term.access.scope")
+        _echo("\n" + t("term.access.denied", binary=str(binary), scope=scope), err=True)
         return False
     _echo(t("term.access.all_ok"))
     return True

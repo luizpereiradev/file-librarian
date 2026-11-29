@@ -53,6 +53,7 @@ On the current macOS, with [Homebrew](https://brew.sh):
 brew install luizpereiradev/tap/flib
 flib init                 # a few questions, a trial on copies of your files, the daily run
 flib simulate             # shows what it would do, without moving anything
+                          # (it classifies for real: excerpts go to your provider)
 ```
 
 It installs the version the [tap](https://github.com/luizpereiradev/homebrew-tap)

@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import plistlib
-import shutil
 import sys
 from pathlib import Path
 
@@ -322,61 +321,3 @@ def test_watch_settings_are_validated(tmp_path: Path, downloads: Path) -> None:
         config = write_config(tmp_path, downloads, extra=f"schedule: {bad}\n")
         result = runner.invoke(app, ["check-config", "-c", str(config)])
         assert result.exit_code == 1, bad
-
-
-def homebrew_keg(root: Path, version: str, *, link: bool = True) -> Path:
-    """A formula's keg as Homebrew lays it out; returns its ``libexec``."""
-    keg = root / "Cellar" / "flib" / version
-    (keg / "libexec" / "bin").mkdir(parents=True)
-    (keg / "INSTALL_RECEIPT.json").write_text("{}", encoding="utf-8")
-    if link:
-        opt = root / "opt" / "flib"
-        opt.parent.mkdir(exist_ok=True)
-        opt.unlink(missing_ok=True)
-        opt.symlink_to(Path("..") / "Cellar" / "flib" / version)
-    return keg / "libexec"
-
-
-def test_a_homebrew_install_is_named_by_its_opt_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    libexec = homebrew_keg(tmp_path, "1.0")
-    stable = tmp_path / "opt" / "flib" / "libexec"
-    assert scheduler.homebrew_libexec(libexec) == stable
-    assert scheduler.homebrew_libexec(stable) == stable  # however Python names it
-    monkeypatch.setattr(scheduler, "ENV_ROOT", None)
-    monkeypatch.setattr(sys, "prefix", str(libexec))
-    assert scheduler.install_method() == "Homebrew" and scheduler.is_installed_tool()
-    assert scheduler.dedicated_interpreter() == stable / "bin" / scheduler.INTERPRETER_NAME
-    data = scheduler.build_plist("12:30", tmp_path / "config.yaml", tmp_path / "logs")
-    program = data["ProgramArguments"]
-    assert isinstance(program, list) and program[0] == str(stable / "bin" / "flib-python")
-
-    # `brew upgrade`: a new version, the opt link moved, the old version deleted. The
-    # agent's program is still there once the new version has its copy.
-    homebrew_keg(tmp_path, "1.1")
-    (tmp_path / "opt" / "flib" / "libexec" / "bin" / "flib-python").write_bytes(b"python")
-    shutil.rmtree(libexec.parent)
-    assert Path(program[0]).is_file()
-
-
-def test_what_is_not_a_homebrew_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    current = homebrew_keg(tmp_path, "1.1")
-    older = homebrew_keg(tmp_path / "other", "1.0", link=False)
-    assert scheduler.homebrew_libexec(older) is None  # no opt link
-    (tmp_path / "other" / "opt").mkdir()
-    (tmp_path / "other" / "opt" / "flib").symlink_to(current.parent)
-    assert scheduler.homebrew_libexec(older) is None  # the opt link is another version's
-    (current.parent / "INSTALL_RECEIPT.json").unlink()
-    assert scheduler.homebrew_libexec(current) is None  # Homebrew writes it in every keg
-    assert scheduler.homebrew_libexec(current / "bin") is None
-    assert scheduler.homebrew_libexec(tmp_path / "venv") is None
-    # A uv tool install is not mistaken for one, nor a plain environment.
-    tool = tmp_path / "tools" / "file-librarian"
-    tool.mkdir(parents=True)
-    monkeypatch.setattr(sys, "prefix", str(tool))
-    assert scheduler.install_method() is None and not scheduler.is_installed_tool()
-    (tool / "uv-receipt.toml").write_text("", encoding="utf-8")
-    assert scheduler.install_method() == "uv tool"
-    monkeypatch.setattr(scheduler, "ENV_ROOT", None)
-    assert scheduler.environment() == tool

@@ -2,10 +2,16 @@
 
 Releases are cut by hand by the maintainer. There is no release workflow, and
 nothing is published to PyPI: users install with Homebrew
-(`brew install luizpereiradev/tap/flib`, from the release's source archive)
-or from the repository with `./scripts/install.sh`; both install exactly the
-versions in `uv.lock`. A release is a tag on `main`, a GitHub release with
-notes from the CHANGELOG, and one commit to the Homebrew tap.
+(`brew install luizpereiradev/tap/flib`, built from the release's source
+archive) or from the repository with `./scripts/install.sh`; both install
+exactly the versions in `uv.lock`. A release is a tag on `main`, a GitHub
+release with notes from the CHANGELOG, and one commit to the Homebrew tap
+(whose CI builds the bottle Homebrew installs).
+
+A pre-release is tagged `vX.Y.Z-rcN`, and the commit it points to has `version = "X.Y.ZrcN"` in `pyproject.toml` (PEP 440),
+so `flib --version` says `X.Y.ZrcN`; the final release then sets
+`version = "X.Y.Z"`. Follow the checklist below for both, with `--prerelease`
+for the GitHub release of an rc.
 
 ## Checklist
 
@@ -79,7 +85,9 @@ before 1.0, a minor bump may break things and must say so).
   are the Homebrew tap, built from the release's source archive, and the
   repository with `scripts/install.sh`.
 - **Do not add a release workflow** or upload build artifacts to the release;
-  the source archive GitHub attaches is enough.
+  the source archive GitHub attaches is enough. The only built artifacts are
+  the Homebrew bottles, which the tap's own CI builds from that archive and
+  attaches to the tap's releases, never to this repository's.
 - **Do not move or delete a pushed tag.** If a release is broken, fix it on
   `main` and release `X.Y.Z+1`.
 - **Do not bump dependencies in the release pull request.** It changes the

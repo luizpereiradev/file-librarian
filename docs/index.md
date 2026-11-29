@@ -68,7 +68,8 @@ flib simulate
 
 `flib init` asks a few questions, tries flib on *copies* of your recent
 downloads, and offers the daily run. `flib simulate` then shows what it
-would do with your real folder, without moving anything.
+would do with your real folder, without moving anything (it does classify
+for real: file excerpts go to your provider, at a run's cost).
 [Getting started](getting-started.md) walks through it, and through the
 install [from source](getting-started.md#from-source) (`git clone` and
 `./scripts/install.sh`).

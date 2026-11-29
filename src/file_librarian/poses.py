@@ -6,7 +6,8 @@ bars. When several apply, the first in this order wins:
 
 1. ``busy``: carrying a sheet of paper; a run is in progress.
 2. ``trouble``: ruffled, back arched; flib cannot run (no key, no access, an
-   index it cannot read). Shown instead of ``attention`` when both apply.
+   index it cannot read, a schedule whose program is gone). Shown instead of
+   ``attention`` when both apply.
 3. ``attention``: sitting, looking at you; files wait in review, or failed.
 4. ``asleep``: curled up; nothing pending.
 
@@ -59,7 +60,7 @@ def menu_state(status: Status | None, *, running: bool, blocked: bool) -> MenuSt
     waiting = status.review_total + status.failed_total if status else 0
     if running:
         return MenuState(Pose.BUSY, 0)
-    if blocked or status is None:
+    if blocked or status is None or not status.schedule.program_current:
         return MenuState(Pose.TROUBLE, 0)
     if waiting:
         return MenuState(Pose.ATTENTION, waiting)

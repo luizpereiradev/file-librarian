@@ -28,16 +28,24 @@ All notable changes to this project are documented here. The format follows
   `localhost` are left as they are; `flib check-config` suggests the change.
 - **Install with Homebrew:** `brew install luizpereiradev/tap/flib`
   ([luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap)).
-  The formula installs the release's `uv.lock` exactly, hash-checked, on
-  Homebrew's Python, with the MCP server included. Installed this way, flib
-  names its environment by Homebrew's `opt` path, which `brew upgrade` keeps,
-  in what it writes into its LaunchAgents and the menu bar app (the formula
-  puts a fresh `flib-python` there on every upgrade), so a daily run or watch
-  mode still starts after an upgrade; `flib schedule --refresh` rebuilds the
-  rest. `flib schedule` and `flib menu` no longer warn that a Homebrew install
-  is a development environment, and `flib doctor` says `install: Homebrew`.
-  The README and Getting started lead with it; `git clone` +
-  `./scripts/install.sh` stays, as the install from source.
+  The formula installs the release's `uv.lock` exactly, every runtime package
+  hash-checked, on Homebrew's Python, with the MCP server included. Installed
+  this way, the dedicated interpreter the daily run, watch mode and menu bar
+  item start is made outside the keg, in `$(brew --prefix)/var/flib`: a copy
+  of Homebrew's real Python interpreter (not its launcher, which re-executes a
+  shared one) loading the framework through `opt` and signed ad hoc as
+  `io.github.luizpereiradev.file-librarian.python`. It survives `brew upgrade
+  flib` and patch upgrades of Python, and the process is that file. `flib
+  schedule` and `flib menu` no longer warn that a Homebrew install is a
+  development environment, and `flib doctor` says `install: Homebrew`. The
+  README and Getting started lead with it; `git clone` + `./scripts/install.sh`
+  stays, as the install from source.
+- **A schedule that cannot run is reported** (#167): when an installed agent
+  starts another program than this flib's, or one that is gone (after an
+  update, or with flib installed twice), `flib status`, `flib schedule
+  --status` and `flib doctor` (`program current: no`) say so with `flib
+  schedule --refresh`, the Status page says it cannot run, and the menu bar
+  cat shows trouble.
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
   Recipes") can be filed there from `flib ui`: "Add Recipes as a category and

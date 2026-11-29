@@ -56,8 +56,11 @@ flib simulate             # mostra o que faria, sem mover nada
 ```
 
 O `flib simulate` é o primeiro passo seguro: ele mostra para onde cada
-arquivo iria, e nada se move. O `flib init` pergunta antes de agendar
-qualquer coisa.
+arquivo iria, e nada se move. Mas ele classifica de verdade: o nome, os
+metadados e o trecho de texto de cada arquivo novo vão para o provedor que
+você configurou, e custa o que custa a classificação de uma execução (nada
+com o Ollama ou o provedor offline; uma execução depois reaproveita essas
+respostas). O `flib init` pergunta antes de agendar qualquer coisa.
 
 A instalação pelo Homebrew é o comando `flib` num ambiente só dele, no Python
 do Homebrew, com:
@@ -66,12 +69,19 @@ do Homebrew, com:
   aponta: o `brew info flib` diz qual, e os avisos dele dizem quando é uma
   pré-versão;
 - exatamente as versões das dependências no `uv.lock` dessa versão, cada
-  arquivo conferido com o hash do lock, como faz o `./scripts/install.sh`
-  (então elas também passaram pela [quarentena de 7 dias](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
-  Elas só mudam quando a fórmula passa para uma nova versão, não quando o lock
-  do repositório muda. O `brew install` as baixa do PyPI, então precisa de
-  rede;
+  arquivo de pacote conferido com o sha256 dele no lock (então elas também
+  passaram pela [quarentena de 7 dias](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
+  As ferramentas que montam o flib e o PyYAML (hatchling, setuptools) não
+  estão no lock: elas só respeitam a quarentena. As versões só mudam quando a
+  fórmula passa para uma nova versão, não quando o lock do repositório muda.
+  O Homebrew instala o ambiente que o CI do tap montou (um bottle) ou, onde
+  não houver, monta no seu Mac a partir do PyPI;
 - o [servidor MCP](mcp.md) (`flib mcp`), incluído.
+
+A execução diária, o modo de observação e o item da barra de menus rodam o
+`flib-python`, que uma instalação pelo Homebrew guarda em
+`$(brew --prefix)/var/flib`, fora das pastas versionadas que o `brew upgrade`
+troca (veja [abaixo](#run-it-every-day)).
 
 Para atualizar:
 
@@ -92,10 +102,17 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 flib init
 ```
 
-Isso instala o que o repositório tem agora, com as versões do `uv.lock`
-atual dele. Para atualizar, rode `git pull` e `./scripts/install.sh` de novo:
-ele roda o `flib schedule --refresh` para você. Use uma das duas instalações,
-não as duas: a que vier primeiro no seu `PATH` é o `flib` que você roda.
+Isso instala o que o repositório tem agora, com exatamente as versões do
+`uv.lock` atual dele (o `uv tool install` pega as versões do lock, mas não
+confere os hashes dos arquivos como fazem a fórmula do Homebrew e o CI).
+Para atualizar, rode `git pull` e `./scripts/install.sh` de novo: ele roda o
+`flib schedule --refresh` para você.
+
+Use uma das duas instalações, não as duas: a que vier primeiro no seu `PATH`
+é o `flib` que você roda, e a execução diária, o modo de observação e o item
+da barra de menus pertencem à instalação que rodou o `flib schedule` (ou o
+`flib menu`) por último. O `flib status` avisa quando eles iniciam o flib de
+outra instalação.
 
 ## Primeira execução: `flib init` { #first-run-flib-init }
 
@@ -167,12 +184,20 @@ uma chave de API que esteja só no seu shell e depois confere se um processo
 processos em segundo plano à pasta Downloads; nesse caso, ele diz exatamente
 qual programa adicionar em Ajustes do Sistema > Privacidade e Segurança >
 Acesso Total ao Disco. Esse programa é o `flib-python`, a cópia do
-interpretador Python que é só do flib, então o acesso que você dá vale só
-para o flib, não para os seus outros projetos Python. Depois de atualizar o
-Python ou o flib, o `flib schedule --refresh` o renova (o `./scripts/install.sh`
-o roda para você; depois de `brew upgrade flib`, rode você mesmo); o macOS
-pode pedir o acesso de novo, e a próxima execução avisa se não conseguir ler
-uma pasta (o `flib schedule` confere de novo e diz qual programa liberar).
+interpretador Python que é só do flib. Instalado a partir do código-fonte, é
+uma cópia do próprio interpretador, então o acesso que você dá vale só para o
+flib, não para os seus outros projetos Python. Instalado pelo Homebrew, é uma
+cópia do interpretador do Python do Homebrew feita em
+`$(brew --prefix)/var/flib` e assinada como do próprio flib, e roda com o
+nome dele; espera-se que o acesso dado a ele valha só para o flib e dure
+entre `brew upgrade`s, mas isso ainda não foi confirmado com uma liberação de
+verdade. Depois de atualizar o Python ou o flib, o `flib schedule --refresh`
+o renova (o `./scripts/install.sh` o roda para você; depois de
+`brew upgrade flib`, rode você mesmo); o macOS pode pedir o acesso de novo, e
+a próxima execução avisa se não conseguir ler uma pasta (o `flib schedule`
+confere de novo e diz qual programa liberar). O `flib status` e o
+`flib doctor` avisam quando uma execução instalada inicia um programa que
+não existe mais ou é de outra instalação.
 
 Se o Mac estiver dormindo no horário agendado, a execução acontece quando ele
 acordar. Se rodar com o Mac bloqueado e pular arquivos que o macOS protege até
@@ -246,8 +271,9 @@ Rode primeiro `flib menu --remove`, e `flib schedule --remove`: o app da barra
 de menus fica dentro do ambiente do flib, e o LaunchAgent dele fica em
 `~/Library/LaunchAgents` até ser removido. Se ficar para trás, ele só falha
 uma vez a cada login (nunca tenta de novo), mas é sujeira. Depois remova o
-próprio flib: `brew uninstall flib` ou, se instalou a partir do código-fonte,
-`uv tool uninstall file-librarian`. Os seus arquivos organizados ficam onde
+próprio flib: `brew uninstall flib` e `rm -rf "$(brew --prefix)/var/flib"`
+(o interpretador do flib, que o Homebrew deixa) ou, se instalou a partir do
+código-fonte, `uv tool uninstall file-librarian`. Os seus arquivos organizados ficam onde
 estão; o índice e os logs ficam em
 `~/Library/Application Support/file-librarian`, a configuração em
 `~/.config/file-librarian`, e as miniaturas da página Revisão em
