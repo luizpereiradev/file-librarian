@@ -196,14 +196,17 @@ def test_each_new_post_route_is_in_the_route_table(path: str) -> None:
 def test_an_empty_library_creates_nothing(empty: UiClient, cfg: Config, path: str) -> None:
     reply = empty.get(path)
     assert reply.status == 200
-    assert "No run yet" in reply.text or "Nothing due" in reply.text
+    assert "Nothing filed yet" in reply.text  # the one empty state of every page
+    assert '<pre class="cmd"><code>flib run</code></pre>' in reply.text
+    assert 'name="kind"' not in reply.text  # no filters, no Export, no window to pick
+    assert "/search/export" not in reply.text and "segmented" not in reply.text
     assert_safe(reply.text)
     assert not cfg.database.exists()
 
 
 def test_search_and_export_before_the_first_run(empty: UiClient, cfg: Config) -> None:
     reply = search(empty, q="bill")
-    assert reply.status == 200 and "No run yet" in reply.text
+    assert reply.status == 200 and "Nothing filed yet" in reply.text
     reply = search(empty, since="not a day")
     assert "is not a date" in reply.text
     export = search(empty, "/search/export", q="bill")
@@ -234,9 +237,9 @@ def test_the_navigation_links_the_pages_that_exist(client: UiClient) -> None:
 
 def test_the_generated_navigation_matches_the_status_page() -> None:
     """Status is a static file; its menu is the one the other pages are built with."""
-    static = markup.page(ui_server.load_pages()["status"])  # its words filled in
-    built = markup.nav("status")
-    assert built in static.replace("\n    ", "").replace("\n  </nav>", "</nav>")
+    static = markup.page(ui_server.load_pages()["status"], "TOKEN", current="status")
+    assert markup.nav("status") in static
+    assert markup.header("status", "TOKEN") in static  # the same bar, built in one place
 
 
 def test_the_policy_requires_trusted_types() -> None:
@@ -260,8 +263,8 @@ def test_the_search_form_lists_categories_and_kinds(client: UiClient) -> None:
     page = client.get("/search").text
     assert 'name="category" value="Finance"' in page
     assert 'name="kind" value="bill"' in page
-    assert 'formaction="/search/export"' in page
-    assert 'method="post" action="/search"' in page
+    assert 'formaction="/search/export"' not in page  # Export goes beside the results
+    assert 'method="post" action="/search"' in page and 'id="search-form"' in page
     assert "<ol" not in page  # no results without a search
 
 
@@ -325,7 +328,7 @@ def test_the_form_keeps_what_was_typed(client: UiClient) -> None:
     assert 'name="issuer" value="Power Co"' in text
     assert '<option value="20" selected>' in text
     assert 'name="duplicates" value="1" checked' in text
-    assert "<details open>" in text
+    assert '<details open class="fold">' in text
 
 
 def test_sensitive_files_never_appear_in_search(client: UiClient) -> None:
@@ -459,7 +462,9 @@ def test_due_lists_the_window_with_totals(client: UiClient) -> None:
     assert "overdue" in text and "tomorrow" in text
     assert "USD 170.50" in text  # the three bills; the receipt is not a kind `flib due` lists
     assert "refund.pdf" not in text
-    assert 'class="chip" aria-current="true">7 days' in text.replace('href="/due?within=7d" ', "")
+    assert '<a href="/due?within=7d" aria-current="true">7 days' in text
+    assert '<nav class="segmented" aria-label="Window">' in text
+    assert "Total open" in text and "<tfoot>" in text  # the totals under Amount
 
 
 def test_due_shows_review_and_documents_without_an_amount(client: UiClient) -> None:
@@ -523,7 +528,7 @@ def test_due_never_shows_a_database_error(
 def test_activity_shows_each_run_and_what_it_moved(client: UiClient) -> None:
     text = client.get("/activity").text
     assert_safe(text)
-    assert "by hand" in text and "run 1" in text
+    assert "By hand" in text and ">#1<" in text  # what the run was, its number aside
     assert "power.pdf</bdi>" in text and ">Finance/</bdi>" in text  # the move's folder
     assert "1 sensitive file left in place" in text
     assert "id_rsa" not in text
@@ -695,9 +700,9 @@ def test_a_run_in_words(cfg: Config, downloads: Path) -> None:
     item = activity.RunActivity(run_row(), [move], more=4, index_changes=2)
     assert item.duplicates == 0
     text = views._run(item, cfg)
-    assert "on arrival (watch)" in text
-    assert "fixed by hand" in text and ">failed<" in text
-    assert "and 4 more" in text and "2 changes to the index." in text
+    assert "On arrival (watch)" in text
+    assert "fixed by hand" in text and 'class="badge danger">failed<' in text
+    assert "and 4 more" in text and "2 changes to flib&#x27;s records." in text
     assert "&lt;a&gt;.pdf" in text and "<a>" not in text
     day = activity.Day(date(2026, 1, 2), [item, activity.RunActivity(run_row(cost_usd=None))])
     assert day.cost_usd == 0.5 and day.unpriced == 1
@@ -739,7 +744,9 @@ def test_activity_never_shows_a_database_error(
 # --- Open and Show in Finder -----------------------------------------------------------
 
 KEPT = r"[A-Za-z0-9_-]{16}"
-NOTICE = re.compile(r'<p class="notice error" role="status">(.*?)</p>')
+NOTICE = re.compile(r'<p class="notice">(.*?)</p>')
+"""What a refusal page says (in a neutral box: the title says what went wrong)."""
+TAGS = re.compile(r"<[^>]+>")
 
 
 def refused(
@@ -766,7 +773,9 @@ def refused(
     page = c.get(location, headers=HTML)
     assert page.status == 200, page.status
     assert_safe(page.text)
-    assert said in page.text  # the same words, on the page the browser came from
+    # The same words, on the page the browser came from (in a banner, the first
+    # clause in bold).
+    assert TAGS.sub("", said) in TAGS.sub("", page.text)
     return page
 
 
@@ -1042,7 +1051,7 @@ def test_esc_escapes_once() -> None:
 
 def test_the_layout_fills_its_slots_in_one_pass() -> None:
     page = markup.layout("{{csrf}}", "due", markup.esc("{{csrf}} {{main}}"), "TOKEN").decode()
-    assert page.count("TOKEN") == 1  # the End session form only
+    assert page.count("TOKEN") == 2  # End session: in the bar, and in the phone's menu
     assert "<title>{{csrf}} · file-librarian</title>" in page
     assert "{{csrf}} {{main}}" in page
 
@@ -1687,9 +1696,9 @@ def test_end_session_asks_to_stop_before_it_replies(
 @pytest.mark.parametrize(
     ("request_", "status", "text"),
     [
-        (("GET", "/due?within=9y"), 400, "does not offer"),
-        (("GET", "/status?x=1"), 400, "does not offer"),
-        (("GET", "/nothing/here"), 404, "There is no such page here"),
+        (("GET", "/due?within=9y"), 400, "no page here offers"),
+        (("GET", "/status?x=1"), 400, "no page here offers"),
+        (("GET", "/nothing/here"), 404, "There is no page at this address"),
         (("POST", "/search/export"), 403, "Reload the page and try again"),
     ],
 )
@@ -1949,13 +1958,13 @@ def test_the_totals_say_what_they_add_up(many: None, cfg: Config, serve: list[Ui
     match of the filters."""
     c = start(serve, cfg)
     words = search(c, q="bulk").text
-    assert "Over every match by words (never duplicates), not only those listed." in words
+    assert "Totals include every match by words, not only those listed" in words
     filters = search(c, category=["Other"]).text
-    assert "Over every match (never duplicates), not only those listed." in filters
+    assert "Totals include every match, not only those listed" in filters
     assert "by words" not in filters
     with i18n.using("pt-BR"):
         pt = views.search_page(cfg, "t", {"category": ["Other"]})[1].decode()
-    assert "Somando todos os resultados (nunca duplicados), não só os listados." in pt
+    assert "Os totais somam todos os resultados, não só os listados" in pt
     assert "por palavras" not in pt
 
 
@@ -2001,7 +2010,7 @@ def test_a_search_by_meaning_in_the_interface(
     text = search(c, q="bill", semantic="1").text
     assert "scan_0042.pdf" in text.split("<ol", 1)[1]
     assert "No file has an embedding" not in text and "searched by words only" not in text
-    assert "Totals match the words only, not by meaning." in text
+    assert "by words, not only those listed, and not by meaning" in text
     assert fake_openai.requests[-1].body == {"model": "embed-a", "input": ["bill"]}
 
 
@@ -2010,11 +2019,12 @@ def test_a_search_by_meaning_in_the_interface(
 
 def test_the_count_and_totals_come_before_the_matches(client: UiClient) -> None:
     text = search(client, kind=["bill"], by="issuer").text
-    count, totals, hits = (text.index(t) for t in ('class="count"', 'class="sums"', "<ol"))
-    assert count < totals < hits
+    marks = ('class="count"', 'formaction="/search/export"', 'class="sums"', "<ol")
+    count, export, totals, hits = (text.index(t) for t in marks)
+    assert count < export < totals < hits  # Export beside the count, the totals in a line
     assert "<title>Search: 4 matches · file-librarian</title>" in text
-    assert '<details class="filters">' in text  # folded once there are results
-    assert '<details class="filters" open>' in client.get("/search").text
+    assert '<details class="fold filters">' in text  # folded once there are results
+    assert '<details class="fold filters" open>' in client.get("/search").text
 
 
 def test_grouped_totals_are_sorted_by_group_then_currency(client: UiClient) -> None:
@@ -2027,14 +2037,21 @@ def test_grouped_totals_are_sorted_by_group_then_currency(client: UiClient) -> N
 
 def test_due_cells_carry_their_labels_for_narrow_screens(client: UiClient) -> None:
     text = client.get("/due").text
-    for label in ("Due", "When", "Amount", "Issuer", "Kind", "File"):
+    for label in ("Due", "Amount", "Issuer"):
         assert f'data-label="{label}"' in text
-    assert 'class="date"' in text and 'class="buttons"' in text
+    # The file is the card's title, its buttons an even row: no label for either.
+    assert '<td class="file">' in text and '<td class="buttons">' in text
+    assert 'class="date"' in text
 
 
 def test_commands_in_messages_are_code(empty: UiClient) -> None:
     text = empty.get("/activity").text
-    assert "the first <code>flib run</code>." in text and "`flib run`" not in text
+    assert '<pre class="cmd"><code>flib run</code></pre>' in text and "`flib" not in text
+    line = markup.terminal(i18n.t("settings.schedule.terminal"))
+    assert line == (
+        '<p class="terminal"><span class="terminal-label">In Terminal</span>'
+        "<code>flib schedule</code> sets up the same schedule.</p>"
+    )
 
 
 def test_the_frame_has_a_skip_link_and_end_session(client: UiClient) -> None:
@@ -2043,7 +2060,8 @@ def test_the_frame_has_a_skip_link_and_end_session(client: UiClient) -> None:
         assert '<a class="skip" href="#main">Skip to content</a>' in text
         assert '<main id="main" tabindex="-1">' in text
         assert "coming soon" not in text
-        assert '<button type="submit" class="quiet">End session</button>' in text
+        assert '<button type="submit" class="bar-button">End session</button>' in text
+        assert '<details class="menu">' in text  # the menu, folded on a phone
 
 
 @pytest.mark.parametrize(

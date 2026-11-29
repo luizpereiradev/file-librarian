@@ -47,11 +47,11 @@ EN: dict[str, Entry] = {
         other="{count} documents marked done or open again.",
     ),
     "activity.index_changes": Plural(
-        one="{count} change to the index.", other="{count} changes to the index."
+        one="{count} change to flib's records.", other="{count} changes to flib's records."
     ),
     "activity.undo_run": "Undo this run…",
     "activity.undo_run_named": "Undo run {run}",
-    "activity.run_number": "run {run}",
+    "activity.run_number": "#{run}",
     "activity.catch_up": "Run after the Mac was unlocked.",
     "activity.locked": Plural(
         one="{count} file protected while the Mac is locked skipped.",
@@ -76,7 +76,8 @@ EN: dict[str, Entry] = {
     "activity.to": "to ",
     # Search
     "search.lead": (
-        "Words in a name, a description or a tag, and filters. Accents and case are ignored."
+        "Find a file by the words in its name, description or tags, and narrow it down "
+        "with filters. Accents and capitals do not matter."
     ),
     "search.nothing": "Give words to search for, a filter, or both.",
     "search.gone": (
@@ -132,7 +133,7 @@ EN: dict[str, Entry] = {
     "search.heading.kind": "Kind",
     "search.heading.category": "Category",
     "search.words": "Words",
-    "search.placeholder": "What you remember about the file",
+    "search.placeholder": "Name, description or tag",
     "search.button": "Search",
     "search.export": "Export CSV",
     "search.filters": "Filters",
@@ -162,16 +163,19 @@ EN: dict[str, Entry] = {
     "search.field.dated": "dated {date}",
     "search.tags_label": "Tags",
     "search.totals": "Totals",
-    "search.totals_note": "Over every match by words (never duplicates), not only those listed.",
-    "search.totals_note_filters": "Over every match (never duplicates), not only those listed.",
+    "search.totals_note": (
+        "Totals include every match by words, not only those listed; duplicates never count."
+    ),
+    "search.totals_note_filters": (
+        "Totals include every match, not only those listed; duplicates never count."
+    ),
     "search.totals_note_semantic": (
-        "Over every match by words (never duplicates), not only those listed. Totals match the "
-        "words only, not by meaning."
+        "Totals include every match by words, not only those listed, and not by "
+        "meaning; duplicates never count."
     ),
     "search.no_amounts": "No amounts among the matches.",
     "search.no_group": "(none)",
     "search.by_caption": "By {group}",
-    "search.per_currency": "Per currency",
     "search.without_amount": Plural(
         one="{count} matching file states no amount; not counted.",
         other="{count} matching files state no amount; not counted.",
@@ -186,17 +190,17 @@ EN: dict[str, Entry] = {
     "due.within.3m": "3 months",
     "due.overdue_chip": "Overdue",
     "due.hide_done": "Hide those marked done",
-    "due.show_all": "Also those marked done, and other kinds",
+    "due.show_all": "Show those marked done, and other kinds",
     "due.lead": (
         "Bills and other documents with a due date the AI read in them; nothing is guessed."
     ),
     "due.span_overdue": "Past due, however long ago (today is {today}).",
     "due.span": Plural(
-        one="Overdue since {start} ({count} day back) and due up to {end}; today is {today}.",
-        other="Overdue since {start} ({count} days back) and due up to {end}; today is {today}.",
+        one=("Overdue since {start} ({count} day back) and due by {end}. Today is {today}."),
+        other=("Overdue since {start} ({count} days back) and due by {end}. Today is {today}."),
     ),
-    "due.nothing": "Nothing due in this window.",
-    "due.totals": "Total open, per currency",
+    "due.nothing": "Nothing is due in this window.",
+    "due.totals": "Total open",
     "due.without_amount": Plural(
         one="{count} document states no amount; not counted.",
         other="{count} documents state no amount; not counted.",
@@ -213,10 +217,8 @@ EN: dict[str, Entry] = {
     "due.done_tag": "done (Finder tag)",
     "due.overdue": "overdue",
     "due.col.due": "Due",
-    "due.col.when": "When",
     "due.col.amount": "Amount",
     "due.col.issuer": "Issuer",
-    "due.col.kind": "Kind",
     "due.col.file": "File",
     "due.col.actions": "Actions",
     "due.today": "today",
@@ -271,6 +273,11 @@ EN: dict[str, Entry] = {
     "core.index.newer": (
         "The index (schema {schema}) is newer than this flib; upgrade file-librarian."
     ),
+    "search.total_line": "Total: {amounts}",
+    "search.note_and": "{note} {rest}",
+    "activity.show_all": Plural(one="Show {count} file", other="Show all {count} files"),
+    "search.total_files": Plural(one="({count} file)", other="({count} files)"),
+    "due.total_files": Plural(one="{count} document", other="{count} documents"),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -335,13 +342,13 @@ PT_BR: dict[str, Entry] = {
         other="{count} documentos marcados como concluídos ou reabertos.",
     ),
     "activity.index_changes": Plural(
-        zero="Nenhuma alteração no índice.",
-        one="{count} alteração no índice.",
-        other="{count} alterações no índice.",
+        zero="Nenhuma alteração nos registros do flib.",
+        one="{count} alteração nos registros do flib.",
+        other="{count} alterações nos registros do flib.",
     ),
     "activity.undo_run": "Desfazer esta execução…",
     "activity.undo_run_named": "Desfazer a execução {run}",
-    "activity.run_number": "execução {run}",
+    "activity.run_number": "nº {run}",
     "activity.catch_up": "Execução feita depois que o Mac foi desbloqueado.",
     "activity.locked": Plural(
         zero="Nenhum arquivo protegido foi pulado.",
@@ -372,8 +379,8 @@ PT_BR: dict[str, Entry] = {
     "activity.to": "para ",
     # Busca
     "search.lead": (
-        "Palavras do nome, da descrição ou de uma tag, e filtros. Acentos e maiúsculas não "
-        "fazem diferença."
+        "Encontre um arquivo pelas palavras do nome, da descrição ou das tags, e refine "
+        "com filtros. Acentos e maiúsculas não fazem diferença."
     ),
     "search.nothing": "Digite palavras para buscar, escolha um filtro, ou os dois.",
     "search.gone": (
@@ -442,7 +449,7 @@ PT_BR: dict[str, Entry] = {
     "search.heading.kind": "Tipo",
     "search.heading.category": "Categoria",
     "search.words": "Palavras",
-    "search.placeholder": "O que você lembra do arquivo",
+    "search.placeholder": "Nome, descrição ou tag",
     "search.button": "Buscar",
     "search.export": "Exportar CSV",
     "search.filters": "Filtros",
@@ -476,19 +483,19 @@ PT_BR: dict[str, Entry] = {
     "search.tags_label": "Tags",
     "search.totals": "Totais",
     "search.totals_note": (
-        "Somando todos os resultados por palavras (nunca duplicados), não só os listados."
+        "Os totais somam todos os resultados por palavras, não só os listados; "
+        "duplicados nunca entram."
     ),
     "search.totals_note_filters": (
-        "Somando todos os resultados (nunca duplicados), não só os listados."
+        "Os totais somam todos os resultados, não só os listados; duplicados nunca entram."
     ),
     "search.totals_note_semantic": (
-        "Somando todos os resultados por palavras (nunca duplicados), não só os listados. Os "
-        "totais seguem só as palavras, não o significado."
+        "Os totais somam todos os resultados por palavras, não só os listados, e não "
+        "pelo significado; duplicados nunca entram."
     ),
     "search.no_amounts": "Nenhum valor entre os resultados.",
     "search.no_group": "(nenhum)",
     "search.by_caption": "Por {group}",
-    "search.per_currency": "Por moeda",
     "search.without_amount": Plural(
         zero="Todos os arquivos encontrados informam valor.",
         one="{count} arquivo encontrado não informa valor; fica fora da conta.",
@@ -511,12 +518,12 @@ PT_BR: dict[str, Entry] = {
     ),
     "due.span_overdue": "Vencidos, não importa há quanto tempo (hoje é {today}).",
     "due.span": Plural(
-        zero="Vencidos desde {start} e a vencer até {end}; hoje é {today}.",
-        one="Vencidos desde {start} (há {count} dia) e a vencer até {end}; hoje é {today}.",
-        other="Vencidos desde {start} (há {count} dias) e a vencer até {end}; hoje é {today}.",
+        zero="Vencidos desde {start} e a vencer até {end}. Hoje é {today}.",
+        one=("Vencidos desde {start} (há {count} dia) e a vencer até {end}. Hoje é {today}."),
+        other=("Vencidos desde {start} (há {count} dias) e a vencer até {end}. Hoje é {today}."),
     ),
     "due.nothing": "Nada vence neste período.",
-    "due.totals": "Total em aberto, por moeda",
+    "due.totals": "Total em aberto",
     "due.without_amount": Plural(
         zero="Todos os documentos informam valor.",
         one="{count} documento não informa valor; fica fora da conta.",
@@ -535,10 +542,8 @@ PT_BR: dict[str, Entry] = {
     "due.done_tag": "concluído (tag do Finder)",
     "due.overdue": "vencido",
     "due.col.due": "Vencimento",
-    "due.col.when": "Quando",
     "due.col.amount": "Valor",
     "due.col.issuer": "Emissor",
-    "due.col.kind": "Tipo",
     "due.col.file": "Arquivo",
     "due.col.actions": "Ações",
     "due.today": "hoje",
@@ -598,5 +603,18 @@ PT_BR: dict[str, Entry] = {
     ),
     "core.index.newer": (
         "O índice (esquema {schema}) é de uma versão mais nova do flib; atualize o file-librarian."
+    ),
+    "search.total_line": "Total: {amounts}",
+    "search.note_and": "{note} {rest}",
+    "activity.show_all": Plural(
+        zero="Nenhum arquivo",
+        one="Mostrar {count} arquivo",
+        other="Mostrar todos os {count} arquivos",
+    ),
+    "search.total_files": Plural(
+        zero="(nenhum arquivo)", one="({count} arquivo)", other="({count} arquivos)"
+    ),
+    "due.total_files": Plural(
+        zero="nenhum documento", one="{count} documento", other="{count} documentos"
     ),
 }

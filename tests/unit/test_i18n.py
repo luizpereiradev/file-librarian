@@ -554,8 +554,18 @@ def test_dates_and_times() -> None:
     assert formats.moment(moment, "en") == "2026-11-25 22:48"
     assert formats.moment(moment, "pt-BR") == "25/11/2026 22:48"
     assert formats.long_day(day, "en") == "Wednesday, 25 November 2026"
-    assert formats.long_day(day, "pt-BR") == "quarta-feira, 25 de novembro de 2026"
-    assert formats.long_day(date(2026, 3, 1), "en") == "Sunday, 01 March 2026"
+    assert formats.long_day(day, "pt-BR") == "Quarta-feira, 25 de novembro de 2026"  # heading
+    assert formats.long_day(date(2026, 3, 1), "en") == "Sunday, 1 March 2026"
+    # The pages write dates for people; the command line keeps ISO (``day`` above).
+    assert formats.page_day(day, "en") == "25 Nov 2026"
+    assert formats.page_day(day, "pt-BR") == "25/11/2026"
+    assert formats.page_moment(moment, "en") == "25 Nov 2026, 22:48"
+    assert formats.page_moment(moment, "pt-BR") == "25/11/2026 22:48"
+    assert formats.page_period("2026-11", "en") == "Nov 2026"
+    assert formats.page_period("2026-11", "pt-BR") == "nov/2026"
+    assert (
+        formats.page_period("2026", "en") == "2026" and formats.page_period("2026-13") == "2026-13"
+    )
     assert formats.weekday_clock(moment, "en") == "Wed 22:48"
     assert formats.weekday_clock(moment, "pt-BR") == "qua 22:48"
     assert formats.clock(datetime(2026, 1, 1, 7, 5)) == "07:05"
@@ -635,10 +645,21 @@ def test_an_amount_shown_in_a_field_reads_back_as_it_is() -> None:
 
 def test_the_status_script_gets_the_formats_and_its_messages() -> None:
     bundle = status_messages.bundle("pt-BR")
-    assert bundle["formats"] == {"lang": "pt-BR", "one": [0, 1], "decimal": ",", "dateOrder": "dmy"}
+    months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+    assert bundle["formats"] == {
+        "lang": "pt-BR",
+        "one": [0, 1],
+        "decimal": ",",
+        "dateOrder": "dmy",
+        "months": months,
+    }
+    # A failure the index keeps in English is shown in the page's words (#126).
+    failures = bundle["failures"]
+    assert isinstance(failures, dict)
+    assert failures["classification failed"] == "a classificação falhou"
     messages = bundle["m"]
     assert isinstance(messages, dict)
-    assert messages["js.nothing_waits"] == "Nada espera por você."
+    assert messages["js.nothing_waits"] == "Nada espera por você agora."
     assert messages["js.waiting"] == {
         "zero": "Nenhum arquivo espera por você.",
         "one": "{count} arquivo espera por você.",
@@ -678,10 +699,10 @@ def test_every_page_says_its_language(pt_ui: Ui) -> None:
     meta = re.search(r'<meta name="flib-messages" content="([^"]*)">', status)
     assert meta is not None
     bundle = json.loads(html.unescape(meta.group(1)))
-    assert bundle["m"]["js.nothing_waits"] == "Nada espera por você."
+    assert bundle["m"]["js.nothing_waits"] == "Nada espera por você agora."
     missing = client.get("/no-such-page", headers={"Accept": "text/html"})
     assert missing.status == 404 and "Página não encontrada" in missing.text
-    assert "Esta página não existe." in missing.text
+    assert "Não há nenhuma página neste endereço." in missing.text
 
 
 def test_the_ended_page_is_in_the_language_too(pt_ui: Ui) -> None:
@@ -858,7 +879,6 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             ),
             _INVARIANT,
         ),
-        "settings.rules.min_age": "a configuration key and its value, not a counted noun",
         "review.accept_all_link": "shown only for two files or more (ui.review._group)",
     },
     "pt-BR": dict.fromkeys(
@@ -1006,10 +1026,10 @@ def test_counted_english_outside_the_catalogue() -> None:
 
 
 def test_an_attribute_from_a_message_is_plain_text() -> None:
-    link = markup.el("a", "x", title=t("frame.footer"), aria_label=t("ended.again"))
+    link = markup.el("a", "x", title=t("frame.privacy"), aria_label=t("ended.again"))
     head = link.split(">", 1)[0]
     assert "<code>" not in head and "&lt;code&gt;" not in head and "`" not in head
-    assert 'title="Served on this Mac only (loopback), while flib ui runs.' in head
+    assert 'title="This interface is served by this Mac only, while flib ui runs:' in head
     assert 'aria-label="For a new session, run flib ui in Terminal."' in head
 
 
