@@ -1,0 +1,148 @@
+"""Work that must not grow faster than the files it handles (the 2026-11 scale study).
+
+Each test counts the operation that grew (directory listings, transactions, lines
+printed, imports), never wall time: a count is the same on a loaded machine.
+"""
+
+from __future__ import annotations
+
+import os
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from file_librarian.models import Decision, FileContext, FileStatus
+from file_librarian.naming import MAX_COUNTER
+from file_librarian.planner import plan
+from file_librarian.scanner import Candidate, Duplicate
+from tests._helpers import answer, fake_config
+
+
+def _context(path: Path, n: int) -> FileContext:
+    return FileContext(path=path, sha256=f"{n:064x}", size_bytes=1, extension=path.suffix)
+
+
+@pytest.fixture
+def listings(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
+    """How many times each folder was listed, by ``Path.iterdir`` or ``os.scandir``."""
+    seen: Counter[str] = Counter()
+    real_iterdir = Path.iterdir
+    real_scandir = os.scandir
+
+    def iterdir(self: Path) -> Iterator[Path]:
+        seen[str(self)] += 1
+        return real_iterdir(self)
+
+    def scandir(path: Any = ".") -> Any:
+        seen[os.fspath(path)] += 1
+        return real_scandir(path)
+
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+    monkeypatch.setattr(os, "scandir", scandir)
+    return seen
+
+
+def test_planning_lists_each_destination_folder_once(
+    tmp_path: Path, listings: Counter[str]
+) -> None:
+    """Planning many files into a big folder lists it once, not once per file: listing
+    it per file made a backlog against a large library quadratic (minutes at 50k)."""
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    cfg = fake_config(downloads, categories=[{"name": "Finance"}, {"name": "Other"}])
+    finance = cfg.output_root / "Finance"
+    finance.mkdir(parents=True)
+    for n in range(300):
+        (finance / f"old-{n}.pdf").write_bytes(b"x")
+    (finance / "bill.pdf").write_bytes(b"x")
+    files = 120
+    decisions = [
+        Decision(_context(downloads / f"in{n}" / "bill.pdf", n), answer("Finance"))
+        for n in range(files)
+    ]
+    # And some to review, and duplicates of the first few: their folders too.
+    decisions += [
+        Decision(
+            _context(downloads / f"r{n}" / "doubt.pdf", 1000 + n), answer("Finance", confidence=0.1)
+        )
+        for n in range(40)
+    ]
+    duplicates = [
+        Duplicate(
+            Candidate(downloads / f"d{n}" / "bill.pdf", f"{n:064x}", 1, 0.0, False, inode=n + 5000),
+            downloads / f"in{n}" / "bill.pdf",
+            in_library=False,
+        )
+        for n in range(30)
+    ]
+    listings.clear()
+    planned = plan(decisions, cfg, duplicates=duplicates)
+
+    moved = [i for i in planned.items if i.destination is not None]
+    assert len(moved) == files + 40 + 30
+    # Every name is still unique per folder, against the disk and the plan.
+    names = [i.destination for i in moved]
+    assert len(set(names)) == len(names)
+    assert all(i.destination.name != "bill.pdf" for i in planned.items[:files] if i.destination)
+    assert planned.items[0].destination == finance / "bill-2.pdf"
+    assert planned.items[files - 1].destination == finance / f"bill-{files + 1}.pdf"
+    review = cfg.output_root / cfg.review_folder
+    dups = cfg.output_root / cfg.duplicates_folder
+    assert {i.status for i in planned.items[files : files + 40]} == {FileStatus.REVIEW}
+    assert {i.status for i in planned.items[files + 40 :]} == {FileStatus.DUPLICATE}
+    for folder in (finance, review, dups):
+        assert listings[str(folder)] <= 1, (folder, listings[str(folder)])
+    assert sum(listings.values()) <= 5, listings
+
+
+# --- the thousandth file of one name ----------------------------------------------------
+
+
+def _full_folder(tmp_path: Path, name: str = "photo.png") -> tuple[Any, Path]:
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    cfg = fake_config(downloads, categories=[{"name": "Images"}])
+    images = cfg.output_root / "Images"
+    images.mkdir(parents=True)
+    stem, ext = Path(name).stem, Path(name).suffix
+    (images / name).write_bytes(b"x")
+    for n in range(2, MAX_COUNTER + 1):
+        (images / f"{stem}-{n}{ext}").write_bytes(b"x")
+    return cfg, images
+
+
+HASH = f"{0xABCDEF12:08x}" + "0" * 56
+
+
+def test_the_thousandth_file_of_one_name_is_filed_under_its_hash(tmp_path: Path) -> None:
+    """``photo.png`` to ``photo-999.png`` are taken: the next one is named after the
+    start of its content's hash, never failed nor written over."""
+    cfg, images = _full_folder(tmp_path)
+    downloads = tmp_path / "Downloads"
+    one = FileContext(path=downloads / "photo.png", sha256=HASH, size_bytes=1, extension=".png")
+    two = FileContext(
+        path=downloads / "x" / "photo.png", sha256=HASH, size_bytes=1, extension=".png"
+    )
+    planned = plan([Decision(one, answer("Images")), Decision(two, answer("Images"))], cfg)
+    assert [i.status for i in planned.items] == [FileStatus.ORGANIZED] * 2
+    assert [i.destination for i in planned.items] == [
+        images / "photo-abcdef12.png",
+        images / "photo-abcdef12-2.png",
+    ]
+
+
+def test_no_free_name_says_what_happened_and_what_to_do(tmp_path: Path) -> None:
+    cfg, images = _full_folder(tmp_path)
+    (images / "photo-abcdef12.png").write_bytes(b"x")
+    for n in range(2, MAX_COUNTER + 1):
+        (images / f"photo-abcdef12-{n}.png").write_bytes(b"x")
+    path = tmp_path / "Downloads" / "photo.png"
+    ctx = FileContext(path=path, sha256=HASH, size_bytes=1, extension=".png")
+    (item,) = plan([Decision(ctx, answer("Images"))], cfg).items
+    assert item.status is FileStatus.FAILED and item.destination is None
+    assert "no free name for photo.png" in item.reason
+    assert "rename or move some of the 999 or more files of that name" in item.reason
+    assert "then run flib again" in item.reason

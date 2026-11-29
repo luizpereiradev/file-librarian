@@ -260,8 +260,9 @@ def candidate_names(name: str) -> Iterator[str]:
         yield with_counter(name, n)
 
 
-def with_counter(name: str, n: int) -> str:
-    """``report.pdf`` -> ``report-2.pdf``, still within 255 bytes."""
+def with_counter(name: str, n: int | str) -> str:
+    """``report.pdf`` -> ``report-2.pdf``, still within 255 bytes. ``n`` may also be a
+    short tag, such as the start of the content's hash (``report-1a2b3c4d.pdf``)."""
     stem, extension = split_name(name)
     suffix = f"-{n}{extension}"
     while stem and len((stem + suffix).encode("utf-8")) > _MAX_NAME_BYTES:
