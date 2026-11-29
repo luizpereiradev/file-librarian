@@ -1,7 +1,6 @@
 # ruff: noqa: F811 - the fixtures of test_ui_settings are imported, and used by name
-"""The Settings page after its review (#117, PR #130): one test per finding.
-
-The reviewer's probes asserted each bug; they are inverted here. The forms are
+"""The Settings page (#117, PR #130): one test per bug it once had, each asserting the
+fixed behaviour. The forms are
 submitted as a browser would submit the page as shown (``_Forms`` reads every
 field, with a text field's line breaks dropped), so "the user changed one thing"
 is literally one field changed.
@@ -679,7 +678,7 @@ def test_restore_warns_that_comments_and_hand_edits_go(client: UiClient) -> None
     assert "comments and changes made by hand since that backup are lost" in text
 
 
-# --- the language, every pair (the reviewer's property test) ---------------------------
+# --- the language, every pair (a property test) -----------------------------------------
 
 
 PAIRS = [(a, b) for a in LOCALES for b in LOCALES if a != b]

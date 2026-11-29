@@ -110,6 +110,10 @@ class Status:
     watch_interval_minutes: int | None = None
     watch_fallback_minutes: int | None = None
     """The watch agent's ``StartInterval`` in minutes; ``None`` without one."""
+    exposed: str | None = None
+    """For a Homebrew install, what says that other accounts can change what the
+    dedicated interpreter loads (``interpreter_exposure``); ``None`` when no one can,
+    or when not looked at (``probe=False``)."""
 
 
 def agents_dir() -> Path:
@@ -159,6 +163,27 @@ def interpreter_is_current() -> bool:
         return False
 
 
+def interpreter_exposure() -> str | None:
+    """A warning when another account than this one (and root) can change a folder or
+    file the dedicated interpreter of a Homebrew install loads its code through
+    (``homebrew.exposure``): whoever can, can use the Full Disk Access given to it.
+    ``None`` for anything but a Homebrew install, or when no one else can."""
+    brew = installed_by_homebrew()
+    if brew is None:
+        return None
+    found = homebrew.exposure(brew, INTERPRETER_NAME)
+    if not found:
+        return None
+    first = found[0]
+    if first.anyone:
+        who = t("term.schedule.exposed_anyone")
+    elif first.group is not None:
+        who = t("term.schedule.exposed_group", group=first.group)
+    else:
+        who = t("term.schedule.exposed_owner")
+    return t("term.schedule.exposed", count=len(found), path=str(first.path), who=who)
+
+
 def prepare_interpreter() -> Path:
     """Create or refresh flib's own copy of the interpreter; returns its path."""
     if ENV_ROOT is None and sys.prefix == sys.base_prefix:
@@ -183,10 +208,6 @@ def program() -> list[str]:
     return [str(dedicated_interpreter()), "-I", "-m", "file_librarian"]
 
 
-_LEGACY_PROGRAM = 3
-"""``[interpreter, "-m", "file_librarian"]``: what agents written before ``-I`` start."""
-
-
 def program_runs(agents: list[dict[str, Any]]) -> bool:
     """Every agent's interpreter is an executable file whose libraries are all there.
     Unlike ``program_is_current``, the same answer from any install of flib: what
@@ -206,12 +227,13 @@ def program_runs(agents: list[dict[str, Any]]) -> bool:
 def program_is_current(agents: list[dict[str, Any]]) -> bool:
     """Every agent starts exactly ``program()``, and its interpreter is an executable
     file. ``False`` after an update that moved or removed it, or when another install
-    of flib (the one that ran ``flib schedule`` last) owns the agents."""
+    of flib (the one that ran ``flib schedule`` last) owns the agents, and for an
+    agent written before ``-I`` (it honours ``PYTHONPATH`` and the like, which
+    ``launchctl setenv`` can set for every agent)."""
     expected = program()
-    legacy = [expected[0], *expected[2:]]  # the same program, written before -I
 
     def starts(arguments: list[str]) -> bool:
-        return arguments[: len(expected)] == expected or arguments[:_LEGACY_PROGRAM] == legacy
+        return arguments[: len(expected)] == expected
 
     if not all(starts(list(data.get("ProgramArguments", []))) for data in agents):
         return False
@@ -478,6 +500,7 @@ def status(*, probe: bool = True) -> Status:
         paths,
         interval_minutes,
         fallback,
+        interpreter_exposure() if probe else None,
     )
 
 

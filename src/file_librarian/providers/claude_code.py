@@ -49,13 +49,18 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
-
 from file_librarian.config import ProviderConfig
 from file_librarian.models import Classification, FileContext, Rules
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import (
+    FatalProviderError,
+    ProviderError,
+    Usage,
+    reported_cost,
+    tokens,
+)
 from file_librarian.providers.prompt import (
-    normalize_answer,
+    InvalidAnswer,
+    parse_answer,
     response_schema,
     system_prompt,
     user_message,
@@ -253,8 +258,8 @@ class ClaudeCodeProvider:
         if not isinstance(data, dict):
             raise ProviderError("the model gave no structured answer (it may have declined)")
         try:
-            return Classification.model_validate(normalize_answer(data))
-        except (ValueError, ValidationError) as exc:
+            return parse_answer(data)
+        except InvalidAnswer as exc:
             raise ProviderError(f"invalid answer: {exc}"[:300]) from exc
 
 
@@ -262,7 +267,7 @@ def _result(stdout: str) -> dict[str, Any] | None:
     """The ``result`` message from ``--output-format json``, or None if there is none."""
     try:
         data = json.loads(stdout)
-    except ValueError:
+    except (ValueError, RecursionError, OverflowError):
         return None
     if isinstance(data, list):  # some versions print every message; the result is last
         data = next((m for m in reversed(data) if isinstance(m, dict)), None)
@@ -328,16 +333,16 @@ def _usage(result: dict[str, Any]) -> Usage:
     """Tokens summed over every model the call used, with Claude Code's cost estimate."""
     per_model = result.get("modelUsage")
     cost = result.get("total_cost_usd")
-    reported = float(cost) if isinstance(cost, int | float) else None
+    reported = reported_cost(cost)
     if isinstance(per_model, dict) and per_model:
         counts = [m for m in per_model.values() if isinstance(m, dict)]
         return Usage(
             sum(
-                int(m.get(k) or 0)
+                tokens(m.get(k))
                 for m in counts
                 for k in ("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
             ),
-            sum(int(m.get("outputTokens") or 0) for m in counts),
+            sum(tokens(m.get("outputTokens")) for m in counts),
             [str(name) for name in per_model],
             reported,
         )
@@ -346,10 +351,10 @@ def _usage(result: dict[str, Any]) -> Usage:
         usage = {}
     return Usage(
         sum(
-            int(usage.get(k) or 0)
+            tokens(usage.get(k))
             for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
         ),
-        int(usage.get("output_tokens") or 0),
+        tokens(usage.get("output_tokens")),
         [],
         reported,
     )

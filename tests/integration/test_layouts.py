@@ -461,7 +461,7 @@ def test_a_file_changed_since_it_was_filed_is_left(downloads: Path) -> None:
     assert (lib / "Finance" / "a.pdf").read_bytes() == b"edited"
 
 
-# --- review findings: stability -----------------------------------------------------------
+# --- stability -----------------------------------------------------------------------
 
 
 def test_a_value_from_the_cache_is_kept_in_the_index(downloads: Path) -> None:
@@ -607,7 +607,7 @@ def test_a_deep_file_without_moves_of_flib_is_the_user_s(downloads: Path) -> Non
     assert rp.placed_by_hand(row_for(top, "b.pdf"), [], top) is False
 
 
-# --- review round 2: the index alone decides ------------------------------------------------
+# --- the index alone decides ------------------------------------------------
 
 
 def _exdev(src: Path, dst: Path) -> None:

@@ -86,8 +86,11 @@ Menos os modelos de nuvem do Ollama (nomes que terminam em `:cloud` ou
 `-cloud`, como `gpt-oss:120b-cloud`): o Ollama do seu Mac responde por eles,
 mas envia cada pedido para ollama.com, então o flib os trata como remotos (o
 `flib check-config` avisa e diz `fully local: no`). O flib os reconhece por esse
-final; uma cópia com outro nome (`FROM gpt-oss:120b-cloud` num Modelfile) só é
-apontada pelo `flib check-config`, que pergunta ao Ollama onde o modelo roda.
+final; uma cópia com outro nome (`FROM gpt-oss:120b-cloud` num Modelfile) é
+apontada perguntando ao Ollama onde o modelo roda, o que o `flib check-config`,
+o `flib doctor`, o `flib simulate` e a página de Ajustes fazem (eles então
+dizem `fully local: no`, e o `flib simulate` pergunta antes de enviar, como
+para qualquer provedor remoto).
 
 ```yaml
 provider:

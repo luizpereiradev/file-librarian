@@ -94,10 +94,23 @@ def test_office_opens_the_zip_once(
 
 @pytest.mark.parametrize("name", ["locked.docx", "locked.xlsx", "locked.pptx"])
 def test_password_protected_office_is_an_extraction_error(tmp_path: Path, name: str) -> None:
+    from file_librarian.extractors.base import ProtectedError
+
     path = tmp_path / name
-    path.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 512)  # OLE container
-    with pytest.raises(ExtractionError, match="password-protected"):
+    ole = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 504  # an OLE container
+    path.write_bytes(ole + "EncryptedPackage".encode("utf-16-le") + b"\0" * 512)
+    with pytest.raises(ProtectedError, match="password-protected"):  # an ExtractionError
         extract(path)
+    renamed = tmp_path / f"old-binary{path.suffix}"  # a legacy .doc renamed: no package
+    renamed.write_bytes(ole + b"WordDocument".ljust(64, b"\0") + b"\0" * 512)
+    with pytest.raises(ExtractionError, match="damaged") as old:
+        extract(renamed)
+    assert not isinstance(old.value, ProtectedError)
+    damaged = tmp_path / f"damaged{path.suffix}"
+    damaged.write_bytes(b"PK\x03\x04 cut short")
+    with pytest.raises(ExtractionError, match="damaged") as info:
+        extract(damaged)
+    assert not isinstance(info.value, ProtectedError)
 
 
 def test_office_with_dtd_is_refused(tmp_path: Path) -> None:

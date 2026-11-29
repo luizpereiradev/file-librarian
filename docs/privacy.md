@@ -19,14 +19,26 @@ keep these guarantees:
   the original removed; extended attributes (download origin, Finder tags),
   permissions and dates go with it. exFAT and FAT drives cannot rename
   without replacing, so flib does not move anything onto them.
+- **No other account can steer flib into your folders.** An input reached
+  through a folder another account owns or can change is not read, and an
+  undo puts an item back only into the very folder it came from, through a
+  descriptor of it, also when the copy crosses volumes. On a drive that keeps
+  no owners (FAT, exFAT, NTFS, or a volume set to ignore ownership) every
+  folder looks like yours, so this check does not apply there and a swapped
+  folder on such a drive is not detected: any account on this Mac can change
+  what is on it.
 - **Every run is recorded and can be undone**, except files you changed or
   moved afterwards, which are skipped and listed.
 - **Nothing is downloaded from iCloud.** Files that exist only in the cloud,
   and folders with any such file inside, are skipped and listed until you
-  download them. `flib reconcile` and `flib inspect` do not read them either.
+  download them. `flib reconcile` and `flib inspect` do not read them either,
+  and `flib undo` and `flib fix` leave a filed one where it is, asking you to
+  download it in Finder first.
 - **Secrets stay put.** Files with credential names or secrets in their
   content are never sent to the AI and never moved; `never_send` patterns
-  send only metadata.
+  send only metadata. The scan for secrets reads [what flib reads of a
+  file](#what-the-secret-scan-covers); a file it could not read at all goes to
+  the review folder instead of being filed.
 
 ## What leaves your Mac
 
@@ -38,8 +50,9 @@ leaves it depends on the provider and on two optional features.
 - its name, extension, size, download date and the address it was
   downloaded from, without the part after `?` or `#`, without a user name,
   and with anything in the path that looks like a token or an identifier
-  replaced (`[token]`, `[email]`...): a presigned download link is a key to
-  the file itself. For a link of a file-sharing site (Dropbox, Box, Google
+  replaced (`[token]`, `[email]`, `[id number]`...), also one that is a whole
+  part of the path between slashes or is percent-encoded twice: a presigned
+  download link is a key to the file itself. For a link of a file-sharing site (Dropbox, Box, Google
   Drive, OneDrive, WeTransfer, iCloud…), and for a file matching
   `never_send`, only the site (`https://bank.example`);
 - at most `provider.max_chars_per_file` characters of its text (4,000 by
@@ -115,7 +128,10 @@ Two kinds of files are treated differently, with every provider:
 
 - **Matching `never_send`:** only the metadata above is sent, never the
   content, and of the download address only the site. A folder moved as one
-  item that matches sends its name and size, not the names inside. Add
+  item that matches sends its name and size, not the names inside. A folder,
+  an archive or an e-mail with a name inside it that matches (a file, a folder
+  on its way, an attachment: `laudos/exame-….pdf` in a `.zip` for
+  `never_send: ["*exame*"]`) is treated the same way, as a whole. Add
   `"*.eml"` to keep e-mail messages to their metadata.
 - **Credential names (`id_rsa`, `*.pem`…) or secrets found in the content:**
   nothing at all is sent, the file stays where it is, and the index records
@@ -132,12 +148,19 @@ Two kinds of files are treated differently, with every provider:
   first 64 MB once inflated; an e-mail by its attachments' names. A `.zip`
   holding `id_rsa`, `.env` or `client_secret_….json` stays where it is like
   the folder would. An archive inside an archive is not opened. In the
-  content, a password written as `password: …`, `senha do banco: …`,
-  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` or `PIN: 1234` counts when what follows looks like a password
-  (one word with a digit or a symbol, not a path, a link, code or a row of
-  `*`); `pass` and `PIN` only at the start of a line, since a boarding pass
-  is not a password, and never `PWD=`, the shell's current folder.
+  content, a password written as `password: …`, `Gmail password: …`,
+  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` or `PIN: 1234` counts when what follows looks like a
+  password (one word with a digit or a symbol, not a path, a link, code or a
+  row of `*`) or is four to eight digits (`senha do cartão: 4821`). The words
+  for a password count anywhere on a line, after a list marker or another
+  field (`User: maria  Password: …`), with up to three words before the `:`;
+  `pass` and `PIN` only at the start of a line, since a boarding pass is not a
+  password, and never `PWD=`, the shell's current folder. A line about a
+  password rather than one, with a date or a number after the `:`
+  (`Password expires: 2026-12-01`, `Password length: 12345678`), does not
+  count, nor does a whole date such as `Senha: 2026-12-01`; any other value
+  does (`Senha alterada para: Hunter2!x9`, `Senha: 19850312`).
   OAuth client files as the
   cloud consoles name them (`client_secret_<id>.json`), `token.json`,
   `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as
@@ -150,7 +173,41 @@ Two kinds of files are treated differently, with every provider:
   the next run looks at it like any file (a file whose content holds a
   secret stays sensitive whatever its name). `flib status --sensitive` lists
   every file left in place and why, in your terminal only (never in `flib
-  doctor`, a notification or the MCP server).
+  doctor`, a notification or the MCP server), and any copy of one waiting
+  unfiled in an input folder: flib leaves such a copy where it is too, and
+  never sets a file with a credential-like name aside as a duplicate.
+- **Files filed before a rule existed:** these rules grow between versions,
+  and nothing re-reads the library on its own after an upgrade. `flib
+  reprocess` reads every library file it looks at again: one that today's
+  rules call sensitive is not sent, stays where it is in the library, and is
+  marked sensitive from then on, so the MCP server and search stop listing it
+  and `flib status --sensitive` names it (`--simulate` changes nothing).
+  `flib status` says when files were filed under older rules, until a
+  `flib reprocess` of the whole library reads every file again (one only in
+  iCloud, locked, changed or gone keeps the note, with how many). To
+  the MCP server a sensitive file is not in the index at all: every tool,
+  reading or writing, answers about it as about a path flib never saw.
+
+### What the secret scan covers { #what-the-secret-scan-covers }
+
+The scan sees what flib reads of a file, and no more: the first 256,000
+characters of its text, a PDF's first 20 pages (those read within 5
+seconds), a file with no reader for its format when it is 1 MB or smaller,
+the names in an archive's list (a compressed tarball when it is 512 MB or
+smaller, and the names its first 64 MB inflated reach). A secret further in,
+or in a file larger than those limits, is not seen: that file is filed like
+any other (its content is still not sent beyond the provider's excerpt). A
+PDF or an Office document protected by a password is filed from its name and
+metadata, as before, noted "protected by a password: filed from its name;
+flib could not look inside": nothing inside it can be read, so nothing inside
+it is sent. A read that takes longer than 15 seconds (often a busy Mac) fails
+and is tried again on the next runs; if it is still too slow on its last
+attempt, the file goes to the review folder. So does a file whose reader
+failed on it (a damaged document) and that is not plain text either: it was
+never checked, so it waits in review with the reason "flib could not read
+this file, so it could not check it for secrets", and nothing of its content
+is sent. A file whose reader failed but that is plain text is scanned as raw
+text.
 
 A screenshot of a password or an API key counts too: the text
 [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises in an
@@ -173,7 +230,9 @@ without naming them.
 
 At most `provider.max_chars_per_file` characters (4,000 by default) of the
 text are sent. A damaged or password-protected file is classified from its
-name and metadata too. To add a format, see
+name and metadata too (a damaged one waits in review: see [what the secret
+scan covers](#what-the-secret-scan-covers); an old `.doc` renamed `.docx`
+counts as damaged). To add a format, see
 [adding an extractor](adding-an-extractor.md).
 
 ## What the index stores
@@ -252,9 +311,13 @@ what is installed or running and how to undo it, and writes no
 configuration for the local setup unless it already had. With an existing
 configuration, it asks whether to replace it before anything else, so
 nothing is installed for a configuration you keep. With `--yes`, or without a terminal to ask
-in, it never installs or starts anything: it says what to run (`brew install
+in, it never installs or starts Ollama: it says what to run (`brew install
 ollama` and `brew services start ollama`, or the app from
-[ollama.com](https://ollama.com/download)) and stops. Without Homebrew it only
+[ollama.com](https://ollama.com/download)) and stops. `--yes` takes the
+other defaults, except three it never takes for you: it sends no file to a
+remote provider (the trial runs only with a provider on this Mac), schedules
+no run and adds no menu bar item, unless you also pass `--schedule` or
+`--menu`. Without Homebrew it only
 says that. Ollama and the models it downloads are checked by Homebrew and
 Ollama, not by flib: the [quarantine and locked hashes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cover flib's own Python packages only.

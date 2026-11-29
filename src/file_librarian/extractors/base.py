@@ -25,6 +25,11 @@ class ExtractionError(Exception):
     """The file could not be read; classify it from metadata only."""
 
 
+class ProtectedError(ExtractionError):
+    """The file is protected by a password (a PDF, an Office document): an expected
+    state, not damage. Nothing inside can be read, so nothing inside can be sent."""
+
+
 class TooSlowError(ExtractionError):
     """Reading the file took longer than ``READ_SECONDS``."""
 

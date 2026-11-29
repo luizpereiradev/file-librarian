@@ -223,6 +223,7 @@ SAMPLES = {
     "This file is not a file flib organized (see `flib search`)": "não foi organizado",
     "This file is missing; only organized or review files can be fixed": "como missing",
     "This file is protected by macOS while the Mac is locked; unlock it and try again": "protegido",
+    "This file is only in iCloud; download it in Finder and try again": "só no iCloud",
     "This file changed or moved since it was indexed; run `flib reconcile` first": "reconcile",
     "This file is already there with that name": "já está lá",
     "the new name is longer than macOS allows (255 bytes)": "255 bytes",
@@ -233,6 +234,7 @@ SAMPLES = {
     "no longer there (moved or deleted by hand)": "apagado à mão",
     "moved again since, by run 4 (undo that first)": "execução 4",
     "protected by macOS while the Mac is locked; unlock it and try again": "desbloqueie",
+    "only in iCloud; download it in Finder and try again": "baixe-o no Finder",
     "Finder tag 'Finance' not set: denied": "Tag do Finder 'Finance' não aplicada: denied",
     "Finder tag 'Finance' not removed: denied": "não removida",
 }

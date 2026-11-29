@@ -150,14 +150,19 @@ def check_content(path: Path, sha256: str) -> bool | None:
     """Like ``same_content``, but ``None`` when it cannot be told now.
 
     That is a file the system refuses because it is readable only while the
-    Mac is unlocked (see ``protection``): it is neither changed nor gone.
+    Mac is unlocked (see ``protection``), or an item that exists only in iCloud
+    (or a folder with anything inside only in iCloud): reading it would make
+    macOS download it, so it is not read. Either is neither changed nor gone.
     Any other error is ``False``.
     """
     try:
         if not os.path.lexists(path) or path.is_symlink():
             return False
+        if is_dataless(os.lstat(path)):
+            return None
         if path.is_dir():
-            return unit_manifest(path).digest == sha256
+            manifest = unit_manifest(path)
+            return None if manifest.dataless else manifest.digest == sha256
         return file_sha256(path) == sha256
     except OSError as exc:
         return None if protection.is_locked_out(exc, path) else False

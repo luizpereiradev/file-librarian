@@ -82,8 +82,10 @@ Except for Ollama's cloud models (names ending in `:cloud` or `-cloud`, such as
 `gpt-oss:120b-cloud`): Ollama on your Mac answers for them but sends each
 request to ollama.com, so flib treats them as remote (`flib check-config`
 warns, and says `fully local: no`). flib knows them by that ending; a copy
-under another name (`FROM gpt-oss:120b-cloud` in a Modelfile) is caught only by
-`flib check-config`, which asks Ollama where the model runs.
+under another name (`FROM gpt-oss:120b-cloud` in a Modelfile) is caught by
+asking Ollama where the model runs, which `flib check-config`, `flib doctor`,
+`flib simulate` and the Settings page do (they then say `fully local: no`, and
+`flib simulate` asks before sending, as for any remote provider).
 
 ```yaml
 provider:

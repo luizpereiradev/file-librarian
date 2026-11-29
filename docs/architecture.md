@@ -165,6 +165,10 @@ under.
   a match, does not walk into a cloud-only folder, and leaves the row of an
   indexed item that is at its recorded path but only in iCloud unchanged
   (it is there, so not `missing`); `inspect` reports it instead of hashing it.
+  `hashing.check_content` answers "can't tell" (`None`) for such an item, so
+  undo (`flib undo`, the interface, MCP) and `flib fix` skip a filed item
+  only in iCloud, or a unit with anything inside only in iCloud, with "only in
+  iCloud; download it in Finder and try again" instead of hashing it.
 - Files readable only while the Mac is unlocked (Data Protection class A or
   B; `protection.py`) are never taken for broken, changed or gone. When a
   read fails with `EPERM`/`EACCES`, `protection.is_locked_out` reads the
@@ -232,13 +236,31 @@ under.
 
 Found in safety reviews (the first one of M1) and accepted for now:
 
+- **The secret scan sees what flib reads.** The first `SCAN_WINDOW`
+  (256,000) characters of a file's text, a PDF's first 20 pages (within 5 s),
+  a file with no reader when it is 1 MB or smaller (`SNIFF_LIMIT`), and the
+  names of an archive's list (a compressed tarball up to 512 MB,
+  `MAX_TAR_BYTES`, as far as 64 MB inflated reach). A secret past those
+  limits is not seen and the file is filed as usual. A file not read at all
+  (`TooSlowError` after `READ_SECONDS` on the last of `limits.max_attempts`,
+  earlier ones failing with an attempt counted, `FileMetadata.too_slow`; an
+  unreadable file; or a reader that failed on a file that is not plain text
+  either: `FileMetadata.unscanned`) goes to review with the reason `unread` (`files.review_note`, migration 0023) instead of being
+  filed. A password-protected PDF
+  or Office file (`ProtectedError`) is expected, not damage: filed from its
+  name as before.
 - **Same-user races.** Between checking a category folder and renaming into
   it, another process running as you could swap the folder for a symlink.
   Closing that needs `renameatx_np` relative to a directory opened with
   `O_NOFOLLOW`; it requires an attacker already running as you.
 - **Input folders other accounts can change.** An input folder owned by
   another account, or writable by one (group or world writable, such as
-  `/Users/Shared`), is theirs to change at any time. flib never reads an
+  `/Users/Shared`), is theirs to change at any time. The way to every input is
+  checked on each scan (`fsops.changeable_above`): an input
+  reached through a folder or link another account owns, or one in a folder
+  others can write to (unless sticky), is refused, naming that folder, since
+  it could become a link to a private folder of yours above the input, which
+  `O_NOFOLLOW` on the input itself does not see. flib never reads an
   input folder that is a symbolic link another account could have made or
   changed (one of yours, in a folder only you can write to, is followed one
   hop, `readlink` not `realpath`, to a folder that is not a link and that no
@@ -265,8 +287,11 @@ Found in safety reviews (the first one of M1) and accepted for now:
   swapping the folder in the moments between listing and reading can make
   flib read (and send to the provider) one file of a folder of yours that
   has the same name, though it then refuses to move it (a different inode);
-  an undo across volumes copies into the original folder by path once its
-  identity is checked; and the last step of deleting a cross-volume source
+  an undo across volumes copies into the original folder through a descriptor
+  of it once its identity is checked (`fsops.copy_move_into`: the staging
+  folder is made in it, the copy written there by path only while the path
+  still leads to it and checked to be in it, then renamed relative to the
+  descriptors); and the last step of deleting a cross-volume source
   (a file's `unlink`, a folder's `rmdir`) is by name after its identity was
   checked, so a swap in that instant is not excluded. Flib organizes only
   folders that are yours as safely as described above: keep shared folders

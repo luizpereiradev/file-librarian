@@ -114,7 +114,7 @@ from file_librarian.config import (
     is_within,
 )
 from file_librarian.extractors.origin import read_xattr
-from file_librarian.fsops import trusted_path, volume_uuid
+from file_librarian.fsops import changeable_above, check_above, trusted_path, volume_uuid
 from file_librarian.globs import matches_any
 from file_librarian.hashing import file_sha256, unit_manifest
 from file_librarian.lock import lock_path
@@ -309,6 +309,9 @@ class Candidate:
     returning: bool = False
     """Back from a wait after failing (``FileState.retry_after`` came): it goes after
     the files that never failed, and never counts toward stopping a run."""
+    attempts: int = 0
+    """Failed attempts its index row has counted so far (a ``failed`` or ``missing``
+    row): a read that times out goes to review only on the last one."""
 
 
 DAY = 86400.0
@@ -410,8 +413,12 @@ def looks_like_a_copy(path: Path) -> bool:
     return bool(_COPY_SUFFIX.search(stem))
 
 
-def _keep_originals(ready: list[Candidate]) -> tuple[list[Candidate], list[Duplicate]]:
-    """One candidate per content: no copy suffix first, then created first, then shortest.
+def _keep_originals(
+    ready: list[Candidate], config: Config | None = None
+) -> tuple[list[Candidate], list[Duplicate]]:
+    """One candidate per content: a name sensitive on its own first (it is left in place,
+    and so are its copies: never moved as the duplicates of another copy), then no copy
+    suffix, then created first, then shortest.
 
     Returns the originals, and the other copies as duplicates of them.
     """
@@ -422,7 +429,13 @@ def _keep_originals(ready: list[Candidate]) -> tuple[list[Candidate], list[Dupli
     copies_of: list[Duplicate] = []
     for copies in by_hash.values():
         copies.sort(
-            key=lambda c: (looks_like_a_copy(c.path), c.created, len(c.path.name), c.path.name)
+            key=lambda c: (
+                not _named_sensitive(c, config),
+                looks_like_a_copy(c.path),
+                c.created,
+                len(c.path.name),
+                c.path.name,
+            )
         )
         kept.append(copies[0])
         copies_of.extend(Duplicate(c, copies[0].path, in_library=False) for c in copies[1:])
@@ -447,6 +460,11 @@ def _known(
     assumed gone: the item is skipped until ``flib reconcile`` says where it is.
     """
     here = normalize("NFC", str(candidate.path))
+    if state.status is FileStatus.MISSING and state.path is not None and here not in state.kept:
+        # Reconcile found it nowhere: this copy is the one left, whatever ``duplicates``
+        # says (it duplicates nothing), unless taking the row over already failed
+        # max_attempts times (then it waits, ``_due``, or ``flib retry`` lets it go).
+        return SkipReason.KNOWN if state.attempts >= config.limits.max_attempts else None
     if (
         config.duplicates_for(rules) != "move"
         or state.status not in _FILED
@@ -455,10 +473,6 @@ def _known(
         or here == normalize("NFC", str(state.path))  # the indexed file itself
     ):
         return SkipReason.KNOWN
-    if state.status is FileStatus.MISSING:
-        # Reconcile found it nowhere: this copy is the one left, unless taking the
-        # row over already failed max_attempts times.
-        return SkipReason.KNOWN if state.attempts >= config.limits.max_attempts else None
     there = content_at(state.path, candidate.sha256)
     if there is None:
         # Only in iCloud, or cannot be read now: never guess.
@@ -466,14 +480,28 @@ def _known(
             return SkipReason.LOCKED  # readable again once the Mac is unlocked
         return SkipReason.KNOWN
     if there:
+        if _named_sensitive(candidate, config):
+            return SkipReason.KNOWN  # a credential-like name is never moved, not even aside
         return Duplicate(candidate, state.path, in_library=True)
     return SkipReason.NOT_WHERE_LEFT
 
 
+def _named_sensitive(candidate: Candidate, config: Config | None) -> bool:
+    """Its name alone would leave it in place as sensitive (``sensitive.detect_secrets``)."""
+    if config is None or not config.sensitive.detect_secrets:
+        return False
+    return sensitive_name(candidate.path.name, config.sensitive.allow_names)
+
+
+_BACKOFF = frozenset({FileStatus.FAILED, FileStatus.MISSING})
+"""Statuses whose row can be in backoff (``retry_after``)."""
+
+
 def _due(state: FileState, now: float) -> bool:
-    """A failed file in backoff whose time to be tried again has come."""
+    """A failed file in backoff whose time to be tried again has come (or a ``missing``
+    row whose copy failed to take it over)."""
     return (
-        state.status is FileStatus.FAILED
+        state.status in _BACKOFF
         and state.retry_after is not None
         and state.retry_after <= _iso(now)
     )
@@ -484,7 +512,7 @@ def _waiting(state: FileState, now: float) -> bool:
     time has not come yet: skipped without a word, so it never holds a place in the
     queue (``SkipReason.BACKOFF``)."""
     return (
-        state.status is FileStatus.FAILED
+        state.status in _BACKOFF
         and state.retry_after is not None
         and not state.retry
         and state.retry_after > _iso(now)
@@ -657,6 +685,29 @@ class InputLinkError(OSError):
         self.why = why
 
 
+def refuse_changeable_above(folder: Path) -> None:
+    """Raise ``InputLinkError`` when a folder on the way to the input ``folder`` could be
+    replaced by another account (``fsops.changeable_above``): a folder of theirs above
+    an input can become a link to a private folder of yours, which flib would then
+    read, send and file. Checked on every scan."""
+    found = check_above(folder)
+    if found is None:
+        return
+    above, problem = found
+    if problem == "unverifiable":
+        raise InputLinkError(
+            folder,
+            f"input folder {folder} cannot be checked: {above}, on the way to it, cannot be "
+            "looked at (missing, or a volume that is not mounted), so flib does not read it",
+        )
+    raise InputLinkError(
+        folder,
+        f"input folder {folder} is reached through {above}, which another account owns "
+        "or can change, so flib does not read it: that account could replace it with a "
+        "link to a folder of yours. Put in inputs a folder whose way is only yours",
+    )
+
+
 LINKS_KEY = "scan.input_links"
 """The ``meta`` key holding ``LinkPins``: what each followed input link led to."""
 
@@ -765,6 +816,8 @@ def input_root(folder: Path, pins: LinkPins | None = None) -> Path:
 def input_folder_risk(folder: Path) -> str | None:
     """What makes ``folder`` unsafe as an input folder, as a key, or ``None``.
 
+    ``above``: a folder on the way to it is another account's, or in a folder others
+    can change (flib does not read it: ``refuse_changeable_above``).
     ``link``: a symbolic link of another account's, or in a folder others can change
     (flib does not read it; one of your own, in a folder of yours, is followed).
     ``other_owner``: the folder belongs to another account, who can replace it, or
@@ -775,6 +828,8 @@ def input_folder_risk(folder: Path) -> str | None:
         st = os.lstat(folder)
     except OSError:
         return None
+    if changeable_above(folder) is not None:
+        return "above"
     if stat.S_ISLNK(st.st_mode):
         try:
             st = os.lstat(input_root(folder))
@@ -864,6 +919,8 @@ def scan(
         )
         if state is not None and _due(state, now) and not _retry_here(candidate, state):
             candidate = replace(candidate, returning=True)
+        if state is not None and state.status in _BACKOFF and state.attempts:
+            candidate = replace(candidate, attempts=state.attempts)
         if state is not None and not retry:
             known = _known(candidate, state, config, rules)
             if known is not None:
@@ -881,6 +938,7 @@ def scan(
         folders = config.folders_for(rules)
         min_age = rules.min_age_days
         try:
+            refuse_changeable_above(folder)
             root = input_root(folder, links)
             identity_now = open_input(root)
             entries = sorted(os.scandir(root), key=lambda e: e.name)
@@ -1063,7 +1121,7 @@ def scan(
     if failures and len(failures) == len(config.inputs):
         raise ScanError("; ".join(failures))
     # The index is keyed by content: of several copies, only the original goes ahead.
-    ready, copies = _keep_originals(ready)
+    ready, copies = _keep_originals(ready, config)
     # Files back from a wait go last: a few that keep failing never hold up new ones.
     if prefer is not None:
         ready.sort(key=lambda c: (c.returning, not prefer(c), c.mtime, str(c.path)))

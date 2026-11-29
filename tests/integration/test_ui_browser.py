@@ -605,7 +605,7 @@ PHONE = {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True}
 def test_a_refused_save_and_a_phone_in_a_real_browser(
     loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
 ) -> None:
-    """Review of #158. A refused Save's page holds what was typed, not the file's values:
+    """#158: a refused Save's page holds what was typed, not the file's values:
     it is unsaved (said in the bar, its sections marked, Save filled, leaving asks) and
     Discard goes back to the file. On a phone a marked section never widens the page,
     nor after the change is undone, and the bar keeps its words."""

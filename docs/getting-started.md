@@ -16,7 +16,8 @@ the setup tries flib on *copies* of your files first.
     - or [Claude Code](https://code.claude.com) logged in to your Claude
       subscription, for `claude-code` (no key);
     - or [Ollama](https://ollama.com) with a model pulled, for `ollama`
-      (nothing leaves your Mac);
+      (with a model on this Mac, nothing leaves it; Ollama's `-cloud` models
+      run at ollama.com);
     - or any OpenAI-compatible API, for `openai-compat`.
 
 **No account yet?** Choose `demo` when `flib init` asks which AI classifies
@@ -83,7 +84,8 @@ and nothing moves. It does classify for real, though: each new file's name,
 metadata and text excerpt go to the provider you configured, and it costs
 what a run's classification costs (nothing with Ollama or the offline
 provider; a later run reuses those answers). `flib init` asks before it
-schedules anything.
+schedules anything, and `flib init --yes` schedules nothing unless you add
+`--schedule`.
 
 By default flib also gives each file a clearer name, such as
 `2026-11-16_team-meeting-notes.docx` for `Document1.docx`. To sort files without
@@ -114,7 +116,12 @@ folders `brew upgrade` replaces (see [below](#run-it-every-day)). That folder
 must be yours: when another administrator account owns the Homebrew
 installation, `var` is not writable by you and the daily run, watch mode and
 menu bar item cannot be set up from the Homebrew install (use the install
-from source).
+from source). And `flib-python` loads Python and flib's packages from
+Homebrew's folders, which Homebrew lets every administrator account change:
+on a Mac with other administrators, they can reach the Full Disk Access you
+give it. `flib schedule`, `flib status` and `flib doctor` warn when that is
+so; then prefer the install from source, which keeps everything in your home
+folder ([details](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#homebrew-and-other-accounts)).
 
 To update:
 
@@ -157,8 +164,12 @@ belong to whichever install ran `flib schedule` (or `flib menu`) last.
 `flib init` asks for the language, the folder to organize and where organized
 files go, the provider and, with `anthropic`, whether to turn on
 [vision](configuration.md#images-and-scanned-pdfs-vision) (default no). Every
-question has a default, so pressing Enter all the way gives a working setup
-(`flib init --yes` takes them all without asking):
+question has a default, so pressing Enter all the way gives a working setup.
+`flib init --yes` takes them without asking, except the trial with a provider
+that is not on this Mac (it sends nothing unasked), the daily run and the menu
+bar item: add `--schedule` and `--menu` for those two (they do nothing in demo
+mode or before the provider is ready). The same holds without a keyboard to
+answer (answers piped in): those two need the flags. Step by step:
 
 - **Language:** the one suggested, and the one `flib init` speaks until you
   answer, is the language of the configuration it would replace, when there is

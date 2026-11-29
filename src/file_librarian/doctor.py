@@ -513,7 +513,8 @@ def _configuration(
     section.lines.append(f"ocr: {_ocr_state(config, r)}")
     mode = "read-only" if config.mcp.read_only else "read and write (mcp.read_only: false)"
     section.lines.append(f"mcp: {mode}")
-    section.lines.extend(locality.summary_lines(config, hosts=False))
+    forwarded = locality.forwarded_host(config)  # a renamed Ollama cloud model
+    section.lines.extend(locality.summary_lines(config, hosts=False, forwarded=forwarded))
     section.blocks.append(("Configuration (redacted)", redacted_config(config, r)))
 
 
@@ -532,6 +533,7 @@ def _retired_name(option: str) -> str:
 
 
 _INPUT_RISKS = {
+    "above": ", REACHED THROUGH A FOLDER ANOTHER ACCOUNT CAN CHANGE (not read)",
     "link": ", A SYMBOLIC LINK (not read)",
     "other_owner": ", OWNED BY ANOTHER ACCOUNT",
     "others_write": ", WRITABLE BY OTHER ACCOUNTS",
@@ -838,6 +840,7 @@ def _schedule(section: Section, r: Redactor, config_path: Path) -> None:
         f"interpreter current: {'yes' if state.interpreter_current else 'no'}",
         f"program current: {'yes' if state.program_current else 'no (flib schedule --refresh)'}",
         f"program can start: {'yes' if state.program_runs else 'no (flib schedule --refresh)'}",
+        f"others can change what it loads: {_exposed(state.exposed)}",
         _notifier_line(),
         f"program: {' '.join(r.path(part) if '/' in part else part for part in state.program)}",
     ]
@@ -851,6 +854,12 @@ def _schedule(section: Section, r: Redactor, config_path: Path) -> None:
     if scheduled is not None:
         same = os.path.realpath(scheduled) == os.path.realpath(config_path)
         section.lines.append(f"uses this configuration: {'yes' if same else 'no'}")
+
+
+def _exposed(warning: str | None) -> str:
+    """Whether other accounts can change what the dedicated interpreter loads, without
+    the path (``scheduler.interpreter_exposure``)."""
+    return "no" if warning is None else "YES (see `flib schedule --status`, SECURITY.md)"
 
 
 def _menu_bar(section: Section, config_path: Path) -> None:

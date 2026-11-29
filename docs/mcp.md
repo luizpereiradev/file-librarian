@@ -49,9 +49,11 @@ cost rather than a cost of zero, and `get_stats` counts those runs apart
 ([Costs and caps](providers.md#costs-and-caps)).
 
 Results carry metadata, descriptions and the fields the AI read in each
-document, never file content. Files left in place as sensitive are never
-listed or described, only counted by `get_stats`, and their amounts are never
-added up. Of where a file was downloaded from, only the site's host name is
+document, never file content. Sensitive files (left in place, or marked by
+`flib reprocess` under rules newer than their filing) are never listed or
+described, only counted by `get_stats`, and their amounts are never added up;
+every tool, `recategorize_file` and `undo` included, answers about one as
+about a path flib never saw. Of where a file was downloaded from, only the site's host name is
 given: a full download link can itself be a key to the file.
 
 **What comes from a file is marked as such.** Names, descriptions, tags, the

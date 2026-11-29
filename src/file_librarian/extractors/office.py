@@ -28,7 +28,7 @@ from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 from xml.parsers import expat
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError, check_time
+from file_librarian.extractors.base import ExtractionError, ProtectedError, check_time
 
 MAX_PART_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
@@ -155,7 +155,9 @@ def _extract(path: Path, max_chars: int, kind: str, read: _Reader) -> str | None
     try:
         zf = zipfile.ZipFile(path)
     except _DAMAGED as exc:
-        raise ExtractionError("not a readable Office file (damaged or password-protected)") from exc
+        if encrypted_ooxml(path):
+            raise ProtectedError("password-protected Office file") from exc
+        raise ExtractionError("not a readable Office file (damaged)") from exc
     with zf:
         names = zf.namelist()
         if len(names) > 10_000:
@@ -164,6 +166,29 @@ def _extract(path: Path, max_chars: int, kind: str, read: _Reader) -> str | None
             return read(zf, names, max_chars)
         except _DAMAGED as exc:
             raise ExtractionError(f"cannot read {kind}: {exc}") from exc
+
+
+_CFB = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+"""The signature of an OLE compound file, the container Office writes for an Office Open
+XML document (.docx, .xlsx, .pptx) protected by a password or by rights management."""
+_PROTECTED_STREAMS = tuple(
+    name.encode("utf-16-le") for name in ("EncryptedPackage", "\x06DataSpaces")
+)
+"""The streams such a container holds; an old binary ``.doc`` renamed has neither."""
+_DIRECTORY_BYTES = 1024 * 1024
+
+
+def encrypted_ooxml(path: Path) -> bool:
+    """``path``, named as an Office Open XML document, is an OLE compound file whose
+    directory (in its first ``_DIRECTORY_BYTES``) names an encrypted package: what
+    Office writes for one protected by a password. A legacy ``.doc`` or ``.xls``
+    renamed is not: it is read as a file its reader failed on."""
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(_DIRECTORY_BYTES)
+    except OSError:
+        return False
+    return head.startswith(_CFB) and any(name in head for name in _PROTECTED_STREAMS)
 
 
 def _numbered(names: list[str], prefix: str) -> list[str]:
