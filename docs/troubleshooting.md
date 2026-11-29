@@ -181,8 +181,8 @@ in that Focus.
   same settings.
 
 macOS does not trust apps for notifications when they sit in a temporary
-folder (`/tmp`, `~/Library/Caches`); flib's environment from
-`./scripts/install.sh` is in neither. A notification macOS drops cannot be
+folder (`/tmp`, `~/Library/Caches`); flib's environment, from
+`./scripts/install.sh` or Homebrew, is in neither. A notification macOS drops cannot be
 detected, so it is not retried. Whatever happens to it, the run log and
 `flib status` always have the same summary.
 

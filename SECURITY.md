@@ -38,7 +38,21 @@ so they are treated as part of the attack surface:
 - **Quarantine.** Releases younger than 7 days are ignored when locking
   (`exclude-newer` in `pyproject.toml`), and Dependabot waits the same 7 days.
 - **Locked and hashed.** `uv.lock` pins every artifact by sha256, only PyPI is
-  allowed, and CI installs with `uv sync --locked`.
+  allowed, and CI installs with `uv sync --locked`, which checks every file
+  against its hash. The [Homebrew formula](https://github.com/luizpereiradev/homebrew-tap)
+  does the same for every runtime package: it installs the `uv.lock` of the
+  release it points to (its tarball is pinned by sha256) with
+  `uv pip install --require-hashes`, so its versions change only when it
+  moves to another release. `scripts/install.sh` does the same (`uv tool
+  install` alone checks no hashes, so it installs flib into the tool
+  environment and the locked dependencies with `uv pip install
+  --require-hashes`, after a check in a throwaway environment).
+- **Build tools hashed too.** The build backends `uv.lock` does not cover
+  (hatchling for flib; setuptools and Cython for PyYAML's sdist, built where
+  it has no wheel) are pinned with hashes in `build-constraints.txt`, compiled
+  under the quarantine and checked in CI; `scripts/install.sh` and the
+  formula build with `--build-constraints build-constraints.txt
+  --require-build-hashes` (the formula from v0.1.0-rc2 on).
 - **Audited.** `uv audit` checks the lock against OSV on every pull request, on
   `main` and weekly; dependency review blocks pull requests that add a
   vulnerable package.

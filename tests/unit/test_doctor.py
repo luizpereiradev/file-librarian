@@ -372,9 +372,11 @@ def test_each_key_is_read_from_the_keychain_once(
 
 def test_install_kind_and_mcp_extra(monkeypatch: pytest.MonkeyPatch) -> None:
     assert doctor.install_kind() == "development checkout"
-    monkeypatch.setattr(scheduler, "is_installed_tool", lambda: True)
+    monkeypatch.setattr(scheduler, "install_method", lambda: "uv tool")
     assert doctor.install_kind() == "uv tool"
-    monkeypatch.setattr(scheduler, "is_installed_tool", lambda: False)
+    monkeypatch.setattr(scheduler, "install_method", lambda: "Homebrew")
+    assert doctor.install_kind() == "Homebrew"
+    monkeypatch.setattr(scheduler, "install_method", lambda: None)
     monkeypatch.setattr(doctor, "__file__", "/nowhere/file_librarian/doctor.py")
     monkeypatch.setattr(sys, "base_prefix", sys.prefix + "-other")
     assert doctor.install_kind() == "virtual environment"

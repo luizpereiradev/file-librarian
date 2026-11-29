@@ -1,10 +1,17 @@
 # Releasing
 
 Releases are cut by hand by the maintainer. There is no release workflow, and
-nothing is published to PyPI: users install from the repository with
-`./scripts/install.sh`, which installs exactly the versions in `uv.lock`. A
-release is a tag on `main` plus a GitHub release with notes from the
-CHANGELOG.
+nothing is published to PyPI: users install with Homebrew
+(`brew install luizpereiradev/tap/flib`, built from the release's source
+archive) or from the repository with `./scripts/install.sh`; both install
+exactly the versions in `uv.lock`. A release is a tag on `main`, a GitHub
+release with notes from the CHANGELOG, and one commit to the Homebrew tap
+(whose CI builds the bottle Homebrew installs).
+
+A pre-release is tagged `vX.Y.Z-rcN`, and the commit it points to has `version = "X.Y.ZrcN"` in `pyproject.toml` (PEP 440),
+so `flib --version` says `X.Y.ZrcN`; the final release then sets
+`version = "X.Y.Z"`. Follow the checklist below for both, with `--prerelease`
+for the GitHub release of an rc.
 
 ## Checklist
 
@@ -56,18 +63,35 @@ before 1.0, a minor bump may break things and must say so).
 
    where `notes.md` is the `## [X.Y.Z]` section without its heading. Add
    `--prerelease` while the version is below 1.0 if you want GitHub to flag
-   it. Keep the install instructions pointing at the repository.
-6. **Afterwards:** check the release page renders, and that a fresh
-   `git clone` + `git checkout vX.Y.Z` + `./scripts/install.sh` works.
+   it.
+6. **Move the Homebrew formula** to the tag: in
+   [luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap),
+   a pull request changing `url` and `sha256` in `Formula/flib.rb`, as its
+   README shows. Homebrew trusts that sha256, not the tag's signature:
+   compute it from the archive of the tag you just pushed. The pinned
+   versions and hashes come from the tag's `uv.lock` and
+   `build-constraints.txt` at build time, so nothing else is regenerated.
+   When the pull request's Tests pass (test-bot builds and checks the
+   bottles), run the tap's **Publish bottles** workflow with its number: it
+   uploads the bottles to a release of the tap and pushes the bottle block. For v0.1.0, the first release,
+   also replace "until then, Homebrew installs the latest pre-release" in the
+   README's status note.
+7. **Afterwards:** check the release page renders, that `brew update && brew
+   upgrade flib` (or `brew install luizpereiradev/tap/flib`) installs
+   `flib X.Y.Z`, and that a fresh `git clone` + `git checkout vX.Y.Z` +
+   `./scripts/install.sh` works.
 
 ## Do not
 
 - **Do not publish to PyPI**, from a laptop or otherwise. PyPI publishing is
   planned for v1.0, through a dedicated workflow with Trusted Publishing
-  ([ADR 0003](decisions/0003-supply-chain.md)). Until then the only install
-  path is the repository and `scripts/install.sh`.
+  ([ADR 0003](decisions/0003-supply-chain.md)). Until then the install paths
+  are the Homebrew tap, built from the release's source archive, and the
+  repository with `scripts/install.sh`.
 - **Do not add a release workflow** or upload build artifacts to the release;
-  the source archive GitHub attaches is enough.
+  the source archive GitHub attaches is enough. The only built artifacts are
+  the Homebrew bottles, which the tap's own CI builds from that archive and
+  attaches to the tap's releases, never to this repository's.
 - **Do not move or delete a pushed tag.** If a release is broken, fix it on
   `main` and release `X.Y.Z+1`.
 - **Do not bump dependencies in the release pull request.** It changes the

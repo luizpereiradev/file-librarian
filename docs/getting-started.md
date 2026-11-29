@@ -6,7 +6,8 @@ the setup tries flib on *copies* of your files first.
 ## Requirements
 
 - The current major release of macOS (the only supported platform)
-- [uv](https://docs.astral.sh/uv/) 0.13 or newer (`brew install uv`); it
+- [Homebrew](https://brew.sh); or, to install from source,
+  [uv](https://docs.astral.sh/uv/) 0.13 or newer (`brew install uv`), which
   installs Python 3.11+ for you
 - One AI provider ([Providers](providers.md) compares them):
     - an Anthropic API key, for the default `anthropic` provider;
@@ -42,18 +43,88 @@ HOME="$DEMO_HOME" "$FLIB" status -c "$CFG"
 HOME="$DEMO_HOME" "$FLIB" ui -c "$CFG"
 ```
 
+A different `HOME` does not isolate launchd: its agents belong to your user,
+whatever `HOME` says. So never run `flib schedule`, `flib menu` or their
+`--remove` with the demo's `HOME`: they would install, replace or remove your
+real daily run and menu bar item.
+
 `uv run python -m scripts.demo /tmp/flib-demo --clean` removes it.
 
 ## Install
 
 ```sh
+brew install luizpereiradev/tap/flib
+flib init                 # a few questions, a trial on copies of your files, the daily run
+flib simulate             # shows what it would do, without moving anything
+```
+
+`flib simulate` is the safe first step: it prints where each file would go,
+and nothing moves. It does classify for real, though: each new file's name,
+metadata and text excerpt go to the provider you configured, and it costs
+what a run's classification costs (nothing with Ollama or the offline
+provider; a later run reuses those answers). `flib init` asks before it
+schedules anything.
+
+The Homebrew install is the `flib` command in its own environment, on
+Homebrew's Python, with:
+
+- the version the [tap's formula](https://github.com/luizpereiradev/homebrew-tap)
+  points to: `brew info flib` says which, and its caveats say when it is a
+  pre-release;
+- exactly the dependency versions in that release's `uv.lock`, every
+  package file checked against its sha256 in the lock (so they also went
+  through the [7-day quarantine](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
+  The tools that build flib and PyYAML (hatchling, setuptools, Cython) are
+  pinned and hashed in `build-constraints.txt` from v0.1.0-rc2 on (v0.1.0-rc1
+  holds them only to the quarantine). The versions change only when
+  the formula moves to a new release, not when the repository's lock
+  changes. Homebrew pours the environment the tap's CI built (a bottle) or,
+  where there is none, builds it on your Mac from PyPI;
+- the [MCP server](mcp.md) (`flib mcp`), included.
+
+A daily run, watch mode or the menu bar item run `flib-python`, which a
+Homebrew install keeps in `$(brew --prefix)/var/flib`, outside the versioned
+folders `brew upgrade` replaces (see [below](#run-it-every-day)). That folder
+must be yours: when another administrator account owns the Homebrew
+installation, `var` is not writable by you and the daily run, watch mode and
+menu bar item cannot be set up from the Homebrew install (use the install
+from source).
+
+To update:
+
+```sh
+brew upgrade flib
+flib schedule --refresh   # re-installs your daily run or watch mode and rebuilds
+                          # the menu bar item; with neither, it does nothing
+```
+
+To uninstall, see [Uninstalling](#uninstalling).
+
+### From source
+
+```sh
 git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librarian
 ./scripts/install.sh      # installs `flib` with the locked dependency versions;
                           # asks whether to add the optional MCP server
-flib init                 # a few questions, a trial on copies of your files, the daily run
+flib init
 ```
 
-To update, `git pull` and run `./scripts/install.sh` again.
+This installs what the repository has now: exactly the versions of its
+current `uv.lock`, every file checked against its hash (first into a
+throwaway environment, so a mismatch stops before your installed flib is
+touched), and flib and PyYAML built with the hashed build tools of
+`build-constraints.txt`. If it ends saying `flib` is not on your `PATH`, run
+the command it prints and open a new terminal. To update, `git pull` and run
+`./scripts/install.sh` again: it runs `flib schedule --refresh` for you. Not
+`uv tool upgrade`: it would reinstall flib without its dependencies (flib
+then says the installation is incomplete; running the script again fixes
+it). If the script is interrupted while it replaces the installed flib, it
+puts the previous one back.
+
+Use one of the two installs, not both: whichever comes first in your `PATH`
+is the `flib` you run, and the daily run, watch mode and menu bar item
+belong to whichever install ran `flib schedule` (or `flib menu`) last.
+`flib status` says when they start another install's flib.
 
 ## First run: `flib init`
 
@@ -123,10 +194,20 @@ only in your shell into the Keychain, and then checks that a *scheduled*
 process can read your folders. macOS may block background processes from
 Downloads; if so, it tells you exactly which program to add under System
 Settings > Privacy & Security > Full Disk Access. That program is
-`flib-python`, flib's own copy of the Python interpreter, so the access you
-grant covers flib only and not your other Python projects. After updating
-Python or flib, `./scripts/install.sh` refreshes it (`flib schedule
---refresh`); macOS may then ask for access again.
+`flib-python`, flib's own copy of the Python interpreter (with Homebrew, a
+copy of Homebrew's Python interpreter made in `$(brew --prefix)/var/flib`
+and signed ad hoc; it runs under its own name, not as Homebrew's shared
+Python). Being a separate copy, the access you grant does not extend to the
+Python your other projects run. But `flib-python` is still a complete Python
+interpreter that any program running as you can start, with any code, so the
+access you grant it is available to them too. Full Disk Access opens every
+protected folder: grant it only if the scheduled run needs it, and take it
+away when you stop using the schedule. After updating Python or flib, `flib schedule --refresh` refreshes it
+(`./scripts/install.sh` runs it for you; after `brew upgrade flib`, run it
+yourself); macOS may then ask for access again, and the next run says so if
+it cannot read a folder (`flib schedule` checks again and names the program
+to allow). `flib status` and `flib doctor` say when an installed run starts
+a program that is gone or another install's.
 
 If the Mac is asleep at the scheduled time, the run happens on wake. If it
 runs while the Mac is locked and skips files that macOS protects until the
@@ -176,8 +257,9 @@ flib itself, with fixed arguments. It is a tiny app built on your Mac by
 environment, like the notifier; nothing is downloaded and nothing needs
 Xcode. After **Quit** (or a crash) it stays off until the next login, or
 until `flib menu`. `flib status`, `flib doctor` and the interface's
-Settings page say whether it is there; `./scripts/install.sh` rebuilds it
-after an update. On a Mac where it cannot be built, `flib menu` says why,
+Settings page say whether it is there; after an update, `flib schedule
+--refresh` (or `flib menu --refresh`) rebuilds it, and `./scripts/install.sh`
+runs that for you. On a Mac where it cannot be built, `flib menu` says why,
 and everything else works as before.
 
 Actions you take in an interface the menu opened, and **Organize now**
@@ -193,7 +275,12 @@ with a daily run installed starts that run, which uses the access you gave
 Run `flib menu --remove` first, and `flib schedule --remove`: the menu bar app
 lives inside flib's environment, and its LaunchAgent stays in
 `~/Library/LaunchAgents` until removed. Left behind, it only fails once at
-each login (it never retries), but it is clutter. Your organized files stay
+each login (it never retries), but it is clutter. Then remove flib itself:
+`brew uninstall flib` and `rm -rf "$(brew --prefix)/var/flib"` (flib's
+interpreter, which Homebrew leaves), or, from source,
+`uv tool uninstall file-librarian`. If you gave `flib-python` Full Disk
+Access, remove it from that list in System Settings too.
+Your organized files stay
 where they are; the index and logs are in
 `~/Library/Application Support/file-librarian`, the configuration in
 `~/.config/file-librarian`, and the Review page's thumbnails in

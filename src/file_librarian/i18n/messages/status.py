@@ -43,6 +43,7 @@ EN: dict[str, Entry] = {
     "js.watch_not_loaded": "As files arrive: set up, but not running",
     "js.next_and_watch": "{when}, and as files arrive",
     "js.not_loaded": "Set up, but not running",
+    "js.cannot_run": "Set up, but it cannot run: run `flib schedule --refresh`",
     "js.today": "Automatic runs: {cost}",
     "js.today_cap": "Automatic runs: {cost} (daily cap {cap})",
     "js.today_cap_reached": "Automatic runs: {cost} (daily cap {cap}), cap reached",
@@ -110,6 +111,7 @@ PT_BR: dict[str, Entry] = {
     "js.watch_not_loaded": "Quando chegarem arquivos: configurado, mas não está rodando",
     "js.next_and_watch": "{when}, e quando chegarem arquivos",
     "js.not_loaded": "Configurado, mas não está rodando",
+    "js.cannot_run": "Configurado, mas não consegue rodar: rode `flib schedule --refresh`",
     "js.today": "Execuções automáticas: {cost}",
     "js.today_cap": "Execuções automáticas: {cost} (limite diário de {cap})",
     "js.today_cap_reached": (

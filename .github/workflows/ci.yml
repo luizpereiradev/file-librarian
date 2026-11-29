@@ -79,6 +79,17 @@ jobs:
         env:
           FLIB_TEST_NOTIFIER: "1"
         run: uv run pytest -m notifier -p no:cacheprovider -n 0
+      - name: scripts/install.sh, hash-checked, in a throwaway home and tool folder
+        # The real install, from PyPI: fails if a locked file or a build backend
+        # does not match its hash.
+        if: matrix.python == '3.15'
+        run: |
+          home="$RUNNER_TEMP/install-home"
+          mkdir -p "$home"
+          HOME="$home" UV_TOOL_DIR="$home/tools" UV_TOOL_BIN_DIR="$home/bin" \
+            ./scripts/install.sh --with-mcp </dev/null
+          "$home/bin/flib" --version
+          "$home/tools/file-librarian/bin/python" -c "import mcp"
       - name: Menu bar applet compiled with the real tools, its parser run by osascript (never shown)
         if: matrix.python == '3.15'
         env:

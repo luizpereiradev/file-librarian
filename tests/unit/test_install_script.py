@@ -1,0 +1,231 @@
+"""scripts/install.sh checks every file against the lock's hashes (SECURITY.md).
+
+`uv tool install` checks no hashes, even given hashed requirements, so the script
+must install the dependencies with `uv pip install --require-hashes` and build
+with the hashed backends of build-constraints.txt. These tests run the script
+with a fake `uv` that records what it is asked, and fail if that stops."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from tests._helpers import REPO_ROOT
+
+FAKE_UV = """#!{python}
+import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_UV_LOG"], "a") as log:
+    log.write(json.dumps(args) + "\\n")
+if args[:2] == ["tool", "dir"]:
+    root = pathlib.Path(os.environ["FAKE_UV_ROOT"])
+    print(root / ("bin" if "--bin" in args else "tools"))
+elif args[:2] == ["tool", "install"]:
+    env = pathlib.Path(os.environ["FAKE_UV_ROOT"]) / "tools" / "file-librarian"
+    import shutil
+    shutil.rmtree(env, ignore_errors=True)
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("new")
+elif args[:2] == ["pip", "install"] and "/tools/" in " ".join(args):
+    if os.environ.get("FAKE_UV_FAIL"):
+        sys.exit("simulated failure")
+elif args[0] == "export":
+    out = pathlib.Path(args[args.index("-o") + 1])
+    out.write_text(
+        "anthropic==2.8.0 \\\\\\n    --hash=sha256:" + "a" * 64 + "\\n"
+        "pywin32==312 ; sys_platform == 'win32' \\\\\\n    --hash=sha256:" + "b" * 64 + "\\n"
+    )
+"""
+
+
+def run_install(
+    tmp_path: Path, *flags: str, path: str = "", fail: bool = False, cp_fails: bool = False
+) -> tuple[list[list[str]], str]:
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    if cp_fails:  # a full disk: the copy starts, writes part of it, and fails
+        cp = fake / "cp"
+        cp.write_text('#!/bin/sh\nfor last; do :; done\nmkdir -p "$last/bin"\nexit 1\n', "utf-8")
+        cp.chmod(0o755)
+    uv = fake / "uv"
+    uv.write_text(FAKE_UV.format(python=sys.executable), encoding="utf-8")
+    uv.chmod(0o755)
+    log = tmp_path / "uv.log"
+    env = {
+        "PATH": f"{fake}:{path}/usr/bin:/bin",
+        "HOME": str(tmp_path / "home"),
+        "FAKE_UV_LOG": str(log),
+        "FAKE_UV_ROOT": str(tmp_path / "uv"),
+        **({"FAKE_UV_FAIL": "1"} if fail else {}),
+    }
+    result = subprocess.run(  # noqa: S603
+        ["/bin/sh", str(REPO_ROOT / "scripts" / "install.sh"), *flags],
+        env=env,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        check=False,
+    )
+    assert (result.returncode != 0) is fail, result.stderr
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    return calls, result.stdout + result.stderr
+
+
+def value(args: list[str], flag: str) -> str:
+    return args[args.index(flag) + 1]
+
+
+@pytest.mark.parametrize("flag", ["--with-mcp", "--without-mcp"])
+def test_dependencies_are_installed_only_with_their_hashes(tmp_path: Path, flag: str) -> None:
+    calls, _ = run_install(tmp_path, flag)
+    installs = [c for c in calls if c[:2] == ["pip", "install"]]
+    assert len(installs) == 2  # the throwaway check, then the tool environment
+    for args in installs:
+        assert "--require-hashes" in args and "--require-build-hashes" in args
+        assert value(args, "--build-constraints") == "build-constraints.txt"
+        assert "--no-deps" not in args  # every dependency comes from the hashed list
+    exports = [c for c in calls if c[0] == "export"]
+    assert all("--frozen" in c and "--no-dev" in c for c in exports)
+    assert ("--extra" in exports[-1]) is (flag == "--with-mcp")
+
+    builds = [c for c in calls if c[0] == "build"]
+    assert len(builds) == 1 and "--require-build-hashes" in builds[0]
+    assert value(builds[0], "--build-constraints") == "build-constraints.txt"
+
+    # The tool environment resolves nothing: no index, and every locked dependency
+    # overridden away (they come from the hashed `pip install` after it).
+    (tool,) = [c for c in calls if c[:2] == ["tool", "install"]]
+    assert "--no-index" in tool and "--find-links" in tool
+    assert not any(a.startswith(("--with", "--constraint")) for a in tool)
+    order = [calls.index(c) for c in (installs[0], builds[0], tool, installs[1])]
+    assert order == sorted(order)  # checked before the installed flib is touched
+
+
+def test_the_overrides_only_drop_dependencies(tmp_path: Path) -> None:
+    script = (REPO_ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+    line = next(x for x in script.splitlines() if '> "$drop"' in x)
+    # The same pipeline on the fake export's lines.
+    exported = (
+        "anthropic==2.8.0 \\\n    --hash=sha256:aa\npywin32==312 ; sys_platform == 'win32' \\\n"
+    )
+    command = line.split(" > ")[0].replace('"$locked"', "-")
+    out = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-c", command], input=exported, capture_output=True, text=True, check=True
+    ).stdout
+    assert out.splitlines() == [
+        "anthropic ; sys_platform == 'never'",
+        "pywin32 ; sys_platform == 'never'",
+    ]
+    assert shlex.split(line)  # still one shell line
+
+
+def test_build_constraints_cover_the_build_backends_with_hashes() -> None:
+    text = (REPO_ROOT / "build-constraints.txt").read_text(encoding="utf-8")
+    pinned = r"^([a-z0-9][a-z0-9._-]*)==\S+ \\\n((?:\s+--hash=sha256:[0-9a-f]{64}.*\n)+)"
+    pins = re.findall(pinned, text, re.M)
+    names = {name for name, _ in pins}
+    assert len(pins) == len(re.findall(r"^[a-z0-9]", text, re.M))  # every pin is hashed
+    backend = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for requirement in backend["build-system"]["requires"]:
+        assert re.split(r"[<>=!~ ;\[]", requirement)[0].lower() in names
+    assert {"setuptools", "cython"} <= names  # PyYAML's sdist (no wheel for Python 3.15)
+    assert os.access(REPO_ROOT / "scripts" / "install.sh", os.X_OK)
+
+
+def test_it_ends_with_what_to_do_now(tmp_path: Path) -> None:
+    _, shown = run_install(tmp_path, "--without-mcp")
+    last = shown.strip().splitlines()
+    bin_dir = tmp_path / "uv" / "bin"
+    assert last[-1].startswith("Next: flib init, then flib simulate")
+    assert "  uv tool update-shell" in last[-6:]
+    assert any("open a new terminal" in line for line in last[-5:])
+    assert f"Until then, run flib by its full path: {bin_dir}/flib" in last
+
+    on_path = tmp_path / "again"
+    on_path.mkdir()
+    _, shown = run_install(on_path, "--without-mcp", path=f"{on_path / 'uv' / 'bin'}:")
+    assert "update-shell" not in shown
+    assert shown.strip().splitlines()[-1].startswith("Next: flib init")
+
+
+def test_an_interrupted_update_puts_the_installed_flib_back(tmp_path: Path) -> None:
+    env = tmp_path / "uv" / "tools" / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "Nothing changed: the flib that was installed is back." in shown
+    assert "run ./scripts/install.sh again" in shown
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert [p.name for p in env.parent.iterdir()] == ["file-librarian"]  # no copy left
+
+    again = tmp_path / "first"
+    again.mkdir()
+    _, shown = run_install(again, "--without-mcp", fail=True)  # nothing to put back
+    assert "The install did not finish: run ./scripts/install.sh again." in shown
+
+
+def test_flib_says_when_its_installation_is_incomplete(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import builtins
+
+    from file_librarian import _entry
+
+    real = builtins.__import__
+
+    def without_typer(name: str, *args: object, **kwargs: object) -> object:
+        if name == "file_librarian.cli":
+            raise ModuleNotFoundError("No module named 'typer'", name="typer")
+        return real(name, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(builtins, "__import__", without_typer)
+    with pytest.raises(SystemExit) as exit_:
+        _entry.main()
+    assert exit_.value.code == 1
+    err = capsys.readouterr().err
+    assert "installation is incomplete" in err and "'typer'" in err
+    assert "./scripts/install.sh" in err
+
+
+def test_a_failing_backup_copy_leaves_the_installed_flib_untouched(tmp_path: Path) -> None:
+    env = tmp_path / "uv" / "tools" / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    calls, shown = run_install(tmp_path, "--without-mcp", fail=True, cp_fails=True)
+    assert "Could not keep a copy of the installed flib" in shown
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert [p.name for p in env.parent.iterdir()] == ["file-librarian"]
+    assert not any(c[:2] == ["tool", "install"] for c in calls)  # never replaced
+
+
+def test_what_an_interrupted_run_left_is_cleaned_up_or_put_back(tmp_path: Path) -> None:
+    tools = tmp_path / "uv" / "tools"
+    kept = tools / "file-librarian.previous-123"
+    (kept / "bin").mkdir(parents=True)
+    (kept / "uv-receipt.toml").write_text("kept", encoding="utf-8")
+    (tools / "file-librarian.copying-456").mkdir()
+    # The installed environment is gone (killed between removing it and putting the
+    # kept one back): the kept one is put back before anything else, then updated.
+    run_install(tmp_path, "--without-mcp", fail=True)
+    assert (tools / "file-librarian" / "uv-receipt.toml").read_text(encoding="utf-8") == "kept"
+    assert [p.name for p in tools.iterdir()] == ["file-librarian"]
+
+
+def test_only_a_missing_dependency_is_called_an_incomplete_installation() -> None:
+    from file_librarian import _entry
+
+    assert _entry.is_dependency("typer")  # direct
+    assert _entry.is_dependency("pydantic_core._pydantic_core")  # through pydantic
+    assert _entry.is_dependency("yaml")  # PyYAML
+    assert not _entry.is_dependency("file_librarian.nowhere")  # a bug of ours
+    assert not _entry.is_dependency("not_a_dependency_of_flib")  # a typo, say
+    assert not _entry.is_dependency("")

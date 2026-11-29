@@ -26,6 +26,39 @@ All notable changes to this project are documented here. The format follows
   `localhost`, which can resolve to `::1` first, where Ollama does not listen
   by default and another account on the Mac could. Configurations that name
   `localhost` are left as they are; `flib check-config` suggests the change.
+- **Install with Homebrew:** `brew install luizpereiradev/tap/flib`
+  ([luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap)).
+  The formula installs the release's `uv.lock` exactly, every runtime package
+  hash-checked, on Homebrew's Python, with the MCP server included. Installed
+  this way, the dedicated interpreter the daily run, watch mode and menu bar
+  item start is made outside the keg, in `$(brew --prefix)/var/flib`: a copy
+  of Homebrew's real Python interpreter (not its launcher, which re-executes a
+  shared one) loading the framework through `opt` and signed ad hoc as
+  `io.github.luizpereiradev.file-librarian.python`. It survives `brew upgrade
+  flib` and patch upgrades of Python, and the process is that file. `flib
+  schedule` and `flib menu` no longer warn that a Homebrew install is a
+  development environment, and `flib doctor` says `install: Homebrew`. The
+  README and Getting started lead with it; `git clone` + `./scripts/install.sh`
+  stays, as the install from source.
+- **`scripts/install.sh` checks hashes** (#167): `uv tool install` ignores the
+  hashes in the lock's export, so a file added to a locked release on PyPI
+  would have been installed. The script now checks every locked file in a
+  throwaway environment first, installs flib alone into the tool
+  environment (its dependencies overridden away, no index), then the locked
+  dependencies with `uv pip install --require-hashes`. The build backends
+  are pinned with hashes in the new `build-constraints.txt` (hatchling;
+  setuptools and Cython for PyYAML's sdist), used with
+  `--require-build-hashes`, and CI checks the file matches
+  `build-constraints.in` and runs the real install. Update with the script,
+  not `uv tool upgrade`. It now ends with what to do: when its bin folder is
+  not on `PATH`, `uv tool update-shell` and a new terminal, then
+  `Next: flib init, then flib simulate`.
+- **A schedule that cannot run is reported** (#167): when an installed agent
+  starts another program than this flib's, or one that is gone (after an
+  update, or with flib installed twice), `flib status`, `flib schedule
+  --status` and `flib doctor` (`program current: no`) say so with `flib
+  schedule --refresh`, the Status page says it cannot run, and the menu bar
+  cat shows trouble.
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
   Recipes") can be filed there from `flib ui`: "Add Recipes as a category and
