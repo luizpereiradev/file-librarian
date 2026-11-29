@@ -1,7 +1,8 @@
-"""What the second first-install audit found, a newcomer's first 15 minutes.
+"""Someone's first minutes with flib: asking before anything is sent, demo mode, what
+an install is told, and the run's output.
 
-Each test reproduces one finding with the offline fakes: nothing leaves the Mac, and
-no real Keychain, launchd, network or Ollama is reached (``tests/conftest.py``).
+Everything runs with the offline fakes: nothing leaves the Mac, and no real Keychain,
+launchd, network or Ollama is reached (``tests/conftest.py``).
 """
 
 from __future__ import annotations
@@ -139,8 +140,8 @@ def test_init_demo_in_portuguese(downloads: Path, tmp_path: Path) -> None:
 
 
 def test_a_category_added_at_the_end_does_not_take_every_demo_file(tmp_path: Path) -> None:
-    """The audit's N10: the demo used the last category, and the Settings page adds a new
-    one at the end, so a demo user's files would all go to it."""
+    """The Settings page adds a new category at the end: if the demo filed into the last
+    category, all of a demo user's files would go to the one just added."""
     rules = Rules(
         categories=(CategoryRule("Finance"), CategoryRule("Other"), CategoryRule("Recipes")),
         language="en",
@@ -384,8 +385,8 @@ def test_a_throttled_simulation_claims_no_answer_it_never_got(
 def test_the_counts_before_sending_add_up_to_the_run(
     anthropic_cfg: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The audit saw "26 new files to classify … 24 to send", then "the 27 items of this
-    run": a sensitive file and a duplicate were in one number and not the other."""
+    """The line before sending and the error after it name the same number of items:
+    sensitive files and duplicates are counted in both, never in one only."""
     put(downloads, "invoice.txt", b"an invoice")
     put(downloads, "invoice copy.txt", b"an invoice")  # a duplicate: never classified
     put(downloads, "id_rsa", b"-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n")
@@ -411,7 +412,7 @@ def test_a_skipped_trial_in_portuguese_says_what_next(
     )
 
 
-# --- 7. from the first audit -------------------------------------------------------------
+# --- 7. still changing, empty runs, local time ----------------------------------------
 
 
 def test_still_changing_is_explained_and_counted_as_skipped(
