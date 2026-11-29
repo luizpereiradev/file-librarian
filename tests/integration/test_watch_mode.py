@@ -453,7 +453,7 @@ def test_the_periodic_summary_stays_with_the_daily_run(
     assert "SUMMARY" in result.stdout and calls == ["summary"]
 
 
-# --- Review fixes: starvation, slow writers, locks, hashing, clocks, unknown costs -------
+# --- starvation, slow writers, locks, hashing, clocks, unknown costs -------
 
 
 def spend(cfg: Config, usd: float | None, trigger: str = "schedule", **extra: object) -> None:

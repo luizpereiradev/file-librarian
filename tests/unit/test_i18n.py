@@ -811,7 +811,7 @@ def test_the_menu_is_built_in_the_configuration_language(tmp_path: Path) -> None
     assert menubar.language_of(tmp_path / "missing.yaml") == "en"
 
 
-# --- the review of #135 -----------------------------------------------------------------
+# --- more of #135 -----------------------------------------------------------------
 
 
 def test_every_count_in_portuguese_has_a_zero_form() -> None:

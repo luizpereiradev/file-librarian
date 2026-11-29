@@ -223,7 +223,7 @@ def test_reprocess_log_stays_english(pt: Path, downloads: Path) -> None:
     assert "Reprocess run " in text and "Reclassificação" not in text
 
 
-# --- the review of part 2 ---------------------------------------------------------------------
+# --- part 2, case by case ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

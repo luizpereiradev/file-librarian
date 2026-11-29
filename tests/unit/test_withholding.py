@@ -238,7 +238,7 @@ def test_plain_passwords_in_content_are_withheld(downloads: Path, line: str) -> 
         "Pin: 12",
         '{"passport": "AB1234567"}',
         "Bypass: route-66-highway",
-        # Measured false positives of the first version (review of #173): environment
+        # Measured false positives of the first version (#173): environment
         # variables, paths, code, counters and Portuguese prose.
         "PWD=/Users/alice/projects/app",
         "export PWD=/Users/alice/projects",

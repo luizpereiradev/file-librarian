@@ -572,7 +572,7 @@ def _file(
 
 def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, choose: bool) -> Markup:
     """Another category or a new name. It starts on "Keep in review": a new name typed
-    alone only renames (#115 review), never files. The button says which it does
+    alone only renames (#115), never files. The button says which it does
     (``app.css`` reads the choice), and a line under it says so too.
 
     ``choose``: a file with no suggestion to accept (its category is not set up): it

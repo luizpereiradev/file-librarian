@@ -263,7 +263,7 @@ All notable changes to this project are documented here. The format follows
   **Restore the previous settings** puts the latest backup back after a
   confirmation page. The menu's Settings item is now a link; `flib ui --open
   settings`. `scheduler.install_for` is shared by `flib schedule` and the
-  page. After the review of #130: a field left untouched is never rewritten
+  page. Since #130: a field left untouched is never rewritten
   (a multi-line hint is shown, not edited; cost caps keep every digit); what
   changed is said field by field, inside
   the section that was sent, with what was typed kept on a refusal; a section
@@ -297,7 +297,7 @@ All notable changes to this project are documented here. The format follows
   files are never listed or acted on. The Status page and the menu link
   Review; `flib ui --open review`. A run's counts after `flib fix` now come
   from its journal.
-- After the review of #115: undoing a `flib fix` now deletes the corrections
+- Since #115: undoing a `flib fix` now deletes the corrections
   that fix recorded (new column `corrections.operation_id`, migration 0019),
   so an undone fix is never sent to the classifier as an example and never
   hides an older correction; a number added only because a name was taken

@@ -1038,7 +1038,7 @@ def test_an_unchanged_schedule_never_asks_launchd(
     assert on_disk(path)["schedule"] == {"time": "12:30"}
 
 
-# --- review of #158: what the page showed is what the Save changes ----------------------
+# --- #158: what the page showed is what the Save changes ----------------------
 
 
 def test_launchd_changed_since_the_page_was_shown_refuses_the_save(
@@ -1157,7 +1157,7 @@ def test_removing_the_schedule_failing_says_the_rest_was_saved(
     assert "Restore the previous settings" in text
 
 
-# --- review of #158 in a real browser: what the page says is unsaved -------------------
+# --- #158 in a real browser: what the page says is unsaved -------------------
 
 
 def save_bar(text: str) -> str:

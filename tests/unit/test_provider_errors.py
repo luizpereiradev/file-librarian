@@ -321,7 +321,7 @@ def test_any_other_type_error_is_a_bug_not_a_missing_key() -> None:
         provider(TypeError("create() got an unexpected keyword argument 'x'")).classify(CTX, RULES)
 
 
-# --- connecting, or sending (third-review lows) ---------------------------------------
+# --- connecting, or sending ---------------------------------------
 
 
 @pytest.mark.parametrize(

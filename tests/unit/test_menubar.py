@@ -637,7 +637,7 @@ def test_the_real_applet_runs_only_the_exact_keys_of_its_table(tmp_path: Path) -
     ]  # fmt: skip
 
 
-# --- after the second review of #132 -------------------------------------------------------
+# --- more of #132 -------------------------------------------------------
 
 
 RUNNING = b'{"version":1,"pose":"busy","line":"Organizing\\u2026","running":true}'

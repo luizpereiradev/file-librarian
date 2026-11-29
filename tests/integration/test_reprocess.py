@@ -913,7 +913,7 @@ def test_rename_cannot_go_with_a_migration(downloads: Path, tmp_path: Path) -> N
     assert result.exit_code == 1 and "keeps file names" in result.stderr
 
 
-# --- second review ---------------------------------------------------------------------------
+# --- more edge cases ---------------------------------------------------------------------------
 
 
 def renamed_setup(downloads: Path) -> tuple[Path, Config, Config]:

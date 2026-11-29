@@ -1,4 +1,4 @@
-"""What a run does when the provider fails: the table of cases (review of #174).
+"""What a run does when the provider fails: the table of cases (#174).
 
 The rules (``classifier``, ``ProviderError``):
 

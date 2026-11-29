@@ -607,7 +607,7 @@ def test_a_deep_file_without_moves_of_flib_is_the_user_s(downloads: Path) -> Non
     assert rp.placed_by_hand(row_for(top, "b.pdf"), [], top) is False
 
 
-# --- review round 2: the index alone decides ------------------------------------------------
+# --- the index alone decides ------------------------------------------------
 
 
 def _exdev(src: Path, dst: Path) -> None:

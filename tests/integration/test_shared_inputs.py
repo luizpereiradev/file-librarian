@@ -559,7 +559,7 @@ def test_the_settings_page_warns_about_a_linked_input(
         ui.close()
 
 
-# --- second review: links of your own, remounts, the way to an old row's folder -----------
+# --- links of your own, remounts, the way to an old row's folder -----------
 
 
 def test_a_link_of_your_own_in_a_folder_of_yours_is_followed(fake_home: Path) -> None:
@@ -741,7 +741,7 @@ def test_a_unit_too_large_to_copy_stays(downloads: Path) -> None:
     assert sorted(p.name for p in unit.iterdir()) == ["a.txt", "b.txt"]
 
 
-# --- final review: one link, to a folder no one else can change, pinned ------------------
+# --- one link, to a folder no one else can change, pinned ------------------
 
 
 def _link_run(cfg: Config) -> pipeline.Outcome:

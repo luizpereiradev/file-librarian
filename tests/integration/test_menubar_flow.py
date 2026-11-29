@@ -989,7 +989,7 @@ def test_install_script_refreshes_the_item() -> None:
     assert scheduler.MENU_LABEL == scheduler.LABEL + ".menu"  # what "$agents.menu" names
 
 
-# --- after the review of #132 ---------------------------------------------------------------
+# --- more of #132 ---------------------------------------------------------------
 
 
 def test_a_failed_install_leaves_no_target_and_no_writes(
@@ -1227,7 +1227,7 @@ def test_a_removal_goes_on_after_a_step_that_failed(
     assert not menubar.installed() and not menubar.folder().exists()
 
 
-# --- after the second review of #132 -------------------------------------------------------
+# --- and more of #132 -------------------------------------------------------
 
 
 def test_a_killed_run_is_healed_by_a_look(
