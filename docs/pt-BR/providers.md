@@ -29,14 +29,10 @@ onde encontrar uma:
 3. o arquivo `.env` indicado em `provider.env_file`, se você definir um.
 
 Execuções agendadas não veem o ambiente do seu shell, então o Keychain é a
-opção mais fácil para elas. Defina `api_key_source` como `environment`,
-`keychain` ou `env_file` para usar só um lugar. A chave nunca vai no arquivo
-de configuração.
-
-Cada provedor guarda a própria chave: `flib key set --provider openai-compat`
-guarda a chave do `openai-compat` numa entrada separada do Keychain, então ela
-nunca substitui a da Anthropic (`flib key set`, `status` e `delete` agem sobre
-a chave do provedor configurado quando `--provider` não é informado).
+opção mais fácil para elas. `api_key_source: environment`, `keychain` ou
+`env_file` usa só um lugar. A chave nunca vai no arquivo de configuração. Cada
+provedor guarda a própria chave: `flib key set --provider openai-compat` grava
+uma entrada separada no Keychain, que nunca substitui a da Anthropic.
 
 ## Sua assinatura do Claude (`claude-code`) { #your-claude-subscription-claude-code }
 
@@ -57,40 +53,29 @@ saída estruturada; só o mesmo prompt que o provedor `anthropic` envia sai do
 seu Mac. `ANTHROPIC_API_KEY` e outros segredos do seu ambiente não são
 repassados a ele.
 
-Prós e contras:
-
-- ele usa os limites de uso da sua assinatura; atingir um deles para a
-  execução, e os arquivos restantes esperam a próxima;
-- cada arquivo inicia um novo processo `claude`, então é mais lento que a API
-  (alguns segundos por arquivo);
-- `limits.max_cost_usd_per_run` se aplica ao custo que o Claude Code informa,
-  uma estimativa pelos preços de tabela da API. Numa assinatura nada é
-  cobrado por chamada, mas o valor ainda limita quanto do seu plano uma
-  execução usa;
-- `claude -p` aceita só texto, então `vision.enabled` não tem efeito com este
-  provedor: PDFs escaneados e capturas de tela são classificados pelo texto
-  que o [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr)
-  reconhece no seu Mac, e fotos, pelos metadados.
-
-Execuções agendadas têm um PATH mínimo. O flib também procura nas pastas de
-instalação usuais (`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`,
-`/usr/local/bin`); se o seu estiver em outro lugar, o `flib schedule` diz para
-você definir `provider.command` com o caminho que ele encontrou no seu shell.
+- Ele usa os limites de uso da sua assinatura; atingir um deles para a
+  execução, e o resto espera a próxima.
+- Cada arquivo inicia um processo `claude`: alguns segundos por arquivo.
+- `limits.max_cost_usd_per_run` vale sobre o custo que o Claude Code informa,
+  uma estimativa pelos preços de tabela da API: nada é cobrado por chamada,
+  mas ele limita quanto do seu plano uma execução usa.
+- Só texto: `vision.enabled` não tem efeito. Escaneamentos e capturas de tela
+  são classificados pelo texto que o
+  [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) reconhece no
+  seu Mac, e fotos, pelos metadados.
+- Execuções agendadas têm um `PATH` mínimo; o flib também procura nas pastas
+  de instalação usuais, e o `flib schedule` diz para definir
+  `provider.command` quando o `claude` estiver em outro lugar.
 
 ## Um modelo local com Ollama (`ollama`) { #a-local-model-with-ollama-ollama }
 
 Com o [Ollama](https://ollama.com) rodando no seu Mac, os arquivos são
-classificados por um modelo na sua própria máquina: nada sai dela, e não há
-chave nem conta a pagar.
-Menos os modelos de nuvem do Ollama (nomes que terminam em `:cloud` ou
-`-cloud`, como `gpt-oss:120b-cloud`): o Ollama do seu Mac responde por eles,
-mas envia cada pedido para ollama.com, então o flib os trata como remotos (o
-`flib check-config` avisa e diz `fully local: no`). O flib os reconhece por esse
-final; uma cópia com outro nome (`FROM gpt-oss:120b-cloud` num Modelfile) é
-apontada perguntando ao Ollama onde o modelo roda, o que o `flib check-config`,
-o `flib doctor`, o `flib simulate` e a página de Ajustes fazem (eles então
-dizem `fully local: no`, e o `flib simulate` pergunta antes de enviar, como
-para qualquer provedor remoto).
+classificados por um modelo na sua própria máquina: nada sai dela, sem chave,
+sem conta a pagar. A exceção são os modelos de nuvem do Ollama (`:cloud` ou
+`-cloud`, ou uma cópia de um deles com outro nome): o Ollama envia os pedidos
+deles para ollama.com, então o flib os trata como remotos, e o
+`flib check-config`, o `flib doctor`, o `flib simulate` e a página
+Configurações dizem `fully local: no`.
 
 ```yaml
 provider:
@@ -107,24 +92,18 @@ arquivo é enviado) e avisa se ele não está rodando (`ollama serve`) ou se o
 modelo não foi baixado. Modelos locais erram mais que o Claude e mandam pouco
 para revisão: experimente `flib simulate` antes.
 
-Para este provedor, o flib fala com a API própria do Ollama (`/api/chat`, ao
-lado do `base_url` compatível com OpenAI), porque só ela aceita o que modelos
-pequenos precisam: um contexto do tamanho do pedido (o padrão do Ollama
-cortaria as instruções de um prompt longo), temperatura 0, raciocínio
-(thinking) desligado e o JSON schema da resposta quando o modelo dá suporte.
-Os modelos que não dão (as builds que o Ollama baixa por padrão no Apple
-silicon respondem "structured output is unavailable") recebem o schema nas
-instruções. Um JSON quase válido é consertado, e uma resposta com uma
-categoria fora da lista é pedida mais uma vez; uma segunda resposta ruim faz
-o arquivo falhar, como com qualquer provedor.
+O flib usa a API própria do Ollama (`/api/chat`), que aceita o que modelos
+pequenos precisam: um contexto do tamanho do pedido, temperatura 0, raciocínio
+desligado e o JSON schema quando o modelo dá suporte (senão, nas instruções).
+Um JSON quase válido é consertado, e uma categoria fora da lista é pedida mais
+uma vez.
 
-O que ser local muda, exatamente: os pedidos não são espaçados por
-`provider.requests_per_minute`, e pedidos de loopback ignoram qualquer proxy
-HTTP. Nada mais é relaxado: arquivos que casam com `never_send` continuam
-enviando só os metadados, e arquivos com nomes de credenciais ou segredos
-continuam nunca sendo enviados, mesmo com o modelo no seu Mac. Se você
-apontar `base_url` para outra máquina, o flib a trata como remota (com limite
-de taxa) e o `flib check-config` avisa que conteúdo de arquivo sai do seu Mac.
+Ser local só quer dizer que os pedidos não são espaçados por
+`provider.requests_per_minute` e ignoram qualquer proxy HTTP. Arquivos que
+casam com `never_send` continuam enviando só os metadados, e arquivos com nome
+de credencial ou segredos continuam nunca sendo enviados. Um `base_url` em
+outra máquina é tratado como remoto, e o `flib check-config` avisa que
+conteúdo de arquivo sai do seu Mac.
 
 ## Qualquer API compatível com OpenAI (`openai-compat`) { #any-openai-compatible-api-openai-compat }
 
@@ -157,10 +136,8 @@ provider:
   desconhecido (um servidor neste Mac conta como grátis).
   `limits.max_files_per_run` ainda limita quantos arquivos uma execução
   envia.
-- **Respostas:** o flib pede saída estruturada com um JSON schema. Um
-  servidor que recusa isso recebe o pedido de novo no modo JSON simples, com
-  o schema nas instruções, e o flib continua usando o modo JSON pelo resto da
-  execução.
+- **Respostas:** saída estruturada com um JSON schema; um servidor que a
+  recusa recebe o modo JSON simples pelo resto da execução.
 - **Imagens:** enviadas só com `provider.vision: true` e `vision.enabled`.
   PDFs escaneados nunca são enviados a este provedor; eles são classificados
   pelo texto que o
@@ -204,16 +181,12 @@ mostra a estimativa.
 
 ## Medindo a qualidade { #measuring-quality }
 
-`flib eval` passa um corpus sintético de cerca de 150 downloads, em inglês e
-português, pelo pipeline real numa pasta temporária (com qualquer provedor,
-inclusive um modelo local do Ollama) e informa a precisão das categorias, a
-taxa de revisão, com que frequência nomes descritivos são mantidos, a
-velocidade e o custo. Ele nunca lê sua configuração nem toca na sua
-biblioteca; com um provedor pago, mostra o custo estimado (alguns centavos de
-dólar com o modelo padrão) e pergunta antes. `--compare` coloca duas
-execuções lado a lado, para dois provedores ou duas versões de prompt.
-[Medindo a qualidade](https://luizpereiradev.github.io/file-librarian/quality/) (em inglês)
-tem as opções, o que cada número significa e as referências atuais.
+`flib eval` passa um corpus sintético de 160 downloads pelo pipeline real com
+qualquer provedor, sem tocar na sua configuração nem na biblioteca, e informa
+a precisão das categorias, a taxa de revisão, com que frequência nomes
+descritivos são mantidos, a velocidade e o custo.
+[Medindo a qualidade](https://luizpereiradev.github.io/file-librarian/quality/)
+(em inglês) tem as medições.
 
 Para adicionar um provedor, veja
 [como adicionar um provedor](https://luizpereiradev.github.io/file-librarian/adding-a-provider/) (em inglês).
