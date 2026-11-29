@@ -93,6 +93,13 @@ você configurou, e custa o que custa a classificação de uma execução (nada
 com o Ollama ou o provedor offline; uma execução depois reaproveita essas
 respostas). O `flib init` pergunta antes de agendar qualquer coisa.
 
+Por padrão o flib também dá a cada arquivo um nome mais claro, como
+`2026-11-16_conta-de-luz.pdf` para `scan001.pdf`. Para organizar sem
+renomear, ponha `naming.keep_original: true` na configuração (ou marque
+**Manter os nomes originais dos arquivos** na página Configurações do
+`flib ui`):
+[Manter os nomes originais](configuration.md#keeping-the-original-names).
+
 A instalação pelo Homebrew é o comando `flib` num ambiente só dele, no Python
 do Homebrew, com:
 

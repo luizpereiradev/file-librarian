@@ -13,7 +13,8 @@ ones whose answer now differs, in four steps the command line runs in order:
    prices the rest, before anything is sent.
 3. ``plan_reprocess`` classifies (the cost cap and the cache apply as in a
    run) and plans with the normal planner. Names are kept unless renaming
-   was asked for. A file the provider is now unsure about stays in its
+   was asked for (with ``naming.keep_original``, renaming gives a file back
+   the name it came with). A file the provider is now unsure about stays in its
    category; one that cannot be classified stays where it is. A file that
    goes to (or stays in) review gets the planner's review reason. A file the
    user put in a sub-folder of its category stays there unless its category
@@ -455,7 +456,16 @@ def plan_reprocess(
         for t in targets
     }  # fmt: skip
     layout_dates = {path: when for path, (when, _) in dates.items()}
-    planned = plan(decisions, config, today=today, keep_names=keep_names, layout_dates=layout_dates)
+    # With naming.keep_original, a file renamed gets back the name it came with.
+    first = {t.context.path: t.row.original_name for t in targets if not t.keep_name}
+    planned = plan(
+        decisions,
+        config,
+        today=today,
+        keep_names=keep_names,
+        layout_dates=layout_dates,
+        original_names=first,
+    )
     result = ReprocessPlan(
         deferred=len(classified.deferred),
         cost_usd=classified.cost_usd,

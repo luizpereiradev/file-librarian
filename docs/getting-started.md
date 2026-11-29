@@ -85,6 +85,12 @@ what a run's classification costs (nothing with Ollama or the offline
 provider; a later run reuses those answers). `flib init` asks before it
 schedules anything.
 
+By default flib also gives each file a clearer name, such as
+`2026-11-16_electricity-bill.pdf` for `scan001.pdf`. To sort files without
+renaming them, set `naming.keep_original: true` in the configuration (or
+tick **Keep original file names** on the Settings page of `flib ui`):
+[Keeping the original names](configuration.md#keeping-the-original-names).
+
 The Homebrew install is the `flib` command in its own environment, on
 Homebrew's Python, with:
 

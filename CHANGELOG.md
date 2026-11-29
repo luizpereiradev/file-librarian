@@ -31,7 +31,18 @@ All notable changes to this project are documented here. The format follows
   and adding a category never drops the others. A configuration without a
   `categories:` key keeps the five English defaults: a library already filed
   sees no change.
-
+- **Sort without renaming: `naming.keep_original`.** With `naming:
+  {keep_original: true}` (or **Keep original file names** in the Settings
+  page's Categories), every file is filed into its category under the name it
+  arrived with: no name from the AI, no date in front, whatever a category's
+  or a fixed-category input's `rename` says. Only flib's safety rules (a `:`
+  becomes `-`) and a `-2` on a taken name change it; the extension never
+  changes. The AI's description and tags are still indexed, so search finds
+  the file by what is in it. A name set by hand (`flib fix --name`, Review)
+  still wins; `flib reprocess --rename` gives files flib renamed earlier the
+  names they arrived with, and `flib undo` reverts it. `flib check-config`
+  says when names are kept and warns about an input's `rename: true` it
+  overrules. Off by default.
 - **`flib init` offers to install Ollama with Homebrew.** The local setup
   (`flib init --local`, or the `local` answer, whose line now says whether
   Ollama is ready, installed but not running, or not installed) no longer

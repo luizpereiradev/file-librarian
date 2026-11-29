@@ -960,6 +960,13 @@ EN: dict[str, Entry] = {
         "  api key: none (fine for a server that needs none; otherwise run "
         "`flib key set --provider {provider}`, or set {env})"
     ),
+    "term.check.keep_original": (
+        "  names: kept as they arrive (naming.keep_original); the AI's name is not used"
+    ),
+    "term.check.keep_original_rename": (
+        "input {path} has `rename: true`, which does nothing while naming.keep_original "
+        "is on: its files keep their names."
+    ),
     "term.check.fixed_no_only": (
         "input {path} has a fixed category and no `only`: everything "
         "in this folder is filed as {category} without being looked at."
@@ -2996,6 +3003,13 @@ PT_BR: dict[str, Entry] = {
     "term.check.key_none": (
         "  chave de API: nenhuma (tudo bem para um servidor que não precisa de chave; senão "
         "rode `flib key set --provider {provider}`, ou defina {env})"
+    ),
+    "term.check.keep_original": (
+        "  nomes: mantidos como chegaram (naming.keep_original); o nome da IA não é usado"
+    ),
+    "term.check.keep_original_rename": (
+        "a entrada {path} tem `rename: true`, que não faz nada enquanto naming.keep_original "
+        "está ligado: os arquivos dela mantêm o nome."
     ),
     "term.check.fixed_no_only": (
         "a entrada {path} tem uma categoria fixa e nenhum `only`: tudo nesta pasta é "
