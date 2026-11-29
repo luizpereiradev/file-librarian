@@ -260,6 +260,30 @@ def candidate_names(name: str) -> Iterator[str]:
         yield with_counter(name, n)
 
 
+_NUMBER = re.compile(r"(?P<base>.*)-(?P<n>[1-9][0-9]{0,2})", re.DOTALL)
+_TAG = re.compile(r"(?P<base>.*)-(?P<tag>[0-9a-f]{8})", re.DOTALL)
+
+
+def numbered_form(name: str, base: str) -> bool:
+    """``name`` is ``base``, or ``base`` with what a taken name forces on it: ``-2`` ...
+    ``-999`` (``candidate_names``), the start of the content's hash, or both
+    (``report-1a2b3c4d-2.pdf``), as ``with_counter`` writes them."""
+    if name == base:
+        return True
+    stem, _ = split_name(name)
+    number = _NUMBER.fullmatch(stem)
+    if number is not None and 2 <= int(number["n"]) <= MAX_COUNTER:
+        if with_counter(base, int(number["n"])) == name:
+            return True
+        tagged = _TAG.fullmatch(number["base"])
+        if tagged is not None:
+            inner = with_counter(base, tagged["tag"])
+            if with_counter(inner, int(number["n"])) == name:
+                return True
+    tagged = _TAG.fullmatch(stem)
+    return tagged is not None and with_counter(base, tagged["tag"]) == name
+
+
 def with_counter(name: str, n: int | str) -> str:
     """``report.pdf`` -> ``report-2.pdf``, still within 255 bytes. ``n`` may also be a
     short tag, such as the start of the content's hash (``report-1a2b3c4d.pdf``)."""

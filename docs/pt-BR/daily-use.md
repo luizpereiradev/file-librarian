@@ -100,7 +100,8 @@ mês](assets/screenshots/pt-BR/status.webp)
   só aparece como definida ou não definida), visão, reconhecimento de texto e
   busca por significado (cada um diz o que sai do Mac), Downloads e a Mesa como
   pastas de entrada (a Mesa com as regras cuidadosas do `flib init`),
-  duplicados, categorias (adicionar, renomear, remover, dica, subpastas), os
+  duplicados, categorias (adicionar, renomear, remover, dica, subpastas, ou manter o nome
+  original de todo arquivo), os
   limites de custo, a notificação de resumo, e o idioma (que
   também é o da interface: inglês ou português do Brasil, a partir da próxima
   página). Cada alteração é verificada como o `flib check-config` verifica

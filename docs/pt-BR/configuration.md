@@ -22,6 +22,7 @@ interface altera o essencial para você, com as mesmas verificações.
 | `limits.confidence_threshold` | `0.7` | Abaixo disso, o arquivo vai para revisão |
 | `limits.max_cost_usd_per_run`, `max_cost_usd_per_day`, `max_files_per_run`, `max_files_per_day` | veja [Custos e limites](providers.md#costs-and-caps) | Quanto uma execução, e um dia de execuções automáticas, pode gastar e enviar |
 | `naming.pattern` | `{date}_{subject}` | Nomes novos; veja [Nomes](#names) |
+| `naming.keep_original` | `false` | `true` guarda cada arquivo com o nome com que chegou: organizado, nunca renomeado ([Manter os nomes originais](#keeping-the-original-names)) |
 | `duplicates` | `move` | `leave` deixa as cópias onde estão ([Duplicados](#duplicates)) |
 | `finder_tags.enabled` | `true` | Marca cada item arquivado com a categoria como tag no Finder ([Tags do Finder](#finder-tags)) |
 | `ocr.enabled` | `true` | Lê o texto de imagens e PDFs escaneados no seu Mac ([OCR](#text-in-images-and-scanned-pdfs-ocr)) |
@@ -123,6 +124,38 @@ scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 `naming.pattern` (`{date}_{subject}` por padrão);
 [o guia](https://luizpereiradev.github.io/file-librarian/guide/#names) (em inglês)
 traz as regras.
+
+### Manter os nomes originais { #keeping-the-original-names }
+
+Para que os arquivos sejam organizados nas categorias mas nunca renomeados,
+ligue `naming.keep_original` (ou **Manter os nomes originais dos arquivos**
+em Categorias, na página Configurações):
+
+```yaml
+naming:
+  keep_original: true
+```
+
+Cada arquivo mantém então o nome com que chegou: nenhum nome da IA, nenhuma
+data na frente, diga o que disser o `rename` de uma categoria ou o
+`rename: true` de uma entrada com categoria fixa (o `flib check-config`
+avisa sobre este). O nome só muda onde as regras de segurança do flib exigem
+(um `:` ou um caractere de controle vira `-`, um ponto no início sai) e
+quando o nome já existe na pasta (`report.pdf` vira `report-2.pdf`); a
+extensão nunca muda. A IA continua lendo cada arquivo: a descrição e as tags
+vão para o índice, então o `flib search` encontra um arquivo pelo que há
+nele, e não só pelo nome. O `flib simulate` diz "nome original mantido"
+para cada arquivo que vai para uma categoria (um arquivo que vai para a
+revisão mantém o nome de qualquer forma).
+
+Um nome que você mesmo dá a um arquivo (`flib fix --name`, ou um nome novo
+digitado na Revisão) continua sendo o nome que ele recebe, mesmo depois que
+uma mudança de lugar acrescenta `-2` a ele. Arquivos que o flib já renomeou
+mantêm o nome atual; `flib reprocess --rename` devolve a eles o nome com que
+chegaram ("nome original de volta"), inclusive os que o `rename: true` de
+uma entrada renomeou (esses sem consultar a IA). Ele mantém os nomes que
+você corrigiu e a extensão atual, e o `flib undo` desfaz isso como qualquer
+reprocessamento.
 
 ## Subpastas por ano ou emissor { #sub-folders-by-year-or-issuer }
 

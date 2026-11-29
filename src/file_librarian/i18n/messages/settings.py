@@ -70,6 +70,7 @@ EN: dict[str, Entry] = {
     "settings.label.ocr.enabled": "Text in images (OCR)",
     "settings.label.ocr.languages": "Text recognition languages",
     "settings.label.search.semantic.enabled": "Search by meaning",
+    "settings.label.naming.keep_original": "Keep original file names",
     "settings.label.limits.max_cost_usd_per_run": "Cost cap per run",
     "settings.label.limits.max_cost_usd_per_day": "Daily cost cap",
     "settings.label.summary.notify": "Summary notification",
@@ -361,6 +362,12 @@ EN: dict[str, Entry] = {
     "settings.category.name": "Name",
     "settings.category.layout": "Sub-folders",
     "settings.category.rename": "Rename files with the naming pattern",
+    "settings.category.keep_names": "Keep original file names",
+    "settings.category.keep_names_help": (
+        "Every file is filed into its category under the name it arrived with: no new "
+        "name from the AI, no date in front, whatever a category says below. Search "
+        "still finds it by what the AI read in it."
+    ),
     "settings.category.remove": "Remove this category",
     "settings.category.remove_named": "Remove the category {name}",
     "settings.category.no_hint": "no hint",
@@ -608,6 +615,7 @@ PT_BR: dict[str, Entry] = {
     "settings.label.ocr.enabled": "Texto em imagens (OCR)",
     "settings.label.ocr.languages": "Idiomas do reconhecimento de texto",
     "settings.label.search.semantic.enabled": "Busca por significado",
+    "settings.label.naming.keep_original": "Manter os nomes originais dos arquivos",
     "settings.label.limits.max_cost_usd_per_run": "Limite de custo por execução",
     "settings.label.limits.max_cost_usd_per_day": "Limite de custo diário",
     "settings.label.summary.notify": "Notificação de resumo",
@@ -916,6 +924,12 @@ PT_BR: dict[str, Entry] = {
     "settings.category.name": "Nome",
     "settings.category.layout": "Subpastas",
     "settings.category.rename": "Renomear arquivos com o padrão de nomes",
+    "settings.category.keep_names": "Manter os nomes originais dos arquivos",
+    "settings.category.keep_names_help": (
+        "Cada arquivo vai para a categoria com o nome com que chegou: nenhum nome novo "
+        "da IA, nenhuma data na frente, diga o que disser uma categoria abaixo. A busca "
+        "continua encontrando o arquivo pelo que a IA leu nele."
+    ),
     "settings.category.remove": "Remover esta categoria",
     "settings.category.remove_named": "Remover a categoria {name}",
     "settings.category.no_hint": "sem dica",

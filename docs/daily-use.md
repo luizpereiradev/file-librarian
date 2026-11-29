@@ -94,8 +94,8 @@ cost](assets/screenshots/en/status.webp)
   set), vision, text recognition and search by meaning (each says what
   leaves the Mac), Downloads and the Desktop as input folders (the Desktop
   with `flib init`'s careful rules), duplicates, categories (add, rename,
-  remove, hint, sub-folders), the cost caps, the summary notification, and
-  the language (which is also the interface's: English or
+  remove, hint, sub-folders, or keep every file's original name), the cost
+  caps, the summary notification, and the language (which is also the interface's: English or
   Brazilian Portuguese, from the next page on). Each change is checked as `flib
   check-config` checks it **before** it is written; a value it refuses is
   shown with its field and why, and nothing is written. Only the keys you
