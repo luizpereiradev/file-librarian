@@ -38,49 +38,27 @@ for you, with the same checks.
 ## Language
 
 `language: pt-BR` puts flib in Brazilian Portuguese: the web interface, the
-menu bar item, the notifications and what the commands print for you, with
-dates as `25/11/2026 22:48` and amounts as `R$ 1.234,56`. English is the
-default, and the fallback for any value flib does not know.
+menu bar item, the notifications and what the commands print, with dates as
+`25/11/2026 22:48` and amounts as `R$ 1.234,56`. English is the default, and
+the fallback for any value flib does not know.
 
-The command line follows these rules:
-
-- A command speaks the language of the configuration it reads (`-c`,
-  `$FLIB_CONFIG` or the default file), from the moment it has read it. If the
-  configuration cannot be read, the error is in English.
-- Notifications come from scheduled runs, which launchd starts with almost no
-  environment. Their language comes from the configuration, never from the
-  shell's locale.
-- `--help` is English. Typer builds it before any configuration is read, and
-  it matches the [CLI reference](cli.md).
-- `flib init` runs before there is a configuration. It speaks the language of
-  the configuration it would replace, or, when there is none, the shell's
-  locale: a Portuguese `LANG` gives Portuguese, as it gives Portuguese folders.
-  From its first question on, it speaks the language you choose.
-- A yes/no question in Portuguese shows `[S/n]` and takes `s`, `sim`, `n` or
-  `não`, as well as `y` and `n`.
-
-These stay English by design:
-
-- `--json` and every other machine format: the MCP server's tools and their
-  results, exit codes;
-- the log files, the `flib doctor` report (maintainers read it in bug reports)
-  and what a run started by launchd prints (it goes to a log);
-- `flib inspect` and `flib eval`, which are diagnostics;
-- unexpected errors, configuration keys, command and option names.
-
-The Search page's CSV export is a machine format with one exception: its
-column names and values stay as they are (English column names, ISO dates,
-decimal amounts, kind codes), but the last row, which says the list was cut, is
-in the page's language.
-
-The index and the logs keep a sensitive file's reason in English; the terminal
-shows it in your language. Notes that come from outside flib keep their own
-words: a provider's error, a macOS error, the words a file's name matched.
-File names that hold control characters (an escape sequence, a carriage
-return, a right-to-left override) are printed as escapes such as `\x1b`, so
-they cannot act on the terminal; `--json`, the logs and the index keep the real
-name. When the configuration's parser refuses a value for a reason flib does not
-know, that reason stays in English.
+- A command speaks the language of the configuration it reads, once it has
+  read it; if it cannot read it, the error is in English. Notifications follow
+  the configuration, never the shell's locale.
+- `flib init`, before there is a configuration, speaks the language of the one
+  it would replace, else the shell's locale (`LANG`), then the one you choose.
+  A Portuguese yes/no question shows `[S/n]` and takes `s`, `sim`, `n`, `não`,
+  `y`.
+- **These stay English:** `--help` (it matches the [CLI reference](cli.md)),
+  `--json` and the MCP server, exit codes, log files, the `flib doctor`
+  report, a run launchd started, `flib inspect` and `flib eval`, unexpected
+  errors, configuration keys, command and option names, and messages from
+  outside flib (a provider's or macOS's error). The CSV export keeps English
+  column names and machine values; only its last row, saying the list was
+  cut, follows the page.
+- File names holding control characters (an escape sequence, a right-to-left
+  override) are printed as escapes such as `\x1b`, so they cannot act on the
+  terminal; `--json`, the logs and the index keep the real name.
 
 Scripts should read `--json`: its keys, values and messages never change with
 the language.
@@ -93,13 +71,11 @@ Your own tags are kept, and `flib undo` removes only the tag flib added.
 
 ## More than one inbox
 
-`inputs` takes plain paths, or a mapping with rules for that folder alone.
-The Desktop holds work in progress, so be conservative there; a screenshots
-folder can go straight to one category with no AI call at all:
+`inputs` takes plain paths, or a mapping with rules for that folder alone:
 
 ```yaml
 inputs:
-  - ~/Downloads                       # everything at its top level, as before
+  - ~/Downloads                       # everything at its top level
   - path: ~/Desktop
     only: ["*.pdf", "*.png", "Screenshot*"]   # everything else is left alone
     min_age_days: 7                   # only what has not changed for a week
@@ -111,67 +87,47 @@ inputs:
     folders: ignore
 ```
 
-A fixed category files everything it takes without looking at it, so give
-it an `only` (`flib check-config` warns when there is none).
+The options (`only`, `ignore`, `min_age_days`, a fixed `category` with
+`rename` and `layout`, `folders`, `duplicates`), how age is counted, what is
+refused and what `flib init` offers are in
+[the guide](guide.md#more-than-one-inbox). `flib check-config` prints each
+input with the rules it ends up with. Each input is a separate macOS
+permission for the daily run, which `flib schedule` checks one by one.
 
-The options are `only`, `ignore` (added to the global list), `min_age_days`,
-a fixed `category` (with `rename` and `layout`), `folders` and `duplicates`.
-`flib check-config` prints each input with the rules it ends up with. Inputs
-may not overlap or sit inside `output_root`. `flib init` offers the Desktop
-(documents and images untouched for a week, folders left alone) and your
-screenshots folder when it holds nothing else; both default to no. An input
-folder that cannot be read is skipped with a warning; the others are still
-organized. An input that is a symbolic link is followed only when it is your
-own link in a folder only you can change (a Downloads folder linked to an
-external drive). flib follows that one link only: the folder it names must
-not be a link itself, and it and every folder on the way to it must be yours
-(or the system's) and not in a folder others can write to. The first run
-records which folder that is; if it is ever another folder (replaced, or a
-folder on the way swapped), flib refuses the input until you make the link
-again (`ln -sfn <folder> <link>`), which is how you accept a folder you
-replaced yourself. A link of another account's, in a folder others can write
-to, or into a folder another account can change is never read (another
-account could point it at a private folder of yours): put the folder it leads
-to in `inputs` instead, as `flib check-config` says. The same goes for
-the way to any input, checked on every run: an input reached through a folder
-another account owns, or one in a folder others can write to (unless it is
-sticky, as `/Users/Shared` is), is not read, since that account could swap it
-for a link to a private folder of yours; `flib check-config`, `flib doctor`
-and the Settings page name that folder. Only owners and permission bits are
-read, not ACLs. On a drive that keeps no owners (FAT, exFAT, NTFS, or a volume
-mounted with "Ignore ownership on this volume"), every folder looks like yours
-and open to all, so nothing at or below its top folder is checked this way:
-any account on this Mac can change what is on such a drive. An input whose way
-cannot be looked at (a folder missing, a drive not mounted) is not read, and
-the run says it cannot be checked. Keep
-folders other accounts own or can write to out of `inputs`; `flib
-check-config`, `flib doctor` and the Settings page warn about them. A file
-larger than `limits.max_hash_bytes` (32 GiB) is left where it is, as "too
-large": identifying it would mean reading all of it on every run; a folder
-larger than that is not copied to another volume either.
+**Folders other accounts can change.** flib reads an input only when the way
+to it is yours. On every run:
 
-A folder name ending like a macOS package or bundle (`.app`, `.pkg`,
-`.bundle`, `.framework`, `.plugin`, `.rtfd` and the like) makes Finder show
-the folder as a single item, an application or package, and hide what is
-filed in it. flib never makes such a folder for an issuer (`Acme.app` becomes
-`Acme app`), the Settings page refuses such a name for a new category or
-folder, and `flib check-config`, `flib doctor` and the Settings page warn
-about one already in your configuration (it still works): rename it, for
-example to `Tools app`, and rename its folder in Finder to match. Names such
-as `Work.pages` or `Mr.Service` are not packages and are left alone.
-Each folder is a separate macOS permission for the daily run, which
-`flib schedule` checks one by one. The details, including how the age is
-counted, are in [the guide](guide.md#more-than-one-inbox).
+- an input reached through a folder another account owns, or inside a folder
+  others can write to (unless it is sticky, as `/Users/Shared` is), is not
+  read, since that account could swap it for a link to a private folder of
+  yours; `flib check-config`, `flib doctor` and the Settings page name that
+  folder;
+- an input that is a symbolic link is followed only when it is your own link
+  in a folder only you can change (a Downloads folder linked to an external
+  drive), one link only, to a folder that is not a link and that, with every
+  folder on the way, is yours or the system's. The first run records which
+  folder that is; if it is ever another one, flib refuses the input until you
+  make the link again (`ln -sfn <folder> <link>`). Any other link is never
+  read: put the folder it leads to in `inputs` instead;
+- only owners and permission bits are read, not ACLs. On a drive that keeps no
+  owners (FAT, exFAT, NTFS, or a volume set to ignore ownership) every folder
+  looks like yours, so nothing on it is checked this way: any account on this
+  Mac can change what is on such a drive. An input whose way cannot be looked
+  at (a folder missing, a drive not mounted) is not read, and the run says so.
+
+**Other limits.** A file larger than `limits.max_hash_bytes` (32 GiB) is left
+where it is as "too large", and a folder larger than that is not copied to
+another volume. A folder name ending like a macOS package (`.app`, `.pkg`,
+`.bundle`, `.rtfd`...) would make Finder show it as one item and hide what is
+in it: flib never makes such a folder for an issuer (`Acme.app` becomes
+`Acme app`), the Settings page refuses one for a new category, and `flib
+check-config` warns about one already configured.
 
 ## Names
 
-A file is renamed only when the model read its content (text, text
-[recognised by OCR](#text-in-images-and-scanned-pdfs-ocr), or the image with
-vision on), its category allows renaming, and the model is at least
-`naming.rename_confidence_threshold` sure (0.8 by default). Videos,
-installers, archives, folders and photos with vision off keep their name.
-A generic name (`scan001.pdf`, `IMG_2041.jpg`) is replaced; a descriptive one
-keeps its words:
+A file is renamed only when the model read its content, its category allows
+renaming and the model is sure enough; a generic name (`scan001.pdf`,
+`IMG_2041.jpg`) is replaced, a descriptive one keeps its words:
 
 ```text
 Study guide - 11 tweaks for coding agents.pdf  ->  2026-11-16_study-guide-11-tweaks-for-coding-agents.pdf
@@ -179,8 +135,7 @@ scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 ```
 
 flib, not the model, builds the final name from `naming.pattern`
-(`{date}_{subject}` by default); [the guide](guide.md#names) has the
-rules.
+(`{date}_{subject}`); [the guide](guide.md#names) has the rules.
 
 ### Keeping the original names
 
@@ -224,24 +179,19 @@ categories:
     layout: "{issuer}"          # Contracts/Acme/…
 ```
 
-`{year}` and `{month}` come from the document's date (else the download
-date, else the day it was filed); `{issuer}` is the organisation the
-document comes from, as the AI names it (the prompt asks for an
-organisation, not a private person; flib itself only drops a name holding a
-phone or document number). The same company lands in the same folder:
-`Acme Inc.`, `ACME` and `Acme Ltda` join the folder already there, spelled
-as it was the first time (in every year's folder with `{year}/{issuer}`),
-while different names stay apart. Without an issuer, a file stops at the deepest
-folder known (`Finance/2026/` for `{year}/{issuer}`). To move what is
-already organized into a new layout, without the AI:
+`{year}` and `{month}` come from the document's date (else the download date,
+else the day it was filed); `{issuer}` is the organisation the document comes
+from, and the same company lands in the same folder (`Acme Inc.`, `ACME` and
+`Acme Ltda` join `Acme`). To move what is already organized into a new
+layout, without the AI:
 
 ```sh
 flib reprocess --apply-layout --simulate   # show what would move
 flib reprocess --apply-layout              # asks, then moves; flib undo reverts it
 ```
 
-Files you moved yourself stay where you put them. The details are in
-[the guide](guide.md#sub-folders-inside-a-category).
+How names are matched, what happens without an issuer, and files you moved
+yourself: [the guide](guide.md#sub-folders-inside-a-category).
 
 ## Duplicates
 
@@ -255,12 +205,9 @@ nothing:
   dup     report (1).pdf  ->  _Duplicates/report (1).pdf  (same content as Finance/report.pdf)
 ```
 
-`flib undo` puts duplicates back like any other move. `flib search` leaves
-them out unless you add `--duplicates`. Empty the folder whenever you like:
-flib never does. `duplicates: leave` turns this off, and `duplicates_folder`
-renames the folder. [The guide](guide.md#duplicates) covers the edge
-cases, including what the first run does with copies earlier versions left
-in Downloads.
+flib never empties the folder. `duplicates: leave` turns this off, and
+`duplicates_folder` renames the folder. How the filed copy is checked first,
+undo, search and orphans: [the guide](guide.md#duplicates).
 
 ## Text in images and scanned PDFs (OCR)
 
@@ -282,8 +229,7 @@ ocr:
   min_chars: 40              # fewer letters and digits than this: a photo, not a document
 ```
 
-An image with less text than `min_chars` (a photo) is handled as before:
-with [vision](#images-and-scanned-pdfs-vision) on the model sees it,
+An image with less text than `min_chars` (a photo): with [vision](#images-and-scanned-pdfs-vision) on the model sees it,
 otherwise it is classified from its name and metadata. What happens to an
 image with enough text depends on whether it is a document:
 

@@ -14,7 +14,7 @@ interface altera o essencial para você, com as mesmas verificações.
 
 | Opção | Padrão | O que faz |
 | --- | --- | --- |
-| `language` | `en` | `en` ou `pt-BR`: o idioma dos nomes e descrições gerados, das pastas padrão (`Organized`/`_Review` ou `Organizado`/`_Revisar`) e das categorias, da interface web (`flib ui`), do item da barra de menus, das notificações e do que a linha de comando mostra para você ([Idioma](https://luizpereiradev.github.io/file-librarian/configuration/#language), em inglês) |
+| `language` | `en` | `en` ou `pt-BR`: o idioma dos nomes e descrições gerados, das pastas padrão (`Organized`/`_Review` ou `Organizado`/`_Revisar`) e das categorias, da interface web (`flib ui`), do item da barra de menus, das notificações e do que a linha de comando mostra para você ([Idioma](#language)) |
 | `inputs` | `[~/Downloads]` | As pastas a manter organizadas; cada uma pode ter regras próprias ([Mais de uma caixa de entrada](#more-than-one-inbox)) |
 | `output_root` | `~/Downloads/Organized` | Onde as pastas de categoria são criadas |
 | `categories` | 5 em `en`, 15 em `pt-BR`; o `flib init` grava 15 numa configuração nova, nos dois idiomas | A lista fechada da qual a IA escolhe; uma lista sua substitui as padrão por completo, então liste também as que quer manter (o `flib check-config` diz qual padrão ficou de fora); cada `hint` orienta a escolha, `rename: false` mantém os nomes originais, `layout` distribui em subpastas ([Subpastas](#sub-folders-by-year-or-issuer)) |
@@ -35,6 +35,36 @@ interface altera o essencial para você, com as mesmas verificações.
 | `mcp.read_only` | `true` | O assistente só pergunta; `false` adiciona as ferramentas que movem, renomeiam e desfazem, com os riscos em [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` guarda descrições e tags exatamente como a IA escreveu ([O que o índice guarda](privacy.md#what-the-index-stores)) |
 
+## Idioma { #language }
+
+`language: pt-BR` põe o flib em português do Brasil: a interface web, o item
+da barra de menus, as notificações e o que os comandos mostram, com datas como
+`25/11/2026 22:48` e valores como `R$ 1.234,56`. O inglês é o padrão, e o
+idioma usado para qualquer valor que o flib não conheça.
+
+- Um comando fala o idioma da configuração que lê, a partir do momento em que
+  a leu; se não conseguir lê-la, o erro sai em inglês. As notificações seguem a
+  configuração, nunca o idioma do shell.
+- O `flib init`, antes de haver uma configuração, fala o idioma da que ele
+  substituiria, senão o do shell (`LANG`), e depois o que você escolher. Uma
+  pergunta de sim ou não em português mostra `[S/n]` e aceita `s`, `sim`, `n`,
+  `não` e `y`.
+- **Ficam em inglês:** o `--help` (igual à
+  [referência da linha de comando](cli.md)), o `--json` e o servidor MCP, os
+  códigos de saída, os arquivos de log, o relatório do `flib doctor`, uma
+  execução iniciada pelo launchd, o `flib inspect` e o `flib eval`, erros
+  inesperados, chaves de configuração, nomes de comandos e opções, e mensagens
+  de fora do flib (um erro do provedor ou do macOS). O CSV exportado mantém os
+  nomes das colunas em inglês e valores em formato de máquina; só a última
+  linha, que avisa que a lista foi cortada, segue a página.
+- Nomes de arquivo com caracteres de controle (uma sequência de escape, uma
+  inversão da direção do texto) aparecem como escapes, por exemplo `\x1b`,
+  para não agir sobre o terminal; o `--json`, os logs e o índice guardam o
+  nome real.
+
+Scripts devem ler o `--json`: as chaves, valores e mensagens dele nunca mudam
+com o idioma.
+
 ## Tags do Finder { #finder-tags }
 
 Cada item movido para uma pasta de categoria também recebe o nome da
@@ -45,98 +75,75 @@ categoria como tag do Finder, então a barra lateral do Finder e o Spotlight
 ## Mais de uma caixa de entrada { #more-than-one-inbox }
 
 `inputs` aceita caminhos simples, ou um mapeamento com regras só para aquela
-pasta. A Mesa guarda trabalho em andamento, então seja conservador ali; uma
-pasta de capturas de tela pode ir direto para uma categoria, sem nenhuma
-chamada à IA:
+pasta:
 
 ```yaml
 inputs:
-  - ~/Downloads                       # tudo no nível de cima, como antes
+  - ~/Downloads                       # tudo o que está no nível de cima
   - path: ~/Desktop
-    only: ["*.pdf", "*.png", "Screenshot*"]   # todo o resto fica intocado
+    only: ["*.pdf", "*.png", "Screenshot*"]   # todo o resto fica onde está
     min_age_days: 7                   # só o que não mudou há uma semana
     folders: ignore
   - path: ~/Pictures/Screenshots     # uma pasta só para capturas de tela
-    category: Screenshots             # uma categoria configurada; sem IA, sem custo
+    category: Capturas de tela        # uma categoria configurada; sem IA, sem custo
     layout: "{year}/{month}"
     only: ["Screenshot*.png", "Screen Recording*.mov"]
     folders: ignore
 ```
 
-Uma categoria fixa arquiva tudo o que pega sem olhar o conteúdo, então dê a
-ela um `only` (o `flib check-config` avisa quando não há).
+As opções (`only`, `ignore`, `min_age_days`, uma `category` fixa com `rename`
+e `layout`, `folders`, `duplicates`), como a idade é contada, o que é recusado
+e o que o `flib init` oferece estão
+[no guia](https://luizpereiradev.github.io/file-librarian/guide/#more-than-one-inbox) (em inglês). O `flib check-config` mostra
+cada entrada com as regras com que ela fica. Cada entrada é uma permissão
+separada do macOS para a execução diária, que o `flib schedule` confere uma a
+uma.
 
-As opções são `only`, `ignore` (somado à lista global), `min_age_days`, uma
-`category` fixa (com `rename` e `layout`), `folders` e `duplicates`. O
-`flib check-config` mostra cada entrada com as regras que ela acaba tendo. As
-entradas não podem se sobrepor nem ficar dentro de `output_root`. O
-`flib init` oferece a Mesa (documentos e imagens intocados há uma semana,
-pastas deixadas de lado) e a sua pasta de capturas de tela quando ela não
-guarda mais nada; as duas vêm com "não" como padrão. Uma pasta de entrada que
-não pode ser lida é pulada com um aviso; as outras continuam sendo
-organizadas. Uma entrada que é um link simbólico só é seguida quando é um link
-seu numa pasta que só você pode alterar (uma pasta Downloads ligada a um disco
-externo). O flib segue só esse link: a pasta que ele nomeia não pode ser
-outro link, e ela e cada pasta no caminho até ela precisam ser suas (ou do
-sistema) e não estar numa pasta em que outras contas podem gravar. A primeira
-execução registra que pasta é essa; se um dia for outra pasta (trocada, ou uma
-pasta no caminho trocada), o flib recusa a entrada até você criar o link de
-novo (`ln -sfn <pasta> <link>`), que é como você aceita uma pasta que você
-mesmo trocou. Um link de outra conta, numa pasta em que outras contas podem
-gravar ou para uma pasta que outra conta pode alterar nunca é lido (outra
-conta poderia apontá-lo para uma pasta privada sua): coloque em `inputs` a
-pasta para onde ele leva, como o `flib check-config` diz. O mesmo vale para o
-caminho até qualquer entrada, conferido em toda execução: uma entrada alcançada
-por uma pasta de outra conta, ou por uma pasta dentro de outra em que outras
-contas podem gravar (a não ser que seja fixa, "sticky", como `/Users/Shared`),
-não é lida, porque essa conta poderia trocá-la por um link para uma pasta
-privada sua; o `flib check-config`, o `flib doctor` e a página Configurações
-dizem qual é essa pasta. Só os donos e os bits de permissão são lidos, não as
-ACLs. Num disco que não guarda donos (FAT, exFAT, NTFS, ou um volume montado
-com "Ignorar propriedade neste volume"), toda pasta parece sua e aberta a
-todos, então nada no topo dele ou abaixo é conferido assim: qualquer conta
-neste Mac pode mudar o que está num disco assim. Uma entrada cujo caminho não
-pode ser examinado (uma pasta que falta, um disco não montado) não é lida, e a
-execução diz que ela não pôde ser conferida. Deixe fora de `inputs` pastas de outras contas ou em que
-elas podem gravar; o `flib check-config`, o `flib doctor` e a página
-Configurações avisam sobre elas. Um arquivo maior que `limits.max_hash_bytes`
-(32 GiB) fica onde está, como "grande demais": identificá-lo exigiria ler tudo
-dele a cada execução; uma pasta maior que isso também não é copiada para outro
-volume.
+**Pastas que outras contas podem mudar.** O flib só lê uma entrada quando o
+caminho até ela é seu. A cada execução:
 
-Um nome de pasta que termina como um pacote ou bundle do macOS (`.app`,
-`.pkg`, `.bundle`, `.framework`, `.plugin`, `.rtfd` e afins) faz o Finder
-mostrar a pasta como um item só, um aplicativo ou pacote, e esconder o que for
-guardado nela. O flib nunca cria uma pasta assim para um emissor (`Acme.app`
-vira `Acme app`), a página Configurações recusa esse nome para uma categoria ou
-pasta nova, e o `flib check-config`, o `flib doctor` e a página Configurações
-avisam sobre um que já está na sua configuração (ele continua funcionando):
-renomeie, por exemplo para `Tools app`, e renomeie a pasta no Finder também.
-Nomes como `Work.pages` ou `Mr.Service` não são pacotes e ficam como estão.
-Cada pasta é uma permissão separada do macOS para a execução diária, que o
-`flib schedule` verifica uma por uma. Os detalhes, inclusive como a idade é
-contada, estão
-[no guia](https://luizpereiradev.github.io/file-librarian/guide/#more-than-one-inbox) (em inglês).
+- uma entrada alcançada por uma pasta de outra conta, ou dentro de uma pasta
+  em que outros podem gravar (a menos que seja *sticky*, como
+  `/Users/Shared`), não é lida, já que aquela conta poderia trocá-la por um
+  link para uma pasta privada sua; o `flib check-config`, o `flib doctor` e a
+  página Configurações dizem qual é a pasta;
+- uma entrada que é um link simbólico só é seguida quando é um link seu numa
+  pasta que só você pode mudar (uma Downloads ligada a um disco externo), um
+  link só, até uma pasta que não é link e que, com todas as pastas do caminho,
+  é sua ou do sistema. A primeira execução registra qual é essa pasta; se um
+  dia for outra, o flib recusa a entrada até você refazer o link
+  (`ln -sfn <pasta> <link>`). Qualquer outro link nunca é lido: ponha em
+  `inputs` a pasta para onde ele leva;
+- só donos e bits de permissão são lidos, não ACLs. Num disco que não guarda
+  donos (FAT, exFAT, NTFS, ou um volume configurado para ignorar a
+  propriedade) toda pasta parece sua, então nada nele é verificado assim:
+  qualquer conta deste Mac pode mudar o que está nesse disco. Uma entrada cujo
+  caminho não pode ser verificado (uma pasta que falta, um disco não montado)
+  não é lida, e a execução avisa.
+
+**Outros limites.** Um arquivo maior que `limits.max_hash_bytes` (32 GiB) fica
+onde está como "too large", e uma pasta maior que isso não é copiada para
+outro volume. Um nome de pasta que termina como um pacote do macOS (`.app`,
+`.pkg`, `.bundle`, `.rtfd`...) faria o Finder mostrá-la como um item só e
+esconder o que está dentro: o flib nunca cria uma pasta assim para um emissor
+(`Acme.app` vira `Acme app`), a página Configurações recusa um nome assim para
+uma categoria nova, e o `flib check-config` avisa sobre um que já esteja
+configurado.
 
 ## Nomes { #names }
 
-Um arquivo só é renomeado quando o modelo leu o conteúdo dele (texto, texto
-[reconhecido por OCR](#text-in-images-and-scanned-pdfs-ocr), ou a imagem com a
-visão ligada), a categoria permite renomear, e o modelo tem pelo menos
-`naming.rename_confidence_threshold` de certeza (0.8 por padrão). Vídeos,
-instaladores, arquivos compactados, pastas e fotos com a visão desligada
-mantêm o nome. Um nome genérico (`scan001.pdf`, `IMG_2041.jpg`) é
-substituído; um descritivo mantém suas palavras:
+Um arquivo só é renomeado quando o modelo leu o conteúdo dele, a categoria
+permite renomear e o modelo tem certeza suficiente; um nome genérico
+(`scan001.pdf`, `IMG_2041.jpg`) é substituído, um descritivo mantém suas
+palavras:
 
 ```text
 Study guide - 11 tweaks for coding agents.pdf  ->  2026-11-16_study-guide-11-tweaks-for-coding-agents.pdf
 scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 ```
 
-É o flib, e não o modelo, que monta o nome final a partir de
-`naming.pattern` (`{date}_{subject}` por padrão);
-[o guia](https://luizpereiradev.github.io/file-librarian/guide/#names) (em inglês)
-traz as regras.
+É o flib, e não o modelo, que monta o nome final a partir de `naming.pattern`
+(`{date}_{subject}`); [o guia](https://luizpereiradev.github.io/file-librarian/guide/#names) (em inglês) traz as regras.
 
 ### Manter os nomes originais { #keeping-the-original-names }
 
@@ -185,22 +192,17 @@ categories:
 
 `{year}` e `{month}` vêm da data do documento (senão da data do download,
 senão do dia em que foi arquivado); `{issuer}` é a organização de onde o
-documento vem, com o nome que a IA dá a ela (o prompt pede uma organização,
-não uma pessoa física; o próprio flib só descarta um nome que contenha um
-telefone ou número de documento). A mesma empresa cai na mesma pasta:
-`Acme Inc.`, `ACME` e `Acme Ltda` vão para a pasta que já existe, escrita como
-foi da primeira vez (na pasta de cada ano, com `{year}/{issuer}`), enquanto
-nomes diferentes ficam separados. Sem emissor, o arquivo para na pasta mais
-funda conhecida (`Finance/2026/` para `{year}/{issuer}`). Para levar o que já
-está organizado para um novo layout, sem a IA:
+documento vem, e a mesma empresa cai na mesma pasta (`Acme Inc.`, `ACME` e
+`Acme Ltda` vão para `Acme`). Para levar o que já está organizado para um novo
+layout, sem a IA:
 
 ```sh
 flib reprocess --apply-layout --simulate   # mostra o que seria movido
 flib reprocess --apply-layout              # pergunta, depois move; flib undo desfaz
 ```
 
-Arquivos que você mesmo moveu ficam onde você os colocou. Os detalhes estão
-[no guia](https://luizpereiradev.github.io/file-librarian/guide/#sub-folders-inside-a-category) (em inglês).
+Como os nomes são comparados, o que acontece sem emissor e os arquivos que
+você mesmo moveu: [o guia](https://luizpereiradev.github.io/file-librarian/guide/#sub-folders-inside-a-category) (em inglês).
 
 ## Duplicados { #duplicates }
 
@@ -213,13 +215,10 @@ próprio nome. Ele nunca é apagado e não é enviado à IA, então não custa n
   dup     report (1).pdf  ->  _Duplicates/report (1).pdf  (same content as Finance/report.pdf)
 ```
 
-O `flib undo` devolve os duplicados como qualquer outra movimentação. O
-`flib search` os deixa de fora, a menos que você adicione `--duplicates`.
-Esvazie a pasta quando quiser: o flib nunca faz isso. `duplicates: leave`
-desliga esse comportamento, e `duplicates_folder` renomeia a pasta.
-[O guia](https://luizpereiradev.github.io/file-librarian/guide/#duplicates) (em inglês)
-cobre os casos-limite, inclusive o que a primeira execução faz com cópias que
-versões anteriores deixaram em Downloads.
+O flib nunca esvazia a pasta. `duplicates: leave` desliga esse
+comportamento, e `duplicates_folder` renomeia a pasta. Como a cópia arquivada
+é conferida antes, o desfazer, a busca e os órfãos:
+[o guia](https://luizpereiradev.github.io/file-librarian/guide/#duplicates) (em inglês).
 
 ## Texto em imagens e PDFs escaneados (OCR) { #text-in-images-and-scanned-pdfs-ocr }
 
@@ -242,8 +241,7 @@ ocr:
   min_chars: 40              # menos letras e dígitos que isso: uma foto, não um documento
 ```
 
-Uma imagem com menos texto que `min_chars` (uma foto) é tratada como antes:
-com a [visão](#images-and-scanned-pdfs-vision) ligada o modelo a vê; caso
+Uma imagem com menos texto que `min_chars` (uma foto): com a [visão](#images-and-scanned-pdfs-vision) ligada o modelo a vê; caso
 contrário, ela é classificada pelo nome e pelos metadados. O que acontece com
 uma imagem com texto suficiente depende de ela ser ou não um documento:
 
