@@ -1216,7 +1216,10 @@ All notable changes to this project are documented here. The format follows
   and e-mail attachments; a match withholds the whole item.
 - `flib reprocess` marks a library file that today's sensitive rules catch as
   sensitive, where it is. The MCP server and search stop listing it and
-  `flib status --sensitive` names it.
+  `flib status --sensitive` names it. **After upgrading, run `flib reprocess`
+  once:** this release catches more secrets than the one your files were filed
+  with, and nothing re-reads the library on its own. `flib status` says so
+  until a reprocess of the whole library.
 - MCP `recategorize_file` and `undo` answer about a sensitive file as about an
   unknown path, and the undo of a run that moved one is left to the terminal.
 - The classification prompt treats the file name, the download address and

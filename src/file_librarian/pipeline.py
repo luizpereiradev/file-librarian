@@ -92,6 +92,7 @@ from file_librarian.scanner import (
     scan,
 )
 from file_librarian.scheduler import watch as watch_mod
+from file_librarian.sensitive import RULES_KEY, RULES_VERSION
 from file_librarian.status import DUPLICATES_MOVED, note_outage
 
 
@@ -256,6 +257,12 @@ def _run(
         hashes.verify_above = None
     if not simulate:
         store.set_meta(SETTLING_KEY, settling.dumps())
+        if store.meta(RULES_KEY) is None:
+            # The rules the library's files were filed under: today's for a new index,
+            # "before versions were kept" for one with files already filed.
+            filed = store.stats().by_status
+            old = filed.get("organized", 0) + filed.get("review", 0)
+            store.set_meta(RULES_KEY, "1" if old else RULES_VERSION)
         store.set_meta(LINKS_KEY, links.dumps())
         if memory is None:  # a watch process keeps its own (``watch.keep_memory``)
             watch_mod.keep_hashes(store, hashes)

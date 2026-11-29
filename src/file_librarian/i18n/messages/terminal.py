@@ -124,6 +124,11 @@ EN: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "its category was removed from the configuration",
     "term.explain.moved_by_hand": "it was moved to the review folder outside flib",
+    "term.status.rules_changed": (
+        "flib now finds more secrets than when some of your files were filed: run "
+        "`flib reprocess` to check the library again (files it finds stay where they are, "
+        "marked sensitive)"
+    ),
     "term.explain.unread": "flib could not read this file, so it could not check it for secrets",
     "term.explain.unknown": "unknown (filed before flib recorded review reasons)",
     "term.status.failed": "Failed: {files}",
@@ -1939,6 +1944,11 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "a categoria dele foi removida da configuração",
     "term.explain.moved_by_hand": "ele foi movido para a pasta de revisão por fora do flib",
+    "term.status.rules_changed": (
+        "o flib agora encontra mais segredos do que quando alguns dos seus arquivos foram "
+        "organizados: rode `flib reprocess` para verificar a biblioteca de novo (os que ele "
+        "encontrar ficam onde estão, marcados como sensíveis)"
+    ),
     "term.explain.unread": (
         "o flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos"
     ),

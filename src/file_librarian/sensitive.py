@@ -165,6 +165,14 @@ _SECRET_VALUE = (
 
 # (kind, pattern) pairs. Public so the diagnostics report (doctor.py) redacts the same
 # secrets this module detects; callers report the kind, never the matched value.
+RULES_VERSION = "2"
+"""Bumped whenever the sensitive names or secret patterns catch more: files filed under
+older rules may now count as sensitive, which only ``flib reprocess`` finds
+(``status.RULES_KEY``). 2: the second security audit's password and URL rules."""
+RULES_KEY = "sensitive.rules_version"
+"""The ``meta`` key holding the oldest ``RULES_VERSION`` the library's files were
+filed under (``"1"``: before versions were kept)."""
+
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("private key", re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----")),
     ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),

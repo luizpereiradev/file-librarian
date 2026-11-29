@@ -100,6 +100,7 @@ from file_librarian.scanner import (
     input_folder_risk,
 )
 from file_librarian.scheduler import watch as watch_mod
+from file_librarian.sensitive import RULES_KEY, RULES_VERSION
 from file_librarian.ui.page_names import Page
 from file_librarian.undo import NothingToUndoError, undo_file, undo_run
 
@@ -3884,6 +3885,9 @@ def _reprocess_plan(
         flagged = reprocess_mod.flag_sensitive(store, selection)
         if flagged:
             _echo(t("term.reprocess.flagged_sensitive", count=flagged))
+    if not simulate and remove is None and filters == (None, None, None, None):
+        # The whole library was read again under today's sensitive rules.
+        store.set_meta(RULES_KEY, RULES_VERSION)
     if not selection.targets:
         _echo(t("term.reprocess.nothing"))
         return None

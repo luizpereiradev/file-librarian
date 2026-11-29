@@ -146,6 +146,41 @@ def test_reprocess_marks_a_file_filed_before_a_rule_existed_as_sensitive(
     assert error and "not in flib's index" in said
 
 
+def test_status_says_when_files_were_filed_under_older_rules(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An index with files filed before rule versions were kept gets a hint in `flib
+    status` until a full `flib reprocess` reads the library again."""
+    path = write_config(tmp_path, downloads, extra="categories: [{name: Work}, {name: Other}]\n")
+    cfg = load_config(path)
+    put(downloads, "notes.txt", b"meeting notes")
+    pipeline.run(cfg, FakeProvider(default=_answer("Other")), simulate=False)
+    with Store.open(cfg.database) as store:
+        assert store.meta(sensitive.RULES_KEY) == sensitive.RULES_VERSION  # a new index
+        store.set_meta(sensitive.RULES_KEY, "1")  # as an index from before versions
+    monkeypatch.setattr(cli, "_at_terminal", lambda: False)
+    said = runner.invoke(cli.app, ["status", "-c", str(path)]).output
+    assert "flib reprocess" in said and "more secrets" in said
+    done = runner.invoke(cli.app, ["reprocess", "--yes", "-c", str(path)])
+    assert done.exit_code == 0, done.output
+    said = runner.invoke(cli.app, ["status", "-c", str(path)]).output
+    assert "more secrets" not in said
+
+
+def test_an_index_with_files_from_before_rule_versions_is_marked_old(
+    tmp_path: Path, downloads: Path
+) -> None:
+    cfg = fake_config(downloads)
+    put(downloads, "a.txt", b"a")
+    pipeline.run(cfg, FakeProvider(default=_answer("Other")), simulate=False)
+    with Store.open(cfg.database) as store:
+        store.conn.execute("DELETE FROM meta WHERE key = ?", (sensitive.RULES_KEY,))
+    put(downloads, "b.txt", b"b")
+    pipeline.run(cfg, FakeProvider(default=_answer("Other")), simulate=False)
+    with Store.open(cfg.database) as store:
+        assert store.meta(sensitive.RULES_KEY) == "1"
+
+
 # --- L7: MCP write tools treat a sensitive row as not in the index --------------------
 
 

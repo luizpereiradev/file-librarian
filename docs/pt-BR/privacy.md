@@ -187,7 +187,9 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   examina: um que as regras de hoje chamam de sensível não é enviado, fica
   onde está na biblioteca e passa a ser marcado como sensível, então o
   servidor MCP e a busca deixam de listá-lo e o `flib status --sensitive` o
-  mostra (`--simulate` não muda nada). Para o servidor MCP um arquivo
+  mostra (`--simulate` não muda nada). O `flib status` avisa quando há arquivos
+  organizados com regras mais antigas, até um `flib reprocess` da biblioteca
+  inteira. Para o servidor MCP um arquivo
   sensível não está no índice: toda ferramenta, de leitura ou de escrita,
   responde sobre ele como sobre um caminho que o flib nunca viu.
 

@@ -175,7 +175,9 @@ Two kinds of files are treated differently, with every provider:
   reprocess` reads every library file it looks at again: one that today's
   rules call sensitive is not sent, stays where it is in the library, and is
   marked sensitive from then on, so the MCP server and search stop listing it
-  and `flib status --sensitive` names it (`--simulate` changes nothing). To
+  and `flib status --sensitive` names it (`--simulate` changes nothing).
+  `flib status` says when files were filed under older rules, until a
+  `flib reprocess` of the whole library. To
   the MCP server a sensitive file is not in the index at all: every tool,
   reading or writing, answers about it as about a path flib never saw.
 

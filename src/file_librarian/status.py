@@ -50,6 +50,7 @@ from file_librarian.i18n.core import detail, sensitive
 from file_librarian.models import FileStatus, ReviewReason, RunTrigger, explain_review
 from file_librarian.runlog import log_path
 from file_librarian.scanner import SkipReason
+from file_librarian.sensitive import RULES_KEY, RULES_VERSION
 
 OSASCRIPT = "/usr/bin/osascript"
 NOTIFICATION_TITLE = "file-librarian"
@@ -201,6 +202,9 @@ class Status:
     automatic_cost_today: float = 0.0
     """What automatic runs (daily and watch) cost today, local time."""
     day_cap_reached: bool = False
+    rules_changed: bool = False
+    """Files were filed under older sensitive rules (``sensitive.RULES_KEY``): ``flib
+    reprocess`` checks them again."""
     """Automatic runs reached ``limits.max_cost_usd_per_day`` today."""
     backlog: tuple[int, str | None] | None = None
     """Ready items the last watch start left in the inputs today, and why."""
@@ -277,6 +281,10 @@ def _collect(
         files_today = store.automatic_files_today()
         cost_today = store.automatic_cost_today()
         capped = version >= _META_SCHEMA and store.meta(DAY_CAP_KEY) == _today()
+        older_rules = version >= _META_SCHEMA and store.meta(RULES_KEY) not in (
+            None,
+            RULES_VERSION,
+        )
         outage = read_outage(store) if version >= _META_SCHEMA else None
     last = stats.last_run
     return Status(
@@ -298,6 +306,7 @@ def _collect(
         automatic_files_today=files_today,
         automatic_cost_today=cost_today,
         day_cap_reached=capped,
+        rules_changed=older_rules,
         notifier=posting,
         menu_bar=menu_line,
         outage=outage,
@@ -645,6 +654,8 @@ def render(
         lines.extend(_failed_lines(status, config, now))
         if status.sensitive:
             lines.append(t("term.status.sensitive", files=_files(status.sensitive)))
+        if status.rules_changed:
+            lines.append(t("term.status.rules_changed"))
         if status.duplicates_notice:
             lines.append(duplicates_notice(config))
         if status.duplicates:
