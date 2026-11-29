@@ -10,6 +10,7 @@ writes nothing at all.
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import os
@@ -1396,6 +1397,31 @@ def test_a_save_sent_twice_is_answered_with_the_first_ones_outcome(
     assert second.headers["Location"] == first.headers["Location"]
     shown = client.get(second.headers["Location"].split("#", 1)[0]).text
     assert "Saved." in text_of(shown) and "changed since" not in text_of(shown)
+    assert len(config_edit.backups(path)) == 1
+
+
+def test_a_repeat_is_found_when_the_first_reply_could_not_be_sent(
+    client: UiClient, path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A browser that goes on with the second click drops the first request: its reply
+    cannot be written. The first Save is noted before its reply, so the second still
+    finds it."""
+    real = ui_server._Handler._redirect
+    calls: list[str] = []
+
+    def gone_once(self: ui_server._Handler, location: str) -> None:
+        calls.append(location)
+        if len(calls) == 1:
+            raise BrokenPipeError("the browser went on")  # as a closed connection does
+        real(self, location)
+
+    monkeypatch.setattr(ui_server._Handler, "_redirect", gone_once)
+    body = typed_changes(client)
+    with contextlib.suppress(OSError, ValueError):
+        post(client, "/settings/save", body)
+    second = post(client, "/settings/save", body)
+    assert second.headers["Location"] == calls[0]
+    assert "Saved." in text_of(client.get(calls[0].split("#", 1)[0]).text)
     assert len(config_edit.backups(path)) == 1
 
 

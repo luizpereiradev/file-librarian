@@ -1132,8 +1132,6 @@ class _Handler(BaseHTTPRequestHandler):
     sys_version = ""
     _replied = False
     _posted = b""
-    _location = ""
-    """Where the last action of this request sent the browser (``_act``)."""
     _guarded = False
     _renew: str | None = None
     """The session id of this request's cookie: the reply renews its ``Max-Age``."""
@@ -1624,6 +1622,7 @@ class _Handler(BaseHTTPRequestHandler):
         do: Callable[[], actions.Outcome],
         *,
         prefix: str = "g-",
+        kept: Callable[[str], None] | None = None,
     ) -> None:
         """Run one action and send the browser to ``back`` with what happened (post,
         redirect, get): reload, Back and Forward never do it again. A form the pages
@@ -1636,8 +1635,10 @@ class _Handler(BaseHTTPRequestHandler):
             outcome = exc.outcome
         key = self.server.ui.keep_outcome(session, outcome)
         anchor = f"#{prefix}{outcome.anchor}" if outcome.anchor else ""
-        self._location = f"{back}{'&' if '?' in back else '?'}n={key}{anchor}"
-        self._redirect(self._location)
+        location = f"{back}{'&' if '?' in back else '?'}n={key}{anchor}"
+        if kept is not None:  # before the reply: the browser may have gone (a 2nd click)
+            kept(location)
+        self._redirect(location)
 
     def _review_file(self, session: Session) -> None:
         fields = self._fields()
@@ -1711,9 +1712,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     # --- settings (#117): each change ends in a redirect to the page, like the actions ---
 
-    def _change_settings(self, session: Session, change: settings.Change) -> bool:
+    def _change_settings(
+        self,
+        session: Session,
+        change: settings.Change,
+        wrote_to: Callable[[str], None] | None = None,
+    ) -> None:
         """Run one settings change; the server goes on with the configuration it saved.
-        Whether it wrote the file."""
+        ``wrote_to``: told where the outcome is when the change wrote the file, before
+        the reply is sent."""
         ui = self.server.ui
         fields = self._fields()
         wrote = False
@@ -1732,8 +1739,11 @@ class _Handler(BaseHTTPRequestHandler):
                     outcome = dataclasses.replace(outcome, items=(*outcome.items, *notes))
             return outcome
 
-        self._act(session, "/settings", do, prefix="o-")
-        return wrote
+        def kept(location: str) -> None:
+            if wrote and wrote_to is not None:
+                wrote_to(location)
+
+        self._act(session, "/settings", do, prefix="o-", kept=kept)
 
     def _settings_save(self, session: Session) -> None:
         """The page's one Save. One at a time; the exact repeat of the Save that just
@@ -1748,8 +1758,17 @@ class _Handler(BaseHTTPRequestHandler):
             if again is not None:
                 self._redirect(again)
                 return
-            if self._change_settings(session, settings.save) and path is not None:
-                ui.note_save(session, self._posted, self._location, settings.read(path).pin)
+            if path is None:
+                self._change_settings(session, settings.save)
+                return
+
+            # Noted before the reply is written: a double click's first request may have
+            # no browser left to answer (it went on with the second), and the second must
+            # still find it.
+            def wrote_to(location: str) -> None:
+                ui.note_save(session, self._posted, location, settings.read(path).pin)
+
+            self._change_settings(session, settings.save, wrote_to)
 
     def _settings_category_remove(self, session: Session) -> None:
         self._change_settings(session, settings.action("category-remove"))
