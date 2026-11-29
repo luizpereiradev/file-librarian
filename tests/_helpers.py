@@ -38,6 +38,7 @@ from file_librarian.context import build_context
 from file_librarian.db.store import FileRow, Store
 from file_librarian.evals.documents import make_docx as make_docx
 from file_librarian.evals.documents import make_eml as make_eml
+from file_librarian.evals.documents import make_pages_pdf as make_pages_pdf
 from file_librarian.evals.documents import make_pdf as make_pdf
 from file_librarian.evals.documents import make_pptx as make_pptx
 from file_librarian.evals.documents import make_xlsx as make_xlsx

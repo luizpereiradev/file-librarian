@@ -31,6 +31,7 @@ interface altera o essencial para você, com as mesmas verificações.
 | `schedule.mode` | `daily` | `watch` roda conforme os arquivos chegam, `both` faz as duas coisas ([Modo watch](daily-use.md#or-as-files-arrive-watch-mode)) |
 | `summary.notify` | `true` | A notificação periódica sobre arquivos esperando por você ([O que espera por você](daily-use.md#what-waits-for-you)) |
 | `search.semantic.enabled` | `false` | [Busca por significado](daily-use.md#search-by-meaning-optional) |
+| `search.text.enabled` | `false` | [Busca dentro dos arquivos](daily-use.md#search-inside-files): procura também as palavras dentro dos arquivos, guardadas como marcas com chave neste Mac ([privacidade](privacy.md#search-inside-files)) |
 | `mcp.read_only` | `true` | O assistente só pergunta; `false` adiciona as ferramentas que movem, renomeiam e desfazem, com os riscos em [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` guarda descrições e tags exatamente como a IA escreveu ([O que o índice guarda](privacy.md#what-the-index-stores)) |
 
@@ -300,6 +301,23 @@ ela, então ligar ou desligar a visão nunca reaproveita o outro tipo.
 No modelo padrão, uma foto ou captura de tela custa cerca de US$ 0,0005 e um
 escaneamento de três páginas cerca de US$ 0,001; veja
 [Custos e limites](providers.md#costs-and-caps).
+
+## Busca dentro dos arquivos { #search-inside-files }
+
+`search.text` liga, e limita, a [busca dentro dos
+arquivos](daily-use.md#search-inside-files):
+
+| Opção | Padrão | O que faz |
+| --- | --- | --- |
+| `enabled` | `false` | Indexa as palavras de cada arquivo organizado, neste Mac, como marcas com chave ([o que é guardado](privacy.md#search-inside-files)) |
+| `exclude` | `[]` | Padrões de nome cujo texto nunca é indexado (como `never_send`, que nem chega a ser lido) |
+| `exclude_categories` | `[]` | Categorias cujos arquivos nunca têm o texto indexado (sem diferenciar maiúsculas; para um arquivo em revisão, a categoria que a IA sugeriu) |
+| `max_pages` | `50` | Páginas de um PDF que o `flib reindex` lê (1 a 200); uma execução lê as 20 de sempre |
+| `backfill_seconds` | `60` | Depois de cada execução, arquivos antigos são lidos por este tempo (no máximo 10 no modo watch); `0` os deixa para o `flib reindex` |
+| `mcp` | `true` | Para uma versão futura: o servidor MCP ainda não procura no texto, diga isto o que disser |
+
+Um padrão ou uma categoria adicionados depois tiram o texto desses arquivos do
+índice na próxima execução ou no próximo `flib reindex`.
 
 ## Todas as opções { #every-option }
 

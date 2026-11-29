@@ -272,6 +272,78 @@ Changing `search.semantic.model` embeds the library again. Vectors are kept
 in the same database and searched by brute force: about 0.1 s for 10,000
 files and 0.6 s for 50,000.
 
+### Search inside files (optional) { #search-inside-files }
+
+Names and descriptions say what a file is; the words inside it say more. With
+search inside files on, `flib search` also matches the text flib read in each
+filed file, on this Mac, and says where:
+
+```text
+~/Downloads/Organized/Finance/scan-0042.pdf
+  [Finance] was scan-0042.pdf
+  An electricity bill from October.
+  found in the text: page 3 (and 2 more)
+```
+
+It is off by default. To turn it on:
+
+1. In the configuration:
+
+    ```yaml
+    search:
+      text:
+        enabled: true
+    ```
+
+2. `flib reindex` reads the files already filed (on this Mac; no AI provider
+   is called, nothing is sent). It can take a while for a large library, most
+   of it recognising text in images: `--simulate` says how many files and
+   about how long, `--no-ocr` leaves images and scanned PDFs for later,
+   `--minutes 10` or `--limit 500` stop early, and the next `flib reindex`
+   goes on from there. A file that exists only in iCloud is never read.
+
+After that, every `flib run` indexes what it files, then reads older files
+for `search.text.backfill_seconds` (60 by default; 10 in watch mode).
+
+How it matches: each word of the query, in any case and with or without
+accents (`orcamento` finds `orçamento`), must be in the file's name,
+description, tags or text, and at least one in the text. In the text, a word
+matches itself and its singular or plural (`contrato` finds `contratos` and
+the other way round, `invoice` finds `invoices`), never part of a word:
+`contrat` finds nothing in the text (it still matches names and
+descriptions). A number matches the same whole number only. Words under 3
+letters and the commonest words (the, para, que...) are ignored. There is no
+phrase search: the index keeps no word order. Text written without spaces
+between words (Chinese, Japanese, Thai) cannot really be searched. Files whose name or description match come first; then the files
+found by their text, those with every word on one page ahead.
+`--no-text` searches names and descriptions only, for one search. With
+`--json`, each file says `matched_in` (`name`, `description`, `tags`,
+`text`), `text_where` (up to 5 pages, slides or parts, and how many) and
+`text_state` (how much of it is indexed).
+
+What is read is the text a run already reads to look for secrets: a PDF's
+first 20 pages, up to `search.text.max_pages` (50) with `flib reindex`.
+`flib inspect FILE` says how much of a file is indexed (`text index: 20 of 64
+pages, 31204 characters, read 2026-11-29 (stopped early: pages_cap; the rest
+is not searchable)`), or why not (`not indexed: excluded (by a name, a setting, or something like a secret in
+it)`).
+`flib status` gives the counts.
+
+What the index keeps, and what someone with a copy of the database could
+learn from it, is in [privacy](privacy.md#search-inside-files): marks of the
+words made with a key in your Keychain, never the text. The words are never
+read for files left in place as sensitive, `never_send` and
+`search.text.exclude` patterns, or `search.text.exclude_categories`.
+`flib reindex --forget-text` deletes the whole text index and its key.
+
+The key is made by the first `flib run` or `flib reindex` with the option on,
+in the login Keychain. A scheduled run never makes it, and if the Keychain is
+locked it indexes nothing that time (the run itself goes on) and `flib
+status` says why. If the key is lost, the index is useless: `flib reindex`
+makes a new one and reads the files again. Search inside files needs SQLite
+3.43 or later (Python's own, on current Macs); `flib check-config` says when
+it cannot work.
+
 ## Activity and undo
 
 ![The Activity page: the runs of the last seven days by day, what each moved

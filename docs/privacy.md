@@ -241,7 +241,8 @@ For each file: its original and current name and path, size, content hash,
 category, status, and what the AI wrote about it (a description of 1 to 3
 sentences, a few tags, its confidence and why it kept or replaced the name),
 plus the journal of moves and corrections behind `flib undo`. Never the
-file's content. That description is what `flib search`, `flib inspect` and
+file's content (with [search inside files](#search-inside-files) on, marks of
+its words, described below). That description is what `flib search`, `flib inspect` and
 the MCP tools show, and what semantic search embeds, so it is kept free of
 personal identifiers in two ways:
 
@@ -272,6 +273,103 @@ journal in the index keeps the old text, shown nowhere.
 `flib status`, the menu bar item and the periodic notification name no file,
 because the menu bar is visible to anyone looking at your screen and
 notifications show on the lock screen.
+
+### Search inside files
+
+Off unless you turn on `search.text.enabled`
+([how](daily-use.md#search-inside-files)). With it on, the index keeps no
+readable text: it keeps *marks* of the words, which only your Mac can produce.
+
+**What is read.** The text a run already reads to look for secrets (a PDF's
+first 20 pages, see [what flib reads](#what-flib-reads)); `flib reindex` reads
+the files filed before, up to `search.text.max_pages` pages. All of it on this
+Mac, through the same secret scan. Nothing new is sent anywhere: the request
+to the AI provider is byte for byte the same with the option on or off (a test
+pins it).
+
+**What is kept.** For each page, slide or part of a file, a list of marks, in
+no order. A mark is the word, in lower case and without accents, run through
+HMAC-SHA256 with a secret key and cut to 8 bytes. The key is 32 random bytes
+in your login Keychain (service `file-librarian`, account `text-index-key`):
+never in `library.db`, the configuration, a log, a `flib doctor` report or
+anything else flib writes. A plural word also gets the mark of its singular,
+found by its ending alone (`contratos` -> `contrato`, `ações` -> `ação`), so
+either form finds the other. No mark is kept for part of a word, so there is
+no prefix search inside files (`contrat` finds nothing there; names and
+descriptions still match by prefix). No position, no count, no text. Words
+under 3 letters and about 230 of the commonest English and Portuguese words
+(the, para, que...) are not kept at all. Text written without spaces between
+words (Chinese, Japanese, Thai) is kept as long runs of characters, so it
+cannot really be searched. Never indexed: files left in place as sensitive,
+names that look like credentials, `never_send`, the patterns in
+`search.text.exclude`, the categories in `search.text.exclude_categories`, a
+file in which the scan finds a secret, folders, and text read only for the
+secret scan.
+
+Besides the marks, the database keeps for each filed file whose text was
+looked at: whether it was indexed in full, in part or not at all (with no
+reason for a file kept out, so it does not say which file held something like
+a secret), how many characters were read, whether they came from text
+recognition (OCR), how many pages or slides the file has, which of them have
+words (their numbers), and when it was read.
+
+**What a copy of `library.db` alone shows** (a backup, a Time Machine copy, a
+copy sent to someone):
+
+- which files and pages had text indexed, when, how many characters, and how
+  many marks each page has (about how many different words it holds);
+- which pages and files share a mark: the same word, though not which word.
+  Two files that mention the same name or number can be linked;
+- the commonest words, to someone with a sample of similar documents who
+  ranks marks by how many files hold them. Measured on synthetic documents
+  (10,000 files, the attacker's sample drawn from the same mix): 9 of the 10
+  most frequent marks, and half of the top 100, were within 5 places of their
+  word (3 of the 10 and 12 of the 100 exactly);
+- that two marks are a plural and its singular: wherever the plural is, its
+  singular's mark is too;
+- **any word someone managed to plant.** Marks are the same for the same word
+  in every file. Someone who can get a file of their choosing into your
+  Downloads (a download a page starts by itself, an attachment you save) and
+  later gets a copy of `library.db` knows which words that file held: each of
+  its pages gives them the marks of those words, and then every other file
+  and page holding one of them. A planted page of names, account numbers or
+  addresses they guess you have is a way to find which of your files hold
+  them, without the key. To keep a kind of file out of the index entirely,
+  name it in `search.text.exclude` (or its category in
+  `search.text.exclude_categories`).
+
+It does not show the text, the order of words or a word's length; a word that
+is neither among the commonest nor planted stays a mark only.
+
+**What `library.db` and the key together show.** Anyone with both can test
+whether a given whole word is on a page, so a dictionary of words, names and
+numbers finds those of them each page holds, without their order. A word not
+in their list (an unusual name, a long number) has to be guessed whole: there
+are no partial marks to build it up from, though short or well-known formats
+of number can be tried one by one. Having both usually means using your
+unlocked Mac account, which can open the files themselves; a Time Machine
+backup holds both, the Keychain locked with your login password.
+
+**Removing it.** A file's marks are deleted when it leaves the library (undo,
+missing, sensitive, a duplicate) or its content changes, whether or not the
+option is still on: when that change is saved, flib zeroes the space they used
+and rewrites the marks table without them, then empties the write-ahead log. A
+`never_send` or `search.text.exclude` pattern added later takes a file's marks
+out at the next run or `flib reindex` with the option on; with it off they
+stay until then, or until `--forget-text`. If another
+flib is reading the database at that moment (the interface, an MCP client),
+the log is emptied at a later checkpoint instead. Only `flib reindex
+--forget-text` makes sure: it deletes all of it and the key, overwrites what
+was freed, rebuilds the database file and empties its write-ahead log, and
+says so when another program kept the log from being emptied or the Keychain
+could not be changed (then close `flib ui` and MCP clients, unlock the
+Keychain, and run it again). Turn `search.text.enabled` off too, or the next
+run indexes again. Time Machine copies of `library.db` keep the marks until
+those backups expire. Uninstalling removes `library.db`.
+
+`flib inspect` says how much of a file is indexed (pages, characters, when),
+never which words; `flib status` and `flib doctor` give counts only. The MCP
+server and the interface do not use the text index yet.
 
 ## Nothing leaves this Mac
 

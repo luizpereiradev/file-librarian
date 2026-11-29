@@ -254,7 +254,9 @@ Para cada arquivo: o nome e o caminho originais e atuais, o tamanho, o hash do
 conteúdo, a categoria, o status e o que a IA escreveu sobre ele (uma descrição
 de 1 a 3 frases, algumas tags, a confiança e por que manteve ou trocou o
 nome), além do diário de movimentações e correções por trás do `flib undo`.
-Nunca o conteúdo do arquivo. Essa descrição é o que o `flib search`, o
+Nunca o conteúdo do arquivo (com a [busca dentro dos
+arquivos](#search-inside-files) ligada, marcas das palavras dele, descritas
+abaixo). Essa descrição é o que o `flib search`, o
 `flib inspect` e as ferramentas MCP mostram, e o que a busca por significado
 transforma em embeddings, por isso ela é mantida livre de identificadores
 pessoais de duas formas:
@@ -288,6 +290,112 @@ descrições nem tags.
 O `flib status`, o item da barra de menus e a notificação periódica não dizem
 o nome de nenhum arquivo, porque a barra de menus fica visível para qualquer
 um que olhe sua tela e as notificações aparecem na tela de bloqueio.
+
+### Busca dentro dos arquivos { #search-inside-files }
+
+Desligada, a não ser que você ligue `search.text.enabled`
+([como](daily-use.md#search-inside-files)). Com ela ligada, o índice não
+guarda texto legível: guarda *marcas* das palavras, que só o seu Mac consegue
+produzir.
+
+**O que é lido.** O texto que uma execução já lê para procurar segredos (as
+primeiras 20 páginas de um PDF, veja [o que o flib lê](#what-flib-reads)); o
+`flib reindex` lê os arquivos organizados antes, até `search.text.max_pages`
+páginas. Tudo neste Mac, pela mesma verificação de segredos. Nada novo é
+enviado a lugar nenhum: o pedido ao provedor de IA é idêntico, byte a byte,
+com a opção ligada ou desligada (um teste garante isso).
+
+**O que é guardado.** Para cada página, slide ou parte de um arquivo, uma
+lista de marcas, sem ordem. Uma marca é a palavra, em minúsculas e sem
+acentos, passada por HMAC-SHA256 com uma chave secreta e cortada em 8 bytes.
+A chave são 32 bytes aleatórios nas suas Chaves de login (serviço
+`file-librarian`, conta `text-index-key`): nunca no `library.db`, na
+configuração, num log, num relatório do `flib doctor` nem em nada mais que o
+flib escreva. Uma palavra no plural ganha também a marca do seu singular,
+achado só pela terminação (`contratos` -> `contrato`, `ações` -> `ação`), para
+que cada forma encontre a outra. Nenhuma marca é guardada para um pedaço de
+palavra, então não há busca por começo de palavra dentro dos arquivos
+(`contrat` não encontra nada ali; nomes e descrições continuam casando pelo
+começo). Nenhuma posição, nenhuma contagem, nenhum texto. Palavras com menos
+de 3 letras e cerca de 230 das palavras mais comuns do português e do inglês
+(para, que, the...) não são guardadas. Texto escrito sem espaços entre as
+palavras (chinês, japonês, tailandês) fica guardado como longas sequências de
+caracteres, então na prática não dá para buscá-lo. Nunca são indexados:
+arquivos deixados no lugar como sensíveis, nomes que parecem credenciais,
+`never_send`, os padrões de `search.text.exclude`, as categorias de
+`search.text.exclude_categories`, um arquivo em que a verificação encontra um
+segredo, pastas, e texto lido só para a verificação de segredos.
+
+Além das marcas, o banco guarda, para cada arquivo organizado cujo texto foi
+examinado: se ele foi indexado por inteiro, em parte ou não (sem motivo para
+um arquivo deixado de fora, para não dizer qual arquivo tinha algo parecido
+com um segredo), quantos caracteres foram lidos, se vieram do reconhecimento
+de texto (OCR), quantas páginas ou slides o arquivo tem, quais deles têm
+palavras (os números) e quando ele foi lido.
+
+**O que uma cópia só do `library.db` mostra** (um backup, uma cópia do Time
+Machine, uma cópia enviada a alguém):
+
+- quais arquivos e páginas tiveram texto indexado, quando, quantos caracteres,
+  e quantas marcas cada página tem (mais ou menos quantas palavras diferentes
+  ela contém);
+- quais páginas e arquivos têm uma marca em comum: a mesma palavra, sem dizer
+  qual. Dois arquivos que citam o mesmo nome ou número podem ser ligados;
+- as palavras mais comuns, para quem tiver uma amostra de documentos
+  parecidos e ordenar as marcas por quantos arquivos as têm. Medido em
+  documentos sintéticos (10.000 arquivos, com a amostra de quem ataca tirada
+  da mesma mistura): 9 das 10 marcas mais frequentes, e metade das 100
+  primeiras, ficaram a até 5 posições da sua palavra (3 das 10 e 12 das 100
+  exatamente);
+- que duas marcas são um plural e o seu singular: onde o plural está, a marca
+  do singular também está;
+- **qualquer palavra que alguém tenha conseguido plantar.** As marcas são as
+  mesmas para a mesma palavra em todo arquivo. Quem conseguir pôr um arquivo
+  escolhido por ele nos seus Downloads (um download que uma página inicia
+  sozinha, um anexo que você salva) e depois obtiver uma cópia do
+  `library.db` sabe quais palavras aquele arquivo tinha: cada página dele dá
+  as marcas dessas palavras, e daí todos os outros arquivos e páginas que têm
+  alguma delas. Uma página plantada com nomes, números de conta ou endereços
+  que ele imagina que você tenha é um jeito de descobrir quais dos seus
+  arquivos os contêm, sem a chave. Para deixar um tipo de arquivo
+  inteiramente fora do índice, cite-o em `search.text.exclude` (ou a
+  categoria dele em `search.text.exclude_categories`).
+
+Ela não mostra o texto, a ordem das palavras nem o tamanho de uma palavra;
+uma palavra que não está entre as mais comuns nem foi plantada continua sendo
+só uma marca.
+
+**O que o `library.db` e a chave juntos mostram.** Quem tiver os dois pode
+testar se uma palavra inteira está numa página, então um dicionário de
+palavras, nomes e números encontra quais deles cada página tem, sem a ordem.
+Uma palavra fora da lista (um nome incomum, um número longo) precisa ser
+adivinhada inteira: não há marcas parciais para montá-la, embora formatos
+curtos ou conhecidos de número possam ser testados um a um. Ter os dois em
+geral significa usar a sua conta desbloqueada no Mac, que já abre os próprios
+arquivos; um backup do Time Machine guarda os dois, com as Chaves trancadas
+pela sua senha de login.
+
+**Como apagar.** As marcas de um arquivo são apagadas quando ele deixa a
+biblioteca (desfeito, sumido, sensível, duplicado) ou quando o conteúdo muda,
+com a opção ligada ou não: quando essa mudança é gravada, o flib zera o espaço
+que elas ocupavam, reescreve a tabela de marcas sem elas e esvazia o log de
+escrita antecipada. Um padrão de `never_send` ou de `search.text.exclude`
+adicionado depois tira as marcas de um arquivo na próxima execução ou no
+próximo `flib reindex` com a opção ligada; com ela desligada, elas ficam até
+lá, ou até o `--forget-text`. Se outro flib estiver lendo o banco nesse
+momento (a interface, um cliente MCP), o log é esvaziado num checkpoint
+seguinte. Só o `flib reindex --forget-text` garante: ele apaga tudo e a
+chave, sobrescreve o que foi liberado, refaz o arquivo do banco e esvazia o
+log de escrita antecipada, e avisa quando outro programa impediu que o log
+fosse esvaziado ou quando as Chaves não puderam ser alteradas (nesse caso,
+feche o `flib ui` e os clientes MCP, desbloqueie as Chaves e rode de novo).
+Desligue também `search.text.enabled`, ou a próxima execução indexa de novo.
+Cópias do `library.db` no Time Machine guardam as marcas até esses backups
+expirarem. Desinstalar remove o `library.db`.
+
+O `flib inspect` diz quanto de um arquivo está indexado (páginas, caracteres,
+quando), nunca quais palavras; o `flib status` e o `flib doctor` dão só
+contagens. O servidor MCP e a interface ainda não usam o índice de texto.
 
 ## Nada sai deste Mac { #nothing-leaves-this-mac }
 

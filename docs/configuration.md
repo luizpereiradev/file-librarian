@@ -31,6 +31,7 @@ for you, with the same checks.
 | `schedule.mode` | `daily` | `watch` runs as files arrive, `both` does both ([Watch mode](daily-use.md#or-as-files-arrive-watch-mode)) |
 | `summary.notify` | `true` | The periodic notification about files waiting for you ([What waits for you](daily-use.md#what-waits-for-you)) |
 | `search.semantic.enabled` | `false` | [Search by meaning](daily-use.md#search-by-meaning-optional) |
+| `search.text.enabled` | `false` | [Search inside files](daily-use.md#search-inside-files): also match the words in the files, kept as keyed marks on this Mac ([privacy](privacy.md#search-inside-files)) |
 | `mcp.read_only` | `true` | The assistant only asks; `false` adds the tools that move, rename and undo, with the risks in [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` stores descriptions and tags exactly as the AI wrote them ([What the index stores](privacy.md#what-the-index-stores)) |
 
@@ -337,6 +338,23 @@ answers without it, so turning it on or off never reuses the other kind.
 
 On the default model a photo or screenshot costs about US$0.0005 and a
 three-page scan about US$0.001; see [Costs and caps](providers.md#costs-and-caps).
+
+## Search inside files
+
+`search.text` turns on, and limits, [search inside
+files](daily-use.md#search-inside-files):
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `false` | Index the words of each filed file, on this Mac, as keyed marks ([what is kept](privacy.md#search-inside-files)) |
+| `exclude` | `[]` | Name patterns whose text is never indexed (like `never_send`, which is never read at all) |
+| `exclude_categories` | `[]` | Categories whose files' text is never indexed (any case; for a file in review, the category the AI suggested) |
+| `max_pages` | `50` | Pages of a PDF `flib reindex` reads (1 to 200); a run reads its usual 20 |
+| `backfill_seconds` | `60` | After each run, older files are read for this long (at most 10 in watch mode); `0` leaves them to `flib reindex` |
+| `mcp` | `true` | For a later release: the MCP server does not match the text yet, whatever it says |
+
+A pattern or category added later takes the files' text out of the index on
+the next run or `flib reindex`.
 
 ## Every option
 

@@ -45,10 +45,11 @@ import os
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
+from file_librarian import textindex
 from file_librarian.config import Config
 from file_librarian.db.store import GROUPS, AmountTotal, FieldFilters, FileRow, Store
 from file_librarian.embeddings import (
@@ -68,6 +69,7 @@ from file_librarian.fields import (
 from file_librarian.i18n import formats, t
 from file_librarian.models import FileStatus
 from file_librarian.naming import issuer_key
+from file_librarian.textindex import FileMatch, TextQuery
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +99,15 @@ class SearchHit:
     period: str | None = None
     amount_minor: int | None = None
     """``amount`` in the currency's minor units (cents)."""
+    matched_in: list[str] = field(default_factory=list)
+    """With search inside files: where the words were found, of ``name``, ``description``,
+    ``tags`` and ``text``."""
+    text_where: dict[str, object] | None = None
+    """Where in the text: ``{"locations": [{"kind": "page", "number": 4}, ...], "count": n}``,
+    at most ``TEXT_WHERE`` locations of ``count``. Numbers flib counted, never text."""
+    text_state: dict[str, object] | None = None
+    """How much of the file's text is indexed: ``{"state": "full" | "partial",
+    "parts_read": n, "parts_total": m}``."""
 
     def fields_line(self) -> str | None:
         """The structured fields in one short line, in the language in use, or ``None``
@@ -299,20 +310,36 @@ def search(
     limit: int = 20,
     include_duplicates: bool = False,
     hide_sensitive: bool = False,
+    inside: TextQuery | None = None,
 ) -> list[SearchHit]:
     """Files matching all words of ``text`` and all ``filters``.
 
     No words and no filters find nothing. Filters without words list the
     matches newest first; with words, best first. ``hide_sensitive`` leaves out
     the files left in place as sensitive (the MCP server names none).
+
+    ``inside`` (search inside files; only ``flib search`` passes it for now): the
+    words also match the text flib indexed, each word in the name, description, tags
+    or text; those files are fused below the name and description matches
+    (``TEXT_WEIGHT``).
     """
     filters = filters or SearchFilters()
     query = fts_query(text)
     if query is None and not filters:
         return []
-    rows = _word_rows(store, query, filters, limit, include_duplicates, hide_sensitive)
-    source = None if query is None else "text"
-    return [_hit(store, row, source) for row in rows]
+    if inside is None or query is None:
+        rows = _word_rows(store, query, filters, limit, include_duplicates, hide_sensitive)
+        source = None if query is None else "text"
+        return [_hit(store, row, source) for row in rows]
+    pool = max(limit * 2, 50)
+    rows = _word_rows(store, query, filters, pool, include_duplicates, hide_sensitive)
+    by_text, matches = text_ranking(store, inside, text, filters, pool)
+    order = fused([r.id for r in rows], [], by_text)[:limit]
+    found = {r.id: r for r in rows}
+    found |= store.files_by_ids([i for i in order if i not in found])
+    shown = [found[i] for i in order if i in found]
+    hits = [_hit(store, row, "text") for row in shown]
+    return explained(store, hits, shown, text, matches)
 
 
 def _word_rows(
@@ -369,10 +396,126 @@ def _hit(
     )
 
 
-# --- semantic search (RF-15) -----------------------------------------------------------
+# --- search inside files ------------------------------------------------------------------
 
 RRF_K = 60
 """Reciprocal rank fusion constant: a result at rank r scores 1 / (RRF_K + r) per list."""
+TEXT_WEIGHT = 0.5
+"""A text match's weight in the fusion: the first text match scores below the first 60
+name and description matches, so today's results keep their order on top."""
+TEXT_PAGES_CAP = 5
+"""Pages beyond this many add nothing to a text match's rank: a file full of a word
+cannot climb by repeating it."""
+TEXT_WHERE = 5
+_TOKEN = re.compile(r"[^\W_]+")
+
+
+def text_ranking(
+    store: Store, inside: TextQuery, text: str, filters: SearchFilters, pool: int
+) -> tuple[list[int], dict[int, FileMatch]]:
+    """Files whose text holds the query's words, best first, and where.
+
+    Every word (stopwords and words under 3 letters aside) must be found in the
+    file's text or in its name, description or tags, and at least one in the text.
+    Rank: more words found in the text, all of them on one page, more found whole
+    (not only as a prefix), more pages holding them (up to ``TEXT_PAGES_CAP``).
+    """
+    words = textindex.query_words(text)
+    if not words:
+        return [], {}
+    matches = textindex.match(store, inside.marker, words)
+    if not matches:
+        return [], {}
+    in_names: dict[int, set[int]] = {}
+    if any(len(m.words) < len(words) for m in matches.values()):
+        for index, word in enumerate(words):
+            in_names[index] = store.fts_ids('"' + word.replace('"', '""') + '"*')
+    candidates = [
+        file_id
+        for file_id, m in matches.items()
+        if all(i in m.words or file_id in in_names.get(i, ()) for i in range(len(words)))
+    ]
+
+    def rank(file_id: int) -> tuple[int, ...]:
+        m = matches[file_id]
+        pages = min(len(m.where()), TEXT_PAGES_CAP)
+        return (-len(m.words), -int(m.one_part()), -len(m.exact), -pages, -file_id)
+
+    candidates.sort(key=rank)
+    kept = store.filed_ids(
+        candidates,
+        categories=filters.categories,
+        extensions=filters.extensions,
+        since=filters.since,
+        until=filters.until,
+        fields=filters.fields,
+    )
+    ranked: list[int] = []
+    for start in range(0, len(kept), 200):
+        chunk = kept[start : start + 200]
+        rows = store.files_by_ids(chunk)
+        # A second barrier: a name the configuration now excludes is never a text match.
+        ranked += [
+            i for i in chunk if i in rows and textindex.excluded(rows[i], inside.config) is None
+        ]
+        if len(ranked) >= pool:
+            break
+    return ranked[:pool], matches
+
+
+def fused(by_words: list[int], by_meaning: list[int], by_text: list[int]) -> list[int]:
+    """Reciprocal rank fusion of the rankings; on a tie, a name or description match first."""
+    scores: dict[int, float] = {}
+    for ranking, weight in ((by_words, 1.0), (by_meaning, 1.0), (by_text, TEXT_WEIGHT)):
+        for rank, file_id in enumerate(ranking, start=1):
+            scores[file_id] = scores.get(file_id, 0.0) + weight / (RRF_K + rank)
+    first = {file_id: rank for rank, file_id in enumerate(by_words)}
+    return sorted(scores, key=lambda i: (-scores[i], i not in first, first.get(i, 0), i))
+
+
+def _tokens(*texts: str | None) -> list[str]:
+    return [w for value in texts if value for w in _TOKEN.findall(textindex.fold(value))]
+
+
+def explained(
+    store: Store,
+    hits: list[SearchHit],
+    rows: list[FileRow],
+    text: str,
+    matches: dict[int, FileMatch],
+) -> list[SearchHit]:
+    """``hits`` with where each was found (``matched_in``, ``text_where``, ``text_state``)."""
+    words = _TOKEN.findall(textindex.fold(text))[:20]
+    states = textindex.states(store, [row.id for row in rows if row.id in matches])
+    out: list[SearchHit] = []
+    for hit, row in zip(hits, rows, strict=True):
+        where: list[str] = []
+        fields = (
+            ("name", _tokens(row.original_name, row.current_name)),
+            ("description", _tokens(row.description)),
+            ("tags", _tokens(*row.tags)),
+        )
+        for label, tokens in fields:
+            if any(t.startswith(w) for w in words for t in tokens):
+                where.append(label)
+        located: dict[str, object] | None = None
+        state: dict[str, object] | None = None
+        match = matches.get(row.id)
+        if match is not None:
+            where.append("text")
+            parts = match.where()
+            located = {
+                "locations": [{"kind": k, "number": n} for k, n in parts[:TEXT_WHERE]],
+                "count": len(parts),
+            }
+            found = states.get(row.id)
+            if found is not None:
+                state = {"state": found[0], "parts_read": found[1], "parts_total": found[2]}
+        out.append(replace(hit, matched_in=where, text_where=located, text_state=state))
+    return out
+
+
+# --- semantic search (RF-15) -----------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -396,6 +539,7 @@ def semantic_search(
     embedder: Embedder | None = None,
     include_duplicates: bool = False,
     hide_sensitive: bool = False,
+    inside: TextQuery | None = None,
 ) -> SearchOutcome:
     """Words and meaning together: BM25 and cosine rankings fused by reciprocal rank.
 
@@ -418,6 +562,7 @@ def semantic_search(
             limit=limit,
             include_duplicates=include_duplicates,
             hide_sensitive=hide_sensitive,
+            inside=inside,
         )
         return SearchOutcome(hits, False, notice)
 
@@ -452,24 +597,36 @@ def semantic_search(
     )
     nearby = heapq.nlargest(pool, similarity, key=similarity.__getitem__)
     by_meaning = [i for i in nearby if similarity[i] >= settings.min_similarity]
-    in_words, close = set(by_words), set(by_meaning)
+    by_text: list[int] = []
+    matches: dict[int, FileMatch] = {}
+    if inside is not None:
+        by_text, matches = text_ranking(store, inside, text, filters, pool)
+    in_words, close = set(by_words) | set(by_text), set(by_meaning)
     weak = sum(1 for i in nearby if i not in close and i not in in_words)
-    scores: dict[int, float] = {}
-    for ranking in (by_words, by_meaning):
-        for rank, file_id in enumerate(ranking, start=1):
-            scores[file_id] = scores.get(file_id, 0.0) + 1.0 / (RRF_K + rank)
-    # Ties broken by id: a total order, so pages (MCP ``offset``) never repeat a file.
-    best = sorted(scores, key=lambda file_id: (-scores[file_id], file_id))[:limit]
+    if inside is None:
+        scores: dict[int, float] = {}
+        for ranking in (by_words, by_meaning):
+            for rank, file_id in enumerate(ranking, start=1):
+                scores[file_id] = scores.get(file_id, 0.0) + 1.0 / (RRF_K + rank)
+        # Ties broken by id: a total order, so pages (MCP ``offset``) never repeat a file.
+        best = sorted(scores, key=lambda file_id: (-scores[file_id], file_id))[:limit]
+    else:
+        best = fused(by_words, by_meaning, by_text)[:limit]
     rows = store.files_by_ids(best)
     notice = None
     outdated = outdated_count(store, config)
     if outdated:
         notice = t("term.search.outdated", count=outdated)
-    hits = [
-        _hit(store, rows[i], _source(i in in_words, i in close), similarity.get(i))
+    shown = [
+        i
         for i in best
         if i in rows and not (hide_sensitive and rows[i].status is FileStatus.SENSITIVE)
     ]
+    hits = [
+        _hit(store, rows[i], _source(i in in_words, i in close), similarity.get(i)) for i in shown
+    ]
+    if inside is not None:
+        hits = explained(store, hits, [rows[i] for i in shown], text, matches)
     return SearchOutcome(hits, True, notice, weak)
 
 

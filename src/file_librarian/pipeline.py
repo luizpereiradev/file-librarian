@@ -50,6 +50,10 @@ status`` (``status.note_outage``), and the first file classified clears it.
 With ``search.semantic.enabled``, a real run ends by embedding the rows that
 are new or changed (``embeddings.refresh``). That step never fails the run: a
 problem is reported in ``Outcome.embedding`` and retried by the next run.
+
+With ``search.text.enabled``, it then indexes the words of what it filed and reads
+older files for ``search.text.backfill_seconds`` (``textindex.text_after_run``), on
+this Mac, never failing the run (``Outcome.text``).
 """
 
 from __future__ import annotations
@@ -60,6 +64,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 
 from file_librarian import menubar_state
@@ -98,6 +103,7 @@ from file_librarian.scanner import (
 from file_librarian.scheduler import watch as watch_mod
 from file_librarian.sensitive import RULES_KEY, RULES_VERSION
 from file_librarian.status import DUPLICATES_MOVED, note_outage
+from file_librarian.textindex import TextReport, text_after_run, tidy, trickle
 
 
 @dataclass(slots=True)
@@ -131,6 +137,8 @@ class Outcome:
     when it refused some, for load or for good."""
     internal_errors: tuple[str, ...] = ()
     """Tracebacks of providers' unexpected exceptions, for the run's log only."""
+    text: TextReport | None = None
+    """Search inside files: what was indexed after the run; ``None`` when it is off."""
 
 
 log = logging.getLogger(__name__)
@@ -214,10 +222,19 @@ def run(
         # The menu bar item turns busy; it is told again when the lock is released.
         menubar_state.changed(config.database)
         with Store.open(config.database) as store:
-            return _run(
+            outcome = _run(
                 config, provider, store, simulate=False, trigger=trigger, now=now, memory=memory,
                 hooks=hooks,
             )  # fmt: skip
+    if outcome.text is not None and outcome.text.skipped is None:
+        # Older files are read with the lock released, taken back only to write.
+        later = trickle(config, trigger, partial(instance_lock, config.database))
+        if later is not None:
+            outcome.text.indexed += later.indexed
+            outcome.text.parts += later.parts
+            outcome.text.recorded += later.recorded
+            outcome.text.pending = later.pending
+    return outcome
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +255,8 @@ def _run(
     hooks: _Hooks = _Hooks(),
 ) -> Outcome:
     recovered = 0 if simulate else recover(store, config)
+    if not simulate:
+        tidy(store)  # marks of parts deleted since, whatever the configuration says now
     store.prune_cache(max_age_days=CACHE_DAYS)
     config, files_left = _files_capped(config, store, trigger, simulate=simulate)
     # Every run reuses the digests the last scan kept (watch's, or the last run's), by
@@ -274,6 +293,7 @@ def _run(
         if memory is None:  # a watch process keeps its own (``watch.keep_memory``)
             watch_mod.keep_hashes(store, hashes)
     contexts = [build_context_safely(c, config) for c in found.candidates]
+    read = list(contexts)  # for search inside files, once the files are filed
     # Files of inputs with a fixed category are never sent: no provider call, no cost (#89).
     ruled, contexts = rule_decisions(contexts, config)
     capped, left_today = _day_capped(config, store, trigger, simulate=simulate)
@@ -374,6 +394,7 @@ def _run(
         classified.outage,
         classified.sent,
         internal_errors=tuple(classified.internal_errors),
+        text=text_after_run(config, store, read, trigger),
     )
 
 

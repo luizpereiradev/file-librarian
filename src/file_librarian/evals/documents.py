@@ -90,6 +90,33 @@ def make_pdf(path: Path, text: str) -> Path:
     return _write_pdf(path, objects)
 
 
+def make_pages_pdf(path: Path, pages: list[str]) -> Path:
+    """A PDF with one page per item of ``pages``, each like ``make_pdf``'s one page."""
+    count = len(pages)
+    font = 3 + 2 * count
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        (
+            f"<< /Type /Pages /Kids [{' '.join(f'{3 + 2 * i} 0 R' for i in range(count))}] "
+            f"/Count {count} >>"
+        ).encode(),
+    ]
+    for i, text in enumerate(pages):
+        lines = [f"({_pdf_string(line)}) Tj" for line in text.split("\n")]
+        stream = f"BT /F1 11 Tf 14 TL 72 720 Td {' T* '.join(lines)} ET".encode("latin-1")
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * i} 0 R "
+            f"/Resources << /Font << /F1 {font} 0 R >> >> >>".encode()
+        )
+        objects.append(
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream"
+        )
+    objects.append(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+    )
+    return _write_pdf(path, objects)
+
+
 def make_blank_pdf(path: Path, pages: int = 1) -> Path:
     """A PDF with ``pages`` empty pages and no text layer, like a scan."""
     kids = " ".join(f"{3 + i} 0 R" for i in range(pages))

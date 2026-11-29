@@ -44,6 +44,33 @@ All notable changes to this project are documented here. The format follows
   without asking the AI), and `flib undo` reverts it. `flib check-config`
   says when names are kept and warns about an input's `rename: true` it
   overrules. Off by default.
+- **Search inside files (opt in: `search.text.enabled`, off by default).**
+  `flib search` also matches the words flib read inside each filed file (the
+  same text a run already reads to look for secrets), on this Mac, and says
+  where: `found in the text: page 4 (and 2 more)`; `--no-text` turns it off for
+  one search, and `--json` adds `matched_in`, `text_where` and `text_state`.
+  The index keeps no text and no word order: each word of each page is kept
+  only as a mark made with a secret key in the Keychain (HMAC-SHA256, cut to 8
+  bytes), plus the mark of a plural's singular (so `contrato` and `contratos`
+  find each other); no mark is kept for part of a word, so there is no prefix
+  search inside files; the
+  commonest English and Portuguese words are not kept. What a copy of the
+  database alone still shows (counts, words shared between files, the
+  commonest words to a frequency analysis) is set out in
+  [privacy](docs/privacy.md#search-inside-files). The provider's request is
+  byte for byte the same. Files left in place as sensitive, `never_send`, a
+  secret in the text and the new `search.text.exclude` and
+  `exclude_categories` are never indexed. The new `flib reindex` reads the
+  files filed before, on this Mac and with no provider call (resumable;
+  `--limit`, `--minutes`, `--no-ocr`, `--simulate`; never a file only in
+  iCloud), and `flib reindex --forget-text` deletes the index and its key and
+  rebuilds the database file. Each run indexes what it filed and reads older
+  files for `search.text.backfill_seconds`; a scheduled run never creates the
+  key, and with the Keychain locked it indexes nothing and `flib status` says
+  why. `flib inspect`, `flib status`, `flib check-config` and `flib doctor`
+  give numbers only. Migration 0024 adds empty tables. The MCP server and the
+  interface do not use it yet.
+
 - **`flib init` offers to install Ollama with Homebrew.** The local setup
   (`flib init --local`, or the `local` answer, whose line now says whether
   Ollama is ready, installed but not running, or not installed) no longer

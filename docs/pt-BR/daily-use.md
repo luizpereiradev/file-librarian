@@ -288,6 +288,78 @@ embedding da biblioteca. Os vetores ficam no mesmo banco de dados e são
 buscados por força bruta: cerca de 0,1 s para 10.000 arquivos e 0,6 s para
 50.000.
 
+### Busca dentro dos arquivos (opcional) { #search-inside-files }
+
+O nome e a descrição dizem o que um arquivo é; as palavras dentro dele dizem
+mais. Com a busca dentro dos arquivos ligada, o `flib search` também procura
+no texto que o flib leu em cada arquivo organizado, neste Mac, e diz onde:
+
+```text
+~/Downloads/Organizados/Finanças/scan-0042.pdf
+  [Finanças] antes: scan-0042.pdf
+  Uma conta de luz de outubro.
+  encontrado no texto: página 3 (e mais 2)
+```
+
+Ela vem desligada. Para ligar:
+
+1. Na configuração:
+
+    ```yaml
+    search:
+      text:
+        enabled: true
+    ```
+
+2. O `flib reindex` lê os arquivos já organizados (neste Mac; nenhum provedor
+   de IA é chamado, nada é enviado). Numa biblioteca grande pode demorar,
+   quase tudo reconhecendo texto em imagens: `--simulate` diz quantos
+   arquivos e mais ou menos quanto tempo, `--no-ocr` deixa imagens e PDFs
+   escaneados para depois, `--minutes 10` ou `--limit 500` param antes, e o
+   próximo `flib reindex` continua de onde parou. Um arquivo que existe só no
+   iCloud nunca é lido.
+
+Depois disso, cada `flib run` indexa o que organiza e lê arquivos antigos por
+`search.text.backfill_seconds` (60 por padrão; 10 no modo watch).
+
+Como procura: cada palavra da consulta, em maiúsculas ou minúsculas e com ou
+sem acentos (`orcamento` encontra `orçamento`), precisa estar no nome, na
+descrição, nas tags ou no texto do arquivo, e pelo menos uma no texto. No
+texto, uma palavra encontra a si mesma e o seu singular ou plural (`contrato`
+encontra `contratos` e vice-versa, `ação` encontra `ações`), nunca um pedaço
+de palavra: `contrat` não encontra nada no texto (no nome e na descrição,
+continua encontrando). Um número só encontra o mesmo número inteiro. Palavras
+com menos de 3 letras e as mais comuns (para, que, the...) são ignoradas. Não
+há busca por frase: o índice não guarda a ordem das palavras. Texto escrito
+sem espaços entre as palavras (chinês, japonês, tailandês) na prática não dá
+para buscar. Arquivos cujo nome ou
+descrição batem vêm primeiro; depois os encontrados pelo texto, na frente os
+que têm todas as palavras numa mesma página. `--no-text` procura só em nomes
+e descrições, numa busca. Com `--json`, cada arquivo diz `matched_in`
+(`name`, `description`, `tags`, `text`), `text_where` (até 5 páginas, slides
+ou partes, e quantas são) e `text_state` (quanto dele está indexado).
+
+O que é lido é o texto que uma execução já lê para procurar segredos: as
+primeiras 20 páginas de um PDF, até `search.text.max_pages` (50) com o
+`flib reindex`. O `flib inspect ARQUIVO` diz quanto de um arquivo está
+indexado, ou por que não; o `flib status` dá as contagens.
+
+O que o índice guarda, e o que alguém com uma cópia do banco poderia saber
+por ele, está em [privacidade](privacy.md#search-inside-files): marcas das
+palavras feitas com uma chave nas suas Chaves, nunca o texto. As palavras
+nunca são lidas para arquivos deixados no lugar como sensíveis, padrões de
+`never_send` e de `search.text.exclude`, nem categorias de
+`search.text.exclude_categories`. O `flib reindex --forget-text` apaga todo o
+índice de texto e a chave dele.
+
+A chave é criada pelo primeiro `flib run` ou `flib reindex` com a opção
+ligada, nas Chaves de login. Uma execução agendada nunca a cria, e se as
+Chaves estiverem bloqueadas ela não indexa nada daquela vez (a execução em si
+continua) e o `flib status` diz por quê. Se a chave se perder, o índice não
+serve mais: o `flib reindex` cria outra e lê os arquivos de novo. A busca
+dentro dos arquivos precisa do SQLite 3.43 ou mais novo (o do próprio Python,
+nos Macs atuais); o `flib check-config` avisa quando ela não funciona.
+
 ## Atividade e desfazer { #activity-and-undo }
 
 ![A página Atividade: as execuções dos últimos sete dias, por dia, o que cada
