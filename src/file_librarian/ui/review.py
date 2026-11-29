@@ -122,6 +122,23 @@ def _confidence(value: float) -> Msg:
     return t(f"review.confidence.{level}", percent=percent)
 
 
+def _both(full: object, short: object) -> Markup:
+    """A fact in full, and in short for a phone: ``in review for 2 days`` / ``2 days``."""
+    return join(el("span", full, class_="long"), el("span", short, class_="short"))
+
+
+def _waited(processed_at: str, now: datetime) -> Msg:
+    """How long a file has waited, in short: ``2 days``, ``today``."""
+    try:
+        moment = datetime.fromisoformat(processed_at)
+    except ValueError:
+        return t("due.today")
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    days = (now - moment).days
+    return t("due.today") if days <= 0 else t("js.days", count=days)
+
+
 def _title(group: Group) -> Msg:
     reason = t("review.reason.none") if group.reason is None else REASONS[group.reason]
     if group.suggested:
@@ -157,8 +174,8 @@ def review_page(
         el("p", t("review.lead", folder=config.review_folder), class_="lead"),
         outcome_notice(outcome, gone),
     ]
-    if not config.database.exists():
-        parts.append(no_run_yet())
+    if not config.database.exists():  # no file waits: the lead would say one does
+        parts[1:] = [outcome_notice(outcome, gone), no_run_yet("review")]
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
     try:
         with read_index(config) as store:
@@ -246,12 +263,14 @@ def _file(
     (no "Accept all" above it)."""
     name = shown(row.current_name)
     exists = row.current_path.exists() or row.current_path.is_symlink()
-    facts: list[Msg] = [
-        t("review.from", folder=folder(row.original_path, config)),
-        _in_review(row.processed_at, now),
+    # Each fact in full, and in short for a phone (app.css shows one of the two).
+    where = folder(row.original_path, config)
+    facts: list[Markup] = [
+        _both(t("review.from", folder=where), where),
+        _both(_in_review(row.processed_at, now), _waited(row.processed_at, now)),
     ]
     if row.confidence is not None:
-        facts.append(_confidence(row.confidence))
+        facts.append(_both(_confidence(row.confidence), f"{round(row.confidence * 100)}%"))
     parts: list[Markup | None] = [
         el("div", el("strong", filename(row.current_name)), class_="hit-head"),
         el(
@@ -285,26 +304,26 @@ def _file(
                 "button",
                 t("review.accept", target=target),
                 type="submit",
-                class_="small primary" if primary else "small",
+                class_="small primary" if primary else "small accent",
                 aria_label=t("review.accept_named", target=target, name=name),
             ),
             method="post",
             action="/review/file",
             class_="inline accept",
         )
-    put_back = el("a", t("review.put_back"), href=f"/undo?file={row.id}", class_="button small")
-    can_open = openable(row.current_path)
-    parts.append(
-        file_actions(
-            row.id,
-            name,
-            csrf,
-            can_open=can_open,
-            back=(("back", "review"),),
-            first=accept,
-            then=put_back,
-        )
+    put_back = el(
+        "a",
+        el("span", t("review.put_back"), class_="long"),
+        el("span", t("review.put_back_short"), class_="short"),
+        href=f"/undo?file={row.id}",
+        class_="button small",
     )
+    can_open = openable(row.current_path)
+    # The decision first and apart; the file's other actions grouped, quieter.
+    tools = file_actions(
+        row.id, name, csrf, can_open=can_open, back=(("back", "review"),), then=put_back, group=True
+    )
+    parts.append(el("div", accept, tools, class_="file-acts"))
     parts.append(_move_form(row, config, csrf, name, open_=target is None))
     return el("li", *parts, class_="hit")
 
@@ -373,6 +392,11 @@ def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: boo
 # --- Accept all ------------------------------------------------------------------------
 
 
+def card(*parts: Markup | None) -> Markup:
+    """A confirmation or what it did: one centred card of readable width."""
+    return el("section", *parts, class_="confirm-card")
+
+
 def accept_page(config: Config, csrf: str, query: str, *, secret: str) -> Page:
     params = query_params(query, frozenset({"g"}))
     try:
@@ -380,64 +404,62 @@ def accept_page(config: Config, csrf: str, query: str, *, secret: str) -> Page:
     except actions.Malformed as exc:
         raise BadRequest from exc
     heading = t("review.accept_all")
-    parts: list[Markup | None] = [el("h1", heading)]
     try:
         group = _read_group(config, secret, key)
     except Unreadable as exc:
-        parts.append(message(unreadable(exc), error=True))
-        return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "review", join(parts), csrf)
+        main = card(el("h1", heading), message(unreadable(exc), error=True))
+        return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "review", main, csrf)
     target = None if group is None else group.target(config)
     batch = [] if group is None else group.batch
     if group is None or target is None or not batch:
-        parts.append(message(t("review.group_gone"), error=True))
-        parts.append(_onward())
-        return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
-    parts.append(el("p", t("review.accept_lead", count=len(batch), target=target), class_="lead"))
+        main = card(el("h1", heading), message(t("review.group_gone"), error=True), _onward())
+        return HTTPStatus.OK, layout(heading, "review", main, csrf)
+    title = t("review.accept_title", count=len(batch), target=target)
     missing = sum(1 for r in group.rows if r not in batch and not r.current_path.exists())
-    if missing:
-        parts.append(message(t("review.accept_missing", count=missing)))
-    if len(batch) + missing < len(group.rows):
-        parts.append(message(t("review.accept_capped", count=len(batch))))
-    parts.append(
-        el(
-            "form",
-            csrf_field(csrf),
-            el("input", type="hidden", name="g", value=key),
-            el("input", type="hidden", name="ids", value=",".join(str(r.id) for r in batch)),
-            el("input", type="hidden", name="pin", value=actions.group_pin(batch)),
+    files = el(
+        "ol",
+        *(
             el(
-                "button",
-                t("review.accept_button", count=len(batch), target=target),
-                type="submit",
-                class_="primary",
-            ),
-            el("a", t("common.cancel"), href=f"/review#g-{key}", class_="button"),
-            method="post",
-            action="/review/accept",
-            class_="confirm",
-        )
-    )
-    parts.append(
-        el(
-            "ol",
-            *(
+                "li",
+                filename(r.current_name),
+                " ",
                 el(
-                    "li",
-                    filename(r.current_name),
-                    " ",
-                    el(
-                        "span",
-                        t("review.from", folder=folder(r.original_path, config)),
-                        class_="where",
-                    ),
-                )
-                for r in batch
-            ),
-            class_="moves",
-            aria_label=t("views.files"),
-        )
+                    "span", t("review.from", folder=folder(r.original_path, config)), class_="where"
+                ),
+            )
+            for r in batch
+        ),
+        class_="moves",
+        aria_label=t("views.files"),
     )
-    return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
+    form = el(
+        "form",
+        csrf_field(csrf),
+        el("input", type="hidden", name="g", value=key),
+        el("input", type="hidden", name="ids", value=",".join(str(r.id) for r in batch)),
+        el("input", type="hidden", name="pin", value=actions.group_pin(batch)),
+        el("a", t("common.cancel"), href=f"/review#g-{key}", class_="button"),
+        el(
+            "button",
+            t("review.accept_button", count=len(batch), target=target),
+            type="submit",
+            class_="primary",
+        ),
+        method="post",
+        action="/review/accept",
+        class_="confirm",
+    )
+    main = card(
+        el("h1", title),
+        el("p", t("review.accept_lead", count=len(batch), target=target), class_="lead"),
+        message(t("review.accept_missing", count=missing)) if missing else None,
+        message(t("review.accept_capped", count=len(batch)))
+        if len(batch) + missing < len(group.rows)
+        else None,
+        files,
+        form,
+    )
+    return HTTPStatus.OK, layout(title, "review", main, csrf)
 
 
 def _read_group(config: Config, secret: str, key: str) -> Group | None:
@@ -450,57 +472,76 @@ def _read_group(config: Config, secret: str, key: str) -> Group | None:
 # --- Undo ------------------------------------------------------------------------------
 
 
-def _onward() -> Markup:
-    """Where to go from an Undo page: buttons, back to Review or on to Activity."""
-    return el(
-        "p",
-        el("a", t("common.back_to_review"), href="/review", class_="button"),
-        el("a", t("undo.to_activity"), href="/activity", class_="button"),
-        class_="confirm",
+ORIGINS = ("review", "activity")
+"""Where an undo is started from: the menu stays there, and the way back leads there."""
+
+
+def _onward(origin: str = "activity") -> Markup:
+    """Where to go from an Undo page: back where the undo started (the primary button),
+    or the other page."""
+    review = el(
+        "a",
+        t("common.back_to_review"),
+        href="/review",
+        class_="button primary" if origin == "review" else "button",
     )
+    activity = el(
+        "a",
+        t("undo.to_activity"),
+        href="/activity",
+        class_="button primary" if origin != "review" else "button",
+    )
+    first, then = (review, activity) if origin == "review" else (activity, review)
+    return el("p", first, then, class_="confirm")
 
 
 def undo_page(
-    config: Config, csrf: str, query: str, outcome: Outcome | None, *, gone: bool
+    config: Config,
+    csrf: str,
+    query: str,
+    outcome: Outcome | None,
+    *,
+    gone: bool,
+    origin: str = "activity",
 ) -> Page:
-    """The confirmation (``?run=`` or ``?file=``), or what an undo did (``?n=``). Undo is
-    part of the history: the menu shows Activity."""
+    """The confirmation (``?run=`` or ``?file=``), or what an undo did (``?n=``).
+    ``origin``: the page it was started from (Review or Activity), which the menu keeps
+    showing and the way back leads to; the confirmation's form carries it."""
     params = query_params(query, frozenset({"run", "file", "n"}))
     run = one_choice(params, "run")
     file = one_choice(params, "file")
     noted = one_choice(params, "n")
     if sum(v is not None for v in (run, file, noted)) != 1:
         raise BadRequest
+    origin = origin if origin in ORIGINS else "activity"
     heading = t("undo.title")
-    parts: list[Markup | None] = [el("h1", heading)]
     if noted is not None:
-        parts.append(outcome_notice(outcome, gone))
-        parts.append(_onward())
-        return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
+        if outcome is not None and outcome.origin in ORIGINS:
+            origin = outcome.origin
+        main = card(el("h1", heading), outcome_notice(outcome, gone), _onward(origin))
+        return HTTPStatus.OK, layout(heading, origin, main, csrf)
     value = run or file or ""
     if not value.isdigit() or not value.isascii() or len(value) > actions.MAX_ID_DIGITS:
         raise BadRequest
     number = int(value)
     if not config.database.exists():
-        parts.append(no_run_yet())
-        return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
+        main = card(el("h1", heading), no_run_yet("activity"))
+        return HTTPStatus.OK, layout(heading, origin, main, csrf)
     try:
         with read_index(config) as store:
             if run is not None:
                 plan = actions.plan_run(store, number, config)
-                body = _run_plan(plan, config, csrf)
+                title, body = _run_plan(plan, config, csrf, origin)
             else:
                 file_plan = actions.plan_file(store, number, config)
-                body = _file_plan(file_plan, config, csrf)
+                title, body = _file_plan(file_plan, config, csrf, origin)
     except actions.Refused as exc:
-        parts.append(message(exc.outcome.text, error=True))
-        parts.append(_onward())
-        return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
+        main = card(el("h1", heading), message(exc.outcome.text, error=True), _onward(origin))
+        return HTTPStatus.OK, layout(heading, origin, main, csrf)
     except Unreadable as exc:
-        parts.append(message(unreadable(exc), error=True))
-        return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "activity", join(parts), csrf)
-    parts.append(body)
-    return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
+        main = card(el("h1", heading), message(unreadable(exc), error=True))
+        return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, origin, main, csrf)
+    return HTTPStatus.OK, layout(title, origin, card(el("h1", title), body), csrf)
 
 
 def _which_run(plan: actions.RunPlan) -> Markup:
@@ -521,43 +562,76 @@ def _which_run(plan: actions.RunPlan) -> Markup:
     )
 
 
-def _back(op: OperationRow, config: Config, name: str, why: str | None = None) -> Markup:
-    """One move as undo would treat it: back where, or skipped and why."""
+def _back(
+    op: OperationRow, config: Config, row: FileRow | None, name: str, why: str | None = None
+) -> Markup:
+    """One move as undo would treat it: where the file is now and where it goes back to,
+    or that it is skipped and why."""
     if why is not None:
         return el("li", filename(name), " ", el("span", t("undo.skipped", why=why), class_="meta"))
     renamed = None
     if op.src_path.name != name:
         renamed = el("span", t("undo.old_name_back", name=filename(op.src_path.name)))
+    now = folder(row.current_path if row is not None else op.dst_path, config)
     return el(
         "li",
         filename(name),
-        el("span", " → ", aria_hidden="true", class_="muted"),
-        el("span", t("undo.back_to"), class_="sr-only"),
-        el("span", folder(op.src_path, config), class_="where"),
+        " ",
+        el(
+            "span",
+            t(
+                "undo.now_and_back",
+                now=el("bdi", now, dir="ltr"),
+                back=el("bdi", folder(op.src_path, config), dir="ltr"),
+            ),
+            class_="where",
+        ),
         renamed,
     )
 
 
-def _form(field: str, value: int, pin: str, label: Msg, csrf: str) -> Markup:
+def _form(field: str, value: int, pin: str, label: Msg, csrf: str, origin: str) -> Markup:
     return el(
         "form",
         csrf_field(csrf),
         el("input", type="hidden", name=field, value=value),
         el("input", type="hidden", name="pin", value=pin),
+        el("input", type="hidden", name="from", value=origin),
+        el("a", t("common.cancel"), href=f"/{origin}", class_="button"),
         el("button", label, type="submit", class_="primary"),
-        el("a", t("common.cancel"), href="/activity", class_="button"),
         method="post",
         action="/undo",
         class_="confirm",
     )
 
 
-def _run_plan(plan: actions.RunPlan, config: Config, csrf: str) -> Markup:
+def _undo_title(plan: actions.RunPlan, config: Config) -> Msg:
+    """The question the page asks, in the user's terms: ``Undo moving 4 files to Work?``
+    when every move went to one folder, else ``Undo this run?``."""
+    folders = {op.dst_path.parent for op in plan.ops}
+    if len(folders) == 1 and plan.ops:
+        where = folder(plan.ops[0].dst_path, config).rstrip("/")
+        return t("undo.title_moving", count=len(plan.ops), folder=where)
+    return t("undo.title_run")
+
+
+def _run_plan(
+    plan: actions.RunPlan, config: Config, csrf: str, origin: str = "activity"
+) -> tuple[Msg, Markup]:
+    """The question, then what goes back where, in the order the files were moved (the
+    order of the list they came from), then the buttons; the run's time and number as a
+    detail under the title."""
     if not plan.ops and plan.settled:
-        return _settle_plan(plan, csrf)
-    listed = list(reversed(plan.ops))[:MAX_UNDO_LISTED]
+        return t("undo.title_run"), _settle_plan(plan, csrf, origin)
+    listed = plan.ops[:MAX_UNDO_LISTED]
     moves = [
-        _back(op, config, plan.rows[op.file_id].current_name, plan.blocked.get(op.id))
+        _back(
+            op,
+            config,
+            plan.rows.get(op.file_id),
+            plan.rows[op.file_id].current_name,
+            plan.blocked.get(op.id),
+        )
         for op in listed
     ]
     if len(plan.ops) > MAX_UNDO_LISTED:
@@ -566,12 +640,11 @@ def _run_plan(plan: actions.RunPlan, config: Config, csrf: str) -> Markup:
         )
     count, can = len(plan.ops), plan.restorable
     which = _which_run(plan)
+    title = _undo_title(plan, config)
+    listing = el("ul", *moves, class_="moves", aria_label=t("undo.moves_label")) if moves else None
     if count and not can:
-        return join(
-            which,
-            el("p", t("undo.run_none", count=count), class_="lead"),
-            el("ul", *moves, class_="moves", aria_label=t("undo.moves_label")),
-            _onward(),
+        return title, join(
+            which, el("p", t("undo.run_none", count=count), class_="lead"), listing, _onward(origin)
         )
     if count:
         key = {
@@ -584,16 +657,16 @@ def _run_plan(plan: actions.RunPlan, config: Config, csrf: str) -> Markup:
         lead = t(key, count=can, skipped=skipped) if can < count else t(key, count=can)
     else:
         lead = t("undo.run_index_only")
-    return join(
+    return title, join(
         which,
         el("p", lead, class_="lead"),
+        listing,
         _inputs_note(plan.ops, config),
-        _form("run", plan.run_id, plan.pin, t("undo.run_button"), csrf),
-        el("ul", *moves, class_="moves", aria_label=t("undo.moves_label")) if moves else None,
+        _form("run", plan.run_id, plan.pin, t("undo.run_button"), csrf, origin),
     )
 
 
-def _settle_plan(plan: actions.RunPlan, csrf: str) -> Markup:
+def _settle_plan(plan: actions.RunPlan, csrf: str, origin: str = "activity") -> Markup:
     """A run that only marked documents done or open: said in those words."""
     items = [
         el("li", filename(name), " ", t("undo.is_open") if opened else t("due.done_again"))
@@ -604,7 +677,7 @@ def _settle_plan(plan: actions.RunPlan, csrf: str) -> Markup:
     return join(
         el("p", t("undo.settle_lead"), class_="lead"),
         el("ul", *items, class_="moves"),
-        _form("run", plan.run_id, plan.pin, label, csrf),
+        _form("run", plan.run_id, plan.pin, label, csrf, origin),
     )
 
 
@@ -615,17 +688,20 @@ def _inputs_note(ops: list[OperationRow], config: Config) -> Markup | None:
     return None
 
 
-def _file_plan(plan: actions.FilePlan, config: Config, csrf: str) -> Markup:
+def _file_plan(
+    plan: actions.FilePlan, config: Config, csrf: str, origin: str = "activity"
+) -> tuple[Msg, Markup]:
     row = plan.row
+    title = t("undo.title_file")
     if plan.blocked is not None:
-        return join(
+        return title, join(
             el("p", t("undo.file_blocked"), class_="lead"),
-            el("ul", _back(plan.op, config, row.current_name, plan.blocked), class_="moves"),
-            _onward(),
+            el("ul", _back(plan.op, config, row, row.current_name, plan.blocked), class_="moves"),
+            _onward(origin),
         )
-    return join(
+    return title, join(
         el("p", t("undo.file_lead"), class_="lead"),
-        el("ul", _back(plan.op, config, row.current_name), class_="moves"),
+        el("ul", _back(plan.op, config, row, row.current_name), class_="moves"),
         _inputs_note([plan.op], config),
-        _form("file", row.id, plan.pin, t("undo.file_button"), csrf),
+        _form("file", row.id, plan.pin, t("undo.file_button"), csrf, origin),
     )

@@ -102,7 +102,7 @@ EN: dict[str, Entry] = {
         "Reload the page from the menu to see how things are now."
     ),
     "review.reason.low_confidence": "Not sure",
-    "review.reason.unknown_category": "Category not configured",
+    "review.reason.unknown_category": "Category not set up",
     "review.reason.category_removed": "Category removed",
     "review.reason.moved_by_hand": "Moved there by hand",
     "review.reason.none": "Filed before flib kept a reason",
@@ -111,9 +111,7 @@ EN: dict[str, Entry] = {
     "review.explain.low_confidence_suggested": (
         "The AI was not sure enough; it suggested {suggested}."
     ),
-    "review.explain.unknown_category": (
-        "The AI chose a category that is not configured: {suggested}."
-    ),
+    "review.explain.unknown_category": "The AI chose a category that is not set up: {suggested}.",
     "review.explain.category_removed": "Its category was removed from the configuration.",
     "review.explain.moved_by_hand": "It was moved to the review folder outside flib.",
     "review.explain.unknown": "Unknown (filed before flib recorded review reasons).",
@@ -175,7 +173,6 @@ EN: dict[str, Entry] = {
     ),
     # Undo
     "undo.title": "Undo",
-    "undo.back_to": "back to ",
     "undo.old_name_back": " (gets its old name back: {name})",
     "undo.moves_label": "Moves",
     "undo.run_none": Plural(
@@ -285,6 +282,17 @@ EN: dict[str, Entry] = {
     "undo.to_activity": "See Activity",
     "undo.done": "Undone: {restored}, {skipped}.",
     "undo.done_records": "Undone: flib's records are back as they were.",
+    "undo.title_run": "Undo this run?",
+    "undo.title_file": "Undo this move?",
+    "undo.now_and_back": "now in {now}, goes back to {back}",
+    "undo.done_all": "Undone: {restored}.",
+    "review.accept_title": Plural(
+        one="Move {count} file to {target}?", other="Move {count} files to {target}?"
+    ),
+    "undo.title_moving": Plural(
+        one="Undo moving {count} file to {folder}?", other="Undo moving {count} files to {folder}?"
+    ),
+    "review.put_back_short": "Put back…",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -486,7 +494,6 @@ PT_BR: dict[str, Entry] = {
         other="Mover {count} arquivos para {target}",
     ),
     "undo.title": "Desfazer",
-    "undo.back_to": "de volta para ",
     "undo.old_name_back": " (recupera o nome antigo: {name})",
     "undo.moves_label": "Movimentações",
     "undo.run_none": Plural(
@@ -615,11 +622,26 @@ PT_BR: dict[str, Entry] = {
     "review.move_button": "Mover para esta categoria",
     "review.button_for": " ({name})",
     "review.move_help": (
-        "“Manter na revisão” só renomeia o arquivo. Escolha uma categoria para movê-lo "
+        "“Manter em revisão” só renomeia o arquivo. Escolha uma categoria para movê-lo "
         "para lá; o novo nome é opcional."
     ),
     "undo.which_run": "{what} · {when} · {run}",
     "undo.to_activity": "Ver a Atividade",
     "undo.done": "Desfeito: {restored}, {skipped}.",
     "undo.done_records": "Desfeito: os registros do flib voltaram a ser como eram.",
+    "undo.title_run": "Desfazer esta execução?",
+    "undo.title_file": "Desfazer esta movimentação?",
+    "undo.now_and_back": "agora em {now}, volta para {back}",
+    "undo.done_all": "Desfeito: {restored}.",
+    "review.accept_title": Plural(
+        zero="Nenhum arquivo para mover para {target}",
+        one="Mover {count} arquivo para {target}?",
+        other="Mover {count} arquivos para {target}?",
+    ),
+    "undo.title_moving": Plural(
+        zero="Nenhum arquivo movido para {folder}",
+        one="Desfazer a movimentação de {count} arquivo para {folder}?",
+        other="Desfazer a movimentação de {count} arquivos para {folder}?",
+    ),
+    "review.put_back_short": "Devolver…",
 }

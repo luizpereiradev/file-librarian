@@ -158,7 +158,7 @@ def test_the_review_page_groups_the_files_and_lists_no_sensitive_one(
     assert "5 files in review" in text
     assert "Not sure: suggested Images" in text  # the biggest group first
     assert text.index("suggested Images") < text.index("suggested Finance")
-    assert "Category not configured: suggested Recipes" in text
+    assert "Category not set up: suggested Recipes" in text
     assert "Accept Images for all 3" in text
     assert "id_rsa" not in text and "filed.pdf" not in text
     assert "&lt;img src=x onerror=alert(1)&gt;" in text  # the hostile name, as text
@@ -260,7 +260,7 @@ def test_accept_moves_the_file_journals_it_and_undo_restores_it(
     form = undo_form(client, link.group(1).split("?", 1)[1])
     assert "shot-1.png" in client.get(link.group(1)).text
     done = act(client, "/undo", **form)
-    assert "1 restored, 0 skipped" in done.text
+    assert "<strong>Undone</strong>: 1 restored." in done.text  # nothing skipped: not said
     back = row(cfg, "shot-1.png")
     assert back.current_path == before.current_path and digest(back.current_path) == content
     assert back.status is FileStatus.REVIEW
