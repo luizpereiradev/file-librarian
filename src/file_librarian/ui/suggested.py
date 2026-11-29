@@ -121,39 +121,48 @@ class NotOffered:
 
 PUNCTUATION = frozenset("-&'+(),")
 """The ASCII punctuation a name the model wrote may hold, besides single spaces."""
-LATIN_END = 0x024F
-"""Latin letters of Basic Latin, Latin-1 and Latin Extended-A and -B: every accented
-letter of the languages flib speaks (Saúde, Educação, Café), and none of the look-alikes
-of other scripts or of compatibility forms (full width, small capitals, ligatures)."""
+ASCII_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 def _allowed(c: str) -> bool:
-    """One character of a name the model wrote: by an allow-list, never a deny-list."""
+    """One character of a name the model wrote: by an allow-list, never a deny-list. A
+    letter only when it is an ASCII letter, or one with accents on it: its decomposed
+    form (NFD) is an ASCII letter followed by combining marks only (ç ã é ú ü ñ pass:
+    Saúde, Educação, Café). Every other letter is refused, also Latin ones that look like
+    another (the dotless i, the long s, the Latin iota, the f with a hook, the d and o with a
+    stroke, eth, kra) and those that are no ASCII letter
+    with an accent (ß, æ, œ, ĳ): such a name can still be added on the Settings page."""
     if c in PUNCTUATION or c == " " or "0" <= c <= "9":
         return True
-    return (
-        ord(c) <= LATIN_END
-        and unicodedata.category(c) in ("Lu", "Ll", "Lt")
-        and unicodedata.name(c, "").startswith("LATIN ")
-    )
+    decomposed = unicodedata.normalize("NFD", c)
+    return decomposed[0] in ASCII_LETTERS and all(unicodedata.combining(m) for m in decomposed[1:])
 
 
 def plain(name: str) -> bool:
-    """A name the model wrote that a person reads as what it is: only Latin letters,
-    ASCII digits, single spaces and ``- & ' + ( ) ,``, starting and ending with a letter
-    or digit or a closing parenthesis. Nothing invisible, blank-rendering or of another
-    script can pass, by construction."""
+    """A name the model wrote that a person reads as what it is: only ASCII letters (with
+    accents or not), ASCII digits, single spaces and ``- & ' + ( ) ,``, starting with a
+    letter or digit and ending with one or a closing parenthesis. Nothing invisible,
+    blank-rendering, of another script or of a look-alike letter can pass, by
+    construction."""
     if not name or not all(_allowed(c) for c in name) or "  " in name:
         return False
     return name[0].isalnum() and (name[-1].isalnum() or name[-1] == ")")
 
 
+TWINS = str.maketrans({"0": "o", "1": "l", "i": "l"})
+"""Characters a reader takes for one another once case is folded: ``0``/``o``, and
+``1``/``I``/``l`` (``i``, since ``I`` folds to it): ``0ther``, ``BiIls`` and ``Bi11s``
+are twins of ``Other`` and ``Bills``."""
+
+
 def _looks(name: str) -> str:
     """How alike two names look to a person: compatibility forms folded, accents dropped,
-    case folded, and every space and punctuation mark dropped (``Finance.``, ``Fin
-    ance`` and ``Finança`` are all ``finance``/``financa``-alike: refused as twins)."""
+    case folded, every space and punctuation mark dropped, and the digits and letters a
+    reader confuses made one (``TWINS``): ``Finance.``, ``Fin ance``, ``Finança``,
+    ``F1nance`` and ``0ther`` are all twins of a category spelled the plain way."""
     decomposed = unicodedata.normalize("NFKD", name)
-    return "".join(c for c in decomposed if c.isalnum() and not unicodedata.combining(c)).casefold()
+    kept = "".join(c for c in decomposed if c.isalnum() and not unicodedata.combining(c))
+    return kept.casefold().translate(TWINS)
 
 
 def _reserved() -> list[tuple[str, str]]:

@@ -293,7 +293,7 @@ def test_a_group_is_added_and_moved_as_one_run(
 # --- hostile suggestions ---------------------------------------------------------------
 
 
-CHARS = "holds Latin letters, digits, single spaces"
+CHARS = "holds letters from a to z (with accents or not)"
 """Why a name with anything else is refused (#155 review: an allow-list)."""
 
 HOSTILE = {
@@ -337,6 +337,21 @@ HOSTILE = {
     "- x": CHARS,
     "'q'": CHARS,
     "!x": CHARS,
+    "F\u0131nance": CHARS,  # dotless i
+    "Fi\u017fcal": CHARS,  # long s
+    "\u0196nvoices": CHARS,  # Latin iota
+    "\u0185ills": CHARS,  # tone six
+    "Wor\u0138": CHARS,  # kra
+    "\u0192inance": CHARS,  # f with hook
+    "\u0110ocuments": CHARS,  # D with stroke
+    "Ph\u00f8tos": CHARS,  # o with stroke
+    "Stra\u00dfe": CHARS,  # sharp s: no ASCII base
+    "\u0152uvre": CHARS,  # oe ligature
+    "q\u0301": CHARS,  # a mark with no composed letter
+    "lmages": "looks too much like your category Images",
+    "1mages": "looks too much like your category Images",
+    "0ther": "looks too much like your category Other",
+    "F1nance": "looks too much like your category Finance",
     "\U000e0041bc": "invisible or control characters",  # a tag character
 }
 
@@ -393,7 +408,6 @@ def test_the_punctuation_a_name_may_hold_is_written_as_text(
         "Educa\u00e7\u00e3o",
         "Caf\u00e9",
         "V\u00eddeos e \u00e1udio",
-        "Stra\u00dfe",
         "2026 taxes",
     ],
 )

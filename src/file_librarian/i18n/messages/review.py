@@ -382,8 +382,9 @@ EN: dict[str, Entry] = {
     ),
     "review.new.fact.name": "Category name",
     "review.new.why.characters": (
-        "A category name the AI wrote is added from here only when it holds Latin letters, "
-        "digits, single spaces and - & ' + ( ) , and starts with a letter or digit."
+        "A category name the AI wrote is added from here only when it holds letters from a "
+        "to z (with accents or not), digits, single spaces and - & ' + ( ) , and starts with "
+        "a letter or digit."
     ),
     "review.new.fact.hint": "Hint for the AI",
     "review.new.fact.hint_value": "none yet; a hint helps the AI choose it",
@@ -879,9 +880,9 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.new.fact.name": "Nome da categoria",
     "review.new.why.characters": (
-        "Um nome de categoria escrito pela IA só é adicionado por aqui quando tem letras "
-        "latinas, algarismos, espaços simples e - & ' + ( ) , e começa com uma letra ou um "
-        "algarismo."
+        "Um nome de categoria escrito pela IA só é adicionado por aqui quando tem letras de "
+        "a a z (com ou sem acento), algarismos, espaços simples e - & ' + ( ) , e começa com "
+        "uma letra ou um algarismo."
     ),
     "review.new.fact.hint": "Dica para a IA",
     "review.new.fact.hint_value": "nenhuma por enquanto; uma dica ajuda a IA a escolhê-la",

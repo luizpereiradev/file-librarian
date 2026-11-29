@@ -152,7 +152,7 @@ dica, nomes pelo padrão de nomes, sem subpastas; o arquivo anterior fica como
 backup), qual pasta ela usa e quais arquivos vão para lá. Desfazer devolve os
 arquivos para a revisão; a categoria continua, e você pode alterá-la ou
 removê-la nas Configurações. O nome é sempre o que a IA sugeriu, nunca digitado
-nessa página, e ela só é oferecida quando tem letras latinas (com acentos),
+nessa página, e ela só é oferecida quando tem letras de a a z (com ou sem acento),
 algarismos, espaços simples e `- & ' + ( ) ,`, e não se parece demais com uma
 categoria sua nem com as pastas do próprio flib; senão o cartão diz por quê, e
 você ainda pode adicionar uma categoria sua nas Configurações. No terminal, o mesmo é: adicionar a categoria em `categories:` no
