@@ -1,4 +1,4 @@
-"""Where a provider's key may travel, and what counts as this Mac (security review).
+"""Where a provider's key may travel, and what counts as this Mac.
 
 Nothing is sent: a stand-in opener records each request instead.
 """

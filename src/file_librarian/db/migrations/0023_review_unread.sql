@@ -1,4 +1,4 @@
--- 0023: a file flib could not read goes to review (second security audit, M6).
+-- 0023: a file flib could not read goes to review.
 --
 -- files.review_note is 'unread' for a file in review because its content could
 -- not be read (its reader failed on it, or reading it timed out every time),

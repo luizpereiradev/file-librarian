@@ -68,7 +68,7 @@ def normalize(text: str) -> str:
 URLS_CLEANED_AT = 20
 """From this schema on (0020, ``meta``), stored URLs are cleaned by ``clean_stored_urls``."""
 URL_CLEANING_KEY = "source_urls_cleaned"
-URL_CLEANING = "2"  # 2: identifiers that are a whole path segment, %-encoded twice (audit 2)
+URL_CLEANING = "2"  # 2: identifiers that are a whole path segment, %-encoded twice
 """Bump when ``privacy.safe_url`` cleans more, to clean the stored URLs again."""
 
 
@@ -566,7 +566,7 @@ class Store:
 
     def _apply(self, migration: Migration) -> None:
         """One migration in its own transaction, unless another process applied it while
-        this one waited for the write lock (audit 2, L9)."""
+        this one waited for the write lock."""
         try:
             self.conn.execute("BEGIN IMMEDIATE")
             applied = int(self.conn.execute("PRAGMA user_version").fetchone()[0])
@@ -905,7 +905,7 @@ class Store:
         self.conn.execute("UPDATE files SET status = ? WHERE id = ?", (status.value, file_id))
 
     def flag_sensitive(self, file_id: int, sha256: str, by: str | None, reason: str) -> bool:
-        """A library file today's rules call sensitive (``flib reprocess``, audit 2 L6):
+        """A library file today's rules call sensitive (``flib reprocess``):
         ``sensitive`` from now on, where it is (nothing moves), so the MCP server and
         search hide it and ``flib status --sensitive`` lists it; its embeddings go.
         Only while the row is still that content in the library; whether it changed."""

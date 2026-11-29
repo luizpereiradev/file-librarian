@@ -1,4 +1,4 @@
-"""A copy taking over a ``missing`` row is never stuck for good (second audit, L4).
+"""A copy taking over a ``missing`` row is never stuck for good.
 
 The filed file was deleted by hand (reconcile marks its row ``missing``) and the same
 content is downloaded again while the provider fails the way a server can: the copy

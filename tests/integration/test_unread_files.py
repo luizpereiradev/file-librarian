@@ -1,4 +1,4 @@
-"""A file flib could not read goes to review, never filed unchecked (audit 2, M6).
+"""A file flib could not read goes to review, never filed unchecked.
 
 Its secret scan never ran (reading took longer than the time allowed, or its reader
 failed), so "files with secrets in their content are never moved" could not hold if

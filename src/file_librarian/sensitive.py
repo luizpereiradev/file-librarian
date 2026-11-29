@@ -125,7 +125,7 @@ def sensitive_reason(name: str, allow: Iterable[str] = ()) -> str | None:
 # Words for a password in the languages flib speaks and its neighbours', matched as
 # whole words only, never inside another one.
 _PASSWORD_WORDS = (
-    r"passwords?|passwd|passcodes?"  # noqa: S105 - English since audit 2 (M3)
+    r"passwords?|passwd|passcodes?"  # noqa: S105 - English words too
     r"|senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"
     r"|mots?[ \t]+de[ \t]+passe"
 )
@@ -168,7 +168,8 @@ _SECRET_VALUE = (
 RULES_VERSION = "2"
 """Bumped whenever the sensitive names or secret patterns catch more: files filed under
 older rules may now count as sensitive, which only ``flib reprocess`` finds
-(``status.RULES_KEY``). 2: the second security audit's password and URL rules."""
+(``status.RULES_KEY``). 2: English password lines, list markers, and digits after a
+password word."""
 RULES_KEY = "sensitive.rules_version"
 """The ``meta`` key holding the oldest ``RULES_VERSION`` the library's files were
 filed under (``"1"``: before versions were kept)."""
@@ -198,7 +199,7 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
-        # A password named in any of flib's languages (#audit M4; English since audit 2),
+        # A password named in any of flib's languages,
         # anywhere on a line (after a list marker, "User: maria  Password: …") and with
         # up to three words before the separator: "senha do banco: …", "Gmail password:
         # …", "mot de passe du compte = …", followed by something that looks like a

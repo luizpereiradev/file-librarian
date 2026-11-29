@@ -128,7 +128,7 @@ def test_yes_sends_nothing_remote_and_installs_nothing(
     downloads: Path, fake_claude: FakeClaude, fake_launchd: Path
 ) -> None:
     """``--yes`` is no consent to send files to a remote provider, nor to install a
-    launchd agent or a login item (audit 2, D3): those need a person, or a flag."""
+    launchd agent or a login item: those need a person, or a flag."""
     fill(downloads)
     result = runner.invoke(app, ["init", "--yes"])
     assert result.exit_code == 0, result.stdout + result.stderr

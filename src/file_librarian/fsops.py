@@ -284,7 +284,7 @@ def check_above(folder: Path) -> tuple[Path, AboveProblem] | None:
     else ``None``. Checked as spelled and as resolved. Only owners and mode bits are
     read, not ACLs. On a volume that keeps no owners (``ignores_ownership``) nothing at
     or below its mount point is judged by them. ``folder`` itself is ``open_input``'s
-    and ``input_folder_risk``'s to judge (audit 2, M8)."""
+    and ``input_folder_risk``'s to judge."""
     me = os.getuid()
     resolved = Path(os.path.realpath(folder.parent)) / folder.name
     for path in (folder, resolved):
@@ -448,8 +448,7 @@ def copy_move_into(
 ) -> str | None:
     """``copy_move`` of ``src`` to ``dst``, anchored to ``folder_fd``, an open descriptor
     of the very folder ``dst`` goes into (``open_folder``, its identity checked by the
-    caller): a folder swapped for a link once checked cannot send the item elsewhere
-    (audit 2, L12).
+    caller): a folder swapped for a link once checked cannot send the item elsewhere.
 
     The staging folder is made inside ``folder_fd`` and opened without following a
     link; the copy is written into it by path only while that path still leads to it,

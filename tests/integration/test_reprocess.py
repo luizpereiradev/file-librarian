@@ -591,7 +591,7 @@ def test_files_only_in_icloud_are_not_read(
     ]
 
 
-# --- review findings ------------------------------------------------------------------------
+# --- edge cases ---------------------------------------------------------------------------
 
 
 def docs_config(tmp_path: Path, downloads: Path, name: str) -> Path:

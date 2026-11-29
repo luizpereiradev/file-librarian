@@ -1,4 +1,4 @@
-"""What else can change what the Homebrew install's interpreter loads (audit 2): the
+"""What else can change what the Homebrew install's interpreter loads: the
 folders on its load path, the framework the ``opt`` link resolves to, files added to
 its environment, and agents written before ``-I``.
 

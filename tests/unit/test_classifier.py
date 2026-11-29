@@ -145,7 +145,7 @@ def test_the_cache_key_tells_servers_apart() -> None:
     assert key(base_url="HTTP://127.0.0.1:8080/v1/") == one
 
 
-# --- The cost cap holds for every attempt (security audit, L4) ---------------------------
+# --- The cost cap holds for every attempt ---------------------------
 
 
 def test_the_cost_cap_is_checked_before_every_retry() -> None:
@@ -154,8 +154,8 @@ def test_the_cost_cap_is_checked_before_every_retry() -> None:
     cfg = config(max_retries=5, limits={"max_cost_usd_per_run": 0.25})
     result, _ = run([ctx("a"), ctx("b")], prov, cfg)
     assert prov.calls == ["a", "a", "a"]  # the fourth attempt would pass the cap
-    # "a" was sent and billed: it fails with an attempt counted and the backoff (audit 2,
-    # M1), never deferred to be billed first again; "b", never sent, waits for free.
+    # "a" was sent and billed: it fails with an attempt counted and the backoff, never
+    # deferred to be billed first again; "b", never sent, waits for free.
     (failed,) = result.decisions
     assert failed.context.path.name == "a" and failed.backoff and not failed.pause
     assert failed.error is not None and "cost cap" in failed.error

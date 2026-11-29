@@ -93,7 +93,7 @@ def test_check_config_and_doctor_say_it(
     assert "fully local: no" in report and "to the Anthropic API" in report
 
 
-# --- Ollama cloud models (security audit, M5) -----------------------------------------
+# --- Ollama cloud models -----------------------------------------
 
 
 @pytest.mark.parametrize("model", ["gpt-oss:120b-cloud", "glm-4.6:cloud", "Qwen3-Coder:480B-Cloud"])
@@ -156,7 +156,7 @@ def test_check_config_asks_ollama_where_a_model_runs(
 def test_a_renamed_cloud_model_is_remote_everywhere_ollama_says_so(
     tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """check-config, doctor, the Settings page and simulate agree (audit 2, D2): a model
+    """check-config, doctor, the Settings page and simulate agree: a model
     Ollama says it runs at ollama.com is not "fully local", whatever its name."""
     monkeypatch.setattr(ollama, "check", lambda _cfg: (True, "ok"))
     monkeypatch.setattr(ollama, "remote_host", lambda _cfg: "https://ollama.com:443")

@@ -1236,7 +1236,7 @@ def test_the_bar_keeps_its_words_on_a_phone_and_leaving_asks_again() -> None:
     assert '"pageshow"' in script and "setTimeout" in script
 
 
-# --- second security review of #158 ----------------------------------------------------
+# --- the Settings page's forms and requests, hardened (#158) ------------------------------
 
 
 def typed_changes(c: UiClient) -> list[tuple[str, str]]:

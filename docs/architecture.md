@@ -246,7 +246,7 @@ Found in safety reviews (the first one of M1) and accepted for now:
   earlier ones failing with an attempt counted, `FileMetadata.too_slow`; an
   unreadable file; or a reader that failed on a file that is not plain text
   either: `FileMetadata.unscanned`) goes to review with the reason `unread` (`files.review_note`, migration 0023) instead of being
-  filed (second security audit, M6; issue #175). A password-protected PDF
+  filed. A password-protected PDF
   or Office file (`ProtectedError`) is expected, not damage: filed from its
   name as before.
 - **Same-user races.** Between checking a category folder and renaming into
@@ -256,7 +256,7 @@ Found in safety reviews (the first one of M1) and accepted for now:
 - **Input folders other accounts can change.** An input folder owned by
   another account, or writable by one (group or world writable, such as
   `/Users/Shared`), is theirs to change at any time. The way to every input is
-  checked on each scan (`fsops.changeable_above`, second audit M8): an input
+  checked on each scan (`fsops.changeable_above`): an input
   reached through a folder or link another account owns, or one in a folder
   others can write to (unless sticky), is refused, naming that folder, since
   it could become a link to a private folder of yours above the input, which
@@ -291,7 +291,7 @@ Found in safety reviews (the first one of M1) and accepted for now:
   of it once its identity is checked (`fsops.copy_move_into`: the staging
   folder is made in it, the copy written there by path only while the path
   still leads to it and checked to be in it, then renamed relative to the
-  descriptors, second audit L12); and the last step of deleting a cross-volume source
+  descriptors); and the last step of deleting a cross-volume source
   (a file's `unlink`, a folder's `rmdir`) is by name after its identity was
   checked, so a swap in that instant is not excluded. Flib organizes only
   folders that are yours as safely as described above: keep shared folders

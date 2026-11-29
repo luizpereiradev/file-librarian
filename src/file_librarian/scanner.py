@@ -689,7 +689,7 @@ def refuse_changeable_above(folder: Path) -> None:
     """Raise ``InputLinkError`` when a folder on the way to the input ``folder`` could be
     replaced by another account (``fsops.changeable_above``): a folder of theirs above
     an input can become a link to a private folder of yours, which flib would then
-    read, send and file (audit 2, M8). Checked on every scan."""
+    read, send and file. Checked on every scan."""
     found = check_above(folder)
     if found is None:
         return

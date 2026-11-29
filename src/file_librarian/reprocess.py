@@ -153,8 +153,8 @@ class Selection:
     left: list[tuple[Path, str]] = field(default_factory=list)
     """Files of the library left out, and why."""
     sensitive: list[tuple[FileRow, FileContext]] = field(default_factory=list)
-    """Library files filed before today's sensitive rules that the rules now catch
-    (audit 2, L6): never sent, never moved; ``flag_sensitive`` marks them so."""
+    """Library files filed before today's sensitive rules that the rules now catch:
+    never sent, never moved; ``flag_sensitive`` marks them so."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,6 +274,14 @@ def select(
     for row in store.all_files():
         if not _wanted(row, config, filters, removed):
             continue
+        # Every file is read again under today's sensitive rules first, also one filed by
+        # its input's rule or whose category and name you corrected: those stay as they
+        # are, but one the rules now call sensitive is marked so, where it is.
+        context, problem = _check(row, config)
+        if context is not None and context.sensitive:
+            selection.sensitive.append((row, context))
+            selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
+            continue
         if removed is None and filed_by_rule(row):
             selection.left.append((row.current_path, RULE_FILED))
             continue
@@ -284,13 +292,8 @@ def select(
         if keep_category and keep_name:
             selection.left.append((row.current_path, t("term.reprocess.correction_kept")))
             continue
-        context, problem = _check(row, config)
         if context is None:
             selection.left.append((row.current_path, problem))
-            continue
-        if context.sensitive:
-            selection.sensitive.append((row, context))
-            selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
             continue
         selection.targets.append(Target(row, context, keep_category, keep_name, nested))
     return selection

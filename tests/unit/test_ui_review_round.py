@@ -1,5 +1,5 @@
-"""The independent review and browser-testing round of PR #128 (#115): one test, or
-more, per finding. The setup is ``test_ui_review.py``'s (a real server over a real
+"""The review page's bugs once found in a real browser (PR #128, #115): one test, or
+more, for each. The setup is ``test_ui_review.py``'s (a real server over a real
 index the fake provider filled)."""
 
 from __future__ import annotations
@@ -189,7 +189,7 @@ def test_a_crash_after_journaling_a_taken_name_never_misfiles_the_index(
 def test_recovery_still_trusts_the_content_once_the_source_is_gone(
     cfg: Config, seeded: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The fallback the reviewer kept: the inode cannot tell (another rename since), and
+    """The fallback that stays: the inode cannot tell (another rename since), and
     the source is gone, so the bytes at the destination are the file."""
     r = row(cfg, "shot-1.png")
     real = fix_mod._complete

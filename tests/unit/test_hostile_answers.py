@@ -1,4 +1,4 @@
-"""A model answer a file shaped never stops a run (second security audit, H1).
+"""A model answer a file shaped never stops a run.
 
 The response schema allows any number, so a file whose text steers the model into a
 confidence of ``1`` and 400 zeros gives a valid JSON integer on which ``float()`` raises

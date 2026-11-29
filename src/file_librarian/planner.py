@@ -600,7 +600,7 @@ def _plan_one(
         )
 
     if unread(ctx, config):
-        # Its secret scan never ran (audit 2, M6): someone looks at it before it is filed.
+        # Its secret scan never ran: someone looks at it before it is filed.
         reason = f"could not be read, so not checked for secrets: {ctx.metadata.extraction_error}"
         return _to_review(ctx, answer, config, names, reason[:300], ReviewReason.UNREAD)
 

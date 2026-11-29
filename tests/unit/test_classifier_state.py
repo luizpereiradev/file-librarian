@@ -1,4 +1,4 @@
-"""The cost cap between retries, and which files a stop pauses (second audit, M1, L5).
+"""The cost cap between retries, and which files a stop pauses.
 
 Every provider is an offline fake.
 """

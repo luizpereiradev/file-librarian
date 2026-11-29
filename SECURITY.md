@@ -103,7 +103,7 @@ not give `flib-python` Full Disk Access.
 
 ## Known limits
 
-What flib does not protect against, stated plainly (second security audit):
+What flib does not protect against, stated plainly:
 
 1. **Full Disk Access given to flib's interpreter covers any code run with
    it.** Any process of yours can start that interpreter with other

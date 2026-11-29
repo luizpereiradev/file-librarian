@@ -1,5 +1,5 @@
-"""Second security audit, moving: a folder swapped above an input, and a cross-volume
-undo raced by another account (M8, L12). Synthetic data, offline fake provider,
+"""Moving: a folder swapped above an input, and a cross-volume undo raced by another
+account. Synthetic data, offline fake provider,
 temporary folders. Another account is simulated by permissions (a folder others can
 write to) or by a stat that names another owner.
 """
@@ -24,7 +24,7 @@ from tests._helpers import answer, fake_config, put, write_config
 PLIST = b"<plist>from the other account</plist>"
 
 
-# --- M8: a folder above an input that another account can swap --------------------------
+# --- a folder above an input that another account can swap --------------------------
 
 
 def _team_layout(fake_home: Path, shared_mode: int) -> tuple[Path, Path, Path]:
@@ -39,7 +39,7 @@ def _team_layout(fake_home: Path, shared_mode: int) -> tuple[Path, Path, Path]:
 
 
 def test_an_input_reached_through_a_folder_others_can_swap_is_not_read(fake_home: Path) -> None:
-    """The PoC: ``team`` sits in a folder every account can write to, so another one
+    """``team`` sits in a folder every account can write to, so another one
     can replace it with a link to a private folder of yours. flib reads nothing there,
     before or after the swap, and says which folder is the trouble."""
     shared, team, private = _team_layout(fake_home, 0o777)
@@ -140,7 +140,7 @@ def test_check_config_names_the_folder(fake_home: Path) -> None:
         shared.chmod(0o755)
 
 
-# --- L12: a cross-volume undo goes into the folder it checked --------------------------
+# --- a cross-volume undo goes into the folder it checked --------------------------
 
 
 def _filed_from_shared(fake_home: Path) -> tuple[Path, Path, object]:
@@ -162,7 +162,7 @@ def _exdev(*_a: object, **_k: object) -> None:  # the library on another volume
 def test_a_swap_right_after_the_check_sends_nothing_to_the_link(
     fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The PoC: the other account wins the race just after the re-check. The copy goes
+    """The other account wins the race just after the re-check. The copy goes
     only through a descriptor of the checked folder, which is now a link: refused."""
     shared, private, cfg = _filed_from_shared(fake_home)
     real_check = undo.folder_problem

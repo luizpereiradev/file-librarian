@@ -603,7 +603,7 @@ All notable changes to this project are documented here. The format follows
   library goes to `_Duplicates` (`_Duplicados` in pt-BR) under `output_root`,
   never deleted and with no provider call; `duplicates: leave` keeps it in
   place, `duplicates_folder` renames it. A name without a copy suffix wins.
-  If the filed copy moved, the newcomer waits for `flib reconcile`. Undo puts
+  If the filed copy moved, the new copy waits for `flib reconcile`. Undo puts
   duplicates back; `flib search --duplicates` lists them.
 
 **Search**
@@ -696,7 +696,7 @@ All notable changes to this project are documented here. The format follows
 - An agent written before `-I` now shows "program current: no"; run `flib
   schedule --refresh`.
 - **A file whose retries reach the cost cap fails with an attempt counted**
-  (M1) instead of waiting for the next run: it had been sent and billed, and
+  instead of waiting for the next run: it had been sent and billed, and
   was billed first again on every later run. Files not sent yet still wait
   for free.
 
@@ -1052,10 +1052,9 @@ All notable changes to this project are documented here. The format follows
 
 - A copy that takes the place of a filed file you deleted, and fails the way
   a server can, waits 1, 3 and 7 days like any other file instead of being
-  skipped for good, also with `duplicates: leave`; `flib retry` lists it
-  (L4).
+  skipped for good, also with `duplicates: leave`; `flib retry` lists it.
 - The three-in-a-row stop pauses the three files that failed, not a
-  sensitive file or a cache hit between them (L5).
+  sensitive file or a cache hit between them.
 - `flib status --sensitive` also lists copies of a sensitive file waiting
   unfiled in an input folder (#175). A file with a credential-like name is
   never set aside as a duplicate any more.
@@ -1174,22 +1173,24 @@ All notable changes to this project are documented here. The format follows
   others can write to (unless sticky, as `/Users/Shared` is), is no longer
   read: that account could replace it with a link to a private folder of
   yours. The way to every input is checked on each run, and `flib
-  check-config`, `flib doctor` and the Settings page name the folder (M8).
+  check-config`, `flib doctor` and the Settings page name the folder.
 - A cross-volume undo copies into the original folder through a descriptor
   of the folder it checked, so a folder swapped for a link during the undo
-  cannot receive the file (L12).
-- **One downloaded file can no longer stop every run** (second security
-  audit, H1). A file whose text steered the model into a confidence of `1`
-  and 400 zeros (valid JSON, but no float) ended every run with "unexpected
-  OverflowError", nothing recorded, the same file first again next time.
-  Every provider's answer now goes through one parser that accepts only
-  finite numbers in range, strings of bounded length, at most six levels of
-  nesting and 64,000 characters, no `NaN`/`Infinity`, and replaces lone
-  surrogates; anything else is that file's invalid answer. Any other
-  exception a provider raises fails that one file as an invalid answer (its
-  type logged), with the backoff, and the run goes on.
+  cannot receive the file.
+- **One downloaded file can no longer stop every run.** A file whose text
+  steered the model into a confidence of `1` and 400 zeros (valid JSON, but
+  no float) ended every run with "unexpected OverflowError", nothing
+  recorded, the same file first again next time. Every provider's answer now
+  goes through one parser that accepts only finite numbers in range (a short
+  numeric string such as `"0.9"` included), strings of bounded length, at
+  most six levels of nesting and 64,000 characters, no `NaN`/`Infinity`, and
+  replaces lone surrogates; anything else is that file's invalid answer.
+  Token counts, costs and embeddings a server sends back are read the same
+  careful way. Anything else a provider raises fails that one file as "flib
+  could not use the answer (internal error: …)", with the backoff and its
+  traceback in the run's log; three such files in a row stop the run.
 - **The scan for secrets says what it covers, and a file it could not read
-  is not filed unchecked** (M6, #175). A file whose reader failed on it (a
+  is not filed unchecked** (#175). A file whose reader failed on it (a
   damaged document that is not plain text either), or whose reading took
   longer than 15 seconds on every attempt (a slow read fails and is tried
   again first, since it is often a busy Mac), goes to the review folder with the reason "flib could not
@@ -1245,7 +1246,7 @@ All notable changes to this project are documented here. The format follows
 - SECURITY.md states the documentation deploy job's `pages: write` and
   `id-token: write` permissions.
 
-- Fixes from an audit of prompt injection, the MCP server and privacy:
+- Prompt injection, the MCP server and privacy:
   - A presigned download link is a key to the file: download addresses go to
     the provider, and into the index, without their query string, fragment,
     user or unprintable characters, with token-like path segments and
@@ -1290,7 +1291,7 @@ All notable changes to this project are documented here. The format follows
     part is refused by the XML parser itself, wherever it is and in any
     encoding (a long comment before it, or UTF-16, got past the old check).
 
-- **Findings of a security review of moving and `flib doctor`.** `flib undo`
+- **Safer moving and `flib doctor`.** `flib undo`
   puts an item back only into the very folder it was taken from (its inode
   and volume UUID are journaled, migration 0021, so a remount does not count
   as another folder), through a descriptor of that

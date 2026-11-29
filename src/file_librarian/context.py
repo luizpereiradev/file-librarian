@@ -183,7 +183,7 @@ def build_context(
             sendable = False
     except TooSlowError as exc:
         # The time is up: nothing more is read. Often a busy Mac, so it fails and is
-        # tried again; only once out of attempts does it wait in review (audit 2, M6).
+        # tried again; only once out of attempts does it wait in review.
         error = str(exc)[:200]
         if candidate.attempts + 1 >= config.limits.max_attempts:
             unscanned = True
@@ -205,7 +205,7 @@ def build_context(
     if error is not None and not (unscanned or slow or protected):
         # Its reader failed (damaged, not what its extension says, password-protected):
         # the secret scan still reads it as raw text when it is text-like and small
-        # enough. Never sent. Otherwise nothing scanned it (audit 2, M6).
+        # enough. Never sent. Otherwise nothing scanned it.
         text, sendable, inner = _raw_text(path, candidate.size_bytes), False, []
         unscanned = text is None
 
@@ -317,7 +317,7 @@ def _withheld(base: FileContext, origin: Sequence[str]) -> FileContext:
 
 def _never_send_inside(names: Sequence[str], never_send: Sequence[str]) -> bool:
     """A name inside an archive, a folder unit or a message's attachments matches
-    ``never_send`` (audit 2, M5): the entry's whole path, or any folder or file on it.
+    ``never_send``: the entry's whole path, or any folder or file on it.
     The listing would send that name, so the whole item is withheld."""
     if not never_send:
         return False

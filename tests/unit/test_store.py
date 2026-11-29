@@ -384,7 +384,7 @@ def test_the_day_starts_at_local_midnight() -> None:
 def test_migration_0020_drops_the_query_of_stored_urls(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A presigned download URL is a credential: the index keeps none (security audit M2)."""
+    """A presigned download URL is a credential: the index keeps none."""
     path = tmp_path / "library.db"
     before = [m for m in load_migrations() if m.version < 20]
     with monkeypatch.context() as patch:
@@ -414,7 +414,7 @@ def test_migration_0020_drops_the_query_of_stored_urls(
 def test_migration_0023_adds_the_unread_note_without_rebuilding_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """0023 adds ``review_note`` (audit 2, M6): ``files`` keeps its rows, its schema text
+    """0023 adds ``review_note``: ``files`` keeps its rows, its schema text
     up to the new column and its triggers; ``unread`` lives in the note, so the CHECK
     on ``review_reason`` an older flib knows still holds."""
     path = tmp_path / "library.db"

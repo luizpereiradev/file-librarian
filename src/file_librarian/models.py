@@ -215,8 +215,8 @@ class FileMetadata:
     """Why reading the file failed (RF-27); it is then classified from metadata."""
     unscanned: bool = False
     """Its content could not be read within the limits, not even as raw text, so the
-    secret scan never saw it: it goes to review, never filed automatically (audit 2,
-    M6; ``planner.unread``)."""
+    secret scan never saw it: it goes to review, never filed automatically
+    (``planner.unread``)."""
     too_slow: bool = False
     """Reading it took longer than allowed, with attempts left: it is not sent, fails
     with an attempt counted and is tried again (``classifier.slow_decision``)."""
@@ -333,7 +333,7 @@ class Correction:
     the file and its category before and after. Never text that came from the
     file or from the model reading it (its description, its names): an example
     goes into the instructions of every later classification, and a hostile
-    file must not write those (security audit, M6).
+    file must not write those.
     """
 
     old_value: str | None

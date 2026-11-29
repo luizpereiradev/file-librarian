@@ -213,7 +213,7 @@ def url_origin(url: str) -> str | None:
 
 
 def safe_url(url: str) -> str | None:
-    """A download URL as flib passes it on and stores it (#audit M2).
+    """A download URL as flib passes it on and stores it.
 
     The query and the fragment are dropped (that is where presigned links keep their
     signature and tokens), and so are a user and password. A link of a file-sharing
@@ -240,7 +240,7 @@ def safe_url(url: str) -> str | None:
     path = _MIXED_RUN.sub(_token, path)
     # Scrubbed whole (a CNPJ holds a "/"), then each segment on its own: an identifier
     # that is a whole segment ("/529.982.247-25/") sits between slashes, which ``scrub``
-    # reads as part of a longer token (audit 2, M4).
+    # reads as part of a longer token.
     path = _CNPJ_IN_PATH.sub(ID_NUMBER, path)
     text = origin + "/".join(scrub(part) for part in scrub(path).split("/"))
     if find_secrets(text) or not text.startswith(origin):  # pragma: no cover - defensive

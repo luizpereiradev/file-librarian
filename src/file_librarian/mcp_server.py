@@ -878,7 +878,7 @@ def build_server(config: Config) -> MCPServer:
         target = _absolute(path)
         with _writing(config) as (store, recovered):
             if _hidden(store, target):
-                # The same words as for a path flib never saw (audit 2, L7).
+                # The same words as for a path flib never saw.
                 raise ToolError(i18n.t("term.not_organized", path=str(target)))
             if name is not None:
                 _check_extension(store, target, name)
@@ -1168,7 +1168,7 @@ def source_hosts(urls: tuple[str, ...]) -> list[str]:
     A full URL can be a credential (a presigned link to the file itself) and its
     path is text the page chose; the host is what says where a file came from.
     """
-    # From the cleaned origins (audit 2, L10): a URL whose password holds a bare "/"
+    # From the cleaned origins: a URL whose password holds a bare "/"
     # splits there, and its "host" would be the user name.
     hosts: list[str] = []
     for origin in safe_urls(urls, origin_only=True):

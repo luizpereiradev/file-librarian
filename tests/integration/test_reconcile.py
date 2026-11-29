@@ -241,7 +241,7 @@ def test_cli_reconcile_lists_cloud_only(
 def test_undo_leaves_a_cloud_only_library_file_unread(
     downloads: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Checking its content before moving it back would download it (audit 2, M7)."""
+    """Checking its content before moving it back would download it."""
     organize(downloads, cfg, {"report.txt": (b"quarterly report text", "Other")})
     filed = row_for(cfg, "report.txt").current_path
     mark_cloud_only(monkeypatch, filed)  # any read or hash of it fails the test

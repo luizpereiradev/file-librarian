@@ -1,4 +1,4 @@
-"""``flib doctor`` leaks found in a security review, each asserting the safe outcome.
+"""What ``flib doctor``'s report must never leak, each asserting the safe outcome.
 
 The report is meant for public issues: a broken configuration file, an
 extension-less path with spaces and any free-text field of the configuration

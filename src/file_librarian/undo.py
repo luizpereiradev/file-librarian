@@ -354,7 +354,7 @@ def _undo_one(store: Store, op: OperationRow, report: UndoReport, config: Config
                 _, kept = copy_move(dst, [src], key=key, expected=row.sha256, journal=journal)
             else:
                 # Into the very folder checked, through its descriptor: one swapped for a
-                # link after the check cannot receive the copy (audit 2, L12).
+                # link after the check cannot receive the copy.
                 fd = _open_original(op)
                 try:
                     kept = copy_move_into(

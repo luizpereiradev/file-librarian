@@ -1,9 +1,7 @@
-"""Second security audit, egress: URL cleaning, the MCP server, the sensitive rules,
+"""What leaves the Mac: URL cleaning, the MCP server, the sensitive rules,
 ``never_send`` inside an item, and two processes migrating one index.
 
-Each test was a proof of concept of a weakness (it passed while the weakness
-existed); here it asserts the safe behaviour. Synthetic data only; every config names
-the offline ``fake`` provider.
+Synthetic data only; every config names the offline ``fake`` provider.
 """
 
 from __future__ import annotations
@@ -55,7 +53,7 @@ def _call(cfg: Config, tool: str, **arguments: Any) -> tuple[bool, Any]:
     return out
 
 
-# --- M4: identifiers that are a whole path segment ---------------------------------------
+# --- identifiers that are a whole path segment ---------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -95,7 +93,7 @@ def test_ordinary_path_segments_are_kept() -> None:
     assert safe_url(url) == "https://docs.example/releases/2026-05-01/v1.2.3/report final.pdf"
 
 
-# --- L10: MCP source_hosts from the cleaned origins -----------------------------------
+# --- MCP source_hosts from the cleaned origins -----------------------------------
 
 
 def test_source_hosts_never_reports_a_user_name_as_the_host() -> None:
@@ -111,7 +109,7 @@ def test_source_hosts_never_reports_a_user_name_as_the_host() -> None:
     assert hosts == ["bank.example"]
 
 
-# --- L6: files filed before today's sensitive rules -----------------------------------
+# --- files filed before today's sensitive rules -----------------------------------
 
 
 def test_reprocess_marks_a_file_filed_before_a_rule_existed_as_sensitive(
@@ -144,6 +142,34 @@ def test_reprocess_marks_a_file_filed_before_a_rule_existed_as_sensitive(
     assert not error and out["files"] == []
     error, said = _call(cfg, "get_file", path=filed)
     assert error and "not in flib's index" in said
+
+
+def test_reprocess_checks_a_file_you_corrected_by_hand_too(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file whose category and name you corrected keeps both, but is still read again
+    under today's sensitive rules: one they now catch is marked sensitive where it is."""
+    path = write_config(tmp_path, downloads, extra="categories: [{name: Work}, {name: Other}]\n")
+    cfg = load_config(path)
+    put(downloads, "anotacoes.txt", b"Lista\nsenha do banco: Hunter2Hunter2\n")
+    older = tuple(p for p in sensitive.SECRET_PATTERNS if "senha" not in p[1].pattern)
+    with monkeypatch.context() as m:
+        m.setattr(sensitive, "SECRET_PATTERNS", older)
+        pipeline.run(cfg, FakeProvider(default=_answer("Other")), simulate=False)
+    ((file_id, filed, name),) = rows(cfg, "SELECT id, current_path, current_name FROM files")
+    with Store.open(cfg.database) as store, store.transaction():
+        store.add_correction(file_id, "category", "Work", "Other")  # chosen by hand
+        store.add_correction(file_id, "name", "x.txt", name)
+        assert store.corrected_fields()[file_id] == {"category", "name"}
+    monkeypatch.setattr(cli, "_at_terminal", lambda: False)
+    done = runner.invoke(cli.app, ["reprocess", "--yes", "-c", str(path)])
+    assert done.exit_code == 0, done.output
+    ((status, now, category, still),) = rows(
+        cfg, "SELECT status, current_path, category, current_name FROM files"
+    )
+    assert status == "sensitive"
+    assert (now, category, still) == (filed, "Other", name)  # nothing else changed
+    assert Path(now).exists()
 
 
 def test_status_says_when_files_were_filed_under_older_rules(
@@ -181,7 +207,7 @@ def test_an_index_with_files_from_before_rule_versions_is_marked_old(
         assert store.meta(sensitive.RULES_KEY) == "1"
 
 
-# --- L7: MCP write tools treat a sensitive row as not in the index --------------------
+# --- MCP write tools treat a sensitive row as not in the index --------------------
 
 
 def test_mcp_write_tools_answer_a_sensitive_file_like_an_unknown_one(downloads: Path) -> None:
@@ -221,7 +247,7 @@ def test_mcp_undo_of_a_run_that_moved_a_now_sensitive_file_stays_in_the_terminal
     assert error and f"flib undo {run_id}" in said and "notes" not in said
 
 
-# --- L9: two processes opening an older index at once ---------------------------------
+# --- two processes opening an older index at once ---------------------------------
 
 
 def _older(database: Path) -> None:
@@ -274,7 +300,7 @@ def test_two_connections_opening_an_older_index_together_both_succeed(tmp_path: 
     assert errors == []
 
 
-# --- M3: English password lines --------------------------------------------------------
+# --- English password lines --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -323,7 +349,7 @@ def test_ordinary_password_prose_and_code_are_not_secrets(line: str) -> None:
     assert sensitive.find_secrets(line) == []
 
 
-# --- M5: never_send applies to names inside an item -------------------------------------
+# --- never_send applies to names inside an item -------------------------------------
 
 
 def _withheld(ctx: Any) -> None:
@@ -378,7 +404,7 @@ def test_never_send_attachment_names_in_a_message_withhold_it(downloads: Path) -
     _withheld(context_for(path, fake_config(downloads, never_send=["*exame*"])))
 
 
-# --- L8: the metadata a web page or a file chose is untrusted too -----------------------
+# --- the metadata a web page or a file chose is untrusted too -----------------------
 
 
 def test_the_system_prompt_calls_the_metadata_untrusted(downloads: Path) -> None:
