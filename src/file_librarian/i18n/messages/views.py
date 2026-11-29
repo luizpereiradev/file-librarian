@@ -30,7 +30,6 @@ EN: dict[str, Entry] = {
     "activity.trigger.mcp": "from an assistant",
     "activity.trigger.reprocess": "reprocess",
     "activity.trigger.watch": "on arrival (watch)",
-    "activity.run_counts": "{organized}, {review}, {duplicates}, {failed}; {cost}.",
     "activity.organized": Plural(one="{count} organized", other="{count} organized"),
     "activity.to_review": Plural(one="{count} to review", other="{count} to review"),
     "activity.duplicates": Plural(
@@ -164,14 +163,14 @@ EN: dict[str, Entry] = {
     "search.tags_label": "Tags",
     "search.totals": "Totals",
     "search.totals_note": (
-        "Totals include every match by words, not only those listed; duplicates never count."
+        "Totals cover all matches by words, including any not listed; duplicates are left out."
     ),
     "search.totals_note_filters": (
-        "Totals include every match, not only those listed; duplicates never count."
+        "Totals cover all matches, including any not listed; duplicates are left out."
     ),
     "search.totals_note_semantic": (
-        "Totals include every match by words, not only those listed, and not by "
-        "meaning; duplicates never count."
+        "Totals cover all matches by words (not by meaning), including any not listed; "
+        "duplicates are left out."
     ),
     "search.no_amounts": "No amounts among the matches.",
     "search.no_group": "(none)",
@@ -188,16 +187,16 @@ EN: dict[str, Entry] = {
     "due.within.2w": "2 weeks",
     "due.within.1m": "1 month",
     "due.within.3m": "3 months",
-    "due.overdue_chip": "Overdue",
+    "due.overdue_chip": "Only overdue",
     "due.hide_done": "Hide those marked done",
-    "due.show_all": "Show those marked done, and other kinds",
+    "due.show_all": "Also show those marked done, and other kinds of document",
     "due.lead": (
         "Bills and other documents with a due date the AI read in them; nothing is guessed."
     ),
-    "due.span_overdue": "Past due, however long ago (today is {today}).",
+    "due.span_overdue": "Everything overdue, however long ago.",
     "due.span": Plural(
-        one=("Overdue since {start} ({count} day back) and due by {end}. Today is {today}."),
-        other=("Overdue since {start} ({count} days back) and due by {end}. Today is {today}."),
+        one="What fell due in the last {count} day, and what falls due by {end}.",
+        other="What fell due in the last {count} days, and what falls due by {end}.",
     ),
     "due.nothing": "Nothing is due in this window.",
     "due.totals": "Total open",
@@ -278,6 +277,9 @@ EN: dict[str, Entry] = {
     "activity.show_all": Plural(one="Show {count} file", other="Show all {count} files"),
     "search.total_files": Plural(one="({count} file)", other="({count} files)"),
     "due.total_files": Plural(one="{count} document", other="{count} documents"),
+    "activity.no_files": "no files",
+    "activity.failed_label": "Files it failed on",
+    "due.today_is": "Today: {today}.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -315,7 +317,6 @@ PT_BR: dict[str, Entry] = {
     "activity.trigger.mcp": "por um assistente",
     "activity.trigger.reprocess": "reclassificação",
     "activity.trigger.watch": "na chegada (observação)",
-    "activity.run_counts": "{organized}, {review}, {duplicates}, {failed}; {cost}.",
     "activity.organized": Plural(
         zero="nenhum organizado", one="{count} organizado", other="{count} organizados"
     ),
@@ -483,15 +484,15 @@ PT_BR: dict[str, Entry] = {
     "search.tags_label": "Tags",
     "search.totals": "Totais",
     "search.totals_note": (
-        "Os totais somam todos os resultados por palavras, não só os listados; "
-        "duplicados nunca entram."
+        "Os totais cobrem todos os resultados por palavras, inclusive os não listados; "
+        "duplicados ficam de fora."
     ),
     "search.totals_note_filters": (
-        "Os totais somam todos os resultados, não só os listados; duplicados nunca entram."
+        "Os totais cobrem todos os resultados, inclusive os não listados; duplicados ficam de fora."
     ),
     "search.totals_note_semantic": (
-        "Os totais somam todos os resultados por palavras, não só os listados, e não "
-        "pelo significado; duplicados nunca entram."
+        "Os totais cobrem todos os resultados por palavras (não por significado), "
+        "inclusive os não listados; duplicados ficam de fora."
     ),
     "search.no_amounts": "Nenhum valor entre os resultados.",
     "search.no_group": "(nenhum)",
@@ -509,18 +510,18 @@ PT_BR: dict[str, Entry] = {
     "due.within.2w": "2 semanas",
     "due.within.1m": "1 mês",
     "due.within.3m": "3 meses",
-    "due.overdue_chip": "Vencidos",
+    "due.overdue_chip": "Só os vencidos",
     "due.hide_done": "Esconder os concluídos",
-    "due.show_all": "Mostrar também os concluídos e outros tipos",
+    "due.show_all": "Mostrar também os concluídos e outros tipos de documento",
     "due.lead": (
         "Contas e outros documentos com uma data de vencimento que a IA leu neles; nada é "
         "adivinhado."
     ),
-    "due.span_overdue": "Vencidos, não importa há quanto tempo (hoje é {today}).",
+    "due.span_overdue": "Tudo o que está vencido, há quanto tempo for.",
     "due.span": Plural(
-        zero="Vencidos desde {start} e a vencer até {end}. Hoje é {today}.",
-        one=("Vencidos desde {start} (há {count} dia) e a vencer até {end}. Hoje é {today}."),
-        other=("Vencidos desde {start} (há {count} dias) e a vencer até {end}. Hoje é {today}."),
+        zero="O que vence até {end}.",
+        one="O que venceu no último dia e o que vence até {end}.",
+        other="O que venceu nos últimos {count} dias e o que vence até {end}.",
     ),
     "due.nothing": "Nada vence neste período.",
     "due.totals": "Total em aberto",
@@ -617,4 +618,7 @@ PT_BR: dict[str, Entry] = {
     "due.total_files": Plural(
         zero="nenhum documento", one="{count} documento", other="{count} documentos"
     ),
+    "activity.no_files": "nenhum arquivo",
+    "activity.failed_label": "Arquivos com falha",
+    "due.today_is": "Hoje: {today}.",
 }

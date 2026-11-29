@@ -1389,6 +1389,22 @@ class Store:
         )
         return [RunRow.from_row(r) for r in rows]
 
+    def failed_by_run(self, run_ids: Sequence[int]) -> dict[int, list[tuple[str, str | None]]]:
+        """Files each run failed on and left where they were, by run id: each one's name
+        and its last error (the page shows only the error's kind, never its details)."""
+        found: dict[int, list[tuple[str, str | None]]] = {}
+        for start in range(0, len(run_ids), 500):
+            chunk = run_ids[start : start + 500]
+            rows = self.conn.execute(
+                f"""SELECT run_id, current_name, last_error FROM files
+                    WHERE status = 'failed' AND run_id IN ({", ".join("?" * len(chunk))})
+                    ORDER BY id""",  # noqa: S608 - placeholders only
+                tuple(chunk),
+            )
+            for r in rows:
+                found.setdefault(int(r[0]), []).append((str(r[1]), r[2]))
+        return found
+
     def sensitive_by_run(self, run_ids: Sequence[int]) -> dict[int, int]:
         """Sensitive files each run left in place, by run id (counts only)."""
         found: dict[int, int] = {}

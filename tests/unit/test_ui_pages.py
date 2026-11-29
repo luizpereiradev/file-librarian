@@ -519,7 +519,7 @@ def test_due_never_shows_a_database_error(
     reply = client.get("/due")
     assert reply.status == 503
     assert "/cause/path" not in reply.text and "disk I/O" not in reply.text
-    assert "Cannot read the index</p>" in reply.text
+    assert "Cannot read the index</strong></p>" in reply.text
 
 
 # --- Activity --------------------------------------------------------------------------
@@ -706,7 +706,7 @@ def test_a_run_in_words(cfg: Config, downloads: Path) -> None:
     assert "&lt;a&gt;.pdf" in text and "<a>" not in text
     day = activity.Day(date(2026, 1, 2), [item, activity.RunActivity(run_row(cost_usd=None))])
     assert day.cost_usd == 0.5 and day.unpriced == 1
-    assert "US$ 0.5000 (and 1 run without a cost)" in views._day(day, cfg)
+    assert "USD 0.5000 (and 1 run without a cost)" in views._day(day, cfg)
 
 
 def test_a_run_that_did_not_finish_says_so(filled: int, cfg: Config) -> None:
@@ -744,8 +744,8 @@ def test_activity_never_shows_a_database_error(
 # --- Open and Show in Finder -----------------------------------------------------------
 
 KEPT = r"[A-Za-z0-9_-]{16}"
-NOTICE = re.compile(r'<p class="notice">(.*?)</p>')
-"""What a refusal page says (in a neutral box: the title says what went wrong)."""
+NOTICE = re.compile(r'<div class="banner note" role="status"><p class="banner-text">(.*?)</p>')
+"""What a refusal page says (in the note banner: the title says what went wrong)."""
 TAGS = re.compile(r"<[^>]+>")
 
 
@@ -1840,7 +1840,7 @@ def test_every_page_says_the_same_about_an_index_too_old(
         reply = c.get(path)
         assert reply.status == 503, path
         assert "The index is from an older flib; the next <code>flib run</code>" in reply.text
-        assert "<code>flib run</code> updates it.</p>" in reply.text  # a whole sentence
+        assert "<code>flib run</code> updates it.</strong></p>" in reply.text  # a sentence
 
 
 def test_a_file_in_review_has_one_review_badge(client: UiClient) -> None:
@@ -1851,8 +1851,11 @@ def test_a_file_in_review_has_one_review_badge(client: UiClient) -> None:
 
 def test_due_says_how_far_back_the_window_reaches(client: UiClient) -> None:
     text = client.get("/due").text
-    assert f"{due.LOOKBACK_DAYS} days back" in text
-    assert "Past due, however long ago" in client.get("/due?overdue=1").text
+    assert f"in the last {due.LOOKBACK_DAYS} days" in text
+    assert "Everything overdue, however long ago" in client.get("/due?overdue=1").text
+    # "Only overdue" is a toggle of its own, beside the ranges, not one of them.
+    assert '<a href="/due?overdue=1" class="toggle">Only overdue</a>' in text
+    assert "Only overdue" not in text.split('class="segmented"', 1)[1].split("</nav>", 1)[0]
 
 
 def clone(cfg: Config, name: str, count: int, *, first: int = 1) -> None:
@@ -1958,13 +1961,13 @@ def test_the_totals_say_what_they_add_up(many: None, cfg: Config, serve: list[Ui
     match of the filters."""
     c = start(serve, cfg)
     words = search(c, q="bulk").text
-    assert "Totals include every match by words, not only those listed" in words
+    assert "Totals cover all matches by words, including any not listed" in words
     filters = search(c, category=["Other"]).text
-    assert "Totals include every match, not only those listed" in filters
+    assert "Totals cover all matches, including any not listed" in filters
     assert "by words" not in filters
     with i18n.using("pt-BR"):
         pt = views.search_page(cfg, "t", {"category": ["Other"]})[1].decode()
-    assert "Os totais somam todos os resultados, não só os listados" in pt
+    assert "Os totais cobrem todos os resultados, inclusive os não listados" in pt
     assert "por palavras" not in pt
 
 
@@ -2010,7 +2013,7 @@ def test_a_search_by_meaning_in_the_interface(
     text = search(c, q="bill", semantic="1").text
     assert "scan_0042.pdf" in text.split("<ol", 1)[1]
     assert "No file has an embedding" not in text and "searched by words only" not in text
-    assert "by words, not only those listed, and not by meaning" in text
+    assert "by words (not by meaning), including any not listed" in text
     assert fake_openai.requests[-1].body == {"model": "embed-a", "input": ["bill"]}
 
 
@@ -2065,7 +2068,7 @@ def test_the_frame_has_a_skip_link_and_end_session(client: UiClient) -> None:
 
 
 @pytest.mark.parametrize(
-    ("value", "text"), [(None, "no cost recorded"), (0.0, "no cost"), (0.0123, "US$ 0.0123")]
+    ("value", "text"), [(None, "no cost recorded"), (0.0, "no cost"), (0.0123, "USD 0.0123")]
 )
 def test_one_money_format(value: float | None, text: str) -> None:
     assert views.money(value) == text
@@ -2078,7 +2081,7 @@ def test_plurals_and_sentences(client: UiClient) -> None:
     assert views.sentence("cannot read") == "Cannot read"
     text = client.get("/activity").text
     assert "(s)" not in text
-    assert "0 duplicates set aside" in text
+    assert "0 duplicates" not in text and "0 failed" not in text  # zeros are left out
 
 
 def test_who_owns_a_handoff_folder(tmp_path: Path) -> None:

@@ -105,6 +105,9 @@ class Outcome:
     """A settings change (#117): the page offers to restore the settings from before."""
     form: tuple[tuple[str, str], ...] = ()
     """A refused settings form (#117): what was typed, put back in the fields."""
+    origin: str | None = None
+    """The page an undo was started from (Review or Activity): the result page keeps the
+    menu there and leads back to it."""
 
 
 class Refused(Exception):
@@ -199,6 +202,15 @@ def a_pin(fields: dict[str, list[str]]) -> str:
     value = one(fields, "pin")
     if value is None or len(value) != PIN_LENGTH or not all(c in "0123456789abcdef" for c in value):
         raise Malformed("pin")
+    return value
+
+
+def an_origin(fields: dict[str, list[str]]) -> str | None:
+    """The page an undo form says it came from: ``review`` or ``activity`` (or none, from a
+    script); anything else is a form the pages never send."""
+    value = one(fields, "from", required=False)
+    if value is not None and value not in ("review", "activity"):
+        raise Malformed("from")
     return value
 
 
@@ -588,7 +600,8 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
     from file_librarian.ui.views import folder  # the page's way of showing a folder
 
     items = [
-        Item(src.name, t("undo.back_in", folder=folder(src, config))) for _, src in report.restored
+        Item(src.name, t("undo.back_in", folder=folder(src, config)))
+        for _, src in reversed(report.restored)  # in the order they were moved
     ]
     items += [
         Item(dst.name, t("undo.skipped", why=_undo_reason(why))) for dst, why in report.skipped
@@ -598,11 +611,11 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
     ]
     if report.restored or report.skipped or not report.reverted:
         restored = t("undo.restored", count=len(report.restored))
-        text = t(
-            "undo.done",
-            restored=restored,
-            skipped=t("undo.skipped_count", count=len(report.skipped)),
-        )
+        if report.skipped:
+            skipped = t("undo.skipped_count", count=len(report.skipped))
+            text = t("undo.done", restored=restored, skipped=skipped)
+        else:  # nothing skipped: not said
+            text = t("undo.done_all", restored=restored)
     else:  # only flib's records changed back: nothing moved
         text = t("undo.done_records")
     return Outcome(text, error=not report.restored and not report.reverted, items=tuple(items))

@@ -111,7 +111,6 @@ EN: dict[str, Entry] = {
     "settings.provider.fake": "The test provider (nothing is sent)",
     "settings.provider.choice": "{provider}: {model}",
     "settings.provider.field": "Provider and model",
-    "settings.provider.each": "What each choice sends",
     "settings.provider.help": (
         "Another server or model, a key or the provider's other options are set in the "
         "configuration file."
@@ -154,7 +153,7 @@ EN: dict[str, Entry] = {
         by="days",
     ),
     "settings.why.plain": "it is not a plain folder path",
-    "settings.why.missing": "there is no such folder",
+    "settings.why.missing": "there is no such folder on this Mac",
     "settings.why.link": "it is a link to somewhere else",
     "settings.why.not_folder": "it is not a folder",
     "settings.why.broad": "it is too broad",
@@ -164,7 +163,7 @@ EN: dict[str, Entry] = {
     "settings.why.not_yours": "it is not your folder",
     "settings.why.library": "it is the library, or inside it",
     "settings.why.already": "it is an input folder already",
-    "settings.inputs.cannot_add": "{folder}: cannot be added, {why}.",
+    "settings.inputs.cannot_add": "{folder} can't be organized: {why}.",
     "settings.inputs.not_added": "{folder} was not added: {why}.",
     "settings.inputs.stop": "Stop organizing it…",
     "settings.inputs.stop_named": "Stop organizing {name}…",
@@ -301,7 +300,6 @@ EN: dict[str, Entry] = {
         "still in the old language: `flib menu --refresh` in Terminal tries again and says why."
     ),
     # what flib reads and sends
-    "settings.reading.this_mac": "this Mac",
     "settings.reading.vision": "Send images to the model (vision)",
     "settings.reading.vision_help": (
         "Images (made smaller, without their location) and the first pages of scanned PDFs "
@@ -384,9 +382,9 @@ EN: dict[str, Entry] = {
         "What the provider's calls may cost, estimated by flib. Files left over wait for the "
         "next run. The daily cap applies to the scheduled runs."
     ),
-    "settings.costs.per_run": "Per run, US$ (empty: no cap)",
+    "settings.costs.per_run": "Per run, in USD (empty: no cap)",
     "settings.costs.per_day": "Per day",
-    "settings.costs.day_amount": "Daily cap, US$",
+    "settings.costs.day_amount": "Daily cap, in USD",
     "settings.costs.no_prices": (
         "{provider} at a remote server has no prices (provider.price_input_per_mtok, "
         "price_output_per_mtok), so no cost cap can stop it; {limit}."
@@ -398,7 +396,7 @@ EN: dict[str, Entry] = {
         by="files",
     ),
     "settings.costs.bad_amount": (
-        "Not saved: {what} must be an amount in US$ above 0 and at most {max}, like 1.50."
+        "Not saved: {what} must be an amount in USD above 0 and at most {max}, like 1.50."
     ),
     "settings.costs.ambiguous": (
         "Not saved: {what} “{typed}” could be read two ways. Type it without the comma for a "
@@ -494,6 +492,10 @@ EN: dict[str, Entry] = {
     "settings.category.terminal": (
         "`flib reprocess` moves the files of a category renamed or removed in the "
         "configuration file."
+    ),
+    "settings.reading.semantic_help_local": (
+        "Names, tags, descriptions and categories (never what is inside your files) are "
+        "turned into search data here, on this Mac; nothing is sent."
     ),
 }
 
@@ -594,7 +596,6 @@ PT_BR: dict[str, Entry] = {
     "settings.provider.fake": "O provedor de teste (nada é enviado)",
     "settings.provider.choice": "{provider}: {model}",
     "settings.provider.field": "Provedor e modelo",
-    "settings.provider.each": "O que cada opção envia",
     "settings.provider.help": (
         "Outro servidor ou modelo, uma chave ou as outras opções do provedor ficam no "
         "arquivo de configuração."
@@ -638,7 +639,7 @@ PT_BR: dict[str, Entry] = {
         by="days",
     ),
     "settings.why.plain": "não é um caminho de pasta simples",
-    "settings.why.missing": "essa pasta não existe",
+    "settings.why.missing": "essa pasta não existe neste Mac",
     "settings.why.link": "é um link para outro lugar",
     "settings.why.not_folder": "não é uma pasta",
     "settings.why.broad": "é abrangente demais",
@@ -648,7 +649,7 @@ PT_BR: dict[str, Entry] = {
     "settings.why.not_yours": "não é uma pasta sua",
     "settings.why.library": "é a biblioteca, ou fica dentro dela",
     "settings.why.already": "já é uma pasta de entrada",
-    "settings.inputs.cannot_add": "{folder}: não pode ser adicionada, {why}.",
+    "settings.inputs.cannot_add": "Não dá para organizar {folder}: {why}.",
     "settings.inputs.not_added": "{folder} não foi adicionada: {why}.",
     "settings.inputs.stop": "Parar de organizar…",
     "settings.inputs.stop_named": "Parar de organizar {name}…",
@@ -805,7 +806,6 @@ PT_BR: dict[str, Entry] = {
     "settings.menu.failed": (
         "ainda no idioma anterior: `flib menu --refresh` no Terminal tenta de novo e diz por quê."
     ),
-    "settings.reading.this_mac": "este Mac",
     "settings.reading.vision": "Enviar imagens para o modelo (visão)",
     "settings.reading.vision_help": (
         "Imagens (reduzidas, sem a localização) e as primeiras páginas de PDFs digitalizados "
@@ -1010,5 +1010,9 @@ PT_BR: dict[str, Entry] = {
     "settings.category.terminal": (
         "`flib reprocess` move os arquivos de uma categoria renomeada ou removida no "
         "arquivo de configuração."
+    ),
+    "settings.reading.semantic_help_local": (
+        "Nomes, tags, descrições e categorias (nunca o que há dentro dos arquivos) "
+        "viram dados de busca aqui, neste Mac; nada é enviado."
     ),
 }

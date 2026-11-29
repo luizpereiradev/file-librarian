@@ -50,12 +50,12 @@ from urllib.parse import parse_qs
 from file_librarian import activity as activity_mod
 from file_librarian import due as due_mod
 from file_librarian.config import Config, SemanticConfig, is_within
-from file_librarian.db.store import GROUPS, Store
+from file_librarian.db.store import GROUPS, RunRow, Store
 from file_librarian.embeddings import Embedder, EmbeddingError
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.fields import KINDS
 from file_librarian.i18n import Msg, counted, english, formats, t
-from file_librarian.i18n.core import core
+from file_librarian.i18n.core import core, detail
 from file_librarian.models import FileStatus, OperationStatus
 from file_librarian.search import (
     SearchError,
@@ -71,6 +71,7 @@ from file_librarian.search import (
 from file_librarian.search import search as words_search
 from file_librarian.ui.markup import (
     Markup,
+    banner,
     csrf_field,
     el,
     join,
@@ -199,7 +200,7 @@ def money(value: float | None) -> str:
     """A cost as every page shows it: ``US$ 0.0123``, ``no cost``, ``no cost recorded``."""
     if value is None:
         return t("common.no_cost_recorded")
-    return t("common.no_cost") if value == 0 else formats.usd(value)
+    return t("common.no_cost") if value == 0 else formats.page_usd(value)
 
 
 def plural(count: int, word: str, many: str | None = None) -> str:
@@ -210,7 +211,7 @@ def plural(count: int, word: str, many: str | None = None) -> str:
 def capital(text: str) -> str:
     """Text at the start of a heading or a line, with a capital first letter: a message
     too, as the words it says in the language in use (``daily run`` -> ``Daily run``)."""
-    words = str(text)
+    words = text.text() if isinstance(text, Msg) else str(text)
     return words[:1].upper() + words[1:]
 
 
@@ -227,9 +228,9 @@ def sentence(text: str) -> str:
 
 
 def message(text: str, *, error: bool = False) -> Markup:
-    """A notice; `backticks` mark commands (``<code>``)."""
-    body = prose(sentence(text))
-    return el("p", body, class_="notice error" if error else "notice", role="status")
+    """Something to know (a ``note`` banner) or a refusal (``error``): the one message
+    component every page shares; `backticks` mark commands (``<code>``)."""
+    return banner(prose(sentence(text)), kind="error" if error else "note")
 
 
 def file_actions(
@@ -241,6 +242,7 @@ def file_actions(
     back: Sequence[tuple[str, str]] = (),
     first: Markup | None = None,
     then: Markup | None = None,
+    group: bool = False,
 ) -> Markup:
     """Open and Show in Finder, the same small secondary buttons on every page: forms
     that post the file's id, never its path. Open only for a document ``openable`` says
@@ -268,7 +270,7 @@ def file_actions(
         else None,
         action("/files/reveal", t("common.reveal"), t("common.reveal_named", name=name)),
         then,
-        class_="acts",
+        class_="acts group" if group else "acts",
     )
 
 
@@ -361,19 +363,20 @@ def activity_page(config: Config, csrf: str, query: str) -> Page:
         parts.append(message(core(english(exc)), error=True))
         return HTTPStatus.SERVICE_UNAVAILABLE, layout(title, "activity", join(parts), csrf)
     if not config.database.exists():
-        parts.append(no_run_yet())
+        parts[1:] = [no_run_yet("activity")]
         return HTTPStatus.OK, layout(title, "activity", join(parts), csrf)
     parts.append(segmented(links, t("views.window")))
     if not found.found:
         parts.append(message(t("activity.none", count=days)))
+    anchor = [True]  # the newest failed files get id="failed": Status links there
     for day in found.found:
-        parts.append(_day(day, config))
+        parts.append(_day(day, config, anchor))
     if found.capped:
         parts.append(message(t("activity.capped", count=activity_mod.MAX_RUNS)))
     return HTTPStatus.OK, layout(title, "activity", join(parts), csrf)
 
 
-def _day(day: activity_mod.Day, config: Config) -> Markup:
+def _day(day: activity_mod.Day, config: Config, anchor: list[bool] | None = None) -> Markup:
     count = len(day.runs)
     cost = money(day.cost_usd) if day.unpriced < count else money(None)
     if day.unpriced and day.unpriced < count:
@@ -385,7 +388,7 @@ def _day(day: activity_mod.Day, config: Config) -> Markup:
         "section",
         el("h2", formats.long_day(day.day)),
         el("p", line, class_="meta"),
-        *(_run(item, config) for item in day.runs),
+        *(_run(item, config, anchor) for item in day.runs),
         class_="day",
     )
 
@@ -409,17 +412,30 @@ SHOWN_MOVES = 5
 """Moves a run shows at first; the rest fold behind "Show all"."""
 
 
-def _run(item: activity_mod.RunActivity, config: Config) -> Markup:
+def run_summary(run: RunRow) -> Markup:
+    """What a run did in short items, only those that are not zero: ``3 organized · 1
+    failed · USD 0.0067`` (a failure in the danger colour)."""
+    items: list[Markup] = []
+    for key, count in (
+        ("activity.organized", run.files_moved),
+        ("activity.to_review", run.files_review),
+        ("activity.duplicates", run.files_duplicates),
+    ):
+        if count:
+            items.append(el("span", t(key, count=count)))
+    if run.errors:
+        items.append(el("span", t("activity.failed", count=run.errors), class_="fail"))
+    if not items:
+        items.append(el("span", t("activity.no_files")))
+    items.append(el("span", money(run.cost_usd), class_="num"))
+    return el("p", *items, class_="summary")
+
+
+def _run(
+    item: activity_mod.RunActivity, config: Config, anchor: list[bool] | None = None
+) -> Markup:
     run = item.run
-    counts = t(
-        "activity.run_counts",
-        organized=t("activity.organized", count=run.files_moved or 0),
-        review=t("activity.to_review", count=run.files_review or 0),
-        duplicates=t("activity.duplicates", count=run.files_duplicates or 0),
-        failed=t("activity.failed", count=run.errors or 0),
-        cost=money(run.cost_usd),
-    )
-    facts: list[Markup] = [el("p", counts, class_="meta")]
+    facts: list[Markup] = [run_summary(run)]
     if run.finished_at is None:
         facts.append(el("p", t("activity.unfinished"), class_="note"))
     if item.sensitive:
@@ -444,6 +460,19 @@ def _run(item: activity_mod.RunActivity, config: Config) -> Markup:
                 el("summary", t("activity.show_all", count=len(item.moves) + item.more)),
                 el("ul", *moves[SHOWN_MOVES:], class_="moves"),
                 class_="fold more-moves",
+            )
+        )
+    if item.failed:
+        first = anchor is not None and anchor[0]
+        if anchor is not None and first:
+            anchor[0] = False
+        listed.append(
+            el(
+                "ul",
+                *(_failed(name, kind) for name, kind in item.failed),
+                class_="moves failed",
+                id="failed" if first else None,
+                aria_label=t("activity.failed_label"),
             )
         )
     undo = None
@@ -542,6 +571,21 @@ def _move(move: activity_mod.Move, config: Config) -> Markup:
             class_="to",
         ),
         undo,
+    )
+
+
+def _failed(name: str, kind: str) -> Markup:
+    """A file the run failed on: its name, a red "failed", and why in the page's words
+    (only the kind of error, never its details: they can hold a path)."""
+    return el(
+        "li",
+        filename(name),
+        el(
+            "span",
+            el("span", t("activity.op.failed"), class_="badge danger"),
+            el("span", sentence(detail(kind)), class_="why"),
+            class_="to",
+        ),
     )
 
 
@@ -826,7 +870,7 @@ def search_page(
     ]
     if not config.database.exists():  # nothing to search yet: no filters, no export
         parts.append(message(found.error, error=True) if found.error else None)
-        parts.append(no_run_yet())
+        parts.append(no_run_yet("search"))
         return HTTPStatus.OK, layout(title, "search", join(parts), csrf)
     parts.append(
         _search_form(
@@ -1134,8 +1178,6 @@ def _hit(
     tags: list[Markup] = []
     if status == FileStatus.REVIEW.value:
         tags.append(el("span", t("common.in_review"), class_="badge"))
-    elif filed and hit.category:
-        tags.append(el("span", hit.category, class_="badge"))
     elif status == FileStatus.SKIPPED.value:
         put_back = t("search.not_filed", folder=_input_of(path, config))
         tags.append(el("span", put_back, class_="badge"))
@@ -1144,12 +1186,18 @@ def _hit(
     if not hit.exists:
         tags.append(el("span", t("common.missing"), class_="badge warn"))
     where = short(path.parent, config)
+    was = None
+    if hit.original_name != path.name:
+        was = join(" · ", t("views.was", name=filename(hit.original_name)))
     details: list[Markup | None] = [
         el("div", el("strong", filename(path.name)), " ", *tags, class_="hit-head"),
-        el("div", where + "/" if where != "." else _input_of(path, config) + "/", class_="where"),
+        el(
+            "div",
+            where + "/" if where != "." else _input_of(path, config) + "/",
+            was,
+            class_="where",
+        ),
     ]
-    if hit.original_name != path.name:
-        details.append(el("div", t("views.was", name=filename(hit.original_name)), class_="note"))
     if hit.duplicate_of is not None:
         original = el("bdi", short(Path(hit.duplicate_of), config), dir="ltr")
         details.append(el("div", t("search.duplicate_of", path=original), class_="note"))
@@ -1410,7 +1458,14 @@ def due_page(config: Config, csrf: str, query: str, *, notice: Markup | None = N
     chosen = None if overdue else (within or "7d")
     extra = "&all=1" if show_all else ""
     links = [(text, f"/due?within={code}{extra}", code == chosen) for code, text in WITHIN]
-    links.append((t("due.overdue_chip"), f"/due?overdue=1{extra}", overdue))
+    # "Only overdue" is another kind of filter than a range: a toggle of its own.
+    only_overdue = el(
+        "a",
+        t("due.overdue_chip"),
+        href=f"/due?within=7d{extra}" if overdue else f"/due?overdue=1{extra}",
+        class_="toggle",
+        aria_current="true" if overdue else None,
+    )
     window = "overdue=1" if overdue else f"within={chosen}"
     keep = [("overdue", "1")] if overdue else [("within", chosen or "7d")]
     keep += [("all", "1")] if show_all else []
@@ -1426,9 +1481,9 @@ def due_page(config: Config, csrf: str, query: str, *, notice: Markup | None = N
         notice,
     ]
     if not config.database.exists():  # as every page says it: no run yet
-        parts.append(no_run_yet())
+        parts.append(no_run_yet("due"))
         return HTTPStatus.OK, layout(title, "due", join(parts), csrf)
-    parts.append(segmented(links, t("views.window")))
+    parts.append(el("div", segmented(links, t("views.window")), only_overdue, class_="filters-row"))
     query_ = due_mod.make_query(within=within, overdue=overdue, include_all=show_all)
     try:
         found = due_mod.find(config, query_)
@@ -1437,18 +1492,12 @@ def due_page(config: Config, csrf: str, query: str, *, notice: Markup | None = N
         text = t("common.unreadable") if unreadable_now else core(english(exc))
         parts.append(message(text, error=True))
         return HTTPStatus.SERVICE_UNAVAILABLE, layout(title, "due", join(parts), csrf)
-    today = formats.page_day(found.today)
     if found.start is None:
-        span = t("due.span_overdue", today=today)
+        span = t("due.span_overdue")
     else:
-        span = t(
-            "due.span",
-            start=formats.page_day(found.start),
-            count=due_mod.LOOKBACK_DAYS,
-            end=formats.page_day(found.end),
-            today=today,
-        )
-    parts.append(el("p", span, " ", toggle, class_="note window-note"))
+        span = t("due.span", count=due_mod.LOOKBACK_DAYS, end=formats.page_day(found.end))
+    today = el("span", t("due.today_is", today=formats.page_day(found.today)), class_="meta")
+    parts.append(el("p", span, " ", today, el("br"), toggle, class_="window-note"))
     if not found.items:
         parts.append(message(t("due.nothing")))
     else:
@@ -1500,7 +1549,7 @@ def _due_actions(
                 "button",
                 label,
                 type="submit",
-                class_="small" if item.done else "small primary",
+                class_="small" if item.done else "small done",
                 aria_label=named,
             ),
             method="post",
@@ -1508,9 +1557,10 @@ def _due_actions(
             class_="inline",
         )
     back = (("back", "due"), *keep)  # a refusal is shown on this page, in this window
-    return file_actions(
-        item.file_id, name, csrf, can_open=openable(item.path), back=back, first=settle
+    tools = file_actions(
+        item.file_id, name, csrf, can_open=openable(item.path), back=back, group=True
     )
+    return el("div", settle, tools, class_="acts")
 
 
 def _due_table(
@@ -1565,7 +1615,7 @@ def _due_table(
                 ),
                 _cell(
                     None,
-                    el("bdi", name, class_="name", title=name, dir="ltr"),
+                    el("bdi", without_date(name), class_="name", title=name, dir="ltr"),
                     el("div", short(item.path.parent, config) + "/", class_="where"),
                     class_="file",
                 ),
@@ -1580,14 +1630,21 @@ def _due_table(
     head = [el("th", columns["due"], scope="col"), el("th", columns["amount"], **_NUM)]
     head += [el("th", columns[h], scope="col") for h in ("issuer", "file")]
     head.append(el("th", el("span", t("due.col.actions"), class_="sr-only"), scope="col"))
-    foot = [
+    foot = [el("tr", el("th", t("due.totals"), colspan="5", scope="colgroup"), class_="label")]
+    foot += [
         el(
             "tr",
-            el("th", t("due.totals") if i == 0 else "", scope="row"),
-            el("td", formats.amount(total.total_minor, total.currency), class_="num"),
-            el("td", t("due.total_files", count=total.files), colspan="3", class_="meta"),
+            el("td", ""),
+            el(
+                "td",
+                el("span", formats.amount(total.total_minor, total.currency), class_="amount"),
+                el("span", t("due.total_files", count=total.files), class_="meta"),
+                class_="num",
+                colspan="2",
+            ),
+            el("td", "", colspan="2"),
         )
-        for i, total in enumerate(found.totals)
+        for total in found.totals
     ]
     return el(
         "table",
@@ -1596,6 +1653,17 @@ def _due_table(
         el("tfoot", *foot) if foot else None,
         class_="due",
     )
+
+
+_DATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[_ -](.+)")
+
+
+def without_date(name: str) -> str:
+    """A filed name without the date flib put in front of it (``2026-11-16_power-bill.pdf``
+    -> ``power-bill.pdf``): the Due column says the date that matters; the whole name is
+    in the cell's title."""
+    match = _DATED.fullmatch(name)
+    return match.group(1) if match else name
 
 
 def _cell(label: object, *content: object, class_: str | None = None) -> Markup:
@@ -1717,15 +1785,12 @@ def open_by_id(
 
 
 def problem_page(code: int, text: str, csrf: str | None) -> Page:
-    """A refusal as a page with the menu: a title in plain words, what to do in a
-    neutral box, and a way back to Status; ``csrf`` ``None`` for a browser without the
-    session (no End session button)."""
+    """A refusal as a page with the menu: a title in plain words, then what to do in the
+    note banner every page uses, with a way back to Status in it; ``csrf`` ``None`` for a
+    browser without the session (no End session button)."""
     title = problem_title(code)
-    main = join(
-        el("h1", title),
-        el("p", prose(sentence(text)), class_="notice"),
-        el("p", el("a", t("problem.to_status"), href="/status", class_="button primary")),
-    )
+    to_status = el("a", t("problem.to_status"), href="/status", class_="button primary")
+    main = join(el("h1", title), banner(prose(sentence(text)), kind="note", actions=to_status))
     return code, layout(title, "", main, csrf)
 
 
