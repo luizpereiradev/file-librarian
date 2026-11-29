@@ -194,6 +194,10 @@ lives inside flib's environment, and its LaunchAgent stays in
 each login (it never retries), but it is clutter. Your organized files stay
 where they are; the index and logs are in
 `~/Library/Application Support/file-librarian`, the configuration in
-`~/.config/file-librarian`.
+`~/.config/file-librarian`, and the Review page's thumbnails in
+`$(getconf DARWIN_USER_CACHE_DIR)file-librarian/thumbnails` (one folder per
+configuration, in your account's private cache folder; macOS clears it too, and it
+holds pictures of files in review only). Remove
+`$(getconf DARWIN_USER_CACHE_DIR)file-librarian` to remove them all.
 
 Next: [Daily use](daily-use.md).

@@ -55,7 +55,8 @@ and newest supported Python, 3.11 and 3.15; every push to `main` is tested on
 3.11 through 3.15. Python 3.15 also runs the cross-volume tests on real disk
 images (APFS, HFS+, exFAT); run them locally with
 `FLIB_TEST_VOLUMES=1 uv run pytest -m volumes -n 0`. These opt-in tests of real
-macOS tools and resources (`volumes`, `ocr`, `notifier`, `menu`, `browser`)
+macOS tools and resources (`volumes`, `ocr`, `notifier`, `menu`, `browser`,
+`quicklook`)
 never run at the same time, with workers or without. The one required check is
 `CI passed`, which passes only when every Python version passed. A separate
 Security workflow reviews new dependencies, audits `uv.lock` and lints the

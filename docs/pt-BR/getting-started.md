@@ -202,6 +202,10 @@ de menus fica dentro do ambiente do flib, e o LaunchAgent dele fica em
 uma vez a cada login (nunca tenta de novo), mas é sujeira. Os seus arquivos
 organizados ficam onde estão; o índice e os logs ficam em
 `~/Library/Application Support/file-librarian`, a configuração em
-`~/.config/file-librarian`.
+`~/.config/file-librarian`, e as miniaturas da página Revisão em
+`$(getconf DARWIN_USER_CACHE_DIR)file-librarian/thumbnails` (uma pasta por
+configuração, na pasta de cache privada da sua conta; o macOS também a limpa, e
+ela só guarda imagens de arquivos em revisão). Apague
+`$(getconf DARWIN_USER_CACHE_DIR)file-librarian` para remover todas.
 
 Próximo: [Uso diário](daily-use.md).

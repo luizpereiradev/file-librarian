@@ -150,6 +150,14 @@ and is not too close to one of your categories or to flib's own folders; else
 the card says why, and you can still add a category of your own in Settings. From the terminal, the same is: add the category under
 `categories:` in the configuration file, then `flib fix FILE --category Recipes`.
 
+At the left of each file is a small picture of it: an image, or the first page
+of a PDF, drawn on your Mac by Quick Look, so a "photo, possibly of a
+whiteboard" can be judged without opening it. Any other file, and any picture
+that cannot be drawn, shows a plain page with the file's extension. The
+pictures are kept in your account's private cache folder, never next to your
+files, and go when their files leave review (when the Review page or `flib ui`
+starts or ends, and after 30 days in any case).
+
 ## Search
 
 ![The Search page: three invoices found for "invoice", totals per currency,
