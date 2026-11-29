@@ -372,3 +372,13 @@ def test_the_status_code_decides_even_when_the_model_spoke(fake_claude: FakeClau
     with pytest.raises(ProviderError) as info:
         provider().classify(CTX, RULES)
     assert info.value.throttled
+
+
+def test_a_result_with_no_usage_never_lets_its_words_decide(fake_claude: FakeClaude) -> None:
+    """No ``usage`` at all proves nothing about whether the model wrote the words."""
+    fields = json.loads(result(is_error=True, result="API Error: Overloaded"))
+    del fields["usage"]
+    fake_claude.reply(json.dumps(fields), exit=1)
+    with pytest.raises(ProviderError) as info:
+        provider().classify(CTX, RULES)
+    assert not info.value.throttled and not isinstance(info.value, FatalProviderError)

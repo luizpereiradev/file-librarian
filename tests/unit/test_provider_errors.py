@@ -277,7 +277,8 @@ def test_a_503_that_says_when_to_come_back_is_throttling() -> None:
     ],
 )
 def test_claude_code_errors_fall_in_their_group(result: dict[str, Any], expected: str) -> None:
-    assert group(claude_code._error({"is_error": True, **result})) == expected
+    silent = {"usage": {"output_tokens": 0}}  # the CLI's own words: the model wrote none
+    assert group(claude_code._error({"is_error": True, **silent, **result})) == expected
 
 
 def test_claude_code_timing_out_is_the_server_s_or_the_file_s(
@@ -318,3 +319,62 @@ def test_claude_code_output_that_is_not_utf8_is_never_a_crash(
 def test_any_other_type_error_is_a_bug_not_a_missing_key() -> None:
     with pytest.raises(TypeError, match="unexpected keyword"):
         provider(TypeError("create() got an unexpected keyword argument 'x'")).classify(CTX, RULES)
+
+
+# --- connecting, or sending (third-review lows) ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("reason", "connected", "expected", "timed_out"),
+    [
+        (TimeoutError(), False, "no connection", False),  # connecting timed out
+        (TimeoutError(), True, "server or file", True),  # sending timed out
+        (ssl.SSLError("bad record"), False, "no connection", False),  # the handshake
+        (ssl.SSLError("bad record"), True, "server or file", False),  # after it
+        (ConnectionRefusedError(), False, "no connection", False),
+    ],
+)
+def test_an_error_while_sending_counts_one_while_connecting_does_not(
+    reason: object, connected: bool, expected: str, timed_out: bool
+) -> None:
+    client = http.JsonClient("http://127.0.0.1:9/v1", label="Ollama", key=None, timeout=1)
+    error = client._connection_error(reason, connected=connected)
+    assert group(error) == expected and error.timed_out is timed_out
+
+
+def test_flib_s_opener_marks_a_request_once_connected(loopback_network: None) -> None:
+    import threading
+    import urllib.request
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+
+    def answer() -> None:
+        conn, _ = listener.accept()
+        with conn:
+            conn.recv(65536)
+            conn.sendall(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}")
+
+    threading.Thread(target=answer, daemon=True).start()
+    url = f"http://127.0.0.1:{port}/v1"
+    try:
+        made = urllib.request.Request(url + "/models")  # noqa: S310 - http on loopback
+        http.build_opener(url).open(made, timeout=5).read()
+        assert getattr(made, http.CONNECTED, False) is True
+    finally:
+        listener.close()
+    client = http.JsonClient(url, label="x", key=None, timeout=2)  # nothing listens now
+    with pytest.raises(ProviderError) as excinfo:
+        client.request("GET", "/models")
+    assert group(excinfo.value) == "no connection"
+
+
+def test_the_sdk_s_connect_errors_are_known_by_name() -> None:
+    class ConnectError(Exception):  # not httpx's, but named as its is
+        pass
+
+    with pytest.raises(ProviderError) as excinfo:
+        provider(caused(anthropic.APIConnectionError, ConnectError())).classify(CTX, RULES)
+    assert group(excinfo.value) == "no connection"

@@ -39,7 +39,6 @@ import os
 from typing import Any
 
 import anthropic
-import httpx2
 from pydantic import ValidationError
 
 from file_librarian import credentials
@@ -240,16 +239,22 @@ def _client(config: ProviderConfig, key: str | None) -> Any:
     return client
 
 
+NEVER_CONNECTED = frozenset({"ConnectError", "ConnectTimeout"})
+"""The names of the HTTP library's errors for a connection that was never made. By
+name: that library comes with the SDK (and has changed name across its versions),
+so flib does not import it."""
+
+
 def _never_connected(exc: BaseException) -> bool:
-    """The SDK's connection error came from a connection that was never made (httpx's
-    ``ConnectError``, ``ConnectTimeout``), not from one that dropped or timed out after
-    the request was sent."""
+    """The SDK's connection error came from a connection that was never made (the
+    HTTP library's ``ConnectError``, ``ConnectTimeout``), not from one that dropped or
+    timed out after the request was sent."""
     seen: BaseException | None = exc
     for _ in range(8):  # the chain of causes is short; never loop on a cycle
         seen = seen.__cause__ or seen.__context__ if seen is not None else None
         if seen is None:
             return False
-        if isinstance(seen, httpx2.ConnectError | httpx2.ConnectTimeout):
+        if any(cls.__name__ in NEVER_CONNECTED for cls in type(seen).__mro__):
             return True
     return False
 

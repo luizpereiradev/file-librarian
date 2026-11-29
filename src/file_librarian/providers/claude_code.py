@@ -289,14 +289,16 @@ def _error(result: dict[str, Any]) -> ProviderError:
     """An error result. ``api_error_status`` decides first. The words of ``result`` are
     read only when the model wrote nothing (``usage.output_tokens`` 0): otherwise they
     may be the model's own, steered by a file's content, and a file must never be able
-    to stop every run (an account error, throttling) by what it says."""
+    to stop every run (an account error, throttling) by what it says. A result that
+    reports no output tokens at all counts as one in which the model spoke."""
     errors = result.get("errors")
     detail = str(result.get("result") or "; ".join(map(str, errors or [])) or result.get("subtype"))
     detail = detail.strip()[:300]
     status = result.get("api_error_status")
     raw = result.get("usage")
     usage: dict[str, Any] = raw if isinstance(raw, dict) else {}
-    spoke = _count(usage.get("output_tokens")) > 0
+    # Read only when it says the model wrote nothing: no usage at all proves nothing.
+    spoke = usage.get("output_tokens") != 0
     lowered = "" if spoke else detail.lower()  # the CLI's words only
 
     def says(signs: tuple[str, ...]) -> bool:
