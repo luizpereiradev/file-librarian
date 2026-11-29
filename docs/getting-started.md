@@ -84,7 +84,11 @@ Homebrew's Python, with:
 
 A daily run, watch mode or the menu bar item run `flib-python`, which a
 Homebrew install keeps in `$(brew --prefix)/var/flib`, outside the versioned
-folders `brew upgrade` replaces (see [below](#run-it-every-day)).
+folders `brew upgrade` replaces (see [below](#run-it-every-day)). That folder
+must be yours: when another administrator account owns the Homebrew
+installation, `var` is not writable by you and the daily run, watch mode and
+menu bar item cannot be set up from the Homebrew install (use the install
+from source).
 
 To update:
 
@@ -111,8 +115,11 @@ throwaway environment, so a mismatch stops before your installed flib is
 touched), and flib and PyYAML built with the hashed build tools of
 `build-constraints.txt`. If it ends saying `flib` is not on your `PATH`, run
 the command it prints and open a new terminal. To update, `git pull` and run
-`./scripts/install.sh` again (not `uv tool upgrade`): it runs
-`flib schedule --refresh` for you.
+`./scripts/install.sh` again: it runs `flib schedule --refresh` for you. Not
+`uv tool upgrade`: it would reinstall flib without its dependencies (flib
+then says the installation is incomplete; running the script again fixes
+it). If the script is interrupted while it replaces the installed flib, it
+puts the previous one back.
 
 Use one of the two installs, not both: whichever comes first in your `PATH`
 is the `flib` you run, and the daily run, watch mode and menu bar item
@@ -271,7 +278,8 @@ lives inside flib's environment, and its LaunchAgent stays in
 each login (it never retries), but it is clutter. Then remove flib itself:
 `brew uninstall flib` and `rm -rf "$(brew --prefix)/var/flib"` (flib's
 interpreter, which Homebrew leaves), or, from source,
-`uv tool uninstall file-librarian`.
+`uv tool uninstall file-librarian`. If you gave `flib-python` Full Disk
+Access, remove it from that list in System Settings too.
 Your organized files stay
 where they are; the index and logs are in
 `~/Library/Application Support/file-librarian`, the configuration in

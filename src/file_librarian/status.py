@@ -142,8 +142,13 @@ class NextRun:
     stale_watch: str | None = None
     """The watch agent watches other folders than the inputs: what to do about it."""
     program_current: bool = True
-    """False when an agent starts a program that is gone or another install's: it
-    cannot run (``scheduler.program_is_current``)."""
+    """False when an agent starts a program that is gone or another install's
+    (``scheduler.program_is_current``)."""
+    program_runs: bool = True
+    """False when an agent's program is gone or cannot start, whichever install looks
+    (``scheduler.program_runs``): the only one of these the menu bar shows."""
+    interpreter_current: bool = True
+    """False when flib's interpreter copy is missing, changed or out of date."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -461,6 +466,8 @@ def next_run(now: datetime, inputs: list[Path] | None = None, *, probe: bool = T
         watch_interval_minutes=state.watch_interval_minutes,
         stale_watch=None if inputs is None else scheduler.stale_watch_message(state, inputs),
         program_current=state.program_current,
+        program_runs=state.program_runs,
+        interpreter_current=state.interpreter_current,
     )
 
 
@@ -780,8 +787,12 @@ def _schedule_lines(schedule: NextRun) -> list[str]:
     if not schedule.installed:
         return [t("term.schedule.none")]
     lines: list[str] = []
-    if not schedule.program_current:
-        lines.append(warning(t("term.schedule.program_stale")))
+    if not schedule.program_runs:
+        lines.append(warning(t("term.schedule.program_dead")))
+    elif not schedule.program_current:
+        lines.append(warning(t("term.schedule.program_other")))
+    elif not schedule.interpreter_current:
+        lines.append(warning(t("term.schedule.interpreter_stale")))
     if schedule.mode in ("watch", "both"):
         state = t("term.schedule.on") if schedule.loaded else t("term.schedule.not_loaded")
         lines.append(

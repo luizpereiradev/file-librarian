@@ -36,7 +36,28 @@ locked=$(mktemp)
 drop=$(mktemp)
 wheels=$(mktemp -d)
 check=$(mktemp -d)
-trap 'rm -rf "$locked" "$drop" "$wheels" "$check"' EXIT
+env_dir=""
+previous=""
+cleanup() {
+  status=$?
+  set +e  # put things back as far as possible, whatever fails here
+  if [ -n "$previous" ]; then
+    # Steps 3-4 did not finish: put the flib that was installed back, whole.
+    rm -rf "$env_dir"
+    if mv "$previous" "$env_dir"; then
+      bin_link="$(uv tool dir --bin)/flib"
+      [ -e "$bin_link" ] || ln -sf "$env_dir/bin/flib" "$bin_link" 2>/dev/null || true
+      echo "Nothing changed: the flib that was installed is back." >&2
+    fi
+    echo "The install did not finish: run ./scripts/install.sh again." >&2
+  elif [ -n "$env_dir" ] && [ "$status" -ne 0 ]; then
+    echo "The install did not finish: run ./scripts/install.sh again." >&2
+  fi
+  rm -rf "$locked" "$drop" "$wheels" "$check"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 build_constraints=build-constraints.txt
 export_locked() {
   uv export --frozen --no-dev --no-emit-project --quiet "$@" -o "$locked"
@@ -83,6 +104,13 @@ uv pip install --quiet --python "$check/env/bin/python" --require-hashes \
 # 2. flib's wheel, built with the hashed build backend.
 uv build --quiet --wheel --out-dir "$wheels" \
   --build-constraints "$build_constraints" --require-build-hashes
+# Steps 3 and 4 replace the tool environment: keep the current one aside (an APFS
+# clone, instant, or a copy) to put it back if they do not finish.
+env_dir="$(uv tool dir)/file-librarian"
+if [ -d "$env_dir" ]; then
+  previous="$env_dir.previous-$$"
+  cp -cpR "$env_dir" "$previous" 2>/dev/null || cp -pR "$env_dir" "$previous"
+fi
 # 3. The tool environment with flib alone: each locked dependency is overridden
 #    by a marker that never matches, so nothing is resolved or downloaded here.
 grep -E '^[a-z0-9]' "$locked" | sed -e 's/[=; ].*//' -e "s/\$/ ; sys_platform == 'never'/" > "$drop"
@@ -93,6 +121,9 @@ tool_python="$(uv tool dir)/file-librarian/bin/python"
 uv pip install --quiet --python "$tool_python" --require-hashes --requirements "$locked" \
   --build-constraints "$build_constraints" --require-build-hashes
 uv pip check --quiet --python "$tool_python"
+[ -z "$previous" ] || rm -rf "$previous"
+previous=""
+env_dir=""
 
 # Reinstalling recreates flib's environment, including its dedicated
 # interpreter: re-install an existing daily run or watch mode so it keeps working.

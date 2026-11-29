@@ -60,7 +60,7 @@ def menu_state(status: Status | None, *, running: bool, blocked: bool) -> MenuSt
     waiting = status.review_total + status.failed_total if status else 0
     if running:
         return MenuState(Pose.BUSY, 0)
-    if blocked or status is None or not status.schedule.program_current:
+    if blocked or status is None or not status.schedule.program_runs:
         return MenuState(Pose.TROUBLE, 0)
     if waiting:
         return MenuState(Pose.ATTENTION, waiting)

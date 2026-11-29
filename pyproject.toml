@@ -48,7 +48,7 @@ Issues = "https://github.com/luizpereiradev/file-librarian/issues"
 Changelog = "https://github.com/luizpereiradev/file-librarian/blob/main/CHANGELOG.md"
 
 [project.scripts]
-flib = "file_librarian.cli:main"
+flib = "file_librarian._entry:main"
 
 [dependency-groups]
 dev = [

@@ -71,7 +71,9 @@ class Layout:
         return keg / "libexec"
 
     def signed(self) -> list[str]:
-        return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
+        """The signing calls (``--force --sign``), not the checks."""
+        calls = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
+        return [call for call in calls if call.startswith("--force")]
 
 
 def link(path: Path, target: Path) -> None:
@@ -88,7 +90,11 @@ def brew(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Layout:
     layout.python("3.15.2")
     libexec = layout.flib()
     codesign = tmp_path / "codesign"
-    codesign.write_text(f'#!/bin/sh\necho "$@" >> "{layout.log}"\n', encoding="utf-8")
+    codesign.write_text(
+        f'#!/bin/sh\necho "$@" >> "{layout.log}"\n'
+        'case "$1" in --display) echo "Identifier=' + homebrew.IDENTIFIER + '" >&2 ;; esac\n',
+        encoding="utf-8",
+    )
     codesign.chmod(0o755)
     monkeypatch.setattr(homebrew, "CODESIGN", str(codesign))
     monkeypatch.setattr(scheduler, "ENV_ROOT", None)
@@ -161,19 +167,19 @@ def test_the_interpreter_is_made_outside_the_keg_and_survives_upgrades(brew: Lay
     names = [name for _, _, name in homebrew.dylibs(target.read_bytes())]
     assert names == ["/usr/lib/libSystem.B.dylib", str(brew.opt_framework / "Python")]
     assert os.access(target, os.X_OK) and not target.is_symlink()
-    assert brew.signed() == [
-        f"--force --sign - --identifier {homebrew.IDENTIFIER} "
-        + str(target.with_name(".flib-python.signing"))
-    ]
+    (signing,) = brew.signed()
+    assert signing.startswith(f"--force --sign - --identifier {homebrew.IDENTIFIER} ")
+    assert Path(signing.split()[-1]).parent == target.parent  # a mkstemp name beside it
+    assert [p.name for p in target.parent.iterdir()] == ["flib-python"]  # nothing left
     config = (brew.env / "pyvenv.cfg").read_text(encoding="utf-8")
     assert f"home = {brew.opt_framework / 'bin'}\n" in config
     site = f"python{sys.version_info[0]}.{sys.version_info[1]}"
     pth = brew.env / "lib" / site / "site-packages" / "flib.pth"
     packages = brew.root / "opt" / "flib" / "libexec" / "lib" / site / "site-packages"
     assert pth.read_text(encoding="utf-8") == f"{packages}\n"
-    assert scheduler.interpreter_is_current()
+    assert scheduler.interpreter_is_current()  # rebuilt aside and compared, byte for byte
     scheduler.prepare_interpreter()
-    assert len(brew.signed()) == 1  # current: not made again
+    assert target.read_bytes() == before_signing(target)
 
     # `brew upgrade flib`: a new keg, the opt link moved, the old keg deleted. The
     # interpreter, outside the keg, is untouched and still current.
@@ -188,7 +194,83 @@ def test_the_interpreter_is_made_outside_the_keg_and_survives_upgrades(brew: Lay
     brew.python("3.15.3")
     shutil.rmtree(brew.root / "Cellar" / PY / "3.15.2")
     assert scheduler.interpreter_is_current()
-    assert len(brew.signed()) == 1
+    assert target.read_bytes() == before
+
+
+def before_signing(target: Path) -> bytes:
+    """What the fake codesign leaves: the relinked bytes, unchanged."""
+    return target.read_bytes()
+
+
+def test_a_changed_byte_is_not_kept(brew: Layout) -> None:
+    target = scheduler.prepare_interpreter()
+    made = target.read_bytes()
+    with target.open("ab") as fh:
+        fh.write(b"\0")  # what made `codesign --verify --strict` fail
+    assert not scheduler.interpreter_is_current()
+    assert scheduler.prepare_interpreter() == target
+    assert target.read_bytes() == made and scheduler.interpreter_is_current()
+
+
+def test_a_signature_that_is_not_flibs_is_refused(brew: Layout, tmp_path: Path) -> None:
+    other = tmp_path / "codesign-other"
+    other.write_text(
+        '#!/bin/sh\ncase "$1" in --display) echo "Identifier=someone.else" >&2 ;; esac\n',
+        encoding="utf-8",
+    )
+    other.chmod(0o755)
+    homebrew.CODESIGN = str(other)  # restored by the fixture's monkeypatch
+    with pytest.raises(scheduler.ScheduleError, match="does not verify as flib's"):
+        scheduler.prepare_interpreter()
+    assert not (brew.env / "bin" / "flib-python").exists()
+
+
+def test_the_environment_folder_must_be_safe(brew: Layout, tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    brew.env.parent.mkdir(parents=True, exist_ok=True)
+    brew.env.symlink_to(elsewhere)  # a planted link
+    with pytest.raises(scheduler.ScheduleError, match="not a folder"):
+        scheduler.prepare_interpreter()
+    assert list(elsewhere.iterdir()) == []
+    brew.env.unlink()
+    brew.env.mkdir(mode=0o777)
+    brew.env.chmod(0o777)
+    with pytest.raises(scheduler.ScheduleError, match="written by other users"):
+        scheduler.prepare_interpreter()
+    brew.env.chmod(0o755)
+    # A link planted at a fixed temporary name is never written through.
+    (brew.env / "bin").mkdir()
+    victim = tmp_path / "victim"
+    victim.write_text("keep", encoding="utf-8")
+    for name in (".pyvenv.cfg.tmp", ".flib-python.signing", ".flib-python.tmp"):
+        (brew.env / name if "pyvenv" in name else brew.env / "bin" / name).symlink_to(victim)
+    scheduler.prepare_interpreter()
+    assert victim.read_text(encoding="utf-8") == "keep"
+
+
+def test_an_interpreter_whose_python_is_gone_cannot_start(brew: Layout) -> None:
+    target = scheduler.prepare_interpreter()
+    agent = {"ProgramArguments": [str(target), "-I", "-m", "file_librarian"]}
+    assert scheduler.program_runs([agent]) and scheduler.program_is_current([agent])
+    (brew.root / "opt" / PY).unlink()  # python@3.15 uninstalled
+    assert homebrew.missing_libraries(target) == [str(brew.opt_framework / "Python")]
+    assert not scheduler.program_runs([agent]) and not scheduler.program_is_current([agent])
+
+
+def test_the_uv_copy_is_compared_with_the_linked_interpreter_not_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Run by the agents, sys.executable is the copy itself: a changed copy would match.
+    env = scheduler.ENV_ROOT
+    assert env is not None
+    copy = scheduler.prepare_interpreter()
+    monkeypatch.setattr(sys, "executable", str(copy))
+    with copy.open("ab") as fh:
+        fh.write(b"\0")
+    assert not scheduler.interpreter_is_current()
+    scheduler.prepare_interpreter()
+    assert scheduler.interpreter_is_current()
 
 
 def test_another_python_or_a_damaged_copy_is_made_again(brew: Layout) -> None:
@@ -196,7 +278,7 @@ def test_another_python_or_a_damaged_copy_is_made_again(brew: Layout) -> None:
     target.write_bytes(macho(str(brew.framework() / "Python")))  # the versioned path
     assert not scheduler.interpreter_is_current()
     scheduler.prepare_interpreter()
-    assert scheduler.interpreter_is_current() and len(brew.signed()) == 2
+    assert scheduler.interpreter_is_current() and len(brew.signed()) >= 2
     (brew.env / "pyvenv.cfg").write_text("home = /elsewhere\n", encoding="utf-8")
     assert not scheduler.interpreter_is_current()
 
@@ -234,19 +316,31 @@ def test_status_sees_an_agent_whose_program_is_gone_or_another(
         install([other, "-m", "file_librarian", "run", "--trigger", "schedule"])
         assert not scheduler.status(probe=False).program_current
         shown = runner.invoke(app, ["schedule", "--status"])
-        assert "is not this flib's" in shown.stderr and "--refresh" in shown.stderr
-    # The right program, but it is gone.
+        assert "--refresh" in shown.stderr
+    # Another install's program that can start is not trouble for anyone, only noted.
+    Path(tmp_path / "x").write_bytes(b"#!/bin/sh\n")
+    Path(tmp_path / "x").chmod(0o755)
+    install([str(tmp_path / "x"), "-I", "-m", "file_librarian", "run", "--trigger", "schedule"])
+    state = scheduler.status(probe=False)
+    assert state.program_runs and not state.program_current
+    assert "another install of flib" in runner.invoke(app, ["schedule", "--status"]).stderr
+    # The right program, but it is gone: dead whoever looks.
     install([*program, "run", "--trigger", "schedule"])
     Path(program[0]).unlink()
-    assert not scheduler.status(probe=False).program_current
+    state = scheduler.status(probe=False)
+    assert not state.program_current and not state.program_runs
+    assert "cannot start" in runner.invoke(app, ["schedule", "--status"]).stderr
 
 
 def test_a_dead_schedule_is_trouble_in_the_menu_bar() -> None:
     from file_librarian import menubar_state, status
 
-    broken = status.NextRun(True, True, "09:00", None, program_current=False)
+    other = status.NextRun(True, True, "09:00", None, program_current=False)
+    assert "cannot run" not in menubar_state.next_line(other)  # another install's: fine
+    assert any("another install" in line for line in status._schedule_lines(other))
+    broken = status.NextRun(True, True, "09:00", None, program_current=False, program_runs=False)
     assert "cannot run" in menubar_state.next_line(broken)
-    assert any("is not this flib's" in line for line in status._schedule_lines(broken))
+    assert any("cannot start" in line for line in status._schedule_lines(broken))
 
     @dataclass
     class Counts:
@@ -257,3 +351,5 @@ def test_a_dead_schedule_is_trouble_in_the_menu_bar() -> None:
 
     shown = poses.menu_state(Counts(broken), running=False, blocked=False)  # type: ignore[arg-type]
     assert shown.pose == poses.Pose.TROUBLE
+    calm = poses.menu_state(Counts(other), running=False, blocked=False)  # type: ignore[arg-type]
+    assert calm.pose != poses.Pose.TROUBLE

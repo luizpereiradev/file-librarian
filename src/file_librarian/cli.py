@@ -1772,8 +1772,10 @@ def _print_schedule_status() -> None:
     _echo(t("term.schedule.runs", program=" ".join(state.program)))
     if stale:
         _warn(stale)
-    if not state.program_current:
-        _warn(t("term.schedule.program_stale"))
+    if not state.program_runs:
+        _warn(t("term.schedule.program_dead"))
+    elif not state.program_current:
+        _warn(t("term.schedule.program_other"))
     elif not state.interpreter_current:
         _warn(t("term.schedule.interpreter_stale"))
 

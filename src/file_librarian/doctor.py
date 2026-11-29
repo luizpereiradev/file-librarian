@@ -558,6 +558,7 @@ def _schedule(section: Section, r: Redactor, config_path: Path) -> None:
         f"time: {state.time or '-'}",
         f"interpreter current: {'yes' if state.interpreter_current else 'no'}",
         f"program current: {'yes' if state.program_current else 'no (flib schedule --refresh)'}",
+        f"program can start: {'yes' if state.program_runs else 'no (flib schedule --refresh)'}",
         _notifier_line(),
         f"program: {' '.join(r.path(part) if '/' in part else part for part in state.program)}",
     ]

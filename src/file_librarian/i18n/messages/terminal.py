@@ -637,11 +637,15 @@ EN: dict[str, Entry] = {
         "flib's interpreter copy is missing or out of date (Python or flib was "
         "updated). Run `flib schedule --refresh`; macOS may ask for access again."
     ),
-    "term.schedule.program_stale": (
-        "the daily run or watch mode starts a program that is missing or is not this "
-        "flib's, so it does not run (flib was updated or reinstalled, or another install "
-        "of flib ran `flib schedule` last). Run `flib schedule --refresh` with the flib "
-        "that should run it."
+    "term.schedule.program_dead": (
+        "the daily run or watch mode cannot start: its program is missing or cannot load "
+        "Python (flib or Python was updated, reinstalled or removed). Run "
+        "`flib schedule --refresh` with the flib that should run it."
+    ),
+    "term.schedule.program_other": (
+        "the daily run or watch mode starts another install of flib, not this one (the "
+        "agents belong to whichever install ran `flib schedule` last). If this one should "
+        "run them, run `flib schedule --refresh` with it."
     ),
     "term.schedule.homebrew_interpreter": (
         "cannot make flib's own interpreter in Homebrew's var folder: {error}"
@@ -2211,11 +2215,16 @@ PT_BR: dict[str, Entry] = {
         "a cópia do interpretador do flib está faltando ou desatualizada (o Python ou o flib "
         "foi atualizado). Rode `flib schedule --refresh`; o macOS pode pedir acesso de novo."
     ),
-    "term.schedule.program_stale": (
-        "a execução diária ou o modo de observação inicia um programa que não existe ou "
-        "não é deste flib, então não roda (o flib foi atualizado ou reinstalado, ou outra "
-        "instalação do flib rodou o `flib schedule` por último). Rode `flib schedule "
-        "--refresh` com o flib que deve rodá-lo."
+    "term.schedule.program_dead": (
+        "a execução diária ou o modo de observação não consegue iniciar: o programa dela "
+        "não existe ou não consegue carregar o Python (o flib ou o Python foi atualizado, "
+        "reinstalado ou removido). Rode `flib schedule --refresh` com o flib que deve "
+        "rodá-la."
+    ),
+    "term.schedule.program_other": (
+        "a execução diária ou o modo de observação inicia outra instalação do flib, não "
+        "esta (os agentes pertencem à instalação que rodou o `flib schedule` por último). "
+        "Se esta deve rodá-los, rode `flib schedule --refresh` com ela."
     ),
     "term.schedule.homebrew_interpreter": (
         "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"

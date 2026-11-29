@@ -101,6 +101,9 @@ class Status:
     program_current: bool = True
     """False when an installed agent starts another program than ``program()``, or that
     program is missing: the agent cannot run this flib (see ``program_is_current``)."""
+    program_runs: bool = True
+    """False when an agent's interpreter is missing or cannot start (a library it loads
+    is gone): dead whichever install of flib looks (``program_runs``)."""
     mode: str | None = "daily"
     """``daily``, ``watch`` or ``both``, from the agents installed; ``None`` with none."""
     watch_paths: tuple[str, ...] = ()
@@ -138,7 +141,11 @@ def dedicated_interpreter() -> Path:
 
 
 def _source_interpreter() -> Path:
-    return Path(os.path.realpath(sys.executable))
+    """The interpreter the copy is made from: the one this environment links to.
+    ``sys.executable`` would be the copy itself when the agents run flib, and a
+    tampered copy would then always match."""
+    linked = Path(sys.prefix) / "bin" / "python"
+    return Path(os.path.realpath(linked if linked.exists() else sys.executable))
 
 
 def interpreter_is_current() -> bool:
@@ -180,6 +187,22 @@ _LEGACY_PROGRAM = 3
 """``[interpreter, "-m", "file_librarian"]``: what agents written before ``-I`` start."""
 
 
+def program_runs(agents: list[dict[str, Any]]) -> bool:
+    """Every agent's interpreter is an executable file whose libraries are all there.
+    Unlike ``program_is_current``, the same answer from any install of flib: what
+    the menu bar shows as trouble, whoever writes its state."""
+    for data in agents:
+        arguments = list(data.get("ProgramArguments", []))
+        if not arguments:
+            return False
+        interpreter = Path(str(arguments[0]))
+        if not interpreter.is_file() or not os.access(interpreter, os.X_OK):
+            return False
+        if homebrew.missing_libraries(interpreter):
+            return False
+    return True
+
+
 def program_is_current(agents: list[dict[str, Any]]) -> bool:
     """Every agent starts exactly ``program()``, and its interpreter is an executable
     file. ``False`` after an update that moved or removed it, or when another install
@@ -192,8 +215,7 @@ def program_is_current(agents: list[dict[str, Any]]) -> bool:
 
     if not all(starts(list(data.get("ProgramArguments", []))) for data in agents):
         return False
-    interpreter = Path(expected[0])
-    return interpreter.is_file() and os.access(interpreter, os.X_OK)
+    return program_runs(agents)
 
 
 def install_method() -> str | None:
@@ -450,7 +472,8 @@ def status(*, probe: bool = True) -> Status:
         at,
         list(main.get("ProgramArguments", [])),
         interpreter_is_current() if probe else True,
-        program_is_current([data for _, data in agents if data is not None]),
+        program_is_current(installed := [data for _, data in agents if data is not None]),
+        program_runs(installed),
         mode,
         paths,
         interval_minutes,

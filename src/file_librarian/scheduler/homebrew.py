@@ -36,9 +36,11 @@ does not change what macOS sees.
 from __future__ import annotations
 
 import os
+import stat
 import struct
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -176,30 +178,127 @@ def expected(brew: Homebrew) -> tuple[str, str, str]:
     return str(framework / "Python"), config, f"{_site(brew.libexec)}\n"
 
 
-def is_current(brew: Homebrew, name: str) -> bool:
-    """The dedicated interpreter is there, loads this Python's framework by its stable
-    path and nothing from the Cellar, and its environment points at this keg."""
-    library, config, pth = expected(brew)
-    target = interpreter(brew, name)
+def missing_libraries(path: Path) -> list[str]:
+    """The libraries outside macOS that the Mach-O file at ``path`` loads and that are
+    not there (``python@3.x`` uninstalled, its ``opt`` link gone): it cannot start.
+    Empty when it is not a Mach-O file this module reads."""
     try:
-        if not target.is_file() or target.is_symlink() or not os.access(target, os.X_OK):
-            return False
-        names = [found for _, _, found in dylibs(target.read_bytes())]
-        return (
-            library in names
-            and not any("/Cellar/" in found for found in names)
-            and (brew.env / "pyvenv.cfg").read_text(encoding="utf-8") == config
-            and (_site(brew.env) / PTH_NAME).read_text(encoding="utf-8") == pth
-        )
+        names = [name for _, _, name in dylibs(path.read_bytes())]
     except (OSError, HomebrewError):
-        return False
+        return []
+    return [
+        name
+        for name in names
+        if name.startswith("/")
+        and not name.startswith(("/usr/lib/", "/System/"))
+        and not Path(name).exists()
+    ]
+
+
+def _safe_dir(path: Path) -> Path:
+    """``path`` as a folder of this user's that others cannot write, made if needed;
+    never through a link. Raises ``HomebrewError``."""
+    try:
+        path.mkdir(mode=0o755, exist_ok=True)
+        info = path.lstat()
+    except OSError as exc:
+        raise HomebrewError(f"cannot use {path}: {exc.strerror or exc}") from exc
+    if not stat.S_ISDIR(info.st_mode):
+        raise HomebrewError(f"{path} is not a folder")
+    if info.st_uid != os.getuid():
+        raise HomebrewError(f"{path} belongs to another user")
+    if info.st_mode & 0o022:
+        raise HomebrewError(f"{path} can be written by other users")
+    return path
+
+
+def _folders(brew: Homebrew) -> tuple[Path, Path]:
+    """The environment's ``bin`` and ``site-packages``, checked (``_safe_dir``) and made
+    one level at a time from ``env`` (Homebrew's ``var``, its parent, is Homebrew's)."""
+    try:
+        brew.env.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HomebrewError(f"cannot use {brew.env.parent}: {exc.strerror or exc}") from exc
+    _safe_dir(brew.env)
+    bin_dir = _safe_dir(brew.env / "bin")
+    folder = brew.env
+    for part in _site(brew.env).relative_to(brew.env).parts:
+        folder = _safe_dir(folder / part)
+    return bin_dir, folder
 
 
 def _write(path: Path, data: bytes, mode: int = 0o644) -> None:
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_bytes(data)
-    tmp.chmod(mode)
-    tmp.replace(path)
+    """Write ``data`` to a new file beside ``path`` (``mkstemp``: never through a
+    planted link) and move it into place."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        Path(tmp).chmod(mode)
+        Path(tmp).replace(path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _codesign(*args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        # Fixed binary; the arguments are flib's own file and constants.
+        return subprocess.run(  # noqa: S603
+            [CODESIGN, *args], capture_output=True, text=True, timeout=60, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HomebrewError(f"cannot run {CODESIGN}: {exc}") from exc
+
+
+def _build(brew: Homebrew, name: str, bin_dir: Path) -> Path:
+    """A freshly made and signed interpreter in a new temporary file in ``bin_dir``;
+    the caller moves or deletes it. Raises ``HomebrewError``."""
+    framework = _framework()
+    source = framework / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    library, _, _ = expected(brew)
+    try:
+        data = relink(source.read_bytes(), str(framework / "Python"), library)
+    except OSError as exc:
+        raise HomebrewError(f"cannot read Homebrew's Python interpreter: {exc}") from exc
+    fd, tmp = tempfile.mkstemp(dir=bin_dir, prefix=f".{name}.")
+    candidate = Path(tmp)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        candidate.chmod(0o755)
+        result = _codesign("--force", "--sign", "-", "--identifier", IDENTIFIER, tmp)
+        if result.returncode != 0:
+            raise HomebrewError(
+                f"codesign could not sign flib's interpreter: {result.stderr.strip()}"
+            )
+    except BaseException:
+        candidate.unlink(missing_ok=True)
+        raise
+    return candidate
+
+
+def is_current(brew: Homebrew, name: str) -> bool:
+    """The dedicated interpreter is byte for byte what ``prepare`` would make now (it is
+    deterministic: same Python, same bytes and signature), and its environment points
+    at this keg. A changed byte, another Python or a damaged signature is not current."""
+    _, config, pth = expected(brew)
+    target = interpreter(brew, name)
+    try:
+        if target.is_symlink() or not target.is_file() or not os.access(target, os.X_OK):
+            return False
+        if (brew.env / "pyvenv.cfg").read_text(encoding="utf-8") != config:
+            return False
+        if (_site(brew.env) / PTH_NAME).read_text(encoding="utf-8") != pth:
+            return False
+        bin_dir, _ = _folders(brew)
+        candidate = _build(brew, name, bin_dir)
+        try:
+            return candidate.read_bytes() == target.read_bytes()
+        finally:
+            candidate.unlink(missing_ok=True)
+    except (OSError, HomebrewError):
+        return False
 
 
 def prepare(brew: Homebrew, name: str) -> Path:
@@ -208,34 +307,18 @@ def prepare(brew: Homebrew, name: str) -> Path:
     target = interpreter(brew, name)
     if is_current(brew, name):
         return target
-    framework = _framework()
-    source = framework / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
-    library, config, pth = expected(brew)
+    _, config, pth = expected(brew)
+    bin_dir, site = _folders(brew)
+    candidate = _build(brew, name, bin_dir)
     try:
-        data = relink(source.read_bytes(), str(framework / "Python"), library)
-    except OSError as exc:
-        raise HomebrewError(f"cannot read Homebrew's Python interpreter: {exc}") from exc
-    target.parent.mkdir(parents=True, exist_ok=True)
-    site = _site(brew.env)
-    site.mkdir(parents=True, exist_ok=True)
-    signed = target.with_name(f".{name}.signing")
-    _write(signed, data, 0o755)
-    try:
-        # Fixed binary; the argument is flib's own file.
-        result = subprocess.run(  # noqa: S603
-            [CODESIGN, "--force", "--sign", "-", "--identifier", IDENTIFIER, str(signed)],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        signed.unlink(missing_ok=True)
-        raise HomebrewError(f"cannot run {CODESIGN}: {exc}") from exc
-    if result.returncode != 0:
-        signed.unlink(missing_ok=True)
-        raise HomebrewError(f"codesign could not sign flib's interpreter: {result.stderr.strip()}")
-    _write(brew.env / "pyvenv.cfg", config.encode())
-    _write(site / PTH_NAME, pth.encode())
-    signed.replace(target)
+        verified = _codesign("--verify", "--strict", str(candidate))
+        shown = _codesign("--display", "--verbose=1", str(candidate))
+        if verified.returncode != 0 or f"Identifier={IDENTIFIER}" not in shown.stderr:
+            raise HomebrewError("the signed interpreter does not verify as flib's")
+        _write(brew.env / "pyvenv.cfg", config.encode())
+        _write(site / PTH_NAME, pth.encode())
+        candidate.replace(target)
+    except BaseException:
+        candidate.unlink(missing_ok=True)
+        raise
     return target

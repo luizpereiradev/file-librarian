@@ -180,7 +180,7 @@
     if (!s.installed) {
       $("next-run").textContent = tr("js.not_scheduled");
       fix = true;
-    } else if (s.program_current === false) {
+    } else if (s.program_runs === false) {
       $("next-run").textContent = tr("js.cannot_run");
       fix = true;
     } else if (s.mode === "watch") {

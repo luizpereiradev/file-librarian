@@ -28,6 +28,15 @@ with open(os.environ["FAKE_UV_LOG"], "a") as log:
 if args[:2] == ["tool", "dir"]:
     root = pathlib.Path(os.environ["FAKE_UV_ROOT"])
     print(root / ("bin" if "--bin" in args else "tools"))
+elif args[:2] == ["tool", "install"]:
+    env = pathlib.Path(os.environ["FAKE_UV_ROOT"]) / "tools" / "file-librarian"
+    import shutil
+    shutil.rmtree(env, ignore_errors=True)
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("new")
+elif args[:2] == ["pip", "install"] and "/tools/" in " ".join(args):
+    if os.environ.get("FAKE_UV_FAIL"):
+        sys.exit("simulated failure")
 elif args[0] == "export":
     out = pathlib.Path(args[args.index("-o") + 1])
     out.write_text(
@@ -37,7 +46,9 @@ elif args[0] == "export":
 """
 
 
-def run_install(tmp_path: Path, *flags: str, path: str = "") -> tuple[list[list[str]], str]:
+def run_install(
+    tmp_path: Path, *flags: str, path: str = "", fail: bool = False
+) -> tuple[list[list[str]], str]:
     fake = tmp_path / "fakebin"
     fake.mkdir()
     uv = fake / "uv"
@@ -49,6 +60,7 @@ def run_install(tmp_path: Path, *flags: str, path: str = "") -> tuple[list[list[
         "HOME": str(tmp_path / "home"),
         "FAKE_UV_LOG": str(log),
         "FAKE_UV_ROOT": str(tmp_path / "uv"),
+        **({"FAKE_UV_FAIL": "1"} if fail else {}),
     }
     result = subprocess.run(  # noqa: S603
         ["/bin/sh", str(REPO_ROOT / "scripts" / "install.sh"), *flags],
@@ -59,9 +71,9 @@ def run_install(tmp_path: Path, *flags: str, path: str = "") -> tuple[list[list[
         timeout=60,
         check=False,
     )
-    assert result.returncode == 0, result.stderr
+    assert (result.returncode != 0) is fail, result.stderr
     calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    return calls, result.stdout
+    return calls, result.stdout + result.stderr
 
 
 def value(args: list[str], flag: str) -> str:
@@ -139,3 +151,42 @@ def test_it_ends_with_what_to_do_now(tmp_path: Path) -> None:
     _, shown = run_install(on_path, "--without-mcp", path=f"{on_path / 'uv' / 'bin'}:")
     assert "update-shell" not in shown
     assert shown.strip().splitlines()[-1].startswith("Next: flib init")
+
+
+def test_an_interrupted_update_puts_the_installed_flib_back(tmp_path: Path) -> None:
+    env = tmp_path / "uv" / "tools" / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "Nothing changed: the flib that was installed is back." in shown
+    assert "run ./scripts/install.sh again" in shown
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert [p.name for p in env.parent.iterdir()] == ["file-librarian"]  # no copy left
+
+    again = tmp_path / "first"
+    again.mkdir()
+    _, shown = run_install(again, "--without-mcp", fail=True)  # nothing to put back
+    assert "The install did not finish: run ./scripts/install.sh again." in shown
+
+
+def test_flib_says_when_its_installation_is_incomplete(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import builtins
+
+    from file_librarian import _entry
+
+    real = builtins.__import__
+
+    def without_typer(name: str, *args: object, **kwargs: object) -> object:
+        if name == "file_librarian.cli":
+            raise ModuleNotFoundError("No module named 'typer'", name="typer")
+        return real(name, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(builtins, "__import__", without_typer)
+    with pytest.raises(SystemExit) as exit_:
+        _entry.main()
+    assert exit_.value.code == 1
+    err = capsys.readouterr().err
+    assert "installation is incomplete" in err and "'typer'" in err
+    assert "./scripts/install.sh" in err

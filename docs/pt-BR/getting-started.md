@@ -88,7 +88,11 @@ do Homebrew, com:
 A execução diária, o modo de observação e o item da barra de menus rodam o
 `flib-python`, que uma instalação pelo Homebrew guarda em
 `$(brew --prefix)/var/flib`, fora das pastas versionadas que o `brew upgrade`
-troca (veja [abaixo](#run-it-every-day)).
+troca (veja [abaixo](#run-it-every-day)). Essa pasta precisa ser sua: quando
+outra conta de administrador é dona da instalação do Homebrew, você não pode
+gravar em `var`, e a execução diária, o modo de observação e o item da barra
+de menus não podem ser configurados a partir da instalação pelo Homebrew
+(use a instalação a partir do código-fonte).
 
 Para atualizar:
 
@@ -115,8 +119,11 @@ ambiente descartável, então uma divergência para tudo antes de mexer no flib
 instalado), e o flib e o PyYAML montados com as ferramentas de build com
 hash do `build-constraints.txt`. Se ele terminar dizendo que o `flib` não
 está no seu `PATH`, rode o comando que ele mostra e abra um terminal novo.
-Para atualizar, rode `git pull` e `./scripts/install.sh` de novo (não
-`uv tool upgrade`): ele roda o `flib schedule --refresh` para você.
+Para atualizar, rode `git pull` e `./scripts/install.sh` de novo: ele roda o
+`flib schedule --refresh` para você. Não use `uv tool upgrade`: ele
+reinstalaria o flib sem as dependências (o flib então avisa que a instalação
+está incompleta; rodar o script de novo resolve). Se o script for
+interrompido enquanto troca o flib instalado, ele põe o anterior de volta.
 
 Use uma das duas instalações, não as duas: a que vier primeiro no seu `PATH`
 é o `flib` que você roda, e a execução diária, o modo de observação e o item
@@ -284,7 +291,8 @@ de menus fica dentro do ambiente do flib, e o LaunchAgent dele fica em
 uma vez a cada login (nunca tenta de novo), mas é sujeira. Depois remova o
 próprio flib: `brew uninstall flib` e `rm -rf "$(brew --prefix)/var/flib"`
 (o interpretador do flib, que o Homebrew deixa) ou, se instalou a partir do
-código-fonte, `uv tool uninstall file-librarian`. Os seus arquivos organizados ficam onde
+código-fonte, `uv tool uninstall file-librarian`. Se você deu Acesso Total
+ao Disco ao `flib-python`, tire-o dessa lista nos Ajustes do Sistema também. Os seus arquivos organizados ficam onde
 estão; o índice e os logs ficam em
 `~/Library/Application Support/file-librarian`, a configuração em
 `~/.config/file-librarian`, e as miniaturas da página Revisão em

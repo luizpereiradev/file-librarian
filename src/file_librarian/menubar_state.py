@@ -126,7 +126,7 @@ def next_line(schedule: status_mod.NextRun) -> str:
         return t("menu.not_scheduled").text()
     if not schedule.loaded:
         return t("menu.not_active").text()
-    if not schedule.program_current:
+    if not schedule.program_runs:
         return t("menu.cannot_run").text()
     watching = schedule.mode in ("watch", "both")
     if schedule.at is None:
