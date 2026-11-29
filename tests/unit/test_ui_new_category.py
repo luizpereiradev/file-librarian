@@ -182,8 +182,8 @@ def test_the_confirmation_says_exactly_what_will_happen(
     assert "~/.config/file-librarian/config.yaml (the old version is kept as a backup)" in text
     assert "~/Downloads/Organized/Recipes, created when the first file goes there" in text
     assert "All in the category's folder" in text
-    assert "renamed with the naming pattern" in text
-    assert "none yet; a hint helps the AI choose it" in text
+    assert "Files filed here later get the naming pattern." in text
+    assert "None yet. A hint helps flib choose this category." in text
     assert "change or remove it in Settings" in text
     assert "Category name" in text and "Details" in text  # the name in view; the rest folded
     assert "pie-recipe.txt" in text
@@ -276,7 +276,7 @@ def test_a_group_is_added_and_moved_as_one_run(
     assert text.count('class="button small accept"') == 3  # each file's: secondary
     shown = text_of(page(c, f"{suggested.ROUTE}?g={key.group(1)}"))
     assert "Add Cooking as a category and move 3 files there?" in shown
-    assert "Undo puts them back in review; the category stays" in shown
+    assert "Undo puts them back in review. The category stays" in shown
     form = confirm_form(c, f"{suggested.ROUTE}?g={key.group(1)}")
     assert set(form) == {"csrf", "g", "ids", "pin", "config"}
     done = follow(c, post(c, form))
@@ -315,9 +315,9 @@ HOSTILE = {
     "_Review": CHARS,
     "_Duplicates": CHARS,
     "_Revisar": CHARS,  # the other language's folders, with or without the underscore
-    "Revisar": "the name of the review folder",
+    "Revisar": "the name of the Review folder",
     "Duplicados": "the name of the duplicates folder",
-    "Review": "the name of the review folder",
+    "Review": "the name of the Review folder",
     "Fínance": "looks too much like your category Finance",
     "Fin ance": "looks too much like your category Finance",
     "Fin-ance": "looks too much like your category Finance",
@@ -511,7 +511,7 @@ def test_a_file_handled_since_the_page_is_refused(
     filed = row(cfg, "pie-recipe.txt")
     old = path.read_bytes()
     said = follow(client, post(client, form))
-    assert "no longer as the page showed it" in said
+    assert "changed since the page was shown" in said
     assert path.read_bytes() == old and not backups(path)
     assert row(cfg, "pie-recipe.txt") == filed
 
@@ -576,7 +576,7 @@ def test_a_write_that_fails_changes_nothing(
 
     monkeypatch.setattr(config_edit, "write", full)
     said = follow(client, post(client, form))
-    assert "could not be written; nothing changed" in said
+    assert "could not be written. Nothing changed." in said
     assert path.read_bytes() == old and not backups(path)
     assert row(cfg, "pie-recipe.txt").status is FileStatus.REVIEW
 
@@ -626,9 +626,12 @@ def test_forged_forms_are_refused_and_write_nothing(
         assert client.post_form(suggested.ROUTE, bad).status == 400
     # A filed file, a file that does not exist, a stale pin: refused as stale.
     for wrong, why in (
-        (form | {"file": str(bill.id), "pin": actions.file_pin(bill)}, "no longer as the page"),
+        (
+            form | {"file": str(bill.id), "pin": actions.file_pin(bill)},
+            "changed since the page was shown",
+        ),
         (form | {"file": "999999"}, "not in the index any more"),
-        (form | {"pin": "0" * 20}, "no longer as the page"),
+        (form | {"pin": "0" * 20}, "changed since the page was shown"),
         (form | {"config": "0" * 20}, "configuration file changed since"),
     ):
         assert why in follow(client, post(client, wrong))
@@ -906,10 +909,10 @@ def test_the_exact_name_and_the_folder_on_disk_are_shown(
     (cfg.output_root / "recipes").mkdir()  # the same folder on a volume that ignores case
     recipe = row(cfg, "pie-recipe.txt")
     shown = page(client, f"{suggested.ROUTE}?file={recipe.id}")
-    assert '<code class="name">Recipes</code>' in shown
+    assert '<span class="chip-name">Recipes</span>' in shown
     said = text_of(shown)
     assert "~/Downloads/Organized/recipes, already there and empty" in said
-    assert "files filed here later are renamed with the naming pattern; this move keeps" in said
+    assert "Files filed here later get the naming pattern. This move keeps" in said
 
 
 def test_a_repeat_is_never_answered_across_routes(

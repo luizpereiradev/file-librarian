@@ -15,9 +15,9 @@ EN: dict[str, Entry] = {
     # what the actions say (ui.actions)
     "review.undo_this": "Undo this…",
     "review.stale": (
-        "This file is no longer as the page showed it: it was moved, renamed or undone since, "
-        "in another tab, from Terminal or by a run. Nothing was done; the page now shows how "
-        "it is."
+        "This file changed since the page was shown. It was moved, renamed or undone in "
+        "another tab, from Terminal or by a run. Nothing was done. The page now shows "
+        "it as it is."
     ),
     "review.stale_undo": (
         "This is no longer as the Undo page showed it: something was moved or undone since, "
@@ -25,8 +25,7 @@ EN: dict[str, Entry] = {
         "Review or Activity to see how it is now."
     ),
     "review.stale_group": (
-        "This group changed since the list was shown: a file was handled or added. Nothing "
-        "was moved; check the list again."
+        "This group changed since the list was shown. Nothing was moved. Check the list again."
     ),
     "review.not_written": (
         "The index could not be written. Anything already moved is recorded by the next flib "
@@ -40,14 +39,14 @@ EN: dict[str, Entry] = {
         "need it."
     ),
     "review.gone": "That file is not in the index any more.",
-    "review.unreadable": "Cannot read the index; nothing was done.",
-    "review.fix_failed": "It could not be moved; nothing was changed.",
+    "review.unreadable": ("flib cannot read its index now. Nothing was done."),
+    "review.fix_failed": "It could not be moved. Nothing was changed.",
     "review.bad_name": "The new name is not a plain file name (no '/', ':' or leading '.').",
     "review.warning": "{text}.",
     "review.numbered": "is its new name: {source} was taken in {folder}/.",
     "review.now_in": "is now in {folder}.",
     "review.undo_back_in": "Undo: put it back in {folder}…",
-    "review.renamed": "is its new name; it stays in review.",
+    "review.renamed": "is its new name. It stays in review.",
     "review.undo_rename": "Undo the rename…",
     "review.undo_these": Plural(
         one="Undo: put it back in review…", other="Undo: put these {count} files back…"
@@ -105,20 +104,17 @@ EN: dict[str, Entry] = {
     "review.reason.moved_by_hand": "Moved there by hand",
     "review.reason.none": "Filed before flib kept a reason",
     "review.group_suggested": "{reason}: suggested {suggested}",
-    "review.explain.low_confidence": "The AI was not sure enough.",
+    "review.explain.low_confidence": "flib was not sure where it goes.",
     "review.explain.low_confidence_suggested": (
-        "The AI was not sure enough; it suggested {suggested}."
+        "flib was not sure. Its best guess is {suggested}."
     ),
-    "review.explain.unknown_category": "The AI chose a category that is not set up: {suggested}.",
+    "review.explain.unknown_category": (
+        "flib suggested {suggested}, which is not one of your categories."
+    ),
     "review.explain.category_removed": "Its category was removed from the configuration.",
-    "review.explain.moved_by_hand": "It was moved to the review folder outside flib.",
+    "review.explain.moved_by_hand": "It was moved to the Review folder outside flib.",
     "review.explain.unknown": "Unknown (filed before flib recorded review reasons).",
-    "review.lead": (
-        "Files flib was not sure about wait here in {folder}: accept, choose another "
-        "place, or put back."
-    ),
     "review.nothing": "Nothing waits for review.",
-    "review.count": Plural(one="{count} file in review", other="{count} files in review"),
     "review.group_chip": "{title} ({count})",
     "review.groups_label": "Groups",
     "review.more": Plural(
@@ -152,19 +148,21 @@ EN: dict[str, Entry] = {
     "review.group_gone": "That group is not in review any more.",
     "review.accept_lead": Plural(
         one=(
-            "This file goes to {target}; one Undo puts it back in review. A taken name gets "
-            "the next free number; nothing is overwritten."
+            "This file goes to {target}. One Undo puts it back in review. A taken name gets "
+            "the next free number, and nothing is overwritten."
         ),
         other=(
-            "These {count} files go to {target}; one Undo puts them all back in review. A "
-            "taken name gets the next free number; nothing is overwritten."
+            "These {count} files go to {target}. One Undo puts them all back in review. A "
+            "taken name gets the next free number, and nothing is overwritten."
         ),
     ),
     "review.accept_missing": Plural(
         one="{count} file of this group is missing on disk and left out.",
         other="{count} files of this group are missing on disk and left out.",
     ),
-    "review.accept_capped": ("Only {count} at a time; the rest stay in review for the next round."),
+    "review.accept_capped": (
+        "Only {count} move at a time. The rest stay in review for the next round."
+    ),
     "review.accept_button": Plural(
         one="Move {count} file to {target}", other="Move {count} files to {target}"
     ),
@@ -266,8 +264,8 @@ EN: dict[str, Entry] = {
     "review.move_button": "Move to this category",
     "review.button_for": " ({name})",
     "review.move_help": (
-        "“Keep in review” only renames the file. Choose a category to move it there; "
-        "the new name is optional."
+        "“Keep in review” only renames the file. Choose a category to move it. The new "
+        "name is optional."
     ),
     "undo.to_activity": "See Activity",
     "undo.done": "{back}; {skipped}.",
@@ -283,7 +281,7 @@ EN: dict[str, Entry] = {
         one="Undo moving {count} file to {folder}?", other="Undo moving {count} files to {folder}?"
     ),
     "review.choose": "Choose a category…",
-    "review.move_help_choose": "Choose a category to move it there; the new name is optional.",
+    "review.move_help_choose": ("Choose a category to move it there. The new name is optional."),
     "undo.by.schedule": "The daily run did this on {when}.",
     "undo.by.manual": "You did this on {when}.",
     "undo.by.mcp": "An assistant did this on {when}.",
@@ -313,7 +311,7 @@ EN: dict[str, Entry] = {
     # Add the suggested category (#155, ui.suggested)
     "review.reason.set_up_since": "Category set up since",
     "review.explain.set_up_since": (
-        "The AI chose a category that was not set up then; it is now: {suggested}."
+        "flib suggested {suggested}. It was not a category then. It is now."
     ),
     "review.new.link": "Add {name} and move…",
     "review.new.link_named": "Add {name} as a category and move {file} there",
@@ -333,9 +331,9 @@ EN: dict[str, Entry] = {
         "It has line breaks, or spaces at its ends, which a category name cannot have."
     ),
     "review.new.why.like_category": (
-        "It looks too much like your category {category}, which may be what the AI meant."
+        "It looks too much like your category {category}, which may be what flib meant."
     ),
-    "review.new.why.review_folder": "It is the name of the review folder.",
+    "review.new.why.review_folder": "It is the name of the Review folder.",
     "review.new.why.duplicates_folder": "It is the name of the duplicates folder.",
     "review.new.why.not_a_folder": (
         "Something that is not a plain folder already has that name in the library."
@@ -354,13 +352,13 @@ EN: dict[str, Entry] = {
     "review.new.lead": Plural(
         one=(
             "{name} becomes one of your categories, a folder in your library, and the file "
-            "moves there. Undo puts the file back in review; the category stays, and works "
-            "like any other: change or remove it in Settings."
+            "moves there. Undo puts the file back in review. The category stays: change or "
+            "remove it in Settings."
         ),
         other=(
             "{name} becomes one of your categories, a folder in your library, and these "
-            "{count} files move there. Undo puts them back in review; the category stays, "
-            "and works like any other: change or remove it in Settings."
+            "{count} files move there. Undo puts them back in review. The category stays: "
+            "change or remove it in Settings."
         ),
     ),
     "review.new.fact.file": "Configuration file",
@@ -375,8 +373,7 @@ EN: dict[str, Entry] = {
     "review.new.fact.layout": "Sub-folders",
     "review.new.fact.names": "Names",
     "review.new.fact.names_value": (
-        "files filed here later are renamed with the naming pattern; this move keeps each "
-        "file's name"
+        "Files filed here later get the naming pattern. This move keeps each name."
     ),
     "review.new.fact.name": "Category name",
     "review.new.why.characters": (
@@ -384,9 +381,9 @@ EN: dict[str, Entry] = {
         "to z (with accents or not), digits, single spaces and - & ' + ( ) , and starts with "
         "a letter or digit."
     ),
-    "review.new.fact.hint": "Hint for the AI",
-    "review.new.fact.hint_value": "none yet; a hint helps the AI choose it",
-    "review.new.later": "A taken name gets the next free number; nothing is overwritten.",
+    "review.new.fact.hint": "Hint for flib",
+    "review.new.fact.hint_value": ("None yet. A hint helps flib choose this category."),
+    "review.new.later": ("A taken name gets the next free number. Nothing is overwritten."),
     "review.new.button": Plural(
         one="Add {name} and move {count} file", other="Add {name} and move {count} files"
     ),
@@ -395,12 +392,12 @@ EN: dict[str, Entry] = {
     ),
     "review.new.now_set_up": "{name} is a category now: accept it on the Review page.",
     "review.new.no_longer": (
-        "This no longer waits for a category that is not set up: it was handled, or the "
-        "category was added, since. Nothing was done; the Review page shows how it is now."
+        "This file no longer waits for that category. It was handled, or the category "
+        "was added. Nothing was done."
     ),
     "review.new.stale_settings": (
-        "The configuration file changed since this page was shown: edited by hand, in another "
-        "tab or by flib. Nothing was done; check the Review page again."
+        "The configuration file changed since this page was shown. Nothing was done. "
+        "Check the Review page again."
     ),
     "review.new.refused": "Nothing was done. {why}",
     "review.new.stays": (
@@ -414,14 +411,28 @@ EN: dict[str, Entry] = {
     "review.show_files": Plural(one="Show the file", other="Show the {count} files"),
     "review.new.details": "Details: the file, the folder, names",
     "review.more_menu": "More",
+    "review.lead_count": Plural(
+        one=(
+            "flib wasn't sure where this file goes. Accept its suggestion, choose another "
+            "category, or put it back."
+        ),
+        other=(
+            "flib wasn't sure where these {count} files go. Accept its suggestion, choose "
+            "another category, or put them back."
+        ),
+    ),
+    "review.tag.unsure": "unsure · {percent}%",
+    "review.tag.confident": "confident · {percent}%",
+    "review.tag.unsure_all": "unsure",
+    "review.tag.confident_all": "confident",
 }
 
 PT_BR: dict[str, Entry] = {
     "review.undo_this": "Desfazer isto…",
     "review.stale": (
-        "Este arquivo não está mais como a página mostrava: ele foi movido, renomeado ou "
-        "desfeito depois disso, em outra aba, pelo Terminal ou por uma execução. Nada foi "
-        "feito; a página agora mostra como ele está."
+        "Este arquivo mudou desde que a página foi aberta. Ele foi movido, renomeado ou "
+        "desfeito em outra aba, pelo Terminal ou por uma execução. Nada foi feito. A "
+        "página agora mostra como ele está."
     ),
     "review.stale_undo": (
         "Isto não está mais como a página Desfazer mostrava: algo foi movido ou desfeito "
@@ -429,8 +440,7 @@ PT_BR: dict[str, Entry] = {
         "Desfazer de novo pela Revisão ou pela Atividade para ver como está agora."
     ),
     "review.stale_group": (
-        "Este grupo mudou desde que a lista foi mostrada: um arquivo foi resolvido ou entrou "
-        "no grupo. Nada foi movido; confira a lista de novo."
+        "Este grupo mudou desde que a lista foi aberta. Nada foi movido. Confira a lista de novo."
     ),
     "review.not_written": (
         "Não foi possível gravar no índice. O que já foi movido fica registrado no próximo "
@@ -444,8 +454,8 @@ PT_BR: dict[str, Entry] = {
         "Terminal faz isso."
     ),
     "review.gone": "Esse arquivo não está mais no índice.",
-    "review.unreadable": "Não foi possível ler o índice; nada foi feito.",
-    "review.fix_failed": "Não foi possível mover o arquivo; nada foi alterado.",
+    "review.unreadable": ("O flib não consegue ler o índice agora. Nada foi feito."),
+    "review.fix_failed": "Não foi possível movê-lo. Nada mudou.",
     "review.bad_name": (
         "O novo nome não é um nome de arquivo simples (sem '/', ':' nem '.' no começo)."
     ),
@@ -453,7 +463,7 @@ PT_BR: dict[str, Entry] = {
     "review.numbered": "é o novo nome: {source} já existia em {folder}/.",
     "review.now_in": "agora está em {folder}.",
     "review.undo_back_in": "Desfazer: devolver para {folder}…",
-    "review.renamed": "é o novo nome; o arquivo continua em revisão.",
+    "review.renamed": "é o novo nome. Ele continua na revisão.",
     "review.undo_rename": "Desfazer a renomeação…",
     "review.undo_these": Plural(
         zero="Desfazer…",
@@ -524,26 +534,17 @@ PT_BR: dict[str, Entry] = {
     "review.reason.moved_by_hand": "Movido para lá à mão",
     "review.reason.none": "Arquivado antes de o flib guardar um motivo",
     "review.group_suggested": "{reason}: sugestão {suggested}",
-    "review.explain.low_confidence": "A IA não teve certeza suficiente.",
+    "review.explain.low_confidence": "O flib não teve certeza de onde ele vai.",
     "review.explain.low_confidence_suggested": (
-        "A IA não teve certeza suficiente; ela sugeriu {suggested}."
+        "O flib não teve certeza. O melhor palpite é {suggested}."
     ),
     "review.explain.unknown_category": (
-        "A IA escolheu uma categoria que não está configurada: {suggested}."
+        "O flib sugeriu {suggested}, que não é uma das suas categorias."
     ),
     "review.explain.category_removed": "A categoria dele foi removida da configuração.",
     "review.explain.moved_by_hand": "Ele foi movido para a pasta de revisão fora do flib.",
     "review.explain.unknown": "Desconhecido (arquivado antes de o flib guardar motivos).",
-    "review.lead": (
-        "Os arquivos sobre os quais o flib ficou em dúvida esperam aqui, em {folder}: "
-        "aceite, escolha outro lugar ou devolva."
-    ),
     "review.nothing": "Nada esperando revisão.",
-    "review.count": Plural(
-        zero="Nenhum arquivo em revisão",
-        one="{count} arquivo em revisão",
-        other="{count} arquivos em revisão",
-    ),
     "review.group_chip": "{title} ({count})",
     "review.groups_label": "Grupos",
     "review.more": Plural(
@@ -586,13 +587,12 @@ PT_BR: dict[str, Entry] = {
     "review.accept_lead": Plural(
         zero="Nenhum arquivo vai para {target}.",
         one=(
-            "Este arquivo vai para {target}; um Desfazer o devolve para a revisão. Se o "
-            "nome já existir, ele ganha o próximo número livre; nada é sobrescrito."
+            "Este arquivo vai para {target}. Um Desfazer o devolve para a revisão. Um nome "
+            "já usado ganha o próximo número livre, e nada é sobrescrito."
         ),
         other=(
-            "Estes {count} arquivos vão para {target}; um Desfazer devolve todos para a "
-            "revisão. Se um nome já existir, ele ganha o próximo número livre; nada é "
-            "sobrescrito."
+            "Estes {count} arquivos vão para {target}. Um Desfazer devolve todos para a "
+            "revisão. Um nome já usado ganha o próximo número livre, e nada é sobrescrito."
         ),
     ),
     "review.accept_missing": Plural(
@@ -601,7 +601,7 @@ PT_BR: dict[str, Entry] = {
         other="{count} arquivos deste grupo sumiram do disco e ficaram de fora.",
     ),
     "review.accept_capped": (
-        "No máximo {count} por vez; o resto continua em revisão para a próxima rodada."
+        "Só {count} por vez. Os outros ficam na revisão para a próxima rodada."
     ),
     "review.accept_button": Plural(
         zero="Nada para mover para {target}",
@@ -731,8 +731,8 @@ PT_BR: dict[str, Entry] = {
     "review.move_button": "Mover para esta categoria",
     "review.button_for": " ({name})",
     "review.move_help": (
-        "“Manter em revisão” só renomeia o arquivo. Escolha uma categoria para movê-lo "
-        "para lá; o novo nome é opcional."
+        "“Manter em revisão” só renomeia o arquivo. Escolha uma categoria para movê-lo. "
+        "O novo nome é opcional."
     ),
     "undo.to_activity": "Ver a Atividade",
     "undo.done": "{back}; {skipped}.",
@@ -753,7 +753,7 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.choose": "Escolha uma categoria…",
     "review.move_help_choose": (
-        "Escolha uma categoria para movê-lo para lá; o novo nome é opcional."
+        "Escolha uma categoria para movê-lo para lá. O novo nome é opcional."
     ),
     "undo.by.schedule": "A execução diária fez isto em {when}.",
     "undo.by.manual": "Você fez isto em {when}.",
@@ -797,7 +797,7 @@ PT_BR: dict[str, Entry] = {
     "due.marked_paid": "foi marcado como pago: sai da lista de Vencimentos.",
     "review.reason.set_up_since": "Categoria configurada depois",
     "review.explain.set_up_since": (
-        "A IA escolheu uma categoria que não estava configurada na hora; agora está: {suggested}."
+        "O flib sugeriu {suggested}. Na hora não era uma categoria. Agora é."
     ),
     "review.new.link": "Adicionar {name} e mover…",
     "review.new.link_named": "Adicionar {name} como categoria e mover {file} para lá",
@@ -819,8 +819,7 @@ PT_BR: dict[str, Entry] = {
         "Ela tem quebras de linha, ou espaços nas pontas, que um nome de categoria não pode ter."
     ),
     "review.new.why.like_category": (
-        "Ela se parece demais com a sua categoria {category}, que talvez seja o que a IA quis "
-        "dizer."
+        "Parece demais com a sua categoria {category}, que pode ser o que o flib quis dizer."
     ),
     "review.new.why.review_folder": "É o nome da pasta de revisão.",
     "review.new.why.duplicates_folder": "É o nome da pasta de duplicados.",
@@ -843,16 +842,16 @@ PT_BR: dict[str, Entry] = {
         other="Adicionar {name} como categoria e mover {count} arquivos para lá?",
     ),
     "review.new.lead": Plural(
-        zero="{name} vira uma das suas categorias, uma pasta na sua biblioteca.",
+        zero=("{name} vira uma das suas categorias, uma pasta na sua biblioteca."),
         one=(
             "{name} vira uma das suas categorias, uma pasta na sua biblioteca, e o arquivo "
-            "vai para lá. Desfazer devolve o arquivo para a revisão; a categoria fica, e "
-            "funciona como qualquer outra: altere ou remova em Configurações."
+            "vai para lá. Desfazer devolve o arquivo para a revisão. A categoria fica: "
+            "altere ou remova em Configurações."
         ),
         other=(
             "{name} vira uma das suas categorias, uma pasta na sua biblioteca, e estes "
-            "{count} arquivos vão para lá. Desfazer os devolve para a revisão; a categoria "
-            "fica, e funciona como qualquer outra: altere ou remova em Configurações."
+            "{count} arquivos vão para lá. Desfazer os devolve para a revisão. A categoria "
+            "fica: altere ou remova em Configurações."
         ),
     ),
     "review.new.fact.file": "Arquivo de configuração",
@@ -868,8 +867,8 @@ PT_BR: dict[str, Entry] = {
     "review.new.fact.layout": "Subpastas",
     "review.new.fact.names": "Nomes",
     "review.new.fact.names_value": (
-        "os arquivos guardados aqui depois são renomeados com o padrão de nomes; esta "
-        "movimentação mantém o nome de cada arquivo"
+        "Arquivos guardados aqui depois seguem o padrão de nomes. Esta movimentação "
+        "mantém cada nome."
     ),
     "review.new.fact.name": "Nome da categoria",
     "review.new.why.characters": (
@@ -877,9 +876,11 @@ PT_BR: dict[str, Entry] = {
         "a a z (com ou sem acento), algarismos, espaços simples e - & ' + ( ) , e começa com "
         "uma letra ou um algarismo."
     ),
-    "review.new.fact.hint": "Dica para a IA",
-    "review.new.fact.hint_value": "nenhuma por enquanto; uma dica ajuda a IA a escolhê-la",
-    "review.new.later": "Um nome já usado ganha o próximo número livre; nada é sobrescrito.",
+    "review.new.fact.hint": "Dica para o flib",
+    "review.new.fact.hint_value": (
+        "Nenhuma ainda. Uma dica ajuda o flib a escolher esta categoria."
+    ),
+    "review.new.later": ("Um nome já usado ganha o próximo número livre. Nada é sobrescrito."),
     "review.new.button": Plural(
         zero="Adicionar {name}",
         one="Adicionar {name} e mover {count} arquivo",
@@ -890,12 +891,12 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.new.now_set_up": "{name} já é uma categoria: aceite-a na página Revisão.",
     "review.new.no_longer": (
-        "Isto não espera mais por uma categoria não configurada: foi resolvido, ou a categoria "
-        "foi adicionada, depois disso. Nada foi feito; a página Revisão mostra como está agora."
+        "Este arquivo não espera mais por essa categoria. Ele foi resolvido, ou a "
+        "categoria foi adicionada. Nada foi feito."
     ),
     "review.new.stale_settings": (
-        "O arquivo de configuração mudou desde que esta página foi aberta: foi editado à mão, "
-        "em outra aba ou pelo flib. Nada foi feito; confira a página Revisão de novo."
+        "O arquivo de configuração mudou desde que esta página foi aberta. Nada foi "
+        "feito. Confira a página de Revisão de novo."
     ),
     "review.new.refused": "Nada foi feito. {why}",
     "review.new.stays": (
@@ -911,4 +912,19 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.new.details": "Detalhes: o arquivo, a pasta, os nomes",
     "review.more_menu": "Mais",
+    "review.lead_count": Plural(
+        zero="Nada espera por você na revisão.",
+        one=(
+            "O flib não teve certeza de onde guardar este arquivo. Aceite a sugestão, "
+            "escolha outra categoria ou devolva-o."
+        ),
+        other=(
+            "O flib não teve certeza de onde guardar estes {count} arquivos. Aceite a "
+            "sugestão, escolha outra categoria ou devolva-os."
+        ),
+    ),
+    "review.tag.unsure": "incerto · {percent}%",
+    "review.tag.confident": "confiante · {percent}%",
+    "review.tag.unsure_all": "incerto",
+    "review.tag.confident_all": "confiante",
 }

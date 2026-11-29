@@ -235,6 +235,56 @@ LAYOUT = """<!doctype html>
 """
 
 
+_MAIN_OPEN = '<main id="main" tabindex="-1">\n'
+_MAIN_CLOSE = "\n</main>"
+
+
+def _main_of(page: bytes) -> str:
+    """The ``<main>`` content of a page ``layout`` built (the server's own HTML)."""
+    text = page.decode("utf-8")
+    start = text.index(_MAIN_OPEN) + len(_MAIN_OPEN)
+    return text[start : text.rindex(_MAIN_CLOSE)]
+
+
+def over(confirmation: bytes, behind: bytes | None) -> bytes:
+    """A confirmation page drawn over the page it came from: that page's content, dimmed
+    and inert underneath, and the confirmation's card over it as a modal dialog.
+
+    What is underneath is a picture of the page, not a page to act on: it is wrapped in
+    an element with ``inert`` (no focus, no click, no text selection, out of the
+    accessibility tree) and ``aria-hidden``, and the caller renders it with an empty CSRF
+    token, so even a browser without ``inert`` could only post forms the server refuses
+    (403). The dialog takes the focus (``autofocus`` on it); its Cancel is a plain link
+    back. ``behind`` ``None``, or a page with nothing to confirm (no form: the thing is
+    gone, or the library is empty): the confirmation alone, as before."""
+    if behind is None:
+        return confirmation
+    text = confirmation.decode("utf-8")
+    start = text.index(_MAIN_OPEN) + len(_MAIN_OPEN)
+    end = text.rindex(_MAIN_CLOSE)
+    if '<form method="post"' not in text[start:end]:
+        return confirmation
+    card = text[start:end].replace("<h1>", '<h1 id="dialog-title">', 1)
+    composed = join(
+        el("div", Markup(_main_of(behind)), class_="behind", inert=True, aria_hidden="true"),
+        el(
+            "div",
+            el(
+                "div",
+                Markup(card),
+                class_="dialog",
+                role="dialog",
+                aria_modal="true",
+                aria_labelledby="dialog-title",
+                tabindex="-1",
+                autofocus=True,
+            ),
+            class_="layer",
+        ),
+    )
+    return (text[:start] + composed + text[end:]).encode("utf-8")
+
+
 SCRIPTS = frozenset({"settings.js"})
 """The scripts a page built here may load, each a packaged file (``ui/static``): only
 the Settings page's (``status.js`` and ``opening.js`` belong to packaged pages)."""
@@ -339,19 +389,30 @@ BANNERS = ("success", "error", "note")
 
 
 def banner(
-    text: Markup, *, error: bool = False, actions: Markup | None = None, kind: str | None = None
+    text: Markup,
+    *,
+    error: bool = False,
+    actions: Markup | None = None,
+    kind: str | None = None,
+    more: Markup | None = None,
 ) -> Markup:
     """The one message component of every page, in three variants: ``success`` (green,
     a check mark: what an action did), ``error`` (red, an exclamation mark: refused or
     failed), ``note`` (neutral, an "i": something to know). What happened is in bold
     (the first clause of a result, the first sentence of anything else); its buttons
-    (Undo) are inside it."""
+    (Undo) are inside it, at its right. ``more``: an optional second line inside it (a
+    note, a folded list of the files)."""
     kind = kind or ("error" if error else "success")
     if kind not in BANNERS:
         raise ValueError(f"no banner {kind!r}")
     return el(
         "div",
-        el("p", first_clause(text, ",:;." if kind == "success" else "."), class_="banner-text"),
+        el(
+            "div",
+            el("p", first_clause(text, ",:;." if kind == "success" else "."), class_="banner-text"),
+            el("div", more, class_="banner-more") if more else None,
+            class_="banner-body",
+        ),
         el("div", actions, class_="acts") if actions else None,
         class_=f"banner {kind}",
         role="status",
@@ -391,8 +452,8 @@ def terminals(*lines: object) -> Markup:
     )
 
 
-def empty_state(line: Msg, command: Msg | None = None) -> Markup:
-    """The one empty state of every page: the mark, "Nothing filed yet", what this page
+def empty_state(line: Msg, command: Msg | None = None, *, title: Msg | None = None) -> Markup:
+    """The one empty state of every page: the mark, its own heading, what this page
     will show once there is something (``line``, its own), the command to run, and a
     link to the schedule setting. As wide as the page's column; the Status page's
     (``pages/status.html``) is the same markup."""
@@ -401,7 +462,7 @@ def empty_state(line: Msg, command: Msg | None = None) -> Markup:
         el("img", src="/static/icon.png", alt="", width="48", height="48"),
         el(
             "div",
-            el("h2", t("empty.title")),
+            el("h2", title or t("empty.title.status")),
             el("p", line, class_="empty-line"),
             el("p", t("empty.run")),
             el("pre", el("code", command), class_="cmd") if command else None,
@@ -435,7 +496,7 @@ def more_menu(label: object, *panel: Markup | None, named: object = None) -> Mar
 
 def no_run_yet(page: str) -> Markup:
     """The empty state of a library no run has filled yet, with ``page``'s own line."""
-    return empty_state(t(f"empty.line.{page}"), t("empty.command"))
+    return empty_state(t(f"empty.line.{page}"), t("empty.command"), title=t(f"empty.title.{page}"))
 
 
 def segmented(links: Iterable[tuple[object, str, bool]], label: object) -> Markup:

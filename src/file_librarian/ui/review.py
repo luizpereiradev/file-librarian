@@ -115,11 +115,12 @@ def outcome_notice(outcome: Outcome | None, gone: bool) -> Markup | None:
             class_="fold",
             open=outcome.error,  # what was refused, and why, is never folded away
         )
+    # One banner: what happened, then inside it the second line (the category that
+    # stays) and the files, folded; its Undo at its right.
+    more = join(added, listed) if added is not None or listed is not None else None
     return el(
         "div",
-        banner(text, error=outcome.error, actions=undo),
-        listed,
-        added,
+        banner(text, error=outcome.error, actions=undo, more=more),
         class_="outcome",
     )
 
@@ -199,7 +200,7 @@ def review_page(
     heading = t("nav.review")
     parts: list[Markup | None] = [
         el("h1", heading),
-        el("p", t("review.lead", folder=config.review_folder), class_="lead"),
+        None,  # the subtitle, once the files are counted
         outcome_notice(outcome, gone),
     ]
     if not config.database.exists():  # no file waits: the lead would say one does
@@ -212,12 +213,12 @@ def review_page(
         parts.append(message(unreadable(exc), error=True))
         return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "review", join(parts), csrf)
     total = sum(len(g.rows) for g in groups) + more
+    parts[1] = el("p", t("review.lead_count", count=total), class_="lead") if total else None
     if pictures is not None and not more:
         pictures.keep_only([r for g in groups for r in g.rows])
     if not groups:
         parts.append(message(t("review.nothing")))
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
-    count = el("h2", t("review.count", count=total), class_="count")
     if len(groups) > 2:  # two groups are both in view: no list of links to them
         links = [
             el(
@@ -227,7 +228,6 @@ def review_page(
             )
             for g in groups
         ]
-        parts.append(count)
         parts.append(
             el(
                 "nav",
@@ -237,8 +237,6 @@ def review_page(
                 aria_label=t("review.groups_label"),
             )
         )
-    else:
-        parts.append(count)
     now = datetime.now(UTC)
     picture = _Pictures(secret, pictures)
     for group in groups:
@@ -247,6 +245,45 @@ def review_page(
         parts.append(message(t("review.more", count=more)))
     title = t("review.title", count=total)
     return HTTPStatus.OK, layout(title, "review", join(parts), csrf)
+
+
+def _facts(row: FileRow, config: Config, now: datetime) -> tuple[Msg, Msg]:
+    """Where a file came from, and how long it has waited, in words."""
+    return t("review.from", folder=folder(row.original_path, config)), _in_review(
+        row.processed_at, now
+    )
+
+
+def _sure(value: float | None) -> Markup | None:
+    """How sure flib was, as a small tag: unsure or confident, with the percentage."""
+    if value is None:
+        return None
+    percent = round(value * 100)
+    if value < 0.7:
+        return el("span", t("review.tag.unsure", percent=percent), class_="badge sure unsure")
+    return el("span", t("review.tag.confident", percent=percent), class_="badge sure")
+
+
+def _shared_facts(rows: list[FileRow], config: Config, now: datetime) -> Markup | None:
+    """What every file of a group shares (where from, how long it waited, how sure
+    flib was), said once in the group's header; ``None`` when they differ (or there is
+    one file: its card says it)."""
+    if len(rows) < 2:
+        return None
+    facts = {tuple(str(m.text()) for m in _facts(r, config, now)) for r in rows}
+    sure = {None if r.confidence is None else r.confidence < 0.7 for r in rows}
+    if len(facts) != 1 or len(sure) != 1:
+        return None
+    first = rows[0]
+    origin, waited = _facts(first, config, now)
+    tag = None
+    if first.confidence is not None:
+        tag = el(
+            "span",
+            t("review.tag.unsure_all") if first.confidence < 0.7 else t("review.tag.confident_all"),
+            class_="badge sure unsure" if first.confidence < 0.7 else "badge sure",
+        )
+    return join(origin, " · ", waited, " ", tag)
 
 
 def _group(
@@ -265,9 +302,12 @@ def _group(
     explained = _explained(group.reason, group.suggested and shown(group.suggested))
     if _set_up_since(group, config):
         explained = t("review.explain.set_up_since", suggested=shown(target or ""))
+    says_it = group.reason in (ReviewReason.LOW_CONFIDENCE, ReviewReason.UNKNOWN_CATEGORY)
+    shared = _shared_facts(group.rows, config, now)
     head: list[Markup | None] = [
         el("h2", _title(group, config), el("span", str(len(group.rows)), class_="badge count")),
-        el("p", explained, class_="note"),
+        None if says_it and not _set_up_since(group, config) else el("p", explained, class_="note"),
+        el("p", shared, class_="meta shared") if shared is not None else None,
     ]
     count, present = len(group.batch), len(group.present)
     verdict = suggested.offer(config, config_path, group)
@@ -288,7 +328,7 @@ def _group(
         href = f"{suggested.ROUTE}?g={group.key}"
         head.append(el("a", label, href=href, class_="button primary"))
     files = [
-        _file(row, target, config, csrf, now, picture, primary=not bulk, new=new)
+        _file(row, target, config, csrf, now, picture, new=new, shared=shared is not None)
         for row in group.rows
     ]
     return el(
@@ -353,8 +393,8 @@ def _file(
     now: datetime,
     picture: _Pictures,
     *,
-    primary: bool = True,
     new: str | None = None,
+    shared: bool = False,
 ) -> Markup:
     """One file: its name, where it came from, how long it waited, how sure the AI was;
     then one row of actions (Accept, Open, Show in Finder, Put back), and another
@@ -363,19 +403,19 @@ def _file(
     be added (#155): its link takes Accept's place."""
     name = shown(row.current_name)
     exists = row.current_path.exists() or row.current_path.is_symlink()
-    # Each fact in words, on a phone too (the line wraps): a bare "55%" means nothing.
-    facts: list[Msg] = [
-        t("review.from", folder=folder(row.original_path, config)),
-        _in_review(row.processed_at, now),
-    ]
-    if row.confidence is not None:
-        facts.append(_confidence(row.confidence))
+    # Only what differs from the group's shared facts: where from and how long (one
+    # line), how sure (a tag on its own line on a phone).
+    origin, waited = _facts(row, config, now)
     parts: list[Markup | None] = [
         picture(row, exists=exists),
         el("div", el("strong", filename(row.current_name)), class_="hit-head"),
-        el(
+        None
+        if shared
+        else el(
             "div",
-            join(*(join(" · " if i else None, f) for i, f in enumerate(facts))),
+            el("span", origin, " · ", waited, class_="when"),
+            " ",
+            _sure(row.confidence),
             class_="meta",
         ),
     ]
@@ -427,9 +467,7 @@ def _file(
         class_="button small caution",
     )
     can_open = openable(row.current_path)
-    tools = file_actions(
-        row.id, name, csrf, can_open=can_open, back=(("back", "review"),), group=True
-    )
+    tools = file_actions(row.id, name, csrf, can_open=can_open, back=(("back", "review"),))
     # Not set up: "Choose a category…" either way; folded when adding it is offered.
     choose = target is None
     more = el(

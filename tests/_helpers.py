@@ -564,6 +564,21 @@ def text_of(page: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", page))
 
 
+def dialog_of(page: str) -> str:
+    """A confirmation page's card alone, without the page it came from (shown dimmed
+    and inert underneath it)."""
+    start = page.index('<div class="dialog"')
+    return page[start : page.index("\n</main>", start)]
+
+
+def behind_of(page: str) -> str:
+    """The page a confirmation came from, as shown underneath its card ("" if none)."""
+    if '<div class="behind"' not in page:
+        return ""
+    start = page.index('<div class="behind"')
+    return page[start : page.index('<div class="layer">', start)]
+
+
 class _Forms(HTMLParser):
     """Each <form>: (its attributes, the fields a browser sends with nobody touching
     it): text and hidden inputs, checked boxes and radios, each select's chosen option.

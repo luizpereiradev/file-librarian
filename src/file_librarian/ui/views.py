@@ -216,6 +216,8 @@ def capital(text: str) -> str:
     """Text at the start of a heading or a line, with a capital first letter: a message
     too, as the words it says in the language in use (``daily run`` -> ``Daily run``)."""
     words = text.text() if isinstance(text, Msg) else str(text)
+    if words.split(" ", 1)[0] == "flib":
+        return words  # the product's name: lower case everywhere, at a line's start too
     return words[:1].upper() + words[1:]
 
 
@@ -226,7 +228,7 @@ def sentence(text: str) -> str:
     if isinstance(text, Msg) or not text:
         return text
     first = text.split(" ", 1)[0]
-    if first[1:] != first[1:].lower():
+    if first[1:] != first[1:].lower() or first == "flib":  # flib: lower case, always
         return text
     return text[:1].upper() + text[1:]
 
@@ -386,12 +388,12 @@ def activity_page(config: Config, csrf: str, query: str, *, notice: Markup | Non
 
 
 def _day(day: activity_mod.Day, config: Config, anchor: list[bool] | None = None) -> Markup:
-    # How many runs; what each cost is said once, in the run itself.
-    line = t("js.runs", count=len(day.runs))
+    # How many runs, when more than one; what each cost is said once, in the run.
+    many = len(day.runs) > 1
     return el(
         "section",
         el("h2", formats.long_day(day.day)),
-        el("p", line, class_="meta"),
+        el("p", t("js.runs", count=len(day.runs)), class_="meta") if many else None,
         *(_run(item, config, anchor) for item in day.runs),
         class_="day",
     )
@@ -431,7 +433,6 @@ def run_summary(run: RunRow) -> Markup:
         items.append(el("span", t("activity.failed", count=run.errors), class_="fail"))
     if not items:
         items.append(el("span", t("activity.no_files")))
-    items.append(el("span", money(run.cost_usd, exact=False), class_="num"))
     return el("p", *items, class_="summary")
 
 
@@ -485,7 +486,8 @@ def _run(
             "a",
             t("activity.undo_run"),
             href=f"/undo?run={run.id}",
-            class_="button small",  # as in Review's banner: one Undo component
+            # quiet here, on every run; the banner's Undo after an action is a button
+            class_="button small quiet",
             aria_label=t("activity.undo_run_named", run=run.id),
         )
     return el(
@@ -499,7 +501,12 @@ def _run(
                 capital(trigger_label(run.trigger)),
                 el("span", t("activity.run_number", run=run.id), class_="meta"),
             ),
-            undo,
+            el(
+                "div",
+                el("span", money(run.cost_usd, exact=False), class_="num cost"),
+                undo,
+                class_="run-end",
+            ),
             class_="run-head",
         ),
         *facts,
@@ -896,15 +903,9 @@ def search_page(
         parts[1:2] = [message(found.error, error=True) if found.error else None]
         parts.append(no_run_yet("search"))
         return HTTPStatus.OK, layout(title, "search", join(parts), csrf)
-    parts.append(
-        _search_form(
-            config,
-            csrf,
-            form or SearchForm(semantic=_semantic_default(config)),
-            found,
-            collapsed=results,
-        )
-    )
+    shown_form = form or SearchForm(semantic=_semantic_default(config))
+    parts.append(_search_form(config, csrf, shown_form, found, collapsed=results))
+    parts.append(_clear_filters(shown_form, csrf))
     if found.error:
         parts.append(message(found.error, error=True))
     elif form is not None:
@@ -1097,10 +1098,36 @@ def _search_form(
     )
 
 
-def _filters_summary(form: SearchForm) -> str:
-    used = len(form.categories) + len(form.kinds)
-    used += sum(1 for flag in _more_filters(form) if flag)
-    return t("search.filters") if not used else t("search.filters_used", count=used)
+def _filters_summary(form: SearchForm) -> Markup:
+    """ "Filters", and while the filters are folded, which are on: "Filters · Finance,
+    Invoice" (and how many more of the others)."""
+    chosen = [*form.categories, *(capital(kind_label(k)) for k in form.kinds)]
+    others = sum(1 for flag in _more_filters(form) if flag)
+    if not chosen and not others:
+        return join(t("search.filters"))
+    named = ", ".join(chosen[:3])
+    rest = len(chosen) - 3 + others if len(chosen) > 3 else others
+    if rest:
+        named = t("search.filters_more", named=named, count=rest).text() if named else ""
+        named = named or t("search.filters_others", count=rest).text()
+    return join(t("search.filters"), el("span", " · ", named, class_="chosen"))
+
+
+def _clear_filters(form: SearchForm, csrf: str) -> Markup | None:
+    """ "Clear filters": the same search again, its words kept, no filter (a small form
+    of its own: the words never go in an address)."""
+    if not (form.categories or form.kinds or any(_more_filters(form))):
+        return None
+    return el(
+        "form",
+        csrf_field(csrf),
+        el("input", type="hidden", name="q", value=form.q),
+        el("input", type="hidden", name="semantic", value="1") if form.semantic else None,
+        el("button", t("search.clear_filters"), type="submit", class_="small quiet"),
+        method="post",
+        action="/search",
+        class_="inline clear-filters",
+    )
 
 
 GROUP_LABELS = {
@@ -1604,9 +1631,7 @@ def _due_actions(
             class_="inline",
         )
     back = (("back", "due"), *keep)  # a refusal is shown on this page, in this window
-    tools = file_actions(
-        item.file_id, name, csrf, can_open=openable(item.path), back=back, group=True
-    )
+    tools = file_actions(item.file_id, name, csrf, can_open=openable(item.path), back=back)
     return el("div", settle, more_menu(t("review.more_menu"), tools, named=name), class_="acts")
 
 
@@ -1664,7 +1689,7 @@ def _due_table(
                     None,
                     # As Finder shows it; a long one breaks after "_" and "-", not
                     # in the middle of a word.
-                    el("bdi", breakable(name), class_="name", dir="ltr"),
+                    el("bdi", name, class_="name", dir="ltr", title=name),
                     el("div", short(item.path.parent, config) + "/", class_="where"),
                     class_="file",
                 ),
@@ -1698,13 +1723,6 @@ def _due_table(
         el("tfoot", *foot) if foot else None,
         class_="due",
     )
-
-
-def breakable(name: str) -> Markup:
-    """``name`` with a line-break opportunity (``<wbr>``) after each "_", "-" and ".":
-    a long file name wraps at its own separators, never in the middle of a word."""
-    pieces = re.split(r"(?<=[_\-.])", name)
-    return join(*(join(el("wbr") if i else None, piece) for i, piece in enumerate(pieces)))
 
 
 def _cell(label: object, *content: object, class_: str | None = None) -> Markup:

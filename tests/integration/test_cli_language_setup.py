@@ -158,8 +158,8 @@ def test_check_config_in_portuguese(pt: Path) -> None:
     out = result.stdout
     assert f"{pt}: OK" in out
     assert "  language: pt-BR" in out  # the configuration's keys stay as they are written
-    assert "subpastas: tratadas como um item só; duplicados: separados" in out
-    assert "classificados pela IA" in out  # the Settings page's words (one source)
+    assert "Subpastas ficam inteiras. Duplicados são separados." in out
+    assert "O flib classifica cada arquivo." in out  # the Settings page's words (one source)
     assert "totalmente local: sim (classificação, reconhecimento de texto e busca rodam" in out
     assert "  limite de custo diário das execuções automáticas: US$ 3,00" in out
 

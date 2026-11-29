@@ -603,6 +603,31 @@ def _provider_label(name: str, config: ProviderConfig) -> Msg:
     return t("settings.provider.fake")
 
 
+_MODEL_WORDS = re.compile(r"([a-z]+)([0-9][0-9.]*)?")
+_FAMILIES = frozenset({"gemma", "llama", "qwen", "mistral", "phi", "granite", "deepseek"})
+"""Local model families whose ids read as a name and a version (``gemma4`` -> Gemma 4)."""
+
+
+def model_name(model: str) -> str:
+    """A model's name as a person says it, from its id: ``claude-haiku-5-5`` -> "Claude
+    Haiku 5.5", ``haiku`` -> "Claude Haiku", ``gemma4:e4b`` -> "Gemma 4",
+    ``llama3.2`` -> "Llama 3.2". An id it cannot read is shown as it is."""
+    base = model.split(":", 1)[0].strip().lower()
+    if base in ("haiku", "sonnet", "opus"):
+        return f"Claude {base.capitalize()}"
+    if base.startswith("claude-"):
+        words = [w for w in base.split("-")[1:] if w]
+        names = [w.capitalize() for w in words if w.isalpha()]
+        numbers = [w for w in words if w.isdigit() and len(w) < 4]
+        if names:
+            return " ".join(["Claude", *names, ".".join(numbers)]).strip()
+    found = _MODEL_WORDS.fullmatch(base)
+    if found and found.group(1) in _FAMILIES:
+        word, number = found.group(1), found.group(2)
+        return f"{word.capitalize()} {number}" if number else word.capitalize()
+    return model
+
+
 def provider_choices(config: Config) -> list[ProviderChoice]:
     """The providers and models this file can switch to without a new address: never an
     address typed on the page. Ollama only on this Mac. An OpenAI-compatible server only
@@ -619,7 +644,13 @@ def provider_choices(config: Config) -> list[ProviderChoice]:
         ProviderChoice(
             name,
             model,
-            t("settings.provider.choice", provider=_provider_label(name, p), model=model),
+            t("settings.provider.fake")
+            if name == "fake"
+            else t(
+                "settings.provider.choice",
+                provider=_provider_label(name, p),
+                model=model_name(model),
+            ),
         )
         for name, model in dict.fromkeys(pairs)
     ]
@@ -864,7 +895,7 @@ def settings_page(
         aria_label=t("settings.toc"),
     )
     sections = _sections(view, config)
-    unsaved: list[str] = []
+    changes = 0
     file_values: str | None = None
     if lost or view.refused:  # what differs from the file, by the page's form for it
         controls = typed.Controls(_sections(_View(snap, csrf, None), config))
@@ -872,7 +903,7 @@ def settings_page(
         if lost:
             parts.append(_not_saved_list(found))
         else:
-            unsaved = list(dict.fromkeys(d.section for d in found if d.section))
+            changes = len(found)
             # The file's values, for settings.js to compare each field with (the fields
             # hold what was typed). Data only, escaped as any attribute; never a secret:
             # the form has none, and the token and the pin are left out.
@@ -884,7 +915,7 @@ def settings_page(
         el("input", type="hidden", name="pin", value=snap.pin),
         sections,
         _file_section(view),
-        _save_bar(unsaved),
+        _save_bar(changes),
         method="post",
         action="/settings/save",
         id=FORM_ID,
@@ -913,33 +944,33 @@ def _sections(view: _View, config: Config) -> Markup:
     )
 
 
-def _save_bar(unsaved: list[str]) -> Markup:
+def _save_bar(unsaved: int) -> Markup:
     """The one Save, in a bar that stays in view. Its words: what it says now (after a
     refused Save, that what was typed is not saved, in how many sections: so without
     script too), and what settings.js says once a field differs from what was served
     (from the catalogue, never the script's own). After a refused Save, Discard goes back
     to the file's values (the page again), not to what was typed."""
+    # ``unsaved``: how many fields hold what was typed, not the file's values (after a
+    # refused Save; 0 otherwise).
     if not unsaved:
         now: Msg | str = ""  # nothing to say: the page's lead says how Save works
-    elif len(unsaved) == 1:
-        now = t("settings.unsaved_one")
     else:
-        now = t("settings.unsaved_other", count=len(unsaved))
+        now = t("settings.unsaved", count=unsaved)
     if unsaved:
         discard = el("a", t("settings.discard"), href="/settings", class_="button small quiet")
     else:
         discard = el("button", t("settings.discard"), type="reset", class_="small quiet")
-    return el(
+    bar = el(
         "div",
         el(
             "p",
             now,
             class_="meta",
             id="save-state",
-            aria_live="polite",
             data_clean="",
-            data_dirty_one=t("settings.unsaved_one"),
-            data_dirty_other=t("settings.unsaved_other", count="{count}"),
+            data_dirty_one=t("settings.unsaved", count=1),
+            # the script puts the number in place of {count} (a placeholder it fills)
+            data_dirty_other=t("settings.unsaved_many", count="{count}"),
             data_changed=t("settings.changed_mark"),
         ),
         el(
@@ -950,6 +981,9 @@ def _save_bar(unsaved: list[str]) -> Markup:
         ),
         class_="save-bar is-dirty" if unsaved else "save-bar",
     )
+    # the same words for a screen reader, in a live region outside the bar, so never
+    # hidden with it (the bar hides while nothing has changed)
+    return join(bar, el("p", now, class_="sr-only", id="save-said", aria_live="polite"))
 
 
 def _not_saved_list(found: list[typed.Difference]) -> Markup | None:
@@ -1267,6 +1301,8 @@ def _provider_section(view: _View, config: Config) -> Markup:
                 checked=view.checked("choice", str(i), i == 0),
             ),
             el("span", c.label),
+            # the model's id, small, under its name: what the configuration file says
+            el("code", c.model, class_="model-id") if c.name != "fake" else None,
             el("span", leaves(config) if i == 0 else leaves(config, c.name), class_="help"),
             class_="check",
         )
@@ -1359,7 +1395,7 @@ def rules_text(config: Config, entry: InputConfig) -> Msg | str:
             parts.append(t(msg_id, category=shown(entry.category)))
     else:
         parts.append(t("settings.rules.ai"))
-    return listed(parts)
+    return listed(parts, "settings.list.sentences")  # one sentence each
 
 
 def _rules(config: Config, entry: InputConfig) -> Markup:

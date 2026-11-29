@@ -46,8 +46,8 @@ EN: dict[str, Entry] = {
     "common.no_cost": "no cost",
     "common.no_cost_recorded": "no cost recorded",
     "common.busy": (
-        "A flib run, or another change, is going on now. Nothing was done; try again when it "
-        "finishes."
+        "A flib run, or another change, is going on now. Nothing was done. Try again "
+        "when it finishes."
     ),
     # kinds of document (models.Kind): the code is the value, this its label
     "kind.bill": "bill",
@@ -73,7 +73,6 @@ EN: dict[str, Entry] = {
         "device can reach it. Names and descriptions come from your files and the AI, "
         "and are shown as text only."
     ),
-    "empty.title": "Nothing filed yet",
     "empty.schedule": "Or choose when flib runs on its own",
     "problem.to_status": "Go to Status",
     "empty.command": "flib run",
@@ -84,6 +83,11 @@ EN: dict[str, Entry] = {
     "empty.line.due": "Bills and other documents with a due date will appear here.",
     "empty.run": "To start, run flib once in Terminal:",
     "frame.from_terminal": "From Terminal",
+    "empty.title.status": "Nothing to show yet",
+    "empty.title.review": "No files to review",
+    "empty.title.search": "Nothing to search yet",
+    "empty.title.activity": "No runs yet",
+    "empty.title.due": "No bills yet",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -129,8 +133,8 @@ PT_BR: dict[str, Entry] = {
     "common.no_cost": "sem custo",
     "common.no_cost_recorded": "custo não registrado",
     "common.busy": (
-        "Uma execução do flib, ou outra alteração, está em andamento. Nada foi feito; tente "
-        "de novo quando ela terminar."
+        "Uma execução do flib, ou outra alteração, está em andamento. Nada foi feito. "
+        "Tente de novo quando terminar."
     ),
     # kinds of document (models.Kind): the code is the value, this its label
     "kind.bill": "conta",
@@ -156,7 +160,6 @@ PT_BR: dict[str, Entry] = {
         "rodando: nenhum outro aparelho chega até ela. Nomes e descrições vêm dos seus "
         "arquivos e da IA, e aparecem aqui só como texto."
     ),
-    "empty.title": "Nada organizado ainda",
     "empty.schedule": "Ou escolha quando o flib roda sozinho",
     "problem.to_status": "Ir para o Status",
     "empty.command": "flib run",
@@ -171,4 +174,9 @@ PT_BR: dict[str, Entry] = {
     "empty.line.due": "Contas e outros documentos com vencimento vão aparecer aqui.",
     "empty.run": "Para começar, rode o flib uma vez no Terminal:",
     "frame.from_terminal": "Pelo Terminal",
+    "empty.title.status": "Nada para mostrar ainda",
+    "empty.title.review": "Nenhum arquivo para revisar",
+    "empty.title.search": "Nada para buscar ainda",
+    "empty.title.activity": "Nenhuma execução ainda",
+    "empty.title.due": "Nenhuma conta ainda",
 }

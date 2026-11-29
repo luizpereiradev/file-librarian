@@ -114,8 +114,15 @@
     const fresh = !data.database_exists;
     $("empty").hidden = !fresh;
     $("cards").hidden = fresh;
-    $("summary").hidden = fresh; // the empty state says it: no lede repeating it
-    if (fresh) return;
+    if (fresh) {
+      $("summary").textContent = tr("js.fresh"); // the lede stays; the card says the rest
+      return;
+    }
+    // The most urgent first: Due before Review when something is overdue.
+    const dueCard = $("due-card");
+    const reviewCard = $("review-card");
+    if (data.due && data.due.overdue) dueCard.after(reviewCard);
+    else reviewCard.after(dueCard);
 
     // What needs you, most urgent first, each part a link to where it is: "1 overdue,
     // 5 to review, 1 failed". Made as plain elements, the words from the page.
@@ -158,8 +165,6 @@
     if (data.due) {
       const due = data.due.upcoming + data.due.overdue;
       count($("due-total"), due); // in ink; what is overdue gets a red badge of its own
-      $("due-overdue").textContent = tr("js.overdue_badge", { count: data.due.overdue });
-      $("due-overdue").hidden = data.due.overdue === 0;
       $("due-note").textContent = tr("js.due_note", {
         overdue: data.due.overdue,
         upcoming: data.due.upcoming,
