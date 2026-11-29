@@ -4,16 +4,29 @@ hide:
   - navigation
 ---
 
+<!-- video: to be added when published -->
+
 # flib
 
-**flib keeps your Mac's Downloads folder organized, whatever lands in it: an
-AI reads each new file and picks its category and name, deterministic code
-moves it, and a local SQLite index finds it again.**
+**flib organizes what lands in your Mac's Downloads folder, whatever kind of
+file: an AI reads each new file and picks its category and name, deterministic
+code moves it, and a local SQLite index finds it again.**
 
 `untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
 screenshots go to `Images`, disk images to `Installers`, receipts to
 `Finance`. Months later, `flib search "api migration"` finds that statement of
 work by what the AI read in it.
+
+- **Runs on** Apple silicon Macs, tested on macOS 15 Sequoia and macOS 26 Tahoe.
+- **Runs fully on your Mac** with Ollama and a model on this Mac (not an
+  [Ollama cloud model](providers.md#a-local-model-with-ollama-ollama)).
+  Otherwise each new file's name, metadata and up to 4,000 characters of its
+  text go to the provider you choose ([what leaves your Mac](privacy.md#what-leaves-your-mac)).
+- **Costs,** on the default hosted model, about US$0.07 for 150 sample
+  downloads ([measured](quality.md#baselines), text only); each run is capped
+  at US$1 by default ([costs and caps](providers.md#costs-and-caps)).
+- **Status:** pre-release, built by one person so far. Feedback
+  is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues).
 
 <div class="flib-strip" markdown>
 
@@ -59,7 +72,7 @@ work by what the AI read in it.
 
 ## Install
 
-On macOS (current release), with [Homebrew](https://brew.sh):
+With [Homebrew](https://brew.sh):
 
 ```sh
 brew install luizpereiradev/tap/flib
@@ -97,8 +110,14 @@ install [from source](getting-started.md#from-source) (`git clone` and
     offline, and prints the commands to explore it. See
     [Getting started](getting-started.md#try-it-on-a-demo-library).
 
-!!! note "Status: alpha, getting ready for v0.1.0"
-    Everything documented here is implemented and tested. The first release is
-    tagged after two weeks of daily use
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)); until
-    then, install from the repository as shown above. macOS only.
+!!! note "Status: pre-release of v0.1.0, not yet announced"
+    Homebrew installs the latest release candidate (`flib --version` prints
+    it, such as `0.1.0rc2`); v0.1.0 is tagged after two weeks of daily use
+    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)). CI
+    runs lint, type checks and the offline test suite on macOS 15, Python 3.11
+    to 3.15. Built and maintained by one person,
+    [luizpereiradev](https://github.com/luizpereiradev): report a problem in an
+    [issue](https://github.com/luizpereiradev/file-librarian/issues), and a
+    security issue privately, as
+    [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
+    describes.

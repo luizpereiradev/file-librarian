@@ -4,16 +4,34 @@ hide:
   - navigation
 ---
 
+<!-- video: to be added when published -->
+
 # flib
 
-**O flib mantém organizada a pasta Downloads do seu Mac, seja lá o que cair
-nela: uma IA lê cada arquivo novo e escolhe a categoria e o nome, código
-determinístico move o arquivo, e um índice SQLite local encontra tudo de novo.**
+**O flib organiza o que cai na pasta Downloads do seu Mac, seja qual for o
+tipo de arquivo: uma IA lê cada arquivo novo e escolhe a categoria e o nome,
+código determinístico move o arquivo, e um índice SQLite local encontra tudo de
+novo.**
 
 `untitled.docx` vira `Contratos/2026-11-28_escopo-de-trabalho-northbeam.docx`;
 capturas de tela vão para `Imagens`, imagens de disco para `Instaladores`,
 recibos para `Financeiro`. Meses depois, `flib search "migração de api"`
 encontra aquele escopo de trabalho pelo que a IA leu nele.
+
+- **Roda em** Macs com Apple silicon, testado no macOS 15 Sequoia e no macOS 26
+  Tahoe.
+- **Roda inteiro no seu Mac** com o Ollama e um modelo neste Mac (não um
+  [modelo de nuvem do Ollama](providers.md#a-local-model-with-ollama-ollama)).
+  Fora isso, o nome, os metadados e até 4.000 caracteres do texto de cada
+  arquivo novo vão para o provedor que você escolher
+  ([o que sai do seu Mac](privacy.md#what-leaves-your-mac)).
+- **Custa,** no modelo hospedado padrão, cerca de US$ 0,07 para 150 downloads de
+  exemplo, só texto ([a medição](https://luizpereiradev.github.io/file-librarian/quality/#baselines),
+  em inglês); cada execução tem um limite padrão de US$ 1
+  ([custos e limites](providers.md#costs-and-caps)).
+- **Status:** versão de pré-lançamento, feita por uma pessoa só, ainda sem
+  usuários de fora. Sugestões e relatos são bem-vindos nas
+  [issues](https://github.com/luizpereiradev/file-librarian/issues).
 
 <div class="flib-strip" markdown>
 
@@ -61,7 +79,7 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
 
 ## Instalação { #install }
 
-No macOS (versão atual), com o [Homebrew](https://brew.sh):
+Com o [Homebrew](https://brew.sh):
 
 ```sh
 brew install luizpereiradev/tap/flib
@@ -103,8 +121,15 @@ instalação [a partir do código-fonte](getting-started.md#from-source)
     offline, e mostra os comandos para explorá-la. Veja
     [Primeiros passos](getting-started.md#try-it-on-a-demo-library).
 
-!!! note "Status: alfa, preparando a v0.1.0"
-    Tudo o que está documentado aqui está implementado e testado. A primeira
-    versão recebe a tag depois de duas semanas de uso diário
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)); até
-    lá, instale a partir do repositório, como mostrado acima. Só para macOS.
+!!! note "Status: pré-lançamento da v0.1.0, ainda não divulgado"
+    O Homebrew instala o release candidate mais recente (o `flib --version`
+    mostra qual, por exemplo `0.1.0rc2`); a v0.1.0 recebe a tag depois de duas
+    semanas de uso diário
+    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)). A CI
+    roda lint, checagem de tipos e a suíte de testes offline no macOS 15, do
+    Python 3.11 ao 3.15. Feito e mantido por uma pessoa só,
+    [luizpereiradev](https://github.com/luizpereiradev): relate um problema
+    numa [issue](https://github.com/luizpereiradev/file-librarian/issues) e uma
+    falha de segurança em particular, como o
+    [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
+    (em inglês) descreve.
