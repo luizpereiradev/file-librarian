@@ -368,7 +368,7 @@ class Saved:
     changes: tuple[Item, ...]
 
 
-def _write(path: Path, old: bytes, text: str) -> None:
+def write_file(path: Path, old: bytes, text: str) -> None:
     try:
         config_edit.write(path, old, text)
     except config_edit.Changed as exc:
@@ -438,7 +438,7 @@ def prepare(snap: Snapshot, edits: list[Edit], running: Config) -> Prepared:
 def commit(snap: Snapshot, old: dict[str, Any], edits: list[Edit], running: Config) -> Saved:
     """Make ``edits`` to the file: in the text, validated, backed up, written."""
     ready = prepare(snap, edits, running)
-    _write(snap.path, snap.data, ready.text)
+    write_file(snap.path, snap.data, ready.text)
     return Saved(ready.config, tuple(diff(old, ready.raw, snap.config, ready.config)))
 
 
@@ -2147,7 +2147,7 @@ def _holds_files(config: Config, name: str) -> Msg | None:
     return None
 
 
-def _categories_edit(raw: dict[str, Any], config: Config, edits: list[Edit]) -> list[Edit]:
+def categories_edit(raw: dict[str, Any], config: Config, edits: list[Edit]) -> list[Edit]:
     """``edits`` to ``categories`` as asked when the file lists them; when they come from
     the language, the whole list is written with the change made."""
     if not edits or isinstance(raw.get("categories"), list):
@@ -2158,7 +2158,7 @@ def _categories_edit(raw: dict[str, Any], config: Config, edits: list[Edit]) -> 
     ]
 
 
-def _new_category(fields: Fields) -> list[Edit]:
+def new_category(fields: Fields) -> list[Edit]:
     """The new category the page's form names (``new.*``), or none when it has no name:
     an empty "Add a category" is not a change."""
     name = field(fields, "new.name", MAX_NAME, t("settings.what.name"))
@@ -2224,8 +2224,8 @@ def _categories_values(ctx: Context) -> list[Edit]:
     edits: list[Edit] = []
     for i in range(len(ctx.config.categories)):
         edits += _category_edit(ctx, i, f"cat.{i}.")
-    edits += _new_category(ctx.fields)
-    return _categories_edit(ctx.raw, ctx.config, edits)
+    edits += new_category(ctx.fields)
+    return categories_edit(ctx.raw, ctx.config, edits)
 
 
 def _category_remove(ctx: Context) -> list[Edit]:
@@ -2243,7 +2243,7 @@ def _category_remove(ctx: Context) -> list[Edit]:
                 command=command(ctx.path, "reprocess", "--remove-category", category.name),
             )
         )
-    return _categories_edit(ctx.raw, ctx.config, [Delete(("categories", i))])
+    return categories_edit(ctx.raw, ctx.config, [Delete(("categories", i))])
 
 
 def _input_add(ctx: Context) -> list[Edit]:
@@ -2445,7 +2445,7 @@ def _save(running: Config, path: Path, fields: Fields, pin: str) -> tuple[Outcom
             return _refused(errors, fields, snap.pin), None
         saved = None
         if ready is not None:  # ONE write: one backup, everything changed at once
-            _write(snap.path, snap.data, ready.text)
+            write_file(snap.path, snap.data, ready.text)
             saved = Saved(ready.config, tuple(diff(raw, ready.raw, snap.config, ready.config)))
         if saved is None and launchd is None:
             return Outcome(NOTHING), None
@@ -2704,7 +2704,7 @@ def restore(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Confi
             raise Refused(t("settings.restore.backup_unusable", problem=_value(then.problem)))
         if then.config.database != running.database:
             raise Refused(OTHER_DATABASE)
-        _write(path, snap.data, then.text)
+        write_file(path, snap.data, then.text)
     items = diff(snap.raw or {}, then.raw or {}, snap.config, then.config)
     outcome = Outcome(t("settings.restore.done"), items=tuple(items), restore=True)
     return outcome, then.config

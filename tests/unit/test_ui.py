@@ -903,6 +903,7 @@ def test_the_launch_exchange_is_the_only_post_outside_the_route_table() -> None:
         "/files/reveal",
         "/review/file",
         "/review/accept",
+        "/review/new-category",
         "/undo",
         "/due/settle",
         "/settings/save",

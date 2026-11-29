@@ -876,7 +876,7 @@ def test_messages_lose_the_path() -> None:
     assert actions.without_path(f"could not reach {path} now", path) == "could not reach it now"
     error = FixError(f"could not move {path}: denied")
     error.__cause__ = OSError("/x/y/file.pdf: denied")
-    assert actions._fix_text(error, path) == "It could not be moved; nothing was changed."
+    assert actions.fix_text(error, path) == "It could not be moved; nothing was changed."
     assert actions._fix_reason(f"could not move {path}: x", path) == "It could not be moved."
     for reason in ("original folder is gone: /a", "original path is taken: /a/b"):
         assert "/" not in actions._undo_reason(reason)

@@ -1027,6 +1027,8 @@ form.move:has(select option:checked:not([value=""])) .when-renaming { display: n
 
 .confirm-card .banner { margin-bottom: var(--s3); }
 
+.confirm-card .facts { margin-bottom: var(--s3); }
+
 .session-card { text-align: center; }
 
 .session-card .acts.center { justify-content: center; }

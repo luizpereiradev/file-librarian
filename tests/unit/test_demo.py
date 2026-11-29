@@ -15,6 +15,7 @@ from file_librarian.config import load_config
 from file_librarian.db.store import Store
 from file_librarian.due import counts
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.ui import suggested
 
 # --- refusals ----------------------------------------------------------------------------
 
@@ -113,6 +114,9 @@ def test_a_few_days_of_use(language: demo.Language, tmp_path: Path, fake_home: P
     # The photos wait in review with one suggestion: one group, one "Accept all".
     review = Counter(r.review_category for r in rows if str(r.status) == "review")
     assert review == {demo.work(language): 4, demo.UNCONFIGURED[language]: 1}
+    # The recipe's suggestion is not set up, and Review offers to add it (#155).
+    offered = suggested.judge(config, built.config_path, demo.UNCONFIGURED[language])
+    assert isinstance(offered, suggested.Proposal), offered
     assert (due.overdue, due.upcoming) == (1, 2)
     currencies = {r.currency for r in rows if r.amount_minor is not None}
     assert currencies == {"USD", "BRL"}
