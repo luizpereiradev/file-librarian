@@ -620,6 +620,15 @@ All notable changes to this project are documented here. The format follows
   restoring stay separate actions with their own forms and confirmations. The
   per-section routes are gone (`/settings/schedule` answers 404; a form with a
   `section` field is refused).
+  Saving never changes launchd from anything but what the page showed: launchd
+  changed since (by `flib schedule`, another page) refuses the Save as stale, and
+  a page shown while launchd could not be read offers no schedule to change. A
+  refused Save reloaded after the file changed by hand shows the file, not the
+  old typed values. Adding or editing a category and changing the language in
+  one Save keeps the category change (it was lost to the language's copy of the
+  list), and any two changes to one setting in a Save are refused rather than
+  one silently winning. When removing the schedule fails after a good Save, the
+  message says the other settings were saved.
   A small script on this page only (the page works fully without it) says when
   something is unsaved and in how many sections, marks those sections in the
   list, makes Save the filled button only then, offers Discard, and asks before

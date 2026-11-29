@@ -200,7 +200,10 @@ EN: dict[str, Entry] = {
     ),
     "settings.rules.ai": "classified by the AI",
     # the schedule
-    "settings.schedule.unreadable": "Launchd's state cannot be read now.",
+    "settings.schedule.unreadable": (
+        "Launchd's state cannot be read now, so the schedule cannot be changed here; "
+        "the rest can. Reload the page later to change it."
+    ),
     "settings.schedule.not_loaded": "The schedule is written but not loaded: save it again.",
     "settings.schedule.other": (
         "The installed schedule uses another configuration file, {other}. Saving here "
@@ -508,6 +511,14 @@ EN: dict[str, Entry] = {
     "settings.unsaved_one": "You have unsaved changes in one section.",
     "settings.unsaved_other": "You have unsaved changes in {count} sections.",
     "settings.changed_mark": "(changed)",
+    "settings.schedule.stale": (
+        "The schedule changed since this page was shown (by `flib schedule` or another "
+        "page). Nothing was saved; the page now shows it as it is."
+    ),
+    "settings.schedule.remove_failed_saved": (
+        "The settings were saved, but the schedule could not be removed; `flib schedule "
+        "--remove` in Terminal says why."
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -699,7 +710,11 @@ PT_BR: dict[str, Entry] = {
         "categoria fixa {category} (sem IA), subpastas {layout}, nomes mantidos"
     ),
     "settings.rules.ai": "classificados pela IA",
-    "settings.schedule.unreadable": "Não foi possível ler o estado do launchd agora.",
+    "settings.schedule.unreadable": (
+        "Não foi possível ler o estado do launchd agora, então o agendamento não pode "
+        "ser alterado aqui; o resto pode. Recarregue a página mais tarde para "
+        "alterá-lo."
+    ),
     "settings.schedule.not_loaded": (
         "O agendamento está gravado, mas não carregado: salve de novo."
     ),
@@ -1038,4 +1053,12 @@ PT_BR: dict[str, Entry] = {
     "settings.unsaved_one": "Há alterações não salvas em uma seção.",
     "settings.unsaved_other": "Há alterações não salvas em {count} seções.",
     "settings.changed_mark": "(alterada)",
+    "settings.schedule.stale": (
+        "O agendamento mudou desde que esta página foi aberta (pelo `flib schedule` ou "
+        "por outra página). Nada foi salvo; a página agora mostra como ele está."
+    ),
+    "settings.schedule.remove_failed_saved": (
+        "As configurações foram salvas, mas não foi possível remover o agendamento; "
+        "`flib schedule --remove` no Terminal diz por quê."
+    ),
 }

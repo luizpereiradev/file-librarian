@@ -767,6 +767,9 @@ def test_the_last_input_cannot_be_removed(client: UiClient, path: Path) -> None:
     for index in ("1", "x", "-1"):
         fields = {"csrf": csrf, "pin": pin, "section": "input-remove", "index": index}
         assert post(client, "/settings/save", fields).status == 400
+    # Its own route takes only what its form sends: the old per-section field is refused.
+    fields = {"csrf": csrf, "pin": pin, "index": "0", "section": "inputs"}
+    assert post(client, "/settings/input-remove", fields).status == 400
     unchanged(path, before)
 
 
@@ -996,6 +999,125 @@ def test_an_unchanged_schedule_never_asks_launchd(
     save_with(client, {"duplicates": {"duplicates": "leave"}})
     assert loaded(fake_launchd) == {} and not scheduler.status().installed
     assert on_disk(path)["schedule"] == {"time": "12:30"}
+
+
+# --- review of #158: what the page showed is what the Save changes ----------------------
+
+
+def test_launchd_changed_since_the_page_was_shown_refuses_the_save(
+    client: UiClient, path: Path, fake_launchd: Path
+) -> None:
+    """The page showed no schedule; then `flib schedule` (Terminal, same file) installs
+    the daily run. A Save of an unrelated setting from the page still open must not
+    remove it as if "off" were asked: the page is stale for the schedule, refused whole,
+    and shown again with launchd as it is now (the typed "off" not put back)."""
+    body = main_form(page(client))
+    assert ("mode", "off") in body
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+    before = path.read_bytes()
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
+    reply = post(client, "/settings/save", body)
+    assert reply.status == 303
+    text = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    unchanged(path, before)
+    assert scheduler.status().installed and scheduler.status().mode == "daily"
+    schedule = text[text.index('id="s-schedule"') :].split("</section>", 1)[0]
+    assert "The schedule changed since this page was shown" in schedule
+    fields = dict(main_form(text))
+    assert fields["mode"] == "daily"  # launchd as it is, not the "off" that was sent
+    assert fields["duplicates"] == "leave"  # the rest as typed
+    reply = post(client, "/settings/save", main_form(text))  # saving that page is fine
+    assert on_disk(path)["duplicates"] == "leave" and scheduler.status().installed
+
+
+def test_launchd_unreadable_offers_no_schedule_and_its_save_leaves_launchd_alone(
+    client: UiClient, path: Path, fake_launchd: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page shown while launchd's state could not be read never shows "off" as if it
+    were the state: it has no schedule fields, and its Save never touches launchd."""
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+    real = scheduler.status
+
+    def unreadable(*, probe: bool = True) -> scheduler.Status:
+        raise scheduler.ScheduleError("transient")
+
+    monkeypatch.setattr(scheduler, "status", unreadable)
+    text = page(client)
+    monkeypatch.setattr(scheduler, "status", real)
+    body = main_form(text)
+    assert ("schedule", settings.UNREADABLE) in body
+    assert not {"mode", "time", "takeover"} & {k for k, _ in body}
+    assert "the schedule cannot be changed here" in text_of(text)
+    forged = [*body, ("mode", "off")]  # such a page never sends a mode
+    assert post(client, "/settings/save", forged).status == 400
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
+    assert post(client, "/settings/save", body).status == 303
+    assert on_disk(path)["duplicates"] == "leave"
+    assert scheduler.status().installed and scheduler.status().mode == "daily"
+
+
+def test_a_refused_save_shown_again_over_a_changed_file_is_not_replayed(
+    client: UiClient, path: Path
+) -> None:
+    """A refused Save's page, reloaded after the file changed by hand: its typed values
+    are not put back over the new file (the next Save would undo the hand edit
+    unseen); the page says the file changed and shows it as it is."""
+    body = [(k, "99" if k == "days" else v) for k, v in main_form(page(client))]
+    reply = post(client, "/settings/save", body)
+    location = reply.headers["Location"].split("#", 1)[0]
+    assert "Nothing was saved" in client.get(location).text  # refused: values kept
+    text = path.read_text(encoding="utf-8").replace("run: 1.00", "run: 5.00")
+    path.write_text(text, encoding="utf-8")
+    again = client.get(location).text
+    assert str(settings.STALE).split(":", 1)[0] in text_of(again)
+    fields = dict(main_form(again))
+    assert fields["per_run"] == "5.0" and fields["days"] != "99"  # the file, as it is now
+    reply = post(client, "/settings/save", [*main_form(again)])
+    assert on_disk(path)["limits"] == {"max_cost_usd_per_run": 5.0}
+
+
+def test_a_new_category_and_a_language_change_in_one_save(
+    serve: list[Ui], fake_home: Path, downloads: Path
+) -> None:
+    """A file without ``categories`` (the language's defaults): a category added, one
+    edited, and the language changed in one Save. Both the categories and the language
+    write the whole list: the categories' (the defaults with the changes on top) is the
+    one written, never silently replaced by the language's unedited copy."""
+    path = fake_home / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n",
+        encoding="utf-8",
+    )
+    client = start(serve, load_config(path), path)
+    body = main_form(page(client))
+    first = next(v for k, v in body if k == "cat.0.category")
+    body = [(k, v) for k, v in body if not k.startswith("new.") and k not in ("language",)]
+    body = [(k, f"{first} 2" if k == "cat.0.name" else v) for k, v in body]
+    body += [("new.name", "Receipts2"), ("new.layout", "none"), ("language", "pt-BR")]
+    reply = post(client, "/settings/save", body)
+    assert reply.status == 303
+    data = on_disk(path)
+    categories = data["categories"]
+    assert isinstance(categories, list)
+    names = [c["name"] for c in categories]
+    assert data["language"] == "pt-BR"
+    assert names[0] == f"{first} 2" and names[-1] == "Receipts2"
+    assert data["output_root"] and data["review_folder"]  # the rest of what it brings
+
+
+def test_removing_the_schedule_failing_says_the_rest_was_saved(
+    client: UiClient, path: Path, fake_launchd: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+
+    def refuse() -> None:
+        raise scheduler.ScheduleError("busy")
+
+    monkeypatch.setattr(scheduler, "remove", refuse)
+    text = save_with(client, {"schedule": {"mode": "off"}, "duplicates": {"duplicates": "leave"}})
+    assert on_disk(path)["duplicates"] == "leave"
+    assert "The settings were saved, but the schedule could not be removed" in text
+    assert "Restore the previous settings" in text
 
 
 def test_an_empty_new_category_is_no_change(client: UiClient, path: Path) -> None:

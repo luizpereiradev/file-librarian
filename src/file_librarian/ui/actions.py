@@ -108,6 +108,9 @@ class Outcome:
     errors: tuple[tuple[str, str], ...] = ()
     """A refused Save of the settings (#117): each problem, by the section it is in;
     nothing was written."""
+    pin: str | None = None
+    """A refused Save of the settings: the file's pin ``form`` was typed against. Its
+    values are shown again only over that same file."""
     origin: str | None = None
     """The page an undo was started from (Review or Activity): the result page keeps the
     menu there and leads back to it."""

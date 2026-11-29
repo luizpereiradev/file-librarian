@@ -171,3 +171,82 @@ def test_a_value_yaml_would_read_back_differently_is_refused_not_written() -> No
         config_edit.edit_text(
             TEXT, [Set(("vision", "enabled"), True), Set(("limits", "max_cost_usd_per_run"), 1e-05)]
         )
+
+
+PARENTS: list[Edit] = [
+    Set(("categories",), [{"name": "Finance"}, {"name": "Work"}]),
+    Set(("limits",), {"max_cost_usd_per_run": 2.0}),
+    Set(("schedule",), {"time": "08:00"}),
+    Set(("due",), {"kinds": ["bill"]}),
+    Delete(("categories", 0)),
+    Delete(("categories", 1)),
+]
+
+
+def colliding(edits: list[Edit], rng: random.Random) -> Edit:
+    """An edit that changes a setting ``edits`` already changes: the same key again (a
+    second value, or deleted), or a key above it that takes it along, or an item deleted
+    from a list the set reaches into by index."""
+    target = rng.choice(edits)
+    above = [p for p in PARENTS if config_edit.collide([p, target])]
+    if above and rng.random() < 0.5:
+        return rng.choice(above)
+    if isinstance(target, Append):
+        return Set(target.path, [])
+    return Delete(target.path) if isinstance(target, Set) else Set(target.path, "again")
+
+
+@pytest.mark.parametrize("seed", range(200))
+def test_two_changes_to_one_setting_are_refused_never_one_dropped(seed: int) -> None:
+    """Review of #158: two edits of one key in one Save let the later one silently undo
+    the earlier, and the check passed (it compares with the same edits applied). Any set
+    where two edits reach the same setting is refused whole; nothing is written."""
+    rng = random.Random(5000 + seed)
+    edits = draw(rng)
+    edits.insert(rng.randrange(len(edits) + 1), colliding(edits, rng))
+    assert config_edit.collide(edits), edits
+    with pytest.raises(EditError, match="two changes to the same setting"):
+        config_edit.edit_text(TEXT, edits)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (Set(("language",), "en"), Set(("language",), "pt-BR")),  # the same key twice
+        (Set(("ocr", "enabled"), True), Delete(("ocr", "enabled"))),
+        (Set(("limits",), {}), Set(("limits", "max_cost_usd_per_run"), 2.0)),  # one under
+        (Delete(("due",)), Set(("due", "remind"), True)),
+        (Set(("categories",), []), Append(("categories",), {"name": "Recipes"})),
+        (Delete(("categories", 0)), Set(("categories", 1, "hint"), "x")),  # indices shift
+        (Delete(("categories", 0)), Delete(("categories", 1))),
+    ],
+)
+def test_each_kind_of_collision_is_caught_in_either_order(a: Edit, b: Edit) -> None:
+    assert config_edit.collide([a, b]) and config_edit.collide([b, a])
+
+
+def test_the_language_and_a_category_setting_the_whole_list_twice_is_refused() -> None:
+    """The case the review found: a file without ``categories``, a category added and
+    the language changed in one Save, both setting the whole list (the later one won)."""
+    edits: list[Edit] = [
+        Set(("categories",), [{"name": "Finance"}, {"name": "Receipts"}]),
+        Set(("language",), "pt-BR"),
+        Set(("categories",), [{"name": "Finance"}]),
+    ]
+    with pytest.raises(EditError, match="two changes to the same setting"):
+        config_edit.edit_text(TEXT, edits)
+
+
+def test_appends_and_an_edit_beside_them_do_not_collide() -> None:
+    """What the one Save does make together: items appended to a list, an item already
+    there edited, keys side by side under one section."""
+    edits: list[Edit] = [
+        Append(("categories",), {"name": "Recipes"}),
+        Append(("categories",), {"name": "Travel"}),
+        Set(("categories", 0, "hint"), "money"),
+        Set(("ocr", "enabled"), True),
+        Set(("ocr", "languages"), ["en"]),
+    ]
+    assert not config_edit.collide(edits)
+    data = yaml.safe_load(config_edit.edit_text(TEXT, edits))
+    assert [c["name"] for c in data["categories"]] == ["Finance", "Work", "Recipes", "Travel"]

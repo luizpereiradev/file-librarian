@@ -627,7 +627,20 @@ them, and every field as it was typed. Otherwise there is one write, one
 backup, one "what changed" list and one Restore step. The schedule is part of
 the same Save: launchd is asked once, after the file is written, and only when
 the mode or time differs from what the page showed; its refusal is said next to
-what was saved, never undoing or hiding it.
+what was saved, never undoing or hiding it. What the page showed is carried in
+the form (`schedule`, a digest of the mode, time and other configuration file
+launchd had): the Save reads launchd again, and another state since (a
+`flib schedule` in Terminal, another page) refuses the whole Save as stale, so a
+schedule the page never showed is never removed or replaced. A page shown while
+launchd's state could not be read has no schedule fields at all (`schedule` is
+`unreadable`), and its Save leaves launchd alone; it is never taken for "off".
+A refused Save keeps the pin its values were typed against: shown again over a
+file that changed since, they are dropped and the page says the file changed.
+No two edits of one Save may reach the same setting (`config_edit.collide`: the
+same key twice, a key and one under it, an item deleted from a list another edit
+indexes): such a set is refused whole, never applied with one silently winning.
+A change of language writes the defaults it brings (the categories among them)
+only where no other section of the same Save already writes that key whole.
 Under `instance_lock` (a run in progress: said, nothing done) the file is read
 again; a different pin (edited by hand, another tab, flib itself) is refused
 and nothing is written. The change is then made **in the text**:
