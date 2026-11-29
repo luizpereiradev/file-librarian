@@ -1,21 +1,35 @@
 # Use it from Claude (MCP)
 
 `flib mcp` is a local [MCP](https://modelcontextprotocol.io) server over
-stdio, so Claude (or any MCP client) can answer "where is last month's power
-bill?" from your library. It runs only while the client is open and reads the
-same database as `flib search`. It uses no network itself, except that with
+stdio, so Claude (or any MCP client) can find files in your library for you.
+You ask in your own words; the assistant searches the index flib keeps and
+answers with where each file is now:
+
+- "Where are the notes from the meeting about moving the job queue?"
+- "Find the lease addendum I signed, and tell me where I downloaded it from."
+- "What did flib file this week, and what is waiting for me in review?"
+- "That slide deck went to Other; move it to Work."
+
+The index holds each file's names, category, tags and the description the AI
+wrote after reading it, so the assistant finds a file by what it is about, not
+only by its name. It gets back paths and metadata, never content: if you ask
+what a file says, an assistant that reads files with its own tools (Claude
+Code, for one) can open it from the path.
+
+The server runs only while the client is open and reads the same database as
+`flib search`. It uses no network itself, except that with
 semantic search on and a remote `search.semantic.base_url`, a search by
 meaning sends the query there (the `search_files` tool then says so).
 
 | Tool | What it does |
 | --- | --- |
 | `search_files` | Search names, descriptions and tags, with the same category, extension, period, issuer, kind, amount, currency, due date and document period filters as `flib search`; `semantic: true` also searches by meaning ([Search by meaning](daily-use.md#search-by-meaning-optional)); duplicates only with `include_duplicates` |
-| `summarize_amounts` | Add up the amounts of the matching documents per currency, optionally by issuer, month, year, kind or category, like `flib search --sum` ("what did I pay to Power Co in 2026?") |
-| `list_due` | Bills, invoices and taxes with a due date, overdue and coming up, with totals per currency, like `flib due` ("what is due this week?") |
 | `get_file` | Everything the index knows about one file: where it is and was, category, description, tags, kind, issuer, amount, dates and period, hash, size, download origin, whether it is only in iCloud, why it is in review (if it is), and its history (moves, renames, fixes, undos with when each was undone; newest first, last 20) |
 | `list_recent` | The files organized most recently, newest first, optionally in one category |
 | `list_review` | What waits in the review folder, newest first, with the AI's confidence and why each file is there |
 | `get_stats` | Counts by status and by category, total size filed, the last run and its provider cost, and this month's total cost |
+| `summarize_amounts` | Add up the amounts of the matching documents per currency, optionally by issuer, month, year, kind or category, like `flib search --sum` ("what did I pay to Power Co in 2026?") |
+| `list_due` | Bills, invoices and taxes with a due date, overdue and coming up, with totals per currency, like `flib due` ("what is due this week?") |
 | `recategorize_file` | Move a file to another configured category and/or rename it, like `flib fix` |
 | `undo` | Revert a run or the last move of one file, like `flib undo` |
 

@@ -6,13 +6,14 @@ hide:
 
 # flib
 
-**flib keeps your Mac's Downloads folder organized: an AI reads each new file
-and picks its category and name, deterministic code moves it, and a local
-SQLite index finds it again.**
+**flib keeps your Mac's Downloads folder organized, whatever lands in it: an
+AI reads each new file and picks its category and name, deterministic code
+moves it, and a local SQLite index finds it again.**
 
-`documento(3).pdf` becomes `Finance/2026-10-05_water-bill.pdf`, and
-`flib search "water bill"` finds it months later, with the amount and the
-due date the AI read in it.
+`untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
+screenshots go to `Images`, disk images to `Installers`, receipts to
+`Finance`. Months later, `flib search "api migration"` finds that statement of
+work by what the AI read in it.
 
 <div class="flib-strip" markdown>
 
@@ -27,11 +28,33 @@ due date the AI read in it.
 </figure>
 
 <figure>
-<img src="assets/screenshots/en/search.webp" alt="The Search page of flib ui: three invoices found for the word invoice, with totals per currency" width="720">
-<figcaption>Search: by words, filters and amounts, totals per currency.</figcaption>
+<img src="assets/screenshots/en/search.webp" alt="The Search page of flib ui: a search for database finds a database client's disk image in Installers and two PDFs in Study, each with the description the AI wrote" width="720">
+<figcaption>Search: by what a file is about, narrowed by filters.</figcaption>
 </figure>
 
 </div>
+
+## What it does
+
+- **Organizes any kind of file:** photos and screenshots, contracts, study
+  notes, installers, spreadsheets, receipts. Each one goes to a category from
+  your own list and, when its content says what it is, gets a descriptive
+  name. Files the AI is not sure about wait in review for you.
+- **Runs by itself,** [daily or as files arrive](daily-use.md#or-as-files-arrive-watch-mode),
+  with the cat in the menu bar to say when something needs you and
+  [`flib ui`](daily-use.md#the-interface) to review, search and undo in your
+  browser.
+- **Finds files again** by the words of their name and of the description
+  the AI wrote after reading them, or [by meaning](daily-use.md#search-by-meaning-optional)
+  if you turn that on.
+- **Works with Claude:** `flib mcp` is an MCP server, so Claude (or any MCP
+  client) can find files for you, show where one is and where it came from,
+  and, unless you make it read-only, move a file or undo. It gives the
+  assistant paths, metadata and the AI's descriptions, never file content.
+  [Use it from Claude](mcp.md) sets it up.
+- **Extras for bills and other documents:** when a document states an amount
+  or a due date, flib keeps it, so you can add up what you paid per issuer
+  and see what is coming due ([Bills, amounts and due dates](daily-use.md#bills-amounts-and-due-dates)).
 
 ## Install
 

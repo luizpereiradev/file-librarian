@@ -1,8 +1,9 @@
-/Users/you/Downloads/Organizado/Financeiro/2026/2026-11-23_fatura-pixelforge.pdf
-  [Financeiro] antes: invoice-8812.pdf
-  fatura · Pixelforge Studio · R$ 1.850,00 · vence em 18/12/2026 · referente a 2026-11
-  Fatura de serviços de design da Pixelforge Studio.
-/Users/you/Downloads/Organizado/Financeiro/2026/2026-11-20_fatura-lumen-cloud.pdf
-  [Financeiro] antes: invoice-INV-2041.pdf
-  fatura · Lumen Cloud Hosting · US$ 48,00 · vence em 03/12/2026 · referente a 2026-11
-  Fatura mensal de hospedagem em nuvem da Lumen Cloud Hosting.
+/Users/you/Downloads/Organizado/Instaladores/orbitdb-studio-2.4.1.dmg
+  [Instaladores] antes: orbitdb-studio-2.4.1.dmg
+  Imagem de disco do OrbitDB Studio 2.4.1, um cliente de banco de dados.
+/Users/you/Downloads/Organizado/Estudos/2026-11-23_designing-data-systems-notes.pdf
+  [Estudos] antes: designing-data-systems-notes.pdf
+  Notas de leitura sobre o projeto de sistemas de dados.
+/Users/you/Downloads/Organizado/Estudos/2026-11-28_sql-indexing-guide.pdf
+  [Estudos] antes: sql-indexing-guide.pdf
+  Um guia prático de índices em SQL e de leitura de planos de consulta.

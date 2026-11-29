@@ -1,12 +1,12 @@
-Revisão: 5 arquivos em _Revisar, o mais antigo há 2 dias
+Revisão: 5 arquivos em _Revisar, o mais antigo há 1 dia
     4  a IA não teve certeza suficiente; ela sugeriu Trabalho
     1  a IA escolheu uma categoria que não está configurada: Receitas
 Com falha: 1 arquivo
-    1  a classificação falhou (1 de 3 tentativas; a próxima execução tenta de novo; há 1 dia)
+    1  a classificação falhou (1 de 3 tentativas; a próxima execução tenta de novo; há menos de um dia)
 Vencimentos: 2 documentos nos próximos 7 dias, 1 vencido (`flib due`).
 Sensíveis, deixados onde estavam: 1 arquivo
 Observação: arquivos com o mesmo conteúdo de um já organizado foram movidos para _Duplicados na pasta organizada; nada foi apagado. `flib undo` os devolve, e `duplicates: leave` na configuração deixa as cópias onde estão.
 Duplicados separados em _Duplicados: 1 arquivo (nada é apagado; revise quando quiser)
-Última execução: 27/11/2026 12:30, execução diária: 3 organizados, nenhum para revisar, 1 com falha; US$ 0,0067
+Última execução: 28/11/2026 12:30, execução diária: 3 organizados, nenhum para revisar, 1 com falha; US$ 0,0067
 Próxima execução: nenhuma agendada (`flib schedule` agenda uma execução diária).
 Este mês: US$ 0,0592

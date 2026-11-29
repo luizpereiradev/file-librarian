@@ -26,11 +26,14 @@ HOME_SHOWN = "/Users/you"
 SAMPLES: dict[str, list[str]] = {
     "status": ["status"],
     "due": ["due"],
-    "search": ["search", "{query}", "--limit", "2"],
+    "search": ["search", "{query}"],
     "search-sum": ["search", "--kind", "bill,invoice", "--sum", "--by", "issuer"],
     "simulate": ["simulate"],
 }
-QUERY = {"en": "invoice", "pt-BR": "fatura"}
+# The search shown first: a file found by what it is about, across categories (an
+# installer and two study PDFs in the demo), not by its kind of document. The same
+# query as the Search page's screenshot (scripts/screenshots.py).
+QUERY = {"en": "database", "pt-BR": "banco de dados"}
 
 
 def run(built: demo.Demo, args: list[str]) -> str:

@@ -1,9 +1,25 @@
 # Use pelo Claude (MCP)
 
 O `flib mcp` é um servidor [MCP](https://modelcontextprotocol.io) local via
-stdio, para que o Claude (ou qualquer cliente MCP) responda "cadê a conta de
-luz do mês passado?" a partir da sua biblioteca. Ele só roda enquanto o
-cliente está aberto e lê o mesmo banco de dados que o `flib search`. Ele mesmo
+stdio, para que o Claude (ou qualquer cliente MCP) encontre arquivos da sua
+biblioteca para você. Você pergunta do seu jeito; o assistente busca no índice
+que o flib mantém e responde com o lugar onde cada arquivo está agora:
+
+- "Cadê as notas daquela reunião sobre a mudança da fila de tarefas?"
+- "Acha o aditivo do contrato de aluguel que eu assinei e me diz de onde eu
+  baixei."
+- "O que o flib arquivou esta semana, e o que está esperando na revisão?"
+- "Aquela apresentação foi para Outros; passa para Trabalho."
+
+O índice guarda os nomes, a categoria, as tags e a descrição que a IA escreveu
+depois de ler cada arquivo, então o assistente encontra um arquivo pelo
+assunto, não só pelo nome. O que volta para ele são caminhos e metadados,
+nunca o conteúdo: se você perguntar o que um arquivo diz, um assistente que lê
+arquivos com as próprias ferramentas (o Claude Code, por exemplo) pode abri-lo
+a partir do caminho.
+
+O servidor só roda enquanto o cliente está aberto e lê o mesmo banco de dados
+que o `flib search`. Ele mesmo
 não usa a rede, com uma exceção: com a busca por significado ativada e um
 `search.semantic.base_url` remoto, uma busca por significado envia a consulta
 para lá (e a ferramenta `search_files` avisa isso).
@@ -11,12 +27,12 @@ para lá (e a ferramenta `search_files` avisa isso).
 | Ferramenta | O que faz |
 | --- | --- |
 | `search_files` | Busca em nomes, descrições e tags, com os mesmos filtros do `flib search`: categoria, extensão, período, emissor, tipo, valor, moeda, vencimento e período do documento; `semantic: true` também busca por significado ([Busca por significado](daily-use.md#search-by-meaning-optional)); duplicados só com `include_duplicates` |
-| `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` ("quanto paguei para a Power Co em 2026?") |
-| `list_due` | Contas, faturas e impostos com vencimento, vencidos e por vencer, com totais por moeda, como o `flib due` ("o que vence esta semana?") |
 | `get_file` | Tudo o que o índice sabe sobre um arquivo: onde está e onde esteve, categoria, descrição, tags, tipo, emissor, valor, datas e período, hash, tamanho, origem do download, se está só no iCloud, por que está na revisão (se estiver) e o histórico (movimentações, renomeações, correções, desfazeres com o momento em que cada um foi desfeito; mais recentes primeiro, últimos 20) |
 | `list_recent` | Os arquivos organizados mais recentemente, mais recentes primeiro, opcionalmente de uma categoria |
 | `list_review` | O que espera na pasta de revisão, mais recentes primeiro, com a confiança da IA e o motivo de cada arquivo estar lá |
 | `get_stats` | Contagens por status e por categoria, tamanho total arquivado, a última execução e o custo dela no provedor, e o custo total do mês |
+| `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` ("quanto paguei para a Power Co em 2026?") |
+| `list_due` | Contas, faturas e impostos com vencimento, vencidos e por vencer, com totais por moeda, como o `flib due` ("o que vence esta semana?") |
 | `recategorize_file` | Move um arquivo para outra categoria configurada e/ou o renomeia, como o `flib fix` |
 | `undo` | Desfaz uma execução ou a última movimentação de um arquivo, como o `flib undo` |
 
