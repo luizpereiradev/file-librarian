@@ -7,7 +7,7 @@ pinned by a test.
 - F7: a file name a terminal would act on (ESC, CR, BEL, U+202E) is printed as escapes;
   a ZWJ emoji stays one, two cells wide; ``--json`` and the log keep the real name.
 - Mutants: ``--json`` refusals stay English; the yes/no question; the root callback's
-  reset; the first notification's language; single-pass substitution; ``due --json``.
+  reset; the first notification's language; single-pass substitution.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import cli, due, i18n, keychain, notifier
+from file_librarian import cli, i18n, keychain, notifier
 from file_librarian.config import load_config
 from file_librarian.db.store import Store
 from file_librarian.i18n import formats, t
@@ -176,8 +176,7 @@ def test_hostile_names_are_printed_as_escapes(pt: Path, downloads: Path) -> None
     assert data[0]["original_name"] == HOSTILE
 
 
-def test_a_hostile_issuer_in_due_and_sum(pt: Path, downloads: Path, monkeypatch: Any) -> None:
-    monkeypatch.setattr(due, "clock", lambda: NOON)
+def test_a_hostile_issuer_in_search_and_sum(pt: Path, downloads: Path) -> None:
     bill: dict[str, tuple[bytes, Classification | str]] = {
         "power.txt": (
             b"power",
@@ -188,7 +187,7 @@ def test_a_hostile_issuer_in_due_and_sum(pt: Path, downloads: Path, monkeypatch:
         )
     }  # fmt: skip
     organize(downloads, load_config(pt), bill)
-    for args in (("due",), ("search", "--sum", "--by", "issuer")):
+    for args in (("search", "power"), ("search", "--sum", "--by", "issuer")):
         out = flib(*args, "-c", str(pt)).stdout
         assert "\x1b" not in out and "\x07" not in out
         assert "Power\\x1b]0;x\\x07Co" in out
@@ -268,26 +267,6 @@ def test_substitution_is_single_pass() -> None:
         line = t("term.row.moved", source=hostile, destination="{destination}")
     assert str(line) == "  movido     {source}{x}{0.__class__}  ->  {destination}"
     assert line.text("en") == "  moved   {source}{x}{0.__class__}  ->  {destination}"
-
-
-def test_due_json_is_the_same_bytes_in_both_languages(
-    pt: Path, en: Path, downloads: Path, monkeypatch: Any
-) -> None:
-    monkeypatch.setattr(due, "clock", lambda: NOON)
-    bill: dict[str, tuple[bytes, Classification | str]] = {
-        "power.txt": (
-            b"power",
-            answer("Finance", kind="bill", issuer="Northwind", amount="1234.56",
-                   currency="BRL", due_date="2026-11-18"),
-        )
-    }  # fmt: skip
-    organize(downloads, load_config(en), bill)
-    english = flib("due", "--json", "--all", "-c", str(en)).stdout
-    portuguese = flib("due", "--json", "--all", "-c", str(pt)).stdout
-    assert portuguese == english
-    data = json.loads(english)
-    assert data["items"][0]["relative"] == "2 days ago"
-    assert data["items"][0]["amount"] == "1234.56"
 
 
 def test_status_and_sum_json_are_the_same_bytes_in_both_languages(

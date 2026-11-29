@@ -1137,7 +1137,7 @@ def test_watch_only_mode_says_what_needs_the_daily_run(
 ) -> None:
     config = write_config(tmp_path, downloads)
     result = runner.invoke(app, ["schedule", "-c", str(config), "--mode", "watch"])
-    assert "due reminders come only after the daily run" in result.stdout
+    assert "periodic summary comes only after the daily run" in result.stdout
     assert "--mode both" in result.stdout
     assert "Access OK: the scheduled runs can read every input folder." in result.stdout
     refreshed = runner.invoke(app, ["schedule", "--remove"])

@@ -5,11 +5,14 @@ icon, as a monochrome template image that macOS tints for light and dark menu
 bars. When several apply, the first in this order wins:
 
 1. ``busy``: carrying a sheet of paper; a run is in progress.
-2. ``due``: a paw raised; a document is due soon or overdue.
-3. ``trouble``: ruffled, back arched; flib cannot run (no key, no access, an
+2. ``trouble``: ruffled, back arched; flib cannot run (no key, no access, an
    index it cannot read). Shown instead of ``attention`` when both apply.
-4. ``attention``: sitting, looking at you; files wait in review, or failed.
-5. ``asleep``: curled up; nothing pending.
+3. ``attention``: sitting, looking at you; files wait in review, or failed.
+4. ``asleep``: curled up; nothing pending.
+
+(A fifth pose, ``due``, a paw raised, went with the list of what is due. A menu
+bar item built before that may still be handed a state file without it, and the
+other way round: ``menubar`` says how each side copes.)
 
 ``menu_state`` decides from ``status.Status``, the same counts ``flib status``
 shows; whether a run is going on and whether flib can run at all are facts it
@@ -33,7 +36,6 @@ ICON_SIZE = 18
 
 class Pose(StrEnum):
     BUSY = "busy"
-    DUE = "due"
     TROUBLE = "trouble"
     ATTENTION = "attention"
     ASLEEP = "asleep"
@@ -47,19 +49,16 @@ PRIORITY: tuple[Pose, ...] = tuple(Pose)
 class MenuState:
     pose: Pose
     count: int
-    """What the pose is about, for the small number next to the icon: documents
-    due for ``due``, files in review or failed for ``attention``, else 0."""
+    """What the pose is about, for the small number next to the icon: files in review
+    or failed for ``attention``, else 0."""
 
 
 def menu_state(status: Status | None, *, running: bool, blocked: bool) -> MenuState:
     """The pose and its count. ``status`` is ``None`` when it could not be read
     (``StatusError``), which counts as flib not being able to run."""
-    due = _due(status)
     waiting = status.review_total + status.failed_total if status else 0
     if running:
         return MenuState(Pose.BUSY, 0)
-    if due:
-        return MenuState(Pose.DUE, due)
     if blocked or status is None:
         return MenuState(Pose.TROUBLE, 0)
     if waiting:
@@ -74,9 +73,3 @@ def pose_for(status: Status | None, *, running: bool, blocked: bool) -> Pose:
 def icon(pose: Pose) -> Traversable:
     """The pose's SVG, packaged with flib."""
     return resources.files("file_librarian").joinpath("assets", "menu", f"{pose}.svg")
-
-
-def _due(status: Status | None) -> int:
-    if status is None or status.due is None:
-        return 0
-    return status.due.upcoming + status.due.overdue

@@ -4,7 +4,7 @@
    2. base: the page, text, links, focus
    3. components: the bar, buttons, notices and banners, badges, chips, the segmented
       control, disclosures, form controls, cards, tables, the empty state
-   4. pages: Status, Review, Search, Activity, Due, Settings, the confirmations
+   4. pages: Status, Review, Search, Activity, Settings, the confirmations
 
    Colour has roles. The filled accent is for the one primary action of a view and the
    page the menu is on; everything else is ink, grey, or a status colour (danger,
@@ -44,9 +44,8 @@
   --focus: #b33f00;         /* 5.1:1 on --bg */
 
   /* status */
-  --danger: #b42318;        /* overdue, errors: 6.5:1 on --surface */
+  --danger: #b42318;        /* errors: 6.5:1 on --surface */
   --danger-bg: #fdeceb;     /* 5.8:1 with --danger */
-  --danger-row: #fdf1ef;
   --success: #067647;       /* 5.6:1 on --surface */
   --success-bg: #e9f6ee;    /* 5.1:1 with --success */
   --badge-bg: #ebe4d6;
@@ -107,7 +106,6 @@
     --focus: #ff8a47;       /* 8.0:1 on --bg */
     --danger: #f97066;      /* 6.1:1 on --surface */
     --danger-bg: #3a1e1c;   /* 5.5:1 with --danger */
-    --danger-row: #2a1b19;
     --success: #47cd89;
     --success-bg: #12261a;  /* 7.9:1 with --success */
     --badge-bg: #3b3732;    /* a chip stands off a card (#25231f) */
@@ -417,17 +415,6 @@ button.accent, a.button.accent {
 
 button.accent:hover, a.button.accent:hover { background: var(--accent-tint); border-color: var(--ink); }
 
-/* Mark done: outlined, with a check mark drawn in CSS */
-button.done::before {
-  content: "";
-  width: 0.3rem;
-  height: 0.6rem;
-  margin: -0.15rem 0.15rem 0 0;
-  border: solid currentcolor;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-
 /* a group of quieter actions of the same rank, joined */
 .acts.group { gap: 0; }
 
@@ -634,15 +621,15 @@ form.inline { display: inline-flex; margin: 0; }
   pointer-events: none;
 }
 
-/* On: filled like the chosen segment, with a check (the same for Due's toggles) */
-.chip:has(input:checked), a.toggle[aria-current="true"] {
+/* On: filled like the chosen segment, with a check */
+.chip:has(input:checked) {
   background: var(--pick);
   border-color: var(--pick);
   color: var(--on-pick);
   font-weight: 600;
 }
 
-.chip:has(input:checked)::before, a.toggle[aria-current="true"]::before {
+.chip:has(input:checked)::before {
   content: "";
   flex: none;
   width: 0.3rem;
@@ -893,7 +880,7 @@ tfoot th, tfoot td { border-bottom: 0; }
 
 .card { display: flex; flex-direction: column; grid-column: span 2; padding: 1.15rem 1.3rem; }
 
-.card.lead-card { grid-column: span 3; }
+.card.lead-card { grid-column: 1 / -1; }  /* Review: the one card of what needs you */
 
 .card.wide { grid-column: 1 / -1; }
 
@@ -1224,135 +1211,6 @@ details.more-moves > summary { margin-top: var(--s2); font-size: var(--text-help
   .run .moves .undo-one { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 }
 
-/* Due */
-
-.window-note { margin: 0 0 var(--s3); }
-
-table.due { width: 100%; }
-
-table.due .date, table.due time { white-space: nowrap; }
-
-@media (min-width: 901px) {
-  table.due th:nth-child(1) { width: 7.5rem; }
-  table.due th:nth-child(2) { width: 7.5rem; }
-  table.due th:nth-child(3) { width: 14rem; }
-  table.due td.file { max-width: 0; }  /* takes what the others leave; its name is cut */
-  table.due td.buttons { padding-left: var(--s4); }
-}
-
-/* a name on one line, cut with an ellipsis; the whole name is in its title */
-table.due .file .name {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-table.due td.buttons { white-space: nowrap; }
-
-table.due .buttons .acts { flex-wrap: nowrap; justify-content: flex-end; margin: 0; }
-
-table.due th, table.due td { padding-left: 0.5rem; padding-right: 0.5rem; }
-
-/* Mark done (or paid) and the file's other actions in one row */
-table.due .buttons .value > .acts { flex-direction: row; flex-wrap: nowrap; justify-content: flex-end; align-items: flex-start; gap: var(--s2); }
-
-table.due td.buttons { width: 1%; white-space: nowrap; }
-
-table.due .buttons details.more[open] { flex-basis: auto; }
-
-table.due .buttons .more-panel { position: absolute; right: 0; z-index: 3; margin-top: var(--s1); box-shadow: var(--shadow); }
-
-table.due .buttons details.more { position: relative; }
-
-table.due .buttons .acts.group { flex-direction: row; }
-
-table.due .buttons .acts.group > * { flex: 1; }
-
-table.due .buttons .acts.group button { width: 100%; }
-
-table.due tr.overdue td { background: var(--danger-row); }
-
-table.due tr.overdue td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
-
-table.due tr.overdue td.num { color: var(--danger); font-weight: 600; }
-
-table.due tfoot th { padding-bottom: 0; color: var(--ink-2); font-size: var(--text-help); font-weight: 600; }
-
-table.due tfoot td { padding-top: var(--s1); padding-bottom: var(--s1); }
-
-/* each total in the Amount column, right-aligned under the amounts; its count beside */
-table.due tfoot td.amount { font-weight: 600; }
-
-table.due tfoot tr:first-child > * { border-top: 2px solid var(--line); }
-
-/* the range, and "Only overdue" apart from it */
-.filters-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s3); }
-
-.filters-row .segmented { margin: 0; }
-
-/* Due's two filters read as checkboxes: a box, ticked when on, and its label (they are
-   links: each is an address) */
-a.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.3rem 0.2rem;
-  color: var(--ink);
-  font-size: var(--text-help);
-  text-decoration: none;
-}
-
-a.toggle::before {
-  content: "";
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  border: 1.5px solid var(--control);
-  border-radius: 3px;
-  background: var(--surface) center / 0.7rem no-repeat;
-}
-
-a.toggle:hover { text-decoration: underline; }
-
-.filters-row .label { color: var(--ink-2); font-size: var(--text-help); }
-
-.window-note { margin: 0 0 var(--s3); color: var(--ink-2); font-size: var(--text-help); }
-
-/* Below about 900 px a row becomes a card: the file's name as its title, then a label
-   and value grid, then its buttons in an even row. */
-@media (max-width: 900px) {
-  table.due, table.due tbody, table.due tfoot { display: block; width: 100%; }
-  table.due thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  table.due tbody tr {
-    display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr);
-    gap: var(--s1) var(--s3);
-    margin: 0 0 var(--s3);
-    padding: var(--s3) var(--s4);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-  }
-  table.due tbody tr.overdue { background: var(--danger-row); box-shadow: inset 4px 0 0 var(--danger); }
-  table.due td { display: contents; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
-  table.due td[data-label]::before { content: attr(data-label); grid-column: 1; color: var(--ink-2); font-size: var(--text-help); font-weight: 400; text-align: left; }
-  table.due td > .value { grid-column: 2; min-width: 0; text-align: left; }
-  table.due td.issuer { min-width: 0; }
-  table.due td.file { max-width: none; }
-  table.due td.file > .value { order: -1; grid-column: 1 / -1; padding-bottom: var(--s2); border-bottom: 1px solid var(--line); margin-bottom: var(--s1); }
-  table.due td.file { min-width: 0; }
-  table.due .file .name { display: block; overflow-wrap: anywhere; font-size: 1.0625rem; }
-  table.due td.buttons > .value { grid-column: 1 / -1; }
-  table.due .buttons .value > .acts { display: flex; justify-content: flex-start; margin-top: var(--s2); }
-  table.due .buttons .value > .acts > form:first-child { flex: 1 1 auto; }
-  table.due .buttons .value > .acts > form:first-child button { width: 100%; }
-  table.due tfoot tr { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s1) 0; }
-  table.due tfoot th, table.due tfoot td { display: block; padding: 0; border: 0; }
-  table.due tfoot td:empty { display: none; }
-  table.due tfoot tr:first-child > * { border-top: 0; }
-}
-
 /* Settings: the sections listed at the side on a wide screen, at the top on a phone */
 
 .settings-layout { display: block; }
@@ -1376,7 +1234,7 @@ nav.toc a:hover { color: var(--link); text-decoration: underline; }
 .settings-layout:has(#s-inputs:target) nav.toc a[href="#s-inputs"],
 .settings-layout:has(#s-categories:target) nav.toc a[href="#s-categories"],
 .settings-layout:has(#s-costs:target) nav.toc a[href="#s-costs"],
-.settings-layout:has(#s-reminders:target) nav.toc a[href="#s-reminders"],
+.settings-layout:has(#s-notifications:target) nav.toc a[href="#s-notifications"],
 .settings-layout:has(#s-language:target) nav.toc a[href="#s-language"],
 .settings-layout:has(#s-file:target) nav.toc a[href="#s-file"],
 nav.toc a[aria-current="location"] {
@@ -1553,35 +1411,6 @@ dl.commands dd { margin: 0; color: var(--ink-2); }
 @media (max-width: 480px) {
   dl.commands { grid-template-columns: minmax(0, 1fr); gap: 0; }
   dl.commands dd { margin-bottom: var(--s2); }
-}
-
-/* Due's two toggles share one row on a phone */
-@media (max-width: 480px) {
-  .filters-row a.toggle { padding: 0.25rem 0; font-size: var(--text-sm); }
-}
-
-/* a ticked filter */
-a.toggle[aria-current="true"] { background: none; border: 0; color: var(--ink); font-weight: 600; }
-
-a.toggle[aria-current="true"]::before {
-  width: 1rem;
-  height: 1rem;
-  margin: 0;
-  transform: none;
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
-  background-position: center;
-  background-size: 0.7rem;
-  background-repeat: no-repeat;
-  border-color: var(--ink);
-  background-color: var(--ink);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6l4.6-5.2' fill='none' stroke='%23f6f1e6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-
-@media (prefers-color-scheme: dark) {
-  a.toggle[aria-current="true"]::before {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6l4.6-5.2' fill='none' stroke='%23121212' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  }
 }
 
 /* a category's exact name as a neutral chip, in the body font */

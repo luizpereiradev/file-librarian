@@ -7,7 +7,6 @@ flib undo                 # desfaz a última execução (--run ID para outra, --
 flib search "aluguel"     # encontra um arquivo de novo pelo assunto
 flib status               # o que espera por você
 flib ui                   # o mesmo, no navegador
-flib due                  # contas que vencem esta semana, e o que está vencido
 ```
 
 Os arquivos sobre os quais a IA não tem certeza vão para a pasta de revisão
@@ -52,7 +51,7 @@ aparecer, veja [Solução de problemas](troubleshooting.md#no-notification-appea
 
 ```sh
 flib ui                  # abre o navegador padrão
-flib ui --open review    # começa em outra página: status, review, search, activity, due, settings
+flib ui --open review    # começa em outra página: status, review, search, activity, settings
 flib ui --no-browser     # mostra um link de uso único em vez de abrir
 flib ui --port 8765      # uma porta fixa (padrão: uma livre)
 ```
@@ -65,9 +64,9 @@ usa: termina depois de 10 minutos sem uso (`ui.idle_minutes`), com
 onde ela roda) e sai. Como ela mantém a sessão só com você está em
 [Privacidade e segurança](privacy.md#the-interface-flib-ui).
 
-![A página Status: 5 arquivos em revisão, 1 com falha, 3 vencimentos, 1 arquivo
-sensível deixado no lugar, 1 duplicado separado, a última execução e o custo
-deste mês](assets/screenshots/pt-BR/status.webp)
+![A página Status: 5 arquivos em revisão, 1 com falha, 1 arquivo sensível
+deixado no lugar, 1 duplicado separado, a última execução e o custo deste
+mês](assets/screenshots/pt-BR/status.webp)
 
 - **Status**: as contagens do `flib status`.
 - **Revisão**: os arquivos esperando na pasta de revisão, agrupados pelo motivo
@@ -94,9 +93,6 @@ deste mês](assets/screenshots/pt-BR/status.webp)
   uma moveu para onde, duplicados separados, arquivos sensíveis deixados no
   lugar (contados, nunca nomeados), uma espera pelo desbloqueio do Mac, e o
   custo.
-- **Vencimentos**: o `flib due`, com sua janela (de 7 dias a 3 meses, ou
-  vencidos) e totais por moeda, e **Marcar como concluído** / **Reabrir**
-  (`flib fix --done` / `--not-done`).
 - **Configurações**: o essencial, sem abrir o arquivo. Quando organizar
   (desligado, todo dia num horário, conforme os arquivos chegam, ou os dois: o
   `flib schedule` a partir da página), quem classifica (uma escolha entre os
@@ -105,7 +101,7 @@ deste mês](assets/screenshots/pt-BR/status.webp)
   busca por significado (cada um diz o que sai do Mac), Downloads e a Mesa como
   pastas de entrada (a Mesa com as regras cuidadosas do `flib init`),
   duplicados, categorias (adicionar, renomear, remover, dica, subpastas), os
-  limites de custo, a notificação de resumo e os vencimentos, e o idioma (que
+  limites de custo, a notificação de resumo, e o idioma (que
   também é o da interface: inglês ou português do Brasil, a partir da próxima
   página). Cada alteração é verificada como o `flib check-config` verifica
   **antes** de ser gravada; um valor recusado aparece com o campo e o motivo, e
@@ -194,7 +190,7 @@ usados sem ela; nesse caso os resultados vêm do mais novo para o mais antigo:
 
 Documentos também podem ser filtrados pelo que a IA leu neles (tipo, emissor,
 valor, vencimento, período), e os valores deles somados: veja
-[Contas, valores e vencimentos](#bills-amounts-and-due-dates).
+[Contas e valores](#bills-and-amounts).
 
 ```sh
 flib search "aluguel" --category contratos --since 2026-01-01
@@ -366,20 +362,19 @@ que o flib organiza de qualquer forma, e o flib também confere a cada
 execuções automáticas (diária e watch) também respeitam
 `limits.max_cost_usd_per_day` (três vezes o limite por execução, por padrão);
 quando o custo de hoje chega a ele, não enviam mais nada à IA até a
-meia-noite, e o `flib status` avisa. O resumo periódico e os avisos de
-vencimento só vêm depois da execução diária, então `both` é o modo a escolher
-se você os quer. Defina `schedule.mode` na configuração para tornar o modo o
+meia-noite, e o `flib status` avisa. O resumo periódico só vem depois
+da execução diária, então `both` é o modo a escolher se você o quer. Defina `schedule.mode` na configuração para tornar o modo o
 padrão do `flib schedule`; `--refresh` e `--at` mantêm o modo instalado e
 `--remove` para os dois. Detalhes, e o que o flib não consegue detectar:
 [o guia](https://luizpereiradev.github.io/file-librarian/guide/#watch-mode-organizing-files-as-they-arrive)
 (em inglês).
 
-## Contas, valores e vencimentos { #bills-amounts-and-due-dates }
+## Contas e valores { #bills-and-amounts }
 
 Boletos, faturas, recibos, holerites e impostos são arquivados como qualquer
 outro arquivo. De todo documento, o flib também guarda alguns dados que ele
-informa (o tipo, o emissor, o valor e as datas); nesses, isso permite somar
-quanto você pagou e ver o que está para vencer.
+informa (o tipo, o emissor, o valor e as datas); nesses, isso permite
+encontrá-los por esses dados e somar quanto você pagou.
 
 ### Valores, datas e emissores { #amounts-dates-and-issuers }
 
@@ -421,7 +416,7 @@ todos os documentos arquivados:
 flib search --sum --by kind                             # tudo, por tipo de documento
 flib search --issuer "Power Co" --period 2026 --sum     # quanto paguei à Power Co em 2026?
 flib search --kind bill --period 2026 --sum --by month --json
-flib search --kind bill --due-after 2026-11-20          # contas ainda a pagar
+flib search --kind bill --due-after 2026-11-20          # contas que vencem depois desse dia
 ```
 
 ```text
@@ -434,28 +429,4 @@ mostrar o custo, grava os campos no índice (nada se move, categorias e nomes
 ficam) e o `flib undo` o reverte. Com `--sum`, uma consulta casa só por
 palavras, não por significado. Mais no
 [guia](https://luizpereiradev.github.io/file-librarian/guide/#amounts-dates-and-issuers)
-(em inglês).
-
-### Vencimentos { #what-is-due }
-
-O `flib due` responde "o que vence esta semana?" a partir dos vencimentos que a
-IA leu nos seus documentos:
-
-```text
---8<-- "pt-BR/due.txt"
-```
-
-![A página Vencimentos: uma conta vencida e duas a vencer esta semana, com
-totais por moeda e Marcar como concluído](assets/screenshots/pt-BR/due.webp)
-
-Contas, faturas e impostos (`due.kinds`) vencidos há até 30 dias e a vencer
-nos próximos 7 dias; `--within 2w` olha mais adiante, `--overdue` lista tudo o
-que já venceu, `--issuer` e `--kind` estreitam a lista, `--json` é para
-scripts. Um documento sem vencimento declarado nunca aparece. Depois de pagar
-um, `flib fix PATH --done` o tira da lista (o `flib undo` reverte, `--all`
-ainda o mostra), e `due.done_tag: Paid` deixa uma tag do Finder fazer o mesmo.
-O `flib status` acrescenta uma linha ("Due: 3 documents within 7 days, 1
-overdue"), e o resumo periódico avisa uma vez por documento quando um vence
-dentro de 3 dias; detalhes no
-[guia](https://luizpereiradev.github.io/file-librarian/guide/#what-is-due)
 (em inglês).

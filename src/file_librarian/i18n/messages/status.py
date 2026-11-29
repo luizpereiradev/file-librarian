@@ -26,14 +26,7 @@ EN: dict[str, Entry] = {
         one="{count} file: {error}. Not tried again.",
         other="{count} files: {error}. Not tried again.",
     ),
-    "js.due_note": Plural(
-        zero="Nothing is due in the next {days}.",
-        one="{upcoming} is due in the next {days}.",
-        other="{upcoming} are due in the next {days}.",
-        by="upcoming",
-    ),
     "js.days": Plural(one="{count} day", other="{count} days"),
-    "js.due_after_run": "After the first run.",
     "js.sensitive_note": Plural(
         one="Sensitive file, never moved or sent anywhere.",
         other="Sensitive files, never moved or sent anywhere.",
@@ -77,15 +70,8 @@ EN: dict[str, Entry] = {
     "js.waiting_parts": "Waiting for you: {parts}.",
     "js.part_review": Plural(one="{count} to review", other="{count} to review"),
     "js.part_failed": Plural(one="{count} failed", other="{count} failed"),
-    "js.part_overdue": Plural(one="{count} overdue", other="{count} overdue"),
     "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
     "js.fresh": "flib has not run yet.",
-    "js.due_note_overdue": Plural(
-        zero="{overdue}, nothing else due in the next {days}.",
-        one="{overdue}, {upcoming} due in the next {days}.",
-        other="{overdue}, {upcoming} due in the next {days}.",
-        by="upcoming",
-    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -107,14 +93,7 @@ PT_BR: dict[str, Entry] = {
         one="{count} arquivo: {error}. Sem nova tentativa.",
         other="{count} arquivos: {error}. Sem nova tentativa.",
     ),
-    "js.due_note": Plural(
-        zero="Nada vence nos próximos {days}.",
-        one="{upcoming} vence nos próximos {days}.",
-        other="{upcoming} vencem nos próximos {days}.",
-        by="upcoming",
-    ),
     "js.days": Plural(zero="nenhum dia", one="{count} dia", other="{count} dias"),
-    "js.due_after_run": "Depois da primeira execução.",
     "js.sensitive_note": Plural(
         one="Arquivo sensível, nunca movido nem enviado a lugar nenhum.",
         other="Arquivos sensíveis, nunca movidos nem enviados a lugar nenhum.",
@@ -173,17 +152,8 @@ PT_BR: dict[str, Entry] = {
     "js.part_failed": Plural(
         zero="nenhum com falha", one="{count} com falha", other="{count} com falha"
     ),
-    "js.part_overdue": Plural(
-        zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"
-    ),
     "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
     "js.fresh": "O flib ainda não rodou.",
-    "js.due_note_overdue": Plural(
-        zero="{overdue}, nada mais vence nos próximos {days}.",
-        one=("{overdue}, {upcoming} vence nos próximos {days}."),
-        other=("{overdue}, {upcoming} vencem nos próximos {days}."),
-        by="upcoming",
-    ),
 }
 
 SCRIPT_IDS: tuple[str, ...] = (

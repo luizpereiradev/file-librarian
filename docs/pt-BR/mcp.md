@@ -32,7 +32,6 @@ para lá (e a ferramenta `search_files` avisa isso).
 | `list_review` | O que espera na pasta de revisão, mais recentes primeiro, com a confiança da IA e o motivo de cada arquivo estar lá |
 | `get_stats` | Contagens por status e por categoria, tamanho total arquivado, a última execução e o custo dela no provedor, e o custo total do mês |
 | `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` ("quanto paguei para a Power Co em 2026?") |
-| `list_due` | Contas, faturas e impostos com vencimento, vencidos e por vencer, com totais por moeda, como o `flib due` ("o que vence esta semana?") |
 | `recategorize_file` | Move um arquivo para outra categoria configurada e/ou o renomeia, como o `flib fix` |
 | `undo` | Desfaz uma execução ou a última movimentação de um arquivo, como o `flib undo` |
 

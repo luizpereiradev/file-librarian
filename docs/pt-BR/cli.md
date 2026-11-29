@@ -18,12 +18,11 @@ Todo comando aceita `--config PATH` (`-c`); sem ele, o flib lê `$FLIB_CONFIG` o
 | [`flib undo`](#flib-undo) | Desfaz a última execução, uma execução específica ou um único arquivo. |
 | [`flib status`](#flib-status) | Mostra o que espera por você: arquivos em revisão e o motivo, falhas, a última e a próxima execução. |
 | [`flib search`](#flib-search) | Encontra arquivos organizados por nome, descrição ou tags, e por categoria, período ou tipo. |
-| [`flib due`](#flib-due) | Lista contas e outros documentos com vencimento: primeiro os atrasados, depois os dos próximos 7 dias. |
 | [`flib fix`](#flib-fix) | Corrige a categoria ou o nome de um arquivo; o flib aprende com isso. `flib undo` desfaz a correção. |
 | [`flib reconcile`](#flib-reconcile) | Atualiza o índice com arquivos movidos, renomeados ou apagados à mão. Não move nada. |
 | [`flib reprocess`](#flib-reprocess) | Reclassifica arquivos organizados depois que as regras mudam (categorias, dicas, nomes, modelo). |
 | [`flib schedule`](#flib-schedule) | Roda o flib todo dia num horário fixo, ou conforme os arquivos chegam (agentes do launchd), e verifica se ele consegue trabalhar. |
-| [`flib ui`](#flib-ui) | Abre a interface local no navegador: Status, Revisão, Busca, Atividade, Vencimentos e Configurações. |
+| [`flib ui`](#flib-ui) | Abre a interface local no navegador: Status, Revisão, Busca, Atividade e Configurações. |
 | [`flib menu`](#flib-menu) | Mostra o flib na barra de menus: a pose do gato diz o que precisa de você, e o menu dele abre o `flib ui` na página certa. |
 | [`flib inspect`](#flib-inspect) | Mostra o que o flib lê de um arquivo antes de qualquer IA entrar em cena: hash, tamanho, origem do download. |
 | [`flib mcp`](#flib-mcp) | Disponibiliza a biblioteca para assistentes de IA: um servidor MCP local via stdio. |
@@ -199,33 +198,9 @@ flib search [OPTIONS] [QUERY]
 Mais: [Uso diário](daily-use.md#search).
 
 
-## flib due
-
-Lista contas e outros documentos com vencimento: primeiro os atrasados, depois os dos próximos 7 dias.
-
-Só contam vencimentos que a IA leu num documento; nada é adivinhado. Por padrão, as contas, faturas, extratos e impostos (due.kinds) de 30 dias atrás até 7 dias à frente que não foram marcados como concluídos (`flib fix PATH --done`), do mais próximo ao mais distante, com totais por moeda. Só lê: não trava nada e funciona antes da primeira execução.
-
-```text
-flib due [OPTIONS]
-```
-
-| Opção | Valor | Padrão | Descrição |
-| --- | --- | --- | --- |
-| `--within` | texto |  | Até quando olhar à frente: 7d, 2w, 1m (dias, semanas, meses do calendário). [padrão: 7d] |
-| `--overdue` | flag |  | Só o que está atrasado, não importa há quanto tempo. |
-| `--all` | flag |  | Inclui também documentos marcados como concluídos e vencimentos de tipos fora de due.kinds. |
-| `--issuer` | texto |  | Só documentos desta organização (ignora maiúsculas, acentos, Inc/Ltd...). |
-| `--kind` | texto, pode repetir |  | Só este tipo de documento: bill, receipt, invoice, statement, contract, payslip, tax, ticket, policy, report, form, letter, manual, other. Repita a opção ou use vírgulas. |
-| `--json` | flag |  | Imprime JSON para outros programas. |
-
-Mais: [Uso diário](daily-use.md#what-is-due).
-
-
 ## flib fix
 
 Corrige a categoria ou o nome de um arquivo; o flib aprende com isso. `flib undo` desfaz a correção.
-
---done marca uma conta ou outro documento com vencimento como pago ou concluído, e assim o `flib due` deixa de mostrá-lo; --not-done o reabre. As duas ações também ficam registradas no histórico: `flib undo` as desfaz.
 
 ```text
 flib fix [OPTIONS] FILE
@@ -236,7 +211,6 @@ flib fix [OPTIONS] FILE
 | `FILE` |  |  | Um arquivo organizado, pelo caminho atual. |
 | `--category` | texto |  | A categoria a que ele pertence. |
 | `--name` | texto |  | O novo nome do arquivo; se você omitir a extensão, a atual é mantida. |
-| `--done / --not-done` | flag |  | Marca um documento com vencimento como pago ou concluído (ele sai do `flib due`), ou o reabre. |
 
 Mais: [Uso diário](daily-use.md#teaching-it).
 
@@ -306,7 +280,7 @@ Mais: [Primeiros passos](getting-started.md#run-it-every-day).
 
 ## flib ui
 
-Abre a interface local no navegador: Status, Revisão, Busca, Atividade, Vencimentos e Configurações.
+Abre a interface local no navegador: Status, Revisão, Busca, Atividade e Configurações.
 
 Um servidor só em loopback, para este Mac, sob um nome .localhost aleatório só dele, para que outros servidores no Mac nunca recebam o cookie dele. O navegador recebe um token de uso único por um arquivo que só você pode ler (`--no-browser`, em vez disso, imprime um link que funciona uma vez). Ele termina após `ui.idle_minutes` sem uso, com Encerrar sessão ou com Ctrl-C. Se você rodar outro `flib ui` enquanto um já estiver aberto, ele avisa e sai.
 
@@ -316,7 +290,7 @@ flib ui [OPTIONS]
 
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `--open` | um de `status`, `review`, `search`, `activity`, `due`, `settings` | `status` | Página a abrir. |
+| `--open` | um de `status`, `review`, `search`, `activity`, `settings` | `status` | Página a abrir. |
 | `--no-browser` | flag |  | Imprime o link sem abrir um navegador. |
 | `--port` | inteiro | `0` | Porta em 127.0.0.1 e ::1 [padrão: uma livre]. |
 
@@ -421,3 +395,8 @@ flib doctor [OPTIONS]
 | `--logs` | inteiro | `5` | Quantos logs de execuções recentes incluir. |
 
 Mais: [Solução de problemas](troubleshooting.md#the-doctor-report).
+
+
+## Removidos
+
+`flib due`, e com ele `flib fix --done` / `--not-done`, foram removidos depois da 0.1.0-rc1: o flib não acompanha mais vencimentos nem lembra deles. Agora cada um só avisa isso e sai com status 1. As datas de vencimento que o flib leu continuam aparecendo e dá para buscar por elas: `flib search --due-before` / `--due-after`.

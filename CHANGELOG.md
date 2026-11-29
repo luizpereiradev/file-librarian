@@ -48,16 +48,16 @@ All notable changes to this project are documented here. The format follows
 - **A demo library** (#142): `uv run python -m scripts.demo DIR [--pt-BR]`
   builds, offline and in that folder only, a fictional developer's Downloads
   after a few days of flib (about 40 invented files, backdated runs, a fix, an
-  undo, items in review, bills due), and prints commands confined to its own
+  undo, items in review, bills and invoices), and prints commands confined to its own
   `HOME`; `--clean` removes it. The site's screenshots
   (`scripts/screenshots.py`, headless Chrome) and terminal samples
   (`scripts/docs_samples.py`) are taken from it.
 - **The command line and the notifications speak the configured language** (#141,
   first part). With `language: pt-BR`, these are in Brazilian Portuguese:
-  - the periodic summary and due reminders a scheduled run posts, in the
+  - the periodic summary a scheduled run posts, in the
     configuration's language rather than the environment's;
   - the first notification `flib schedule` posts;
-  - `flib status`, `run` and `simulate`, `due`, `search` (`--sum` included),
+  - `flib status`, `run` and `simulate`, `search` (`--sum` included),
     `fix`, `undo`, `schedule`, `menu`, `ui` and `key`, and their refusals.
 
   Dates read `25/11/2026`, amounts `R$ 1.234,56`, and table columns line up by
@@ -103,10 +103,9 @@ All notable changes to this project are documented here. The format follows
   `scripts/install.sh`) rebuilds it when it is out of date, and `flib init`
   offers it. It shows the cat's pose for flib's state (#112) and a count,
   and a short menu: the state in words, the next run, Open flib, Review (n)
-  and Due (n) when there is something there, Organize now, Settings… and
-  Quit. flib writes `~/Library/Application Support/file-librarian/menu/state.json`
+  when there is something there, Organize now, Settings… and Quit. flib writes `~/Library/Application Support/file-librarian/menu/state.json`
   (atomic, 0600, counts only, never a file name) whenever the instance lock
-  is released (every run, undo, fix, review action, due settlement, MCP
+  is released (every run, undo, fix, review action, MCP
   write), when a run starts, when the schedule changes and when a run could
   not work; writing never fails or slows a run (one `stat` when the item is
   not installed; no subprocess; a write only when the content changed) and
@@ -138,8 +137,8 @@ All notable changes to this project are documented here. The format follows
   folders (from a fixed list, checked again on the server), duplicates,
   categories (add, rename, remove, hint, sub-folders; one that holds files
   is left to `flib reprocess --rename-category` / `--remove-category`, and
-  the page says how), the cost caps, the summary notification, what is due
-  and the language (which never moves the library: what it brought is
+  the page says how), the cost caps, the summary notification and the
+  language (which never moves the library: what it brought is
   written in the file first). Each section's form carries a pin of the
   file's bytes: a file changed since the page (by hand, another tab) is
   never overwritten. Each change takes the instance lock (a run in progress
@@ -152,8 +151,8 @@ All notable changes to this project are documented here. The format follows
   confirmation page. The menu's Settings item is now a link; `flib ui --open
   settings`. `scheduler.install_for` is shared by `flib schedule` and the
   page. After the review of #130: a field left untouched is never rewritten
-  (a multi-line hint is shown, not edited; cost caps keep every digit;
-  `due.kinds` keeps its order); what changed is said field by field, inside
+  (a multi-line hint is shown, not edited; cost caps keep every digit); what
+  changed is said field by field, inside
   the section that was sent, with what was typed kept on a refusal; a section
   index, folded long rules, and a confirmation before removing an input
   folder (whose comment goes with it); a schedule installed for another
@@ -174,7 +173,7 @@ All notable changes to this project are documented here. The format follows
   run (new `fix.fix_files`) that one Undo reverts. Undo, for a run or a file,
   from Review's outcome or from Activity, shows what it puts back and where
   before it does anything, and refuses what `flib undo` refuses, in its
-  words. Due has Mark done / Open again (`flib fix --done` / `--not-done`).
+  words.
   Every action is a POST through the route table (cookie, exact origin,
   CSRF), takes the instance lock for that action (a run in progress is said,
   and nothing is done), names files by index id with a pin of the state the
@@ -206,7 +205,7 @@ All notable changes to this project are documented here. The format follows
   original folder outside the library and a file locked right now are said
   before anything is done. Recovery finds a moved file that was saved anew
   (new inode, same bytes) even when a new file took its old name.
-- `flib ui` has Search, Activity and Due pages (#114), read-only and
+- `flib ui` has Search and Activity pages (#114), read-only and
   readable without JavaScript. **Search** is `flib search` in a form:
   category and kind chips, the other filters under "More filters", each
   match with Open and Show in Finder, totals per currency over every match
@@ -215,9 +214,7 @@ All notable changes to this project are documented here. The format follows
   7, 30 or 90 days by day: what each moved where, duplicates set aside,
   moves undone, sensitive files left in place (a count), files skipped while
   the Mac was locked and the wait for the unlock (from the run logs), and
-  the cost. **Due** is `flib due`, with its window (7 days, 2 weeks, 1 or 3
-  months, overdue) and totals per currency. `flib ui --open` takes
-  `search`, `activity` and `due`. The pages are built on the server with
+  the cost. `flib ui --open` takes `search` and `activity`. The pages are built on the server with
   every value from the index escaped; search words go in a form body, never
   in the address, so they stay out of the browser's history; sensitive
   files are never listed, only counted; Open and Show in Finder post the
@@ -242,13 +239,12 @@ All notable changes to this project are documented here. The format follows
   refusals are pages with the menu and what to do; a window without the
   session is told when it is open elsewhere; another `flib ui`'s handoff
   folder is no longer swept; Status shows review reasons compactly, dates
-  and costs as the other pages do; narrow screens get a Due card layout,
-  a skip link and stronger contrast.
-- The cat's poses for the coming menu bar item (#112): five monochrome
+  and costs as the other pages do; narrow screens get a skip link and
+  stronger contrast.
+- The cat's poses for the coming menu bar item (#112): four monochrome
   template icons, hand-written SVG in `assets/menu/` (18 pt, black on
   transparent, nothing external), each a silhouette of the app icon's cat:
-  carrying a sheet (a run is in progress), a paw raised (something is due),
-  ruffled with its back arched (flib cannot run), sitting and looking at you
+  carrying a sheet (a run is in progress), ruffled with its back arched (flib cannot run), sitting and looking at you
   (files in review or failed) and curled up asleep (nothing pending).
   `poses.menu_state` picks the pose from `flib status`'s counts in that order
   of priority, with the count the pose is about. `scripts/menu-icons-sheet.js`
@@ -257,7 +253,7 @@ All notable changes to this project are documented here. The format follows
 - `flib ui`, an early local interface (#113): a web server on 127.0.0.1
   that exists only while in use, with a Status page (the counts of `flib
   status`, light and dark, in the icon's colours) and greyed-out places for
-  Review, Search, Activity, Due and Settings. `--open PAGE`, `--no-browser`
+  Review, Search, Activity and Settings. `--open PAGE`, `--no-browser`
   and `--port N`; it ends after `ui.idle_minutes` (default 10) without use,
   with End session, or with Ctrl-C, and one runs at a time. Standard library
   only, pages shipped in the package, no build step and nothing from a CDN.
@@ -351,21 +347,6 @@ All notable changes to this project are documented here. The format follows
   change before it gives up), and the watch agent also starts every
   `schedule.watch_fallback_minutes` (30; `StartInterval`) for what launchd
   did not report, including files skipped while the Mac was locked.
-- What is due (#91): `flib due` lists the bills, invoices, statements and taxes
-  (`due.kinds`) whose due date the AI read in them, overdue up to 30 days ago
-  and due in the next 7 days (`--within 2w`, `--overdue`, `--issuer`,
-  `--kind`, `--json`), soonest first with the amount, issuer and path, and
-  totals per currency. Read-only, no lock, works before the first run; days
-  are counted in the local time zone. A document without a stated due date
-  is never listed. `flib fix PATH --done` / `--not-done` marks one paid or
-  open again, journaled so `flib undo` reverts it; `--all` also shows done
-  documents and due dates on other kinds; `due.done_tag` lets a Finder tag
-  mark one done. `flib status` adds a "Due:" line (and `due` in `--json`),
-  the periodic summary counts documents due within
-  `due.remind_days_before` days (3) or overdue, each one reminded once
-  (counts only, no names or amounts), and the MCP server has a read-only
-  `list_due` tool. The index records when a document was marked done and
-  which due date was reminded (migration 0017).
 - More than one inbox, each with its own rules (#89): an entry of `inputs`
   may be a mapping with `path` and `only` (name patterns; everything else is
   left alone), `ignore` (added to the global list, wins over `only`),
@@ -633,12 +614,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - **Interface defects from the fifth assessment** (`flib ui`):
-  - Due: Due, Amount and Issuer have fixed widths, and File takes the rest. A long
-    name is cut with an ellipsis (the whole name is in its tooltip) and ends at
-    least 16 px before the row's buttons, in both languages.
   - Status: one card template (label and count on one line, one count size and
-    colour, the link at the bottom); the Due card says "1 overdue, 2 due in the
-    next 7 days".
+    colour, the link at the bottom).
   - Settings: the unsaved-changes bar runs across the window on the page's
     colour, with a line and a shadow above it. It names the section when every
     change is in one ("1 unsaved change in What flib reads and sends"). The
@@ -652,7 +629,7 @@ All notable changes to this project are documented here. The format follows
     description and buttons stay in the text column.
   - One banner structure (icon, title, sub-line, buttons below). After an undo,
     "IMG_2041.jpg and 3 more are back in review." replaces the folded list.
-  - Phones: Due's checkboxes sit on the gutter; "Local only" is plain text in the
+  - Phones: "Local only" is plain text in the
     menu, which dims the page behind it; no rule runs edge to edge under the
     Settings chips.
 
@@ -673,9 +650,7 @@ All notable changes to this project are documented here. The format follows
     links never split across lines.
   - Activity: a run's cost and a quiet Undo on its header line; "1 run" is not
     said.
-  - Due: a long name on one line, cut with an ellipsis (whole in its tooltip);
-    the two filters read as checkboxes. Search says which filters are on and can
-    clear them.
+  - Search says which filters are on and can clear them.
   - Settings: the save bar is hidden while nothing has changed and slides in with
     "2 unsaved changes · Discard · Save changes" (announced to a screen reader;
     no motion when reduced motion is asked for).
@@ -694,17 +669,15 @@ All notable changes to this project are documented here. The format follows
   - Review cards are compact: picture, name, facts, description, Accept and one
     "More" menu (Open, Show in Finder, Put back apart, another category or name).
     A PDF's picture reads as a page, with its type on it.
-  - Due rows: one action and the same "More" menu; names wrap at their own
-    separators; figures line up everywhere.
-  - One "on" style for Due's toggles and Search's chips (filled, with a check).
+  - Figures line up everywhere.
+  - One "on" style for Search's chips (filled, with a check).
   - Undo is one small secondary button; after it, the page it started from says
     "4 files are back in review." with the files folded under it.
   - Settings: Save is always the primary and Discard quiet, in a bar that is slim
     while nothing has changed and one row on a phone; the section in view is
     marked in the list (on a phone too); each section's commands are one folded
     "From Terminal" list; the time field says when it is used.
-  - Status: what waits, most urgent first, each part a link ("1 overdue, 5 to
-    review, 1 failed"); the last run says only what it did; this month's cost to
+  - Status: what waits, each part a link ("5 to review, 1 failed"); the last run says only what it did; this month's cost to
     the cent (the exact sum in its tooltip).
   - The add-category confirmation leads with one sentence, keeps the exact name
     and the files in view, and folds the rest under "Details".
@@ -723,9 +696,6 @@ All notable changes to this project are documented here. The format follows
   - Review: a file whose category is not set up starts on "Choose a category…";
     on a phone each fact keeps its words, the buttons fit on two rows, a group's
     count never drops to a line of its own, and "Go to:" lists one link per line.
-  - Due: names as Finder shows them, "Mark paid" for bills and invoices, the
-    totals under the Amount column, actions on one row, "Due within:" before the
-    ranges, and "Include done and other kinds" as a toggle like "Only overdue".
   - Status: "Waiting for you: 5 to review, 1 failed"; "Left in place" and
     "Duplicates set aside" are quieter; costs of a run or a day to the cent
     ("< USD 0.01"), this month's sum exact. Activity the same, with "(name kept)",
@@ -791,14 +761,7 @@ All notable changes to this project are documented here. The format follows
     Open, Show in Finder and Put back (grouped and quieter) without competing
     with "Accept all"; on a phone the card is shorter (Accept across, the other
     three in one row, a short line of facts).
-  - **Due**: Mark done is an outlined button with a check mark; file names keep
-    the room to be read (two lines, the date flib put in front left off, the
-    whole name in the tooltip); each total sits on one line with its count;
-    "Only overdue" is a toggle apart from the ranges, which no longer wrap on a
-    phone; the window reads "What fell due in the last 30 days, and what falls
-    due by 5 Dec 2026."
-  - **Status**: counts in ink, red only for what failed or is overdue (a "1
-    overdue" badge); one column and one card pattern on a phone.
+  - **Status**: counts in ink, red only for what failed; one column and one card pattern on a phone.
   - **Undo** keeps the page it was started from (Review stays in the menu, "Back
     to Review" is the primary button), asks a question ("Undo moving 4 files to
     Work?"), says where each file is now and where it goes back to, in the order
@@ -808,7 +771,7 @@ All notable changes to this project are documented here. The format follows
     included; the ended-session pages are a centred card with the mark.
   - **One name for one thing**: "not set up" for a category the configuration
     lacks; "USD" for run costs as for amounts in English; `flib` introduced in
-    the bar as file-librarian's short name; clearer sentences in Search, Due and
+    the bar as file-librarian's short name; clearer sentences in Search and
     Settings.
   - **Settings**: providers are a radio list, each with what it sends under it;
     the section reached by its link is marked; on a phone the sections are a row
@@ -819,21 +782,21 @@ All notable changes to this project are documented here. The format follows
 - **The interface, polished** (`flib ui`): the same pages and actions, worked
   over after three independent design reviews.
   - **Colour has roles.** The filled orange marks only the one primary action
-    of a view (Search, Accept all, Mark done, a confirmation's button) and the
+    of a view (Search, Accept all, a confirmation's button) and the
     page the menu is on; other buttons are neutral, links a quieter brown,
-    overdue and refusals red, results green, counts in ink (in colour only
+    refusals red, results green, counts in ink (in colour only
     when they ask for action, grey at zero). Tokens for both themes, every
     text pair at 4.5:1 or more and control borders at 3:1 or more; the dark
     theme layers page, bar and cards.
   - **One look per thing.** Three button tiers used the same way on every page
-    (Open and Show in Finder are the same secondary button on Review, Search
-    and Due; "Put back where it was…" is a button). Ranges (Activity, Due) are
-    a segmented control; Search's filter chips hide their checkbox from sight
+    (Open and Show in Finder are the same secondary button on Review and
+    Search; "Put back where it was…" is a button). Activity's ranges are a
+    segmented control; Search's filter chips hide their checkbox from sight
     only (keyboard and screen readers keep it) and show a check when chosen;
     jump links are plain text, and Settings lists its sections at the side on
     a wide screen; badges are small and flat. Selects, the time field,
     disclosures and checkboxes match the rest.
-  - **Status** leads with Review and Due, each card with a caption and a link
+  - **Status** leads with Review, each card with a caption and a link
     at its foot; counts come first ("4 unsure files, suggested Work"); a
     failure is said in the page's language; a category the model wrote that is
     not configured is still never shown, now in words instead of `<other>`.
@@ -852,14 +815,12 @@ All notable changes to this project are documented here. The format follows
     "nothing is overwritten") is kept.
   - **Empty states**: one block on every page (what to run, and a link to the
     schedule); Search shows no filters or Export before the first run.
-  - **Tables and lists**: Due's totals sit under Amount, overdue rows are red,
-    long names are cut with the whole name in a tooltip; Search shows the count
+  - **Tables and lists**: Search shows the count
     with Export beside it and the totals in one line before the matches;
     Activity aligns its moves, shows each file's Undo on hover or focus (always
     on a touch screen) and folds long runs behind "Show all".
   - **Phones**: the bar is one row with the name and the menu folded into a
-    disclosure (no script); Due rows become cards titled by the file, with
-    their buttons in an even row; nothing scrolls sideways.
+    disclosure (no script); nothing scrolls sideways.
   - Dates on the pages read "25 Nov 2026" in English and "nov/2026" for a
     period in Portuguese; day headings start with a capital. The command line,
     `--json`, CSV and logs keep their formats.
@@ -927,8 +888,7 @@ All notable changes to this project are documented here. The format follows
     - "1 index change reverted" / "2 index changes reverted" (was "index
       change(s) reverted"), in `flib undo`;
     - "gave up after 1 attempt" (was "1 attempts");
-    - "Watch: 1 file waits" (was "wait");
-    - "within 1 day" in a due reminder (was "within 1 days").
+    - "Watch: 1 file waits" (was "wait").
   - `flib init`'s schedule question no longer repeats "(daily, watch, both)"
     after "Run daily, on arrival (watch), or both?".
   - File names that hold control characters are printed as escapes (`\x1b`,
@@ -946,6 +906,33 @@ All notable changes to this project are documented here. The format follows
   0.3–0.5 s timeout set it short. The opt-in tests of real tools still never
   run at the same time. `flib doctor` reads each key from the Keychain once.
 
+### Removed
+
+- **The list of what is due**, which 0.1.0-rc1 had (#91): due dates and
+  reminders are not what flib is for, and it could not do them well. Gone:
+  `flib due`, Mark paid / Mark done (`flib fix --done` / `--not-done`), the
+  "Due:" line of `flib status` (and `due` in `--json`), the due counts in the
+  periodic summary, the Due page of `flib ui` (its menu entry, its Status card,
+  `/due`, `/due/settle`), the menu bar's "due" pose and Due entry, the MCP
+  `list_due` tool, and the `due` settings (`kinds`, `remind`,
+  `remind_days_before`, `done_tag`). What stays: the due date the AI reads in a
+  document, shown and searched like its other facts (`flib search
+  --due-before` / `--due-after`, `get_file`, `search_files`). For an install of
+  0.1.0-rc1:
+  - a configuration with a `due:` section loads as before; `flib check-config`
+    and `flib doctor` say each of its keys no longer does anything, and the
+    file is never rewritten (a Save on the Settings page leaves the section as
+    it is);
+  - `flib due` and `flib fix --done` say they were removed and exit with
+    status 1, instead of "No such command";
+  - the index keeps `files.settled_at` and `files.due_reminded_for` (migration
+    0017) with what they hold, unused; a done-mark already in the history is
+    still reverted by `flib undo`;
+  - a bookmarked Due page is the normal "Page not found" page;
+  - the menu bar app is rebuilt by `flib menu --refresh` (or `flib schedule
+    --refresh`, which `scripts/install.sh` runs); until then the one installed
+    keeps working with the new state file, its Due entry hidden.
+
 ### Fixed
 
 - The test worker that "crashed" on CI was a stalled test ended by its own
@@ -959,7 +946,7 @@ All notable changes to this project are documented here. The format follows
 - A downloaded file whose name holds an escape sequence, a carriage return, a
   bell or a right-to-left override no longer reaches the terminal raw (#141).
   The name is printed with escapes in every listing: `run`, `simulate`,
-  `search`, `due`, `status --sensitive`, `fix`, `undo` and `init`'s trial. A
+  `search`, `status --sensitive`, `fix`, `undo` and `init`'s trial. A
   joined emoji (ZWJ) stays one character, two columns wide. `--json`, the logs
   and the index keep the real name.
 
@@ -978,7 +965,7 @@ All notable changes to this project are documented here. The format follows
 - `flib ui`, leftovers of the real-browser retest (#127):
   - A refused Open or Show in Finder (the file moved, went away, may run a
     program...) sends the browser back to the page it was on (Search with the
-    same search, Due in the same window, Review), which says why: post,
+    same search, Review), which says why: post,
     redirect, get, so Back and Forward no longer ask to "Confirm Form
     Resubmission". Asked, they still leave the page and its history as they
     are. Scripts (no `Accept: text/html`) get the status, as before.

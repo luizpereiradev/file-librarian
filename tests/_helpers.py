@@ -204,6 +204,27 @@ def rows(cfg: Config, sql: str) -> list[sqlite3.Row]:
         return list(store.conn.execute(sql))
 
 
+def old_done_mark(cfg: Config, file_id: int, when: str = "2026-11-20T12:00:00+00:00") -> int:
+    """What ``flib fix --done`` of an earlier flib left in the index: a run of its own
+    that set ``files.settled_at`` (now dormant) and journaled it. Its run's id."""
+    from file_librarian.models import RunMode, RunTrigger
+
+    with Store.open(cfg.database) as store:
+        run_id = store.start_run(RunMode.RUN, RunTrigger.MANUAL)
+        with store.transaction():
+            store.change_index(run_id, "files.settled_at", file_id, None, when)
+            store.finish_run(run_id, seen=1, moved=0, review=0, errors=0, cost_usd=0.0)
+    return run_id
+
+
+def settled_at(cfg: Config, file_id: int) -> str | None:
+    """The dormant ``files.settled_at`` of a row, as the index holds it."""
+    with Store.open(cfg.database) as store:
+        found = store.conn.execute("SELECT settled_at FROM files WHERE id = ?", (file_id,))
+        value = found.fetchone()[0]
+    return None if value is None else str(value)
+
+
 def candidate(path: Path) -> Candidate:
     """A scanner candidate for ``path``, a file or a folder unit."""
     if path.is_dir():

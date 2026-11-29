@@ -25,7 +25,6 @@ HOME_SHOWN = "/Users/you"
 
 SAMPLES: dict[str, list[str]] = {
     "status": ["status"],
-    "due": ["due"],
     "search": ["search", "{query}"],
     "search-sum": ["search", "--kind", "bill,invoice", "--sum", "--by", "issuer"],
     "simulate": ["simulate"],

@@ -4,7 +4,7 @@ flib computes everything; the applet (``menubar``) only reads ``state.json``
 and checks it. ``changed`` is the one hook, and it is called:
 
 - when the instance lock is released (``lock.instance_lock``): after every run,
-  undo, fix, review action, due settlement, reprocess and MCP write, from the
+  undo, fix, review action, reprocess and MCP write, from the
   command line, the interface or the MCP server alike;
 - when a run starts, inside the lock (``pipeline.run``), for the busy pose;
 - when the schedule is installed or removed (``scheduler``), for the line
@@ -26,8 +26,8 @@ little.
 
 ``state.json`` (``menubar.STATE_KEYS``, in ``menubar.FORM``): ``version``,
 ``pose`` (one of ``poses.Pose``), ``count`` (next to the icon), ``line`` (the
-state in words), ``next`` (the next run), ``review`` and ``due`` (for the
-menu's direct entries) and ``running``. ASCII with ``\\uXXXX`` escapes. Counts
+state in words), ``next`` (the next run), ``review`` (for the menu's direct
+entry) and ``running``. ASCII with ``\\uXXXX`` escapes. Counts
 only: the menu bar is visible to anyone looking at the screen, and in screen
 sharing, so no file name ever goes in. The two lines are in the configuration's
 language (#126, ``i18n.messages.menu``).
@@ -65,7 +65,6 @@ class View:
     line: str
     next: str
     review: int
-    due: int
     running: bool
 
     def to_json(self) -> bytes:
@@ -76,7 +75,6 @@ class View:
             "line": _fit(self.line),
             "next": _fit(self.next),
             "review": _bounded(self.review),
-            "due": _bounded(self.due),
             "running": self.running,
         }
         # ASCII, compact, flat: exactly ``menubar.FORM``.
@@ -118,11 +116,6 @@ def describe(
         parts.append(t("menu.to_review", count=status.review_total).text())
     if status.failed_total:
         parts.append(t("menu.failed", count=status.failed_total).text())
-    if status.due is not None:
-        if status.due.overdue:
-            parts.append(t("menu.overdue", count=status.due.overdue).text())
-        if status.due.upcoming:
-            parts.append(t("menu.due_soon", count=status.due.upcoming).text())
     return (", ".join(parts) or t("menu.nothing").text()), upcoming
 
 
@@ -192,7 +185,6 @@ def view(
         line,
         upcoming,
         0 if status is None else status.review_total,
-        0 if status is None or status.due is None else status.due.upcoming + status.due.overdue,
         running,
     )
 

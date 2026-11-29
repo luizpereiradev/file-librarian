@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from collections import Counter
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -13,7 +12,6 @@ from scripts import demo
 from file_librarian import keychain, pipeline, scheduler
 from file_librarian.config import load_config
 from file_librarian.db.store import Store
-from file_librarian.due import counts
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.ui import suggested
 
@@ -94,7 +92,6 @@ def test_a_few_days_of_use(language: demo.Language, tmp_path: Path, fake_home: P
             "SELECT count(*) FROM operations WHERE undone_at IS NOT NULL"
         ).fetchone()[0]
         days = store.conn.execute("SELECT count(DISTINCT date(started_at)) FROM runs").fetchone()
-        due = counts(store, config, date.today())
     assert Counter(str(r.status) for r in rows) == {
         "organized": 29,
         "review": 5,
@@ -117,7 +114,7 @@ def test_a_few_days_of_use(language: demo.Language, tmp_path: Path, fake_home: P
     # The recipe's suggestion is not set up, and Review offers to add it (#155).
     offered = suggested.judge(config, built.config_path, demo.UNCONFIGURED[language])
     assert isinstance(offered, suggested.Proposal), offered
-    assert (due.overdue, due.upcoming) == (1, 2)
+    assert sum(1 for r in rows if r.due_date) >= 3  # bills keep the due date they state
     currencies = {r.currency for r in rows if r.amount_minor is not None}
     assert currencies == {"USD", "BRL"}
     # The sensitive file stays in place with nothing about it stored.

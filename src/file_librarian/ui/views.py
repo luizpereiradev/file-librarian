@@ -1,11 +1,11 @@
-"""The interface's read-only pages: Activity, Search and Due (#114).
+"""The interface's read-only pages: Activity and Search (#114).
 
 Each page reads through the same modules as the command line and the MCP
-server (``activity``, ``search``, ``due``) and is built on the server with
+server (``activity``, ``search``) and is built on the server with
 ``markup``, so it reads without JavaScript and every value from the index is
 escaped. Nothing here writes: the index is opened read-only, never created
-or migrated. The forms that change something (Due's Mark done, Activity's
-Undo links) go to ``actions`` through the server's route table (#115).
+or migrated. The forms that change something (Activity's Undo links) go to
+``actions`` through the server's route table (#115).
 
 - **Activity** (``GET /activity?days=7|30|90``): runs by day, what each moved
   where, duplicates set aside, sensitive files left in place (a count only),
@@ -15,8 +15,6 @@ Undo links) go to ``actions`` through the server's route table (#115).
   in a form body, never in the address (it would stay in the browser's
   history); totals over every match as ``flib search --sum`` adds them up.
   Sensitive files never appear: they are counted.
-- **Due** (``GET /due?within=...&overdue=1&all=1``): ``flib due``, with its
-  window as links; only fixed choices go in the address, never an issuer.
 
 Open and Show in Finder (``POST /files/open``, ``POST /files/reveal``) take a
 file's index id, never a path: the path comes from the index and is checked
@@ -48,7 +46,6 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from file_librarian import activity as activity_mod
-from file_librarian import due as due_mod
 from file_librarian.config import Config, SemanticConfig, is_within
 from file_librarian.db.store import GROUPS, RunRow, Store
 from file_librarian.embeddings import Embedder, EmbeddingError
@@ -76,7 +73,6 @@ from file_librarian.ui.markup import (
     el,
     join,
     layout,
-    more_menu,
     no_run_yet,
     prose,
     segmented,
@@ -88,12 +84,6 @@ Page = tuple[int, bytes]
 LIMITS = (20, 50, 100, 500)
 _LIMIT_TEXT = frozenset(map(str, LIMITS))
 DEFAULT_LIMIT = 50
-WITHIN = (
-    ("7d", t("due.within.7d")),
-    ("2w", t("due.within.2w")),
-    ("1m", t("due.within.1m")),
-    ("3m", t("due.within.3m")),
-)
 OPENABLE = frozenset({FileStatus.ORGANIZED, FileStatus.REVIEW, FileStatus.DUPLICATE})
 OPEN_TIMEOUT = 10.0
 EMBED_TIMEOUT = 5.0
@@ -319,23 +309,21 @@ def one_choice(params: dict[str, list[str]], name: str) -> str | None:
 
 KEPT_KEY = re.compile(r"[A-Za-z0-9_-]{16}")
 """A kept search's or outcome's id in an address (``secrets.token_urlsafe(12)``)."""
-BACK_PAGES = ("search", "due", "review")
+BACK_PAGES = ("search", "review")
 """The pages whose Open and Show in Finder buttons say where they are (``back_to``)."""
 
 
 def back_to(fields: dict[str, list[str]]) -> str | None:
     """The address of the page an Open or Show in Finder form came from, built here
     from fixed parts only (never from the form's text): ``/search`` with the kept
-    search's id, ``/due`` with its window, ``/review``. ``None`` when the form names no
-    page (a script); ``BadRequest`` for anything the pages never send."""
+    search's id, ``/review``. ``None`` when the form names no page (a script);
+    ``BadRequest`` for anything the pages never send."""
     page = _choice(fields, "back", BACK_PAGES)
     if page is None:
-        if fields.keys() & {"r", *DUE_PARAMS}:
+        if "r" in fields:
             raise BadRequest
         return None
     if page == "search":
-        if fields.keys() & DUE_PARAMS:
-            raise BadRequest
         key = one_choice(fields, "r")
         if key is None:
             return "/search"
@@ -343,11 +331,6 @@ def back_to(fields: dict[str, list[str]]) -> str | None:
             raise BadRequest
         return f"/search?r={key}"
     if "r" in fields:
-        raise BadRequest
-    if page == "due":
-        window = due_window(fields)
-        return f"/due?{window}" if window else "/due"
-    if fields.keys() & DUE_PARAMS:
         raise BadRequest
     return "/review"
 
@@ -456,8 +439,6 @@ def _run(
         facts.append(el("p", t("activity.unfinished"), class_="note"))
     if item.sensitive:
         facts.append(el("p", t("activity.sensitive", count=item.sensitive), class_="note"))
-    if item.settled:
-        facts.append(el("p", t("activity.settled", count=item.settled)))
     if item.index_changes:
         facts.append(el("p", t("activity.index_changes", count=item.index_changes), class_="note"))
     unlock = _unlock(item.unlock)
@@ -1494,263 +1475,6 @@ def search_csv(config: Config, fields: dict[str, list[str]]) -> tuple[int, bytes
 
 def _plain_error(code: int, text: str) -> tuple[int, bytes, str]:
     return code, (text + "\n").encode("utf-8"), "text/plain; charset=utf-8"
-
-
-# --- Due -------------------------------------------------------------------------------
-
-
-DUE_PARAMS = frozenset({"within", "overdue", "all"})
-
-
-def due_window(fields: dict[str, list[str]]) -> str:
-    """The Due window a form came from (``within``, ``overdue``, ``all``), checked as
-    the page's address is, for the address to go back to; ``BadRequest`` otherwise."""
-    within = _choice(fields, "within", tuple(code for code, _ in WITHIN))
-    overdue = _choice(fields, "overdue", ("1",))
-    show_all = _choice(fields, "all", ("1",))
-    if overdue and within is not None:
-        raise BadRequest
-    parts = [("overdue", "1")] if overdue else [("within", within)] if within else []
-    parts += [("all", "1")] if show_all else []
-    return "&".join(f"{k}={v}" for k, v in parts)
-
-
-def due_page(config: Config, csrf: str, query: str, *, notice: Markup | None = None) -> Page:
-    """``notice``: what Mark done or Open again just did (``server`` keeps it)."""
-    params = query_params(query, DUE_PARAMS)
-    within = _choice(params, "within", tuple(code for code, _ in WITHIN))
-    overdue = _choice(params, "overdue", ("1",)) == "1"
-    show_all = _choice(params, "all", ("1",)) == "1"
-    if overdue and within is not None:
-        raise BadRequest
-    chosen = None if overdue else (within or "7d")
-    extra = "&all=1" if show_all else ""
-    links = [(text, f"/due?within={code}{extra}", code == chosen) for code, text in WITHIN]
-    # "Only overdue" is another kind of filter than a range: a toggle of its own.
-    only_overdue = el(
-        "a",
-        t("due.overdue_chip"),
-        href=f"/due?within=7d{extra}" if overdue else f"/due?overdue=1{extra}",
-        class_="toggle danger",
-        aria_current="true" if overdue else None,
-    )
-    window = "overdue=1" if overdue else f"within={chosen}"
-    keep = [("overdue", "1")] if overdue else [("within", chosen or "7d")]
-    keep += [("all", "1")] if show_all else []
-    # A filter, so a toggle like "Only overdue", never a sentence-long link.
-    toggle = el(
-        "a",
-        t("due.show_all"),
-        href=f"/due?{window}" if show_all else f"/due?{window}&all=1",
-        class_="toggle",
-        aria_current="true" if show_all else None,
-    )
-    title = t("nav.due")
-    parts: list[Markup | None] = [
-        el("h1", title),
-        el("p", t("due.lead"), class_="lead"),
-        notice,
-    ]
-    if not config.database.exists():  # as every empty page: no lede, the empty state
-        parts[1:2] = []
-        parts.append(no_run_yet("due"))
-        return HTTPStatus.OK, layout(title, "due", join(parts), csrf)
-    parts.append(
-        el(
-            "div",
-            el("span", t("due.within_label"), class_="label", aria_hidden="true"),
-            segmented(links, t("due.within_label")),
-            only_overdue,
-            toggle,
-            class_="filters-row",
-        )
-    )
-    query_ = due_mod.make_query(within=within, overdue=overdue, include_all=show_all)
-    try:
-        found = due_mod.find(config, query_)
-    except due_mod.DueError as exc:
-        unreadable_now = isinstance(exc.__cause__, sqlite3.Error)
-        text = t("common.unreadable") if unreadable_now else core(english(exc))
-        parts.append(message(text, error=True))
-        return HTTPStatus.SERVICE_UNAVAILABLE, layout(title, "due", join(parts), csrf)
-    if found.start is None:
-        span = t("due.span_overdue")
-    else:
-        span = t("due.span", count=due_mod.LOOKBACK_DAYS, end=formats.page_day(found.end))
-    today = el("span", t("due.today_is", today=formats.page_day(found.today)), class_="meta")
-    parts.append(el("p", span, " ", today, class_="window-note"))
-    if not found.items:
-        parts.append(message(t("due.nothing")))
-    else:
-        parts.append(_due_table(found, config, csrf, _pins(config, found), keep))
-        if found.without_amount:
-            parts.append(
-                el("p", t("due.without_amount", count=found.without_amount), class_="note")
-            )
-    if found.hidden:
-        parts.append(el("p", t("due.hidden", count=found.hidden), class_="note"))
-    return HTTPStatus.OK, layout(title, "due", join(parts), csrf)
-
-
-def _pins(config: Config, found: due_mod.DueList) -> dict[int, str]:
-    """Each listed document's state, for Mark done and Open again (``actions.file_pin``)."""
-    from file_librarian.ui.actions import file_pin
-
-    try:
-        with read_index(config) as store:
-            rows = store.files_by_ids([item.file_id for item in found.items])
-    except Unreadable:
-        return {}
-    return {file_id: file_pin(row) for file_id, row in rows.items()}
-
-
-PAID_KINDS = frozenset({"bill", "invoice"})
-"""Kinds of document that are paid, not done: "Mark paid"."""
-
-
-def _due_actions(
-    item: due_mod.DueItem, csrf: str, pin: str | None, keep: list[tuple[str, str]]
-) -> Markup | None:
-    """Mark done (or Open again, for one marked done here), the row's primary action:
-    ``flib fix --done`` / ``--not-done``, journaled; Undo reverts it. Then Open and Show
-    in Finder, as on every page."""
-    if not item.exists:
-        return None
-    name = shown(item.path.name)
-    settle = None
-    if pin is not None and item.done_by != "tag":
-        # A bill or an invoice is paid; another document is done.
-        verb = "mark_paid" if item.kind in PAID_KINDS else "mark_done"
-        label = t("due.reopen") if item.done else t(f"due.{verb}")
-        named = t("due.reopen_named", name=name) if item.done else t(f"due.{verb}_named", name=name)
-        settle = el(
-            "form",
-            csrf_field(csrf),
-            el("input", type="hidden", name="id", value=item.file_id),
-            el("input", type="hidden", name="pin", value=pin),
-            el("input", type="hidden", name="done", value="0" if item.done else "1"),
-            *(el("input", type="hidden", name=k, value=v) for k, v in keep),  # the window
-            el(
-                "button",
-                label,
-                type="submit",
-                class_="small" if item.done else "small done",
-                aria_label=named,
-            ),
-            method="post",
-            action="/due/settle",
-            class_="inline",
-        )
-    back = (("back", "due"), *keep)  # a refusal is shown on this page, in this window
-    tools = file_actions(item.file_id, name, csrf, can_open=openable(item.path), back=back)
-    return el("div", settle, more_menu(t("review.more_menu"), tools, named=name), class_="acts")
-
-
-def _due_table(
-    found: due_mod.DueList,
-    config: Config,
-    csrf: str,
-    pins: dict[int, str],
-    keep: list[tuple[str, str]],
-) -> Markup:
-    """One row per document: when (the date, how far, its state), the amount, who sent
-    it (and its kind), the file, the buttons; the totals per currency in the footer,
-    under Amount. Below about 900 px each row is a card (``app.css``)."""
-    rows = []
-    columns = {
-        "due": t("due.col.due"),
-        "amount": t("due.col.amount"),
-        "issuer": t("due.col.issuer"),
-        "file": t("due.col.file"),
-    }
-    for item in found.items:
-        badges: list[Markup] = []
-        if item.done:
-            done = t("due.done") if item.done_by == "fix" else t("due.done_tag")
-            badges.append(el("span", done, class_="badge"))
-        elif item.overdue:
-            badges.append(el("span", t("due.overdue"), class_="badge danger"))
-        if not item.exists:
-            badges.append(el("span", t("common.missing"), class_="badge danger"))
-        elif item.status == FileStatus.REVIEW.value:
-            badges.append(el("span", t("common.in_review"), class_="badge"))
-        amount = (
-            formats.amount(item.amount_minor, item.currency)
-            if item.amount_minor is not None and item.currency is not None
-            else "-"
-        )
-        day = item.due_date.isoformat()
-        name = shown(item.path.name)
-        rows.append(
-            el(
-                "tr",
-                _cell(
-                    columns["due"],
-                    el("time", formats.page_day(item.due_date), datetime=day, class_="date"),
-                    el("div", together(relative(item.days)), " ", *badges, class_="meta"),
-                ),
-                _cell(columns["amount"], amount, class_="num"),
-                _cell(
-                    columns["issuer"],
-                    item.issuer or "-",
-                    el("div", kind_label(item.kind), class_="meta") if item.kind else None,
-                    class_="issuer",
-                ),
-                _cell(
-                    None,
-                    # As Finder shows it; a long one breaks after "_" and "-", not
-                    # in the middle of a word.
-                    el("bdi", name, class_="name", dir="ltr", title=name),
-                    el("div", short(item.path.parent, config) + "/", class_="where"),
-                    class_="file",
-                ),
-                _cell(
-                    None,
-                    _due_actions(item, csrf, pins.get(item.file_id), keep),
-                    class_="buttons",
-                ),
-                class_="overdue" if item.overdue and not item.done else None,
-            )
-        )
-    head = [el("th", columns["due"], scope="col"), el("th", columns["amount"], **_NUM)]
-    head += [el("th", columns[h], scope="col") for h in ("issuer", "file")]
-    head.append(el("th", el("span", t("due.col.actions"), class_="sr-only"), scope="col"))
-    # Each total in the Amount column, right-aligned under the amounts it adds up; how
-    # many documents it counts beside it, under Issuer.
-    foot = [el("tr", el("th", t("due.totals"), colspan="5", scope="colgroup"), class_="label")]
-    foot += [
-        el(
-            "tr",
-            el("td", ""),
-            el("td", formats.amount(total.total_minor, total.currency), class_="num amount"),
-            el("td", t("due.total_files", count=total.files), class_="meta", colspan="3"),
-        )
-        for total in found.totals
-    ]
-    return el(
-        "table",
-        el("thead", el("tr", *head)),
-        el("tbody", *rows),
-        el("tfoot", *foot) if foot else None,
-        class_="due",
-    )
-
-
-def _cell(label: object, *content: object, class_: str | None = None) -> Markup:
-    """A cell of the Due table, its content in one block (a phone lays it in a grid)."""
-    return el("td", el("div", *content, class_="value"), class_=class_, data_label=label)
-
-
-def relative(days: int) -> Msg:
-    """``due.relative`` in the page's words: today, tomorrow, yesterday, in 3 days, 2 days
-    ago."""
-    if days == 0:
-        return t("due.today")
-    if days == 1:
-        return t("due.tomorrow")
-    if days == -1:
-        return t("due.yesterday")
-    return t("due.in_days", count=days) if days > 0 else t("due.days_ago", count=-days)
 
 
 # --- Open and Show in Finder -----------------------------------------------------------

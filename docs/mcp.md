@@ -29,7 +29,6 @@ meaning sends the query there (the `search_files` tool then says so).
 | `list_review` | What waits in the review folder, newest first, with the AI's confidence and why each file is there |
 | `get_stats` | Counts by status and by category, total size filed, the last run and its provider cost, and this month's total cost |
 | `summarize_amounts` | Add up the amounts of the matching documents per currency, optionally by issuer, month, year, kind or category, like `flib search --sum` ("what did I pay to Power Co in 2026?") |
-| `list_due` | Bills, invoices and taxes with a due date, overdue and coming up, with totals per currency, like `flib due` ("what is due this week?") |
 | `recategorize_file` | Move a file to another configured category and/or rename it, like `flib fix` |
 | `undo` | Revert a run or the last move of one file, like `flib undo` |
 

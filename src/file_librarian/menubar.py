@@ -68,8 +68,9 @@ BUNDLE_ID = "io.github.luizpereiradev.file-librarian.menu"
 LABEL = scheduler.MENU_LABEL
 NOTE_NAME = f"{BUNDLE_ID}.changed"
 """The distributed notification flib posts after writing the state (``menubar_state``)."""
-APP_VERSION = "2"
-"""Bump when the bundle's layout changes, so installed apps are rebuilt."""
+APP_VERSION = "3"
+"""Bump when the bundle's layout changes, so installed apps are rebuilt (3: the ``due``
+pose and the Due entry are gone)."""
 STAMP = "flib-menu.json"
 STATE_NAME = "state.json"
 TARGET_NAME = "target.json"
@@ -92,8 +93,13 @@ MAX_TEXT = 80
 """Longest ``line`` or ``next`` the applet shows, in UTF-16 code units (NSString length)."""
 MAX_COUNT = 9999
 STATE_TEXTS = ("line", "next")
-STATE_COUNTS = ("count", "review", "due")
-STATE_KEYS = frozenset({"version", "pose", "running", *STATE_TEXTS, *STATE_COUNTS})
+STATE_COUNTS = ("count", "review")
+RETIRED_KEYS = ("due",)
+"""Keys an earlier flib wrote, which either side still accepts and ignores: an applet
+built before they went is handed a state without them (it shows its defaults for them:
+``due`` 0 hides its Due entry), and this one may first read a state written before the
+update (``refresh`` writes a new one before starting it). Never written."""
+STATE_KEYS = frozenset({"version", "pose", "running", *STATE_TEXTS, *STATE_COUNTS, *RETIRED_KEYS})
 DEFAULT_LINE = "No word from flib yet"
 STALE_SECONDS = 3 * 3600
 """A state that says a run is going on, written longer ago than this, is from a run
@@ -135,7 +141,6 @@ class Action:
 ACTIONS = (
     Action("openStatus", "menu.open_status", ("ui", "--open", "status")),
     Action("openReview", "menu.review", ("ui", "--open", "review")),
-    Action("openDue", "menu.due", ("ui", "--open", "due")),
     Action("organize", "menu.organize", ("menu", "--organize")),
     Action("openSettings", "menu.settings", ("ui", "--open", "settings")),
 )
@@ -351,7 +356,6 @@ def _script(program: Path, config: Path, state_dir: Path) -> str:
         "DEFAULT_LINE": literal(t("menu.default_line").text()),
         "TITLE_STATUS": literal(_title("openStatus")),
         "TITLE_REVIEW": literal(_title("openReview")),
-        "TITLE_DUE": literal(_title("openDue")),
         "TITLE_ORGANIZE": literal(_title("organize")),
         "TITLE_SETTINGS": literal(_title("openSettings")),
         "TITLE_QUIT": literal(t("menu.quit").text()),
@@ -598,6 +602,8 @@ def _put_back(exc: Exception, before: dict[str, Any] | None, kept: Path | None) 
 def refresh() -> str | None:
     """After an update: rebuild the app if its stamp no longer matches, and restart it.
     Returns what was done, or ``None`` when nothing was needed. Raises ``MenuError``."""
+    from file_librarian import menubar_state
+
     target = read_target()
     if not installed() or target is None:
         return None
@@ -608,6 +614,8 @@ def refresh() -> str | None:
     if problem(target.config) is None and scheduler.read_agent(LABEL) == build_plist(target.config):
         return None
     build(target.config)
+    # The state as this flib writes it, before the new build reads its first one.
+    menubar_state.changed()
     try:
         # bootout + bootstrap: the new build starts (a plain `open` keeps the old one).
         scheduler.install_agent(LABEL, build_plist(target.config))
@@ -736,7 +744,6 @@ def defaults() -> dict[str, Any]:
         "next": "",
         "count": 0,
         "review": 0,
-        "due": 0,
         "running": False,
     }
 

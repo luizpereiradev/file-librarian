@@ -71,7 +71,6 @@ EN: dict[str, Entry] = {
     "status.review": "Review",
     "status.go_review": "Go through them",
     "status.failed": "Failed",
-    "status.due": "Due",
     "status.left": "Left in place",
     "status.sensitive_note": "Sensitive files, never moved or sent anywhere.",
     "status.duplicates": "Duplicates set aside",
@@ -84,7 +83,6 @@ EN: dict[str, Entry] = {
     "status.none_yet": "none yet",
     "status.none_scheduled": "none scheduled",
     "status.refresh": "Refresh",
-    "status.go_due": "See what is due",
     "status.go_activity": "See what happened",
     "status.set_schedule": "Set a schedule",
 }
@@ -148,7 +146,6 @@ PT_BR: dict[str, Entry] = {
     "status.review": "Revisão",
     "status.go_review": "Revisar agora",
     "status.failed": "Com falha",
-    "status.due": "Vencimentos",
     "status.left": "Deixados no lugar",
     "status.sensitive_note": "Arquivos sensíveis, nunca movidos nem enviados a lugar nenhum.",
     "status.duplicates": "Duplicados separados",
@@ -161,7 +158,6 @@ PT_BR: dict[str, Entry] = {
     "status.none_yet": "nenhuma ainda",
     "status.none_scheduled": "nenhuma agendada",
     "status.refresh": "Atualizar",
-    "status.go_due": "Ver os vencimentos",
     "status.go_activity": "Ver na Atividade",
     "status.set_schedule": "Agendar",
 }

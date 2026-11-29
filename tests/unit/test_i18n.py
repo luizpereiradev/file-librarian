@@ -25,7 +25,6 @@ import pytest
 from file_librarian import i18n, menubar, menubar_state, poses
 from file_librarian import status as status_mod
 from file_librarian.config import Config
-from file_librarian.due import DueCounts
 from file_librarian.i18n import LANGUAGES, Plural, formats, placeholders, t
 from file_librarian.i18n.messages import CATALOGUE
 from file_librarian.i18n.messages import status as status_messages
@@ -262,8 +261,8 @@ CLI_FUNCTIONS = {
     "_unlock_left_to", "_wait_and_catch_up", "_periodic_summary", "_cost_line", "skip_reason",
     "_skipped_lines", "_access_hint", "_print_plan", "_dup_line", "_moved_line", "_warning_row",
     "_status_row", "_print_report",
-    # flib search, flib undo, flib fix, flib due
-    "_search_filters", "search", "_sum", "_reindex", "undo", "fix", "_settle", "due",
+    # flib search, flib undo, flib fix, and what is left of flib due: a stub that says so
+    "_search_filters", "search", "_sum", "_reindex", "undo", "fix", "due",
     # flib schedule
     "schedule", "_install_schedule", "_prepare_notifier", "_print_schedule_status",
     "_stale_watch_note", "_ensure_key_for_schedule", "_ensure_claude_for_schedule",
@@ -292,7 +291,6 @@ SCANNED = (
     SRC / "menubar_state.py",
     SRC / "cli.py",
     SRC / "status.py",
-    SRC / "due.py",
     SRC / "search.py",
     SRC / "fix.py",
     SRC / "undo.py",
@@ -335,20 +333,6 @@ SCANNED_FUNCTIONS = {
         "summary_text",
         "after_scheduled_run",
         "_collect",
-    },
-    SRC / "due.py": {
-        "parse_within",
-        "make_query",
-        "check_schema",
-        "find",
-        "status_line",
-        "_documents",
-        "text",
-        "settle",
-        "render",
-        "_joined",
-        "relative_text",
-        "_item_lines",
     },
     SRC / "search.py": {
         "fields_line",
@@ -505,7 +489,7 @@ def test_a_missing_translation_falls_back_to_english(monkeypatch: pytest.MonkeyP
     del portuguese["nav.review"]
     monkeypatch.setitem(CATALOGUE, "pt-BR", portuguese)
     with i18n.using("pt-BR"):
-        assert t("nav.review") == "Review" and t("nav.due") == "Vencimentos"
+        assert t("nav.review") == "Review" and t("nav.search") == "Busca"
 
 
 def test_a_message_renders_again_in_the_language_of_the_page() -> None:
@@ -669,11 +653,11 @@ def test_the_status_script_gets_the_formats_and_its_messages() -> None:
     assert isinstance(messages, dict)
     assert messages["js.nothing_waits"] == "Nada espera por você agora."
     assert messages["js.waiting_parts"] == "Esperando por você: {parts}."
-    assert messages["js.due_note"] == {
-        "zero": "Nada vence nos próximos {days}.",
-        "one": "{upcoming} vence nos próximos {days}.",
-        "other": "{upcoming} vencem nos próximos {days}.",
-        "by": "upcoming",
+    assert messages["js.oldest_days"] == {
+        "zero": "O mais antigo chegou hoje.",
+        "one": "O mais antigo espera há {count}\u00a0dia.",
+        "other": "O mais antigo espera há {count}\u00a0dias.",
+        "by": "count",
     }
     assert messages["js.trigger.manual"] == "manual"
     assert set(messages) == set(status_messages.SCRIPT_IDS)
@@ -697,7 +681,7 @@ def pt_ui(loopback_network: None, cfg: Config) -> Iterator[Ui]:
 def test_every_page_says_its_language(pt_ui: Ui) -> None:
     client = UiClient(pt_ui.port, pt_ui.host_name)
     assert client.launch(pt_ui.launch_url).status == 303
-    for path in ("/status", "/review", "/search", "/activity", "/due", "/settings"):
+    for path in ("/status", "/review", "/search", "/activity", "/settings"):
         reply = client.get(path)
         assert reply.status == 200, path
         assert '<html lang="pt-BR">' in reply.text, path
@@ -734,20 +718,20 @@ def test_the_ended_page_is_in_the_language_too(pt_ui: Ui) -> None:
 
 def test_the_open_page_is_in_the_language_too(pt_ui: Ui) -> None:
     """Where an opener file sends the browser (#125): in the language, slots filled."""
-    reply = UiClient(pt_ui.port, pt_ui.host_name).get("/open?page=due")
+    reply = UiClient(pt_ui.port, pt_ui.host_name).get("/open?page=activity")
     assert reply.status == 200 and '<html lang="pt-BR">' in reply.text
     assert "<h1>Abrindo o file-librarian</h1>" in reply.text
-    assert '<a id="continue" href="/due">Continuar para o file-librarian</a>' in reply.text
+    assert '<a id="continue" href="/activity">Continuar para o file-librarian</a>' in reply.text
     assert "{{" not in reply.text
 
 
 def test_a_change_of_language_applies_from_the_next_request(ui: Ui) -> None:
     client = UiClient(ui.port, ui.host_name)
     assert client.launch(ui.launch_url).status == 303
-    assert '<html lang="en">' in client.get("/due").text
+    assert '<html lang="en">' in client.get("/activity").text
     ui.config = _pt(ui.config)  # what saving the language on the Settings page does
-    page = client.get("/due").text
-    assert '<html lang="pt-BR">' in page and "<h1>Vencimentos</h1>" in page
+    page = client.get("/activity").text
+    assert '<html lang="pt-BR">' in page and "<h1>Atividade</h1>" in page
 
 
 @pytest.fixture
@@ -774,13 +758,11 @@ def test_the_handoff_file_is_in_the_language(cfg: Config) -> None:
 
 
 def test_the_menu_bar_lines_in_portuguese(cfg: Config) -> None:
-    due = _status(cfg, due=DueCounts(7, 2, 1))
+    base = _status(cfg)
     with i18n.using("pt-BR"):
-        line, _ = menubar_state.describe(due, running=False, problem="no_access")
-        assert (
-            line == "O macOS negou acesso a uma pasta (`flib doctor`), 1 vencido, 2 vencem em breve"
-        )
-        assert menubar_state.describe(due, running=True, problem=None)[0] == "Organizando…"
+        line, _ = menubar_state.describe(base, running=False, problem="no_access")
+        assert line == "O macOS negou acesso a uma pasta (`flib doctor`)"
+        assert menubar_state.describe(base, running=True, problem=None)[0] == "Organizando…"
         assert menubar_state.describe(None, running=False, problem=None)[0].startswith(
             "Não foi possível ler o índice"
         )
@@ -802,7 +784,7 @@ def test_the_state_line_follows_the_configuration(cfg: Config, tmp_path: Path) -
 
 def test_the_state_file_stays_ascii_in_portuguese(cfg: Config) -> None:
     view = menubar_state.View(
-        poses.Pose.BUSY, 2, "Organizando…", "Próxima execução qui 12:30", 2, 0, True
+        poses.Pose.BUSY, 2, "Organizando…", "Próxima execução qui 12:30", 2, True
     )
     data = view.to_json()
     assert data.isascii() and b"\\u2026" in data and b"\\u00f3" in data
@@ -816,7 +798,7 @@ def test_the_menu_is_built_in_the_configuration_language(tmp_path: Path) -> None
     config.write_text("language: pt-BR\nprovider: {name: fake, model: x}\n")
     program, state = tmp_path / "python", tmp_path / "state"
     source = menubar.script(program, config, state)
-    for words in ("Abrir o flib", "Revisão", "Vencimentos", "Organizar agora", "Configurações…"):
+    for words in ("Abrir o flib", "Revisão", "Organizar agora", "Configurações…"):
         assert menubar.literal(words) in source, words
     assert menubar.literal("Sair") in source
     assert menubar.literal("Ainda sem notícias do flib") in source
@@ -848,7 +830,6 @@ def test_every_count_in_portuguese_has_a_zero_form() -> None:
         ("undo.skipped_count", ("nenhum ignorado", "1 ignorado", "2 ignorados")),
         ("activity.organized", ("nenhum organizado", "1 organizado", "2 organizados")),
         ("js.runs", ("nenhuma execução", "1 execução", "2 execuções")),
-        ("menu.overdue", ("nenhum vencido", "1 vencido", "2 vencidos")),
     ],
 )
 def test_zero_one_two_in_portuguese(msg_id: str, texts: tuple[str, str, str]) -> None:
@@ -875,9 +856,9 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             (
                 # "1 organized", "2 to review", "3 would stay", "4 in iCloud only"
                 "activity.organized", "activity.to_review", "activity.failed",
-                "js.part_review", "js.part_failed", "js.part_overdue",
+                "js.part_review", "js.part_failed",
                 "undo.restored", "undo.skipped_count",
-                "menu.failed", "menu.overdue", "menu.due_soon",
+                "menu.failed",
                 "term.left_in_place", "term.run.sensitive",
                 "term.skipped.unreadable", "term.skipped.cloud_only", "term.skipped.locked",
                 "notify.locked",
@@ -893,8 +874,6 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             ),
             _INVARIANT,
         ),
-        # "1 overdue, 2 due in the next 7 days": "due" reads the same for 1 and for 2
-        "js.due_note_overdue": _INVARIANT,
         **dict.fromkeys(("undo.named_review", "undo.named_folder"), _NAMED),
     },
     "pt-BR": {

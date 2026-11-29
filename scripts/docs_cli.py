@@ -42,7 +42,6 @@ SEE_ALSO: dict[str, str] = {
     "search": "daily-use.md#search",
     "status": "daily-use.md#what-waits-for-you",
     "fix": "daily-use.md#teaching-it",
-    "due": "daily-use.md#what-is-due",
     "reconcile": "daily-use.md#teaching-it",
     "reprocess": "daily-use.md#teaching-it",
     "schedule": "getting-started.md#run-it-every-day",
@@ -56,11 +55,15 @@ SEE_ALSO: dict[str, str] = {
 """Where the rest of the site covers each command (both languages use the same files)."""
 
 ORDER = [
-    "init", "check-config", "key", "simulate", "run", "undo", "status", "search", "due",
-    "fix", "reconcile", "reprocess", "schedule", "ui", "menu", "inspect", "mcp", "eval",
+    "init", "check-config", "key", "simulate", "run", "undo", "status", "search", "fix",
+    "reconcile", "reprocess", "schedule", "ui", "menu", "inspect", "mcp", "eval",
     "doctor",
 ]  # fmt: skip
 """The order of the reference: setting up, daily use, then the rest."""
+
+REMOVED = ("due",)
+"""Commands removed but kept as hidden stubs that say so and exit with status 1: the
+reference names them, so a script's author who looks one up finds why."""
 
 WORDS: dict[Language, dict[str, str]] = {
     "en": {
@@ -94,6 +97,13 @@ WORDS: dict[Language, dict[str, str]] = {
         "one_of": "one of",
         "required": "required",
         "subcommands": "Subcommands",
+        "removed": "Removed",
+        "removed_text": (
+            "`flib due`, and `flib fix --done` / `--not-done` with it, were removed after "
+            "0.1.0-rc1: flib no longer tracks due dates or reminds you of them. Each one now "
+            "only says so and exits with status 1. The due dates flib read are still shown "
+            "and searchable: `flib search --due-before` / `--due-after`."
+        ),
     },
     "pt-BR": {
         "title": "Referência da linha de comando",
@@ -128,6 +138,14 @@ WORDS: dict[Language, dict[str, str]] = {
         "one_of": "um de",
         "required": "obrigatório",
         "subcommands": "Subcomandos",
+        "removed": "Removidos",
+        "removed_text": (
+            "`flib due`, e com ele `flib fix --done` / `--not-done`, foram removidos depois "
+            "da 0.1.0-rc1: o flib não acompanha mais vencimentos nem lembra deles. Agora cada "
+            "um só avisa isso e sai com status 1. As datas de vencimento que o flib leu "
+            "continuam aparecendo e dá para buscar por elas: `flib search --due-before` / "
+            "`--due-after`."
+        ),
     },
 }
 
@@ -263,6 +281,9 @@ def commands() -> list[Command]:
     missing = sorted(n for n, c in subs.items() if not c.hidden and n not in ORDER)
     if missing:
         raise SystemExit(f"commands missing from ORDER in scripts/docs_cli.py: {missing}")
+    stubs = [n for n in REMOVED if n not in subs or not subs[n].hidden]
+    if stubs:
+        raise SystemExit(f"REMOVED in scripts/docs_cli.py names no hidden stub: {stubs}")
     out = []
     for name in ORDER:
         command = subs[name]
@@ -375,6 +396,8 @@ def render(
         )
     for command in found:
         lines += _section(command, say, words, language, level=2)
+    if REMOVED:
+        lines += ["", f"## {words['removed']}", "", words["removed_text"], ""]
     return "\n".join(lines).rstrip() + "\n"
 
 

@@ -171,7 +171,11 @@ The applet shipped as decided. Where it differs from the plan above:
   (the configuration and database it is for: hooks for another library are
   ignored). It carries `version`, `pose`, `count`, `line`, `next` (the next
   run), `review`, `due` and `running`; the applet checks every key against
-  the same contract as `menubar.sanitize`.
+  the same contract as `menubar.sanitize`. (Later: the list of what is due was
+  removed, and with it the `due` pose and the Due entry. flib no longer writes
+  `due`; both sides still accept it and ignore it, so an applet built before
+  and a state written after, or the reverse, keep working until `flib menu
+  --refresh` rebuilds the applet.)
 - **The form** is stricter than "JSON with these keys": plain ASCII, one flat
   object, each key once, values a printable string (only `\uXXXX` escapes),
   a whole number 0..9999, `true` or `false` (`menubar.FORM`, matched as a

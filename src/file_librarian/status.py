@@ -38,7 +38,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
-from file_librarian import due as due_mod
 from file_librarian import notifier, scheduler
 from file_librarian.config import Config, canonical
 from file_librarian.db.store import RunRow, Store, WaitingRow, load_migrations
@@ -165,8 +164,6 @@ class Status:
     by_input: list[InputCount] | None = None
     """Files per input folder, in the configured order; ``None`` with a single input
     or an index from before #89."""
-    due: due_mod.DueCounts | None = None
-    """Open documents due soon or overdue (#91); ``None`` on an index from before it."""
     last_watch: RunRow | None = None
     """The newest watch-mode run (#90)."""
     automatic_cost_today: float = 0.0
@@ -221,8 +218,6 @@ def _collect(
     computed from the rest). ``probe=False`` is the cheap form the menu bar item's
     state uses on every write: the schedule from its plists only (no ``launchctl``),
     and no notifier check."""
-    # "Today" for due dates comes from the same clock `flib due` uses, so the two agree.
-    due_today = due_mod.local_today(now or due_mod.clock())
     now = now or datetime.now(UTC)
     schedule = next_run(now, config.input_paths, probe=probe)
     posting = notifier.choice() if config.summary.notify and probe else None
@@ -243,9 +238,6 @@ def _collect(
         last_summary = _last_summary(store)
         notice = duplicates_notice_due(store)
         by_input = input_counts(config, store) if len(config.inputs) > 1 else None
-        due = None
-        if version >= due_mod.MIN_SCHEMA:
-            due = due_mod.counts(store, config, due_today)
         last_watch = store.last_run_by(RunTrigger.WATCH)
         backlog = _backlog(store) if version >= _META_SCHEMA else None
         files_today = store.automatic_files_today()
@@ -266,7 +258,6 @@ def _collect(
         duplicates=stats.by_status.get(FileStatus.DUPLICATE.value, 0),
         duplicates_notice=notice,
         by_input=by_input,
-        due=due,
         last_watch=last_watch,
         backlog=backlog,
         automatic_files_today=files_today,
@@ -489,8 +480,6 @@ def render(
     else:
         lines.extend(_review_lines(status, config, now, private=private))
         lines.extend(_failed_lines(status, config, now))
-        if status.due is not None:
-            lines.append(due_mod.status_line(status.due))
         if status.sensitive:
             lines.append(t("term.status.sensitive", files=_files(status.sensitive)))
         if status.duplicates_notice:
@@ -845,13 +834,6 @@ def to_json(status: Status, config: Config, *, now: datetime | None = None) -> s
             ],
         },
         "sensitive": status.sensitive,
-        "due": None
-        if status.due is None
-        else {
-            "within_days": status.due.within_days,
-            "upcoming": status.due.upcoming,
-            "overdue": status.due.overdue,
-        },
         "by_input": None
         if status.by_input is None
         else [
@@ -934,14 +916,9 @@ def _local(text: str) -> str:
 # --- the periodic summary --------------------------------------------------------------
 
 
-def summary_text(
-    review: int, failed: int, not_where_left: int = 0, locked: int = 0, due: Msg | None = None
-) -> Msg:
-    """The notification's body: counts only, nothing that names a file. ``due``: what is
-    due, in counts (``due.Reminder.text``)."""
+def summary_text(review: int, failed: int, not_where_left: int = 0, locked: int = 0) -> Msg:
+    """The notification's body: counts only, nothing that names a file."""
     parts: list[Msg] = []
-    if due:
-        parts.append(due)
     if review:
         parts.append(t("notify.review", count=review))
     if failed:
@@ -967,16 +944,8 @@ def after_scheduled_run(
     (``schedule.wait_for_unlock_hours: 0``). The time is
     recorded before notifying, so a notification that fails is not retried
     on every run.
-
-    With ``due.remind``, it also counts the open documents due within
-    ``due.remind_days_before`` days or overdue (#91, see ``due``). One that no
-    earlier summary counted makes the summary due on its own, whatever
-    ``every_days``; it is then recorded, so each document is reminded once.
-    Such a reminder alone holds only the due counts and does not restart
-    ``every_days``.
     """
     settings = config.summary
-    due_today = due_mod.local_today(now or due_mod.clock())
     now = now or datetime.now(UTC)
     with Store.open(config.database) as store:
         waiting = store.waiting()
@@ -986,21 +955,12 @@ def after_scheduled_run(
         if waited and (last := store.meta(SUMMARY_KEY)) is not None:
             days = (now.astimezone().date() - _when(last).astimezone().date()).days
             waited = days >= settings.every_days
-        remind = None
-        if config.due.remind:
-            remind = due_mod.reminder(store, config, due_today)
-        if not waited and (remind is None or not remind.new):
+        if not waited:
             return []
         with store.transaction():
-            if waited:
-                store.set_meta(SUMMARY_KEY, now.astimezone(UTC).isoformat(timespec="seconds"))
-            if remind is not None:
-                store.set_reminded(remind.new)
-    due_text = None if remind is None else remind.text(config.due.remind_days_before)
-    if not waited:
-        waiting, not_where_left, locked = [], 0, 0
+            store.set_meta(SUMMARY_KEY, now.astimezone(UTC).isoformat(timespec="seconds"))
     review = sum(1 for row in waiting if row.status is FileStatus.REVIEW)
-    text = summary_text(review, len(waiting) - review, not_where_left, locked, due_text)
+    text = summary_text(review, len(waiting) - review, not_where_left, locked)
     lines: list[str] = [t("term.summary", text=text)]
     if locked:
         lines.append(locked_advice(locked, config))

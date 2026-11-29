@@ -4,7 +4,7 @@ The first routes of ``flib ui`` that move files. Each one does exactly what
 the command line does, through the same functions, under the same lock and
 journal: ``fix.fix_file`` (``flib fix``), ``fix.fix_files`` (several fixes
 as one run, so one undo reverts them), ``undo.undo_run`` and
-``undo.undo_file`` (``flib undo``), and ``due.settle`` (``flib fix --done``).
+``undo.undo_file`` (``flib undo``).
 No file is moved by any other code path.
 
 Every action:
@@ -40,7 +40,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from file_librarian import due as due_mod
 from file_librarian.config import Config, folder_key
 from file_librarian.db.store import (
     FileRow,
@@ -63,7 +62,7 @@ from file_librarian.fix import (
 from file_librarian.i18n import Msg, english, t
 from file_librarian.i18n.core import core
 from file_librarian.lock import AlreadyRunningError, instance_lock
-from file_librarian.models import FileStatus, OperationStatus, ReviewReason, RunTrigger
+from file_librarian.models import FileStatus, OperationStatus, ReviewReason
 from file_librarian.undo import (
     NothingToUndoError,
     UndoReport,
@@ -169,7 +168,6 @@ def file_pin(row: FileRow) -> str:
         row.category,
         row.review_reason,
         row.review_category,
-        row.settled_at,
     )
 
 
@@ -548,9 +546,6 @@ class RunPlan:
     pin: str
     blocked: dict[int, str]
     """Per operation id, why undo will skip it."""
-    settled: list[tuple[str, bool]]
-    """For a run that marked documents done or open (``flib fix --done``): each one's
-    name, and whether undoing it opens it again."""
     run: RunRow | None = None
     """The run itself: the page says what it was and when, its number only as a detail."""
 
@@ -574,14 +569,12 @@ def plan_run(store: Store, run_id: int, config: Config) -> RunPlan:
         [*ops, *store.operations(run_id=run_id, status=OperationStatus.PLANNED)],
         key=lambda op: op.id,
     )
-    settle = [c for c in changes if c.target == "files.settled_at"]
-    rows = store.files_by_ids(sorted({op.file_id for op in ops} | {c.row_id for c in settle}))
+    rows = store.files_by_ids(sorted({op.file_id for op in ops}))
     if any(row.status is FileStatus.SENSITIVE for row in rows.values()):
         raise Refused(SENSITIVE)
     reasons = {op.id: why for op in ops if (why := blocked(store, op, config))}
-    settled = [(rows[c.row_id].current_name, c.old_value is None) for c in settle]
     pin = run_pin(ops, changes)
-    return RunPlan(run_id, ops, changes, rows, pin, reasons, settled, store.run_by_id(run_id))
+    return RunPlan(run_id, ops, changes, rows, pin, reasons, store.run_by_id(run_id))
 
 
 @dataclass(frozen=True, slots=True)
@@ -611,10 +604,6 @@ def undo_one_run(config: Config, run_id: int, pin: str) -> Outcome:
         if plan.pin != pin:
             raise Refused(STALE_UNDO)
         report = undo_run(store, run_id, config=config)
-    if not plan.ops and len(plan.settled) == 1 and report.reverted:
-        name, opened = plan.settled[0]
-        text = t("due.reopened") if opened else t("due.done_again")
-        return Outcome(text, name=name)
     return _undone(report, config)
 
 
@@ -687,28 +676,3 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
     else:  # only flib's records changed back: nothing moved
         text = t("undo.done_records")
     return Outcome(text, error=not report.restored and not report.reverted, items=tuple(items))
-
-
-# --- due -------------------------------------------------------------------------------
-
-
-def settle_one(config: Config, file_id: int, pin: str, *, done: bool) -> Outcome:
-    """``flib fix --done`` / ``--not-done`` for one document, journaled; undo reverts it."""
-    with writing(config) as store:
-        row = _row(store, file_id)
-        if row.status is FileStatus.SENSITIVE:
-            raise Refused(SENSITIVE)
-        if file_pin(row) != pin:
-            raise Refused(STALE)
-        try:
-            report = due_mod.settle(
-                store, row.current_path, done=done, trigger=RunTrigger.MANUAL, file_id=row.id
-            )
-        except due_mod.DueError as exc:
-            raise Refused(said(without_path(english(exc), row.current_path))) from exc
-    if done:
-        paid = row.kind in ("bill", "invoice")  # paid, not done: as the button said
-        text, label = t("due.marked_paid" if paid else "due.marked_done"), t("due.undo_reopen")
-    else:
-        text, label = t("due.reopened"), t("due.undo_mark_done")
-    return Outcome(text, undo_run=report.run_id, undo_label=label, name=row.current_name)

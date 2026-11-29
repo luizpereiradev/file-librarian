@@ -50,7 +50,6 @@ from file_librarian import (
     pipeline,
     scheduler,
 )
-from file_librarian import due as due_mod
 from file_librarian import reprocess as reprocess_mod
 from file_librarian import status as status_mod
 from file_librarian.config import (
@@ -253,6 +252,8 @@ def check_config(config: ConfigOption = None) -> None:
     _warn_orphan_categories(cfg)
     for option, milestone in inactive_options_set(cfg):
         _warn(t("term.check.inactive_option", option=option, when=milestone))
+    for option in cfg.retired_options:
+        _warn(t("term.check.retired_option", option=option))
 
 
 def _report_watch(cfg: Config, path: Path) -> None:
@@ -797,8 +798,8 @@ def _pipeline(
             _echo(cost)
     elif outcome.report is not None:
         menubar_state.note_problem(cfg.database, "no_access" if hint else None)
-        # The periodic summary (and its reminders) stays with the daily run: watch runs
-        # are many and short, and a reminder after a download would be noise.
+        # The periodic summary stays with the daily run: watch runs are many and
+        # short, and a summary after a download would be noise.
         summary = _periodic_summary(cfg, outcome.scan) if trigger is RunTrigger.SCHEDULE else []
         notice = _duplicates_notice(cfg, trigger)
         if notice:
@@ -1540,28 +1541,14 @@ def fix(
         typer.Option("--name", help="Its new file name; the extension is kept if left out."),
     ] = None,
     done: Annotated[
-        bool | None,
-        typer.Option(
-            "--done/--not-done",
-            help="Mark a document with a due date paid or done (it leaves `flib due`), or "
-            "open again.",
-            show_default=False,
-        ),
+        bool | None, typer.Option("--done/--not-done", hidden=True, show_default=False)
     ] = None,
     config: ConfigOption = None,
 ) -> None:
-    """Correct a file's category or name; flib learns from it. `flib undo` reverts it.
-
-    --done marks a bill or other document with a due date as paid or done, so
-    `flib due` leaves it out; --not-done opens it again. Both are journaled
-    too: `flib undo` reverts them.
-    """
-    if done is not None:
-        if category is not None or name is not None:
-            _speak_from(config)
-            _fatal(t("term.fix.done_alone"))
-        _settle(config, file, done=done)
-        return
+    """Correct a file's category or name; flib learns from it. `flib undo` reverts it."""
+    if done is not None:  # removed with the list of what is due: said, for scripts
+        _speak_from(config)
+        _fatal(t("term.removed.fix_done"))
     cfg = _load(config)
     try:
         with instance_lock(cfg.database), Store.open(cfg.database) as store:
@@ -1587,78 +1574,24 @@ def fix(
     _echo(t("term.fix.done", run=str(report.run_id)))
 
 
-def _settle(config: Path | None, file: Path, *, done: bool) -> None:
-    """``flib fix --done`` / ``--not-done``."""
-    cfg = _load(config)
-    try:
-        with instance_lock(cfg.database), Store.open(cfg.database) as store:
-            recover(store, cfg)  # finish the journal before adding to it
-            report = due_mod.settle(store, file, done=done)
-    except (due_mod.DueError, AlreadyRunningError) as exc:
-        _fatal(str(exc))
-    marked = "term.fix.marked_done" if report.done else "term.fix.marked_open"
-    due_date = formats.day_text(report.due_date)
-    _echo(t(marked, path=_short(report.path, cfg), due=due_date))
-    _echo(t("term.fix.recorded", run=str(report.run_id)))
-
-
-@app.command()
-def due(
-    within: Annotated[
-        str | None,
-        typer.Option(
-            "--within",
-            help="How far ahead: 7d, 2w, 1m (days, weeks, calendar months). [default: 7d]",
-            show_default=False,
-        ),
-    ] = None,
-    overdue: Annotated[
-        bool, typer.Option("--overdue", help="Only what is past due, however long ago.")
-    ] = False,
-    show_all: Annotated[
-        bool,
-        typer.Option(
-            "--all",
-            help="Also documents marked done, and due dates on kinds outside due.kinds.",
-        ),
-    ] = False,
-    issuer: Annotated[
-        str | None,
-        typer.Option(
-            "--issuer",
-            help="Only documents from this organisation (case, accents, Inc/Ltd... ignored).",
-        ),
-    ] = None,
-    kind: Annotated[
-        list[str] | None,
-        typer.Option(
-            "--kind",
-            help=f"Only this kind of document: {', '.join(KINDS)}. Repeat it or use commas.",
-        ),
-    ] = None,
-    as_json: Annotated[bool, typer.Option("--json", help="Print JSON for other programs.")] = False,
-    config: ConfigOption = None,
-) -> None:
-    """List bills and other documents with a due date: overdue first, then the next 7 days.
-
-    Only due dates the AI read in a document count; nothing is guessed. By
-    default the bills, invoices, statements and taxes (due.kinds) from 30 days ago to 7 days
-    ahead that are not marked done (`flib fix PATH --done`), soonest first, with
-    totals per currency. It only reads: no lock, and it works before the first run.
-    """
-    cfg = _load(config, warn_orphans=False, speak=not as_json)
-    try:
-        query = due_mod.make_query(
-            within=within, overdue=overdue, include_all=show_all, issuer=issuer, kinds=kind
-        )
-        found = due_mod.find(cfg, query)
-    except due_mod.DueError as exc:
-        _fatal(str(exc))
-    if as_json:
-        typer.echo(json.dumps(found.to_dict(), ensure_ascii=False, indent=2))
-        return
-    for line in due_mod.render(found, show=lambda path: formats.printable(str(path))):
-        _echo(line)
+@app.command(
+    hidden=True,
+    add_help_option=False,
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def due(ctx: typer.Context) -> None:
+    """Removed: flib no longer lists what is due. Kept as a stub, so a script or a habit
+    that still runs it is told why instead of "No such command", in the language of
+    the configuration it names (``-c``), if any."""
+    args = list(ctx.args)
+    config = None
+    for i, arg in enumerate(args):
+        if arg in ("-c", "--config") and i + 1 < len(args):
+            config = Path(args[i + 1])
+        elif arg.startswith("--config="):
+            config = Path(arg.split("=", 1)[1])
+    _speak_from(config)
+    _fatal(t("term.removed.due"))
 
 
 @app.command()
@@ -2518,7 +2451,7 @@ def ui(
     ] = 0,
     config: ConfigOption = None,
 ) -> None:
-    """Open the local interface in your browser: Status, Review, Search, Activity, Due and
+    """Open the local interface in your browser: Status, Review, Search, Activity and
     Settings.
 
     A server on loopback only, for this Mac, under a random .localhost name of

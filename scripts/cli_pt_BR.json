@@ -163,37 +163,9 @@
     "en": "With --sum: totals per issuer, per month, per year, per kind, per category.",
     "pt": "Com --sum: totais por emissor, por mês, por ano, por tipo, por categoria."
   },
-  "due": {
-    "en": "List bills and other documents with a due date: overdue first, then the next 7 days.\n\nOnly due dates the AI read in a document count; nothing is guessed. By\ndefault the bills, invoices, statements and taxes (due.kinds) from 30 days ago to 7 days\nahead that are not marked done (`flib fix PATH --done`), soonest first, with\ntotals per currency. It only reads: no lock, and it works before the first run.",
-    "pt": "Lista contas e outros documentos com vencimento: primeiro os atrasados, depois os dos próximos 7 dias.\n\nSó contam vencimentos que a IA leu num documento; nada é adivinhado. Por padrão, as contas, faturas, extratos e impostos (due.kinds) de 30 dias atrás até 7 dias à frente que não foram marcados como concluídos (`flib fix PATH --done`), do mais próximo ao mais distante, com totais por moeda. Só lê: não trava nada e funciona antes da primeira execução."
-  },
-  "due --within": {
-    "en": "How far ahead: 7d, 2w, 1m (days, weeks, calendar months). [default: 7d]",
-    "pt": "Até quando olhar à frente: 7d, 2w, 1m (dias, semanas, meses do calendário). [padrão: 7d]"
-  },
-  "due --overdue": {
-    "en": "Only what is past due, however long ago.",
-    "pt": "Só o que está atrasado, não importa há quanto tempo."
-  },
-  "due --all": {
-    "en": "Also documents marked done, and due dates on kinds outside due.kinds.",
-    "pt": "Inclui também documentos marcados como concluídos e vencimentos de tipos fora de due.kinds."
-  },
-  "due --issuer": {
-    "en": "Only documents from this organisation (case, accents, Inc/Ltd... ignored).",
-    "pt": "Só documentos desta organização (ignora maiúsculas, acentos, Inc/Ltd...)."
-  },
-  "due --kind": {
-    "en": "Only this kind of document: bill, receipt, invoice, statement, contract, payslip, tax, ticket, policy, report, form, letter, manual, other. Repeat it or use commas.",
-    "pt": "Só este tipo de documento: bill, receipt, invoice, statement, contract, payslip, tax, ticket, policy, report, form, letter, manual, other. Repita a opção ou use vírgulas."
-  },
-  "due --json": {
-    "en": "Print JSON for other programs.",
-    "pt": "Imprime JSON para outros programas."
-  },
   "fix": {
-    "en": "Correct a file's category or name; flib learns from it. `flib undo` reverts it.\n\n--done marks a bill or other document with a due date as paid or done, so\n`flib due` leaves it out; --not-done opens it again. Both are journaled\ntoo: `flib undo` reverts them.",
-    "pt": "Corrige a categoria ou o nome de um arquivo; o flib aprende com isso. `flib undo` desfaz a correção.\n\n--done marca uma conta ou outro documento com vencimento como pago ou concluído, e assim o `flib due` deixa de mostrá-lo; --not-done o reabre. As duas ações também ficam registradas no histórico: `flib undo` as desfaz."
+    "en": "Correct a file's category or name; flib learns from it. `flib undo` reverts it.",
+    "pt": "Corrige a categoria ou o nome de um arquivo; o flib aprende com isso. `flib undo` desfaz a correção."
   },
   "fix FILE": {
     "en": "An organized file, by its current path.",
@@ -206,10 +178,6 @@
   "fix --name": {
     "en": "Its new file name; the extension is kept if left out.",
     "pt": "O novo nome do arquivo; se você omitir a extensão, a atual é mantida."
-  },
-  "fix --done": {
-    "en": "Mark a document with a due date paid or done (it leaves `flib due`), or open again.",
-    "pt": "Marca um documento com vencimento como pago ou concluído (ele sai do `flib due`), ou o reabre."
   },
   "reconcile": {
     "en": "Update the index for files moved, renamed or deleted by hand. Moves nothing.",
@@ -312,8 +280,8 @@
     "pt": "Testa o acesso às pastas como o launchd fará."
   },
   "ui": {
-    "en": "Open the local interface in your browser: Status, Review, Search, Activity, Due and\nSettings.\n\nA server on loopback only, for this Mac, under a random .localhost name of\nits own, so other servers on the Mac never get its cookie. The browser gets a one-time\ntoken through a file only you can read (`--no-browser` prints a link that\nworks once instead). It ends after `ui.idle_minutes` without use, with End\nsession, or with Ctrl-C. A second `flib ui` while one runs says so and exits.",
-    "pt": "Abre a interface local no navegador: Status, Revisão, Busca, Atividade, Vencimentos e Configurações.\n\nUm servidor só em loopback, para este Mac, sob um nome .localhost aleatório só dele, para que outros servidores no Mac nunca recebam o cookie dele. O navegador recebe um token de uso único por um arquivo que só você pode ler (`--no-browser`, em vez disso, imprime um link que funciona uma vez). Ele termina após `ui.idle_minutes` sem uso, com Encerrar sessão ou com Ctrl-C. Se você rodar outro `flib ui` enquanto um já estiver aberto, ele avisa e sai."
+    "en": "Open the local interface in your browser: Status, Review, Search, Activity and\nSettings.\n\nA server on loopback only, for this Mac, under a random .localhost name of\nits own, so other servers on the Mac never get its cookie. The browser gets a one-time\ntoken through a file only you can read (`--no-browser` prints a link that\nworks once instead). It ends after `ui.idle_minutes` without use, with End\nsession, or with Ctrl-C. A second `flib ui` while one runs says so and exits.",
+    "pt": "Abre a interface local no navegador: Status, Revisão, Busca, Atividade e Configurações.\n\nUm servidor só em loopback, para este Mac, sob um nome .localhost aleatório só dele, para que outros servidores no Mac nunca recebam o cookie dele. O navegador recebe um token de uso único por um arquivo que só você pode ler (`--no-browser`, em vez disso, imprime um link que funciona uma vez). Ele termina após `ui.idle_minutes` sem uso, com Encerrar sessão ou com Ctrl-C. Se você rodar outro `flib ui` enquanto um já estiver aberto, ele avisa e sai."
   },
   "ui --open": {
     "en": "Page to open.",
