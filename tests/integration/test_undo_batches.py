@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import cli, undo
+from file_librarian import cli, finder_tags, undo
 from file_librarian import reprocess as rp
 from file_librarian.cli import app
 from file_librarian.config import Config, load_config
