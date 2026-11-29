@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from file_librarian import cli, undo
 from file_librarian import reprocess as rp
 from file_librarian.cli import app
-from file_librarian.config import Config
+from file_librarian.config import Config, load_config
 from file_librarian.db.store import IndexChange, Store
 from file_librarian.executor import recover
 from file_librarian.providers.fake import FakeProvider
@@ -269,3 +269,47 @@ def test_undo_always_says_every_file_it_left_and_why(
     assert undone.exit_code == 0, undone.output
     assert undone.stdout.count("original path is taken") == 5
     assert "more" not in undone.stdout
+
+
+def test_a_crash_while_finder_tags_go_back_leaves_at_most_one_behind(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Finder tag change is committed alone and its file's tag put back right after,
+    never left for after a batch: a crash between the two leaves at most one tag
+    marked undone and not put back, as before the batching."""
+    monkeypatch.setattr(undo, "REVERT_BATCH", 50)
+    cfg = fake_config(downloads, categories=[{"name": "Docs"}, {"name": "Other"}])
+    organize(downloads, cfg, {f"t{n}.txt": (f"t {n}".encode(), "Docs") for n in range(8)})
+    # Renamed only in case: the files stay, and each one's Finder tag follows (journaled).
+    path = write_config(tmp_path, downloads, extra="categories: [{name: DOCS}, {name: Other}]\n")
+    moved = runner.invoke(
+        app, ["reprocess", "-c", str(path), "--rename-category", "Docs", "DOCS", "--yes"]
+    )
+    assert moved.exit_code == 0, moved.output
+    with Store.open(cfg.database) as store:
+        run_id = store.last_run_with_operations()
+        tags = store.conn.execute(
+            "SELECT COUNT(*) FROM index_changes WHERE run_id = ? AND target = ?",
+            (run_id, "operations.finder_tag"),
+        ).fetchone()[0]
+    assert run_id is not None and tags == 8
+    behind: list[int] = []
+    put_back = 0
+    real = undo.tag_moved
+
+    def tagging(where: Path, tag: str) -> Any:
+        nonlocal put_back
+        with sqlite3.connect(cfg.database) as conn:  # what a crash now would leave
+            undone = conn.execute(
+                "SELECT COUNT(*) FROM index_changes WHERE run_id = ? AND target = ? "
+                "AND status = 'undone'",
+                (run_id, "operations.finder_tag"),
+            ).fetchone()[0]
+        behind.append(undone - put_back)
+        put_back += 1
+        return real(where, tag)
+
+    monkeypatch.setattr(undo, "tag_moved", tagging)
+    with Store.open(cfg.database) as store:
+        undo_run(store, run_id, config=load_config(path))
+    assert len(behind) == 8 and max(behind) <= 1, behind

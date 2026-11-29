@@ -103,22 +103,36 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
 
     Each change is put back only if the value is still the one the run set, and is
     marked undone in the same transaction, so a crash leaves every change of a batch
-    reverted or none: undo again reverts the rest. A Finder tag is changed only once
-    its batch is committed.
+    reverted or none: undo again reverts the rest. A Finder tag change is never in a
+    batch: it is committed alone and its file's tag changed right after, as one
+    change was before batching, so a crash leaves at most that one tag behind.
     """
-    for start in range(0, len(changes), REVERT_BATCH):
-        batch = changes[start : start + REVERT_BATCH]
+    batch: list[IndexChange] = []
+
+    def flush() -> None:
+        if batch:
+            with store.transaction():
+                # Not put back when it changed again since (a later fix, say): it stands.
+                report.reverted += sum(1 for c in batch if store.revert_index_change(c))
+            batch.clear()
+
+    for change in changes:
+        if change.target != "operations.finder_tag":
+            batch.append(change)
+            if len(batch) >= REVERT_BATCH:
+                flush()
+            continue
+        flush()  # the changes before it first, in order
         with store.transaction():
-            # Not put back when it changed again since (a later fix, say): that stands.
-            reverted = [change for change in batch if store.revert_index_change(change)]
-        for change in reverted:
+            reverted = store.revert_index_change(change)
+        if reverted:
+            report.reverted += 1
             _retag(store, change, report)
+    flush()
 
 
 def _retag(store: Store, change: IndexChange, report: UndoReport) -> None:
-    report.reverted += 1
-    if change.target != "operations.finder_tag":
-        return
+    """The file's Finder tag, back as it was before a reverted tag change."""
     op = store.operation_by_id(change.row_id)
     path = store.file_by_id(op.file_id).current_path
     if change.new_value is not None and (warning := untag_restored(path, change.new_value)):
