@@ -533,6 +533,7 @@ def _retired_name(option: str) -> str:
 
 
 _INPUT_RISKS = {
+    "above": ", REACHED THROUGH A FOLDER ANOTHER ACCOUNT CAN CHANGE (not read)",
     "link": ", A SYMBOLIC LINK (not read)",
     "other_owner": ", OWNED BY ANOTHER ACCOUNT",
     "others_write": ", WRITABLE BY OTHER ACCOUNTS",

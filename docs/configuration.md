@@ -130,7 +130,12 @@ again (`ln -sfn <folder> <link>`), which is how you accept a folder you
 replaced yourself. A link of another account's, in a folder others can write
 to, or into a folder another account can change is never read (another
 account could point it at a private folder of yours): put the folder it leads
-to in `inputs` instead, as `flib check-config` says. Keep
+to in `inputs` instead, as `flib check-config` says. The same goes for
+the way to any input, checked on every run: an input reached through a folder
+another account owns, or one in a folder others can write to (unless it is
+sticky, as `/Users/Shared` is), is not read, since that account could swap it
+for a link to a private folder of yours; `flib check-config`, `flib doctor`
+and the Settings page name that folder. Keep
 folders other accounts own or can write to out of `inputs`; `flib
 check-config`, `flib doctor` and the Settings page warn about them. A file
 larger than `limits.max_hash_bytes` (32 GiB) is left where it is, as "too

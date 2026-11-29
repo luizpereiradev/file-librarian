@@ -36,6 +36,7 @@ from file_librarian.fsops import (
     DestinationExistsError,
     Journal,
     copy_move,
+    copy_move_into,
     ensure_folder,
     entry_identity,
     move_into,
@@ -348,9 +349,19 @@ def _undo_one(store: Store, op: OperationRow, report: UndoReport, config: Config
                 report.skipped.append((dst, problem))
                 return
             key = new_copy_key(op.id)
-            _, kept = copy_move(
-                dst, [src], key=key, expected=row.sha256, journal=_journal(store, op, key)
-            )
+            journal = _journal(store, op, key)
+            if library:
+                _, kept = copy_move(dst, [src], key=key, expected=row.sha256, journal=journal)
+            else:
+                # Into the very folder checked, through its descriptor: one swapped for a
+                # link after the check cannot receive the copy (audit 2, L12).
+                fd = _open_original(op)
+                try:
+                    kept = copy_move_into(
+                        dst, fd, src, key=key, expected=row.sha256, journal=journal
+                    )
+                finally:
+                    os.close(fd)
             if kept:
                 report.warnings.append((src, kept))
     except DestinationExistsError:
@@ -374,6 +385,17 @@ def _move_back(op: OperationRow) -> None:
     """Rename the item back into the folder it came from, reached through a descriptor
     of that very folder (opened without following a symlink, its identity checked),
     so a folder swapped meanwhile cannot send it anywhere else."""
+    fd = _open_original(op)
+    try:
+        move_into(op.dst_path, fd, op.src_path.name)
+    finally:
+        os.close(fd)
+
+
+def _open_original(op: OperationRow) -> int:
+    """A descriptor of the folder ``op`` took the item from, opened without following a
+    symlink and checked to be that very folder (or, for a move journaled before 0021,
+    one of this account's reached only through folders no one else can change)."""
     if op.src_parent is None and not trusted_path(op.src_path.parent):
         raise _FolderChangedError(errno.EAGAIN, "the way to the original folder changed")
     fd = open_folder(op.src_path.parent)
@@ -383,9 +405,10 @@ def _move_back(op: OperationRow) -> None:
             raise _FolderChangedError(errno.EAGAIN, "the original folder was replaced meanwhile")
         if op.src_parent is None and st.st_uid != os.getuid():
             raise _FolderChangedError(errno.EAGAIN, "the original folder changed owner meanwhile")
-        move_into(op.dst_path, fd, op.src_path.name)
-    finally:
+    except BaseException:
         os.close(fd)
+        raise
+    return fd
 
 
 def gone_reason(store: Store, op: OperationRow) -> str:

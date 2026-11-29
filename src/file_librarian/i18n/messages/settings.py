@@ -164,6 +164,11 @@ EN: dict[str, Entry] = {
     "settings.why.library": "it is the library, or inside it",
     "settings.why.already": "it is an input folder already",
     "settings.inputs.cannot_add": "{folder} can't be organized: {why}.",
+    "settings.inputs.risk.above": (
+        "This folder is reached through {above}, which another account owns or can change: "
+        "they could swap it for a link to a folder of yours, so nothing here is organized. "
+        "Add a folder whose way is only yours."
+    ),
     "settings.inputs.risk.link": (
         "This is a symbolic link flib doesn't follow (another account's, or in a folder others "
         "can change): nothing here is organized. If the folder it leads to is yours, add that "
@@ -702,6 +707,11 @@ PT_BR: dict[str, Entry] = {
     "settings.why.library": "é a biblioteca, ou fica dentro dela",
     "settings.why.already": "já é uma pasta de entrada",
     "settings.inputs.cannot_add": "Não dá para organizar {folder}: {why}.",
+    "settings.inputs.risk.above": (
+        "Esta pasta é alcançada por {above}, que outra conta possui ou pode alterar: ela "
+        "poderia trocá-la por um link para uma pasta sua, então nada aqui é organizado. "
+        "Adicione uma pasta cujo caminho seja só seu."
+    ),
     "settings.inputs.risk.link": (
         "Isto é um link simbólico que o flib não segue (de outra conta, ou numa pasta que outras "
         "contas podem alterar): nada aqui é organizado. Se a pasta para onde ele leva é sua, "

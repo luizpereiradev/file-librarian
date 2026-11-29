@@ -238,6 +238,9 @@ def test_input_folder_risks(fake_home: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert input_folder_risk(_untrusted_link(fake_home, mine)) == "link"
     assert input_folder_risk(fake_home / "missing") is None
     monkeypatch.setattr(os, "getuid", lambda: mine.stat().st_uid + 1)
+    # Every folder on the way is now another account's too: that comes first (audit 2, M8).
+    assert input_folder_risk(mine) == "above"
+    monkeypatch.setattr("file_librarian.scanner.changeable_above", lambda _folder: None)
     assert input_folder_risk(mine) == "other_owner"
 
 

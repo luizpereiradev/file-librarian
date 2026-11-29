@@ -77,6 +77,7 @@ from file_librarian.extractors import ocr
 from file_librarian.extractors.origin import download_origin
 from file_librarian.fields import KINDS, format_decimal
 from file_librarian.fix import FixError, fix_file
+from file_librarian.fsops import changeable_above
 from file_librarian.hashing import file_sha256, unit_manifest
 from file_librarian.i18n import Msg, counted, english, formats, t
 from file_librarian.i18n.core import detail, refusal
@@ -268,7 +269,8 @@ def check_config(config: ConfigOption = None) -> None:
         risk = input_folder_risk(entry.path)
         if risk is not None:
             real = os.path.realpath(entry.path)
-            _warn(t(f"term.check.input.{risk}", path=str(entry.path), real=real))
+            above = str(changeable_above(entry.path) or "")
+            _warn(t(f"term.check.input.{risk}", path=str(entry.path), real=real, above=above))
     for option, name in package_names(cfg):
         suffix = name[name.rfind(".") :]
         example = repr(plain_folder_name(name))

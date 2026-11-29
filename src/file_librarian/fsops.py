@@ -230,6 +230,29 @@ def trusted_path(folder: Path) -> bool:
     return stat.S_ISDIR(st.st_mode) and st.st_uid == me
 
 
+def changeable_above(folder: Path) -> Path | None:
+    """The first folder (or link) on the way to ``folder``, not ``folder`` itself, that
+    another account could replace (with a link to a private folder of yours, say), or
+    ``None``: one that is neither this account's nor the system's, or that sits in a
+    folder others can write to (unless it is sticky). Checked as spelled and as
+    resolved; a folder on the way that cannot be looked at is left to whoever reads
+    ``folder`` (it fails then). ``folder`` itself is ``open_input``'s and
+    ``input_folder_risk``'s to judge (audit 2, M8)."""
+    me = os.getuid()
+    resolved = Path(os.path.realpath(folder.parent)) / folder.name
+    for path in (folder, resolved):
+        steps = list(reversed(path.parents[:-1]))  # below "/", down to the parent
+        for parent, step in zip([Path("/"), *steps], steps, strict=False):
+            try:
+                st, up = os.lstat(step), os.lstat(parent)
+            except OSError:
+                return None
+            open_to_others = up.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+            if st.st_uid not in (0, me) or (open_to_others and not up.st_mode & stat.S_ISVTX):
+                return step
+    return None
+
+
 def entry_identity(path: Path) -> tuple[int, int] | None:
     """``path``'s own (device, inode), never following a symlink; ``None`` if absent."""
     try:
@@ -363,6 +386,102 @@ def copy_move(
     journal(CopyPhase.PLACED, final)
     warnings = [_sync_warning(final.parent), _discard(src, trash_path(src, key), expected, before)]
     return final, "; ".join(w for w in warnings if w) or None
+
+
+def copy_move_into(
+    src: Path, folder_fd: int, dst: Path, *, key: str, expected: str, journal: Journal
+) -> str | None:
+    """``copy_move`` of ``src`` to ``dst``, anchored to ``folder_fd``, an open descriptor
+    of the very folder ``dst`` goes into (``open_folder``, its identity checked by the
+    caller): a folder swapped for a link once checked cannot send the item elsewhere
+    (audit 2, L12).
+
+    The staging folder is made inside ``folder_fd`` and opened without following a
+    link; the copy is written into it by path only while that path still leads to it,
+    then checked to be in it, and renamed into ``folder_fd`` relative to descriptors.
+    Staging and trash names are ``copy_move``'s, so a crash is recovered the same way.
+    Returns a warning if something went wrong once the copy was in place."""
+    stage = staging_folder(dst.parent, key)
+    journal(CopyPhase.COPYING, dst)
+    before = os.lstat(src)
+    _refuse_locked(src)
+    os.mkdir(stage.name, mode=0o700, dir_fd=folder_fd)
+    stage_fd = os.open(stage.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=folder_fd)
+    try:
+        made = os.fstat(stage_fd)
+        made_id = (made.st_dev, made.st_ino)
+        try:
+            _require_rename_excl_at(stage_fd, stage)
+            if entry_identity(stage) != made_id:
+                raise OSError(errno.EAGAIN, "the original folder changed meanwhile", str(stage))
+            item = stage / _STAGED_NAME
+            _copyfile(src, item)
+            _sync_tree(item)
+            os.fsync(stage_fd)
+            _verify(src, item, before, expected)
+            staged = os.stat(_STAGED_NAME, dir_fd=stage_fd, follow_symlinks=False)
+            if entry_identity(item) != (staged.st_dev, staged.st_ino):
+                raise OSError(errno.EAGAIN, "the original folder changed meanwhile", str(stage))
+            journal(CopyPhase.COPIED, dst)
+            _rename_at(stage_fd, _STAGED_NAME, folder_fd, dst.name)
+        except BaseException:
+            _remove_at_quietly(folder_fd, stage.name, made_id)
+            raise
+    finally:
+        os.close(stage_fd)
+    with contextlib.suppress(OSError):
+        os.rmdir(stage.name, dir_fd=folder_fd)
+    journal(CopyPhase.PLACED, dst)
+    try:
+        fcntl.fcntl(folder_fd, fcntl.F_FULLFSYNC)
+        flushed = None
+    except OSError as exc:
+        flushed = f"could not flush {dst.parent} to disk: {exc.strerror or exc}"
+    warnings = [flushed, _discard(src, trash_path(src, key), expected, before)]
+    return "; ".join(w for w in warnings if w) or None
+
+
+def _rename_at(from_fd: int, from_name: str, to_fd: int, to_name: str) -> None:
+    """Rename ``from_name`` in ``from_fd`` to ``to_name`` in ``to_fd``; never overwrites."""
+    rc = _libc().renameatx_np(
+        from_fd, os.fsencode(from_name), to_fd, os.fsencode(to_name), _RENAME_EXCL
+    )
+    if rc == 0:
+        return
+    err = ctypes.get_errno()
+    if err == errno.EEXIST:
+        raise DestinationExistsError(err, "destination exists", to_name)
+    if err in _NO_RENAME_EXCL:
+        raise UnsupportedVolumeError(
+            err,
+            "the destination volume cannot rename without replacing, "
+            "so flib does not move items there",
+            to_name,
+        )
+    raise OSError(err, os.strerror(err), to_name)
+
+
+def _require_rename_excl_at(folder_fd: int, where: Path) -> None:
+    """``require_rename_excl`` inside the open folder ``folder_fd``."""
+    token = secrets.token_hex(4)
+    probe, probed = f".flib-probe-{token}", f".flib-probed-{token}"
+    os.mkdir(probe, dir_fd=folder_fd)
+    try:
+        _rename_at(folder_fd, probe, folder_fd, probed)
+    except UnsupportedVolumeError as exc:
+        raise UnsupportedVolumeError(exc.errno, exc.strerror, str(where)) from exc
+    finally:
+        for name in (probe, probed):
+            with contextlib.suppress(FileNotFoundError):
+                os.rmdir(name, dir_fd=folder_fd)
+
+
+def _remove_at_quietly(dir_fd: int, name: str, expected: tuple[int, int]) -> None:
+    """Remove the staging folder ``name`` made in ``dir_fd``, if it is still that one."""
+    try:
+        _remove_at(dir_fd, name, expected)
+    except OSError as exc:
+        log.warning("could not remove %s: %s", name, exc.strerror or exc)
 
 
 def copy_verified(src: Path, stage: Path, expected: str) -> tuple[Path, os.stat_result]:

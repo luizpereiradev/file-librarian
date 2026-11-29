@@ -252,7 +252,12 @@ Found in safety reviews (the first one of M1) and accepted for now:
   `O_NOFOLLOW`; it requires an attacker already running as you.
 - **Input folders other accounts can change.** An input folder owned by
   another account, or writable by one (group or world writable, such as
-  `/Users/Shared`), is theirs to change at any time. flib never reads an
+  `/Users/Shared`), is theirs to change at any time. The way to every input is
+  checked on each scan (`fsops.changeable_above`, second audit M8): an input
+  reached through a folder or link another account owns, or one in a folder
+  others can write to (unless sticky), is refused, naming that folder, since
+  it could become a link to a private folder of yours above the input, which
+  `O_NOFOLLOW` on the input itself does not see. flib never reads an
   input folder that is a symbolic link another account could have made or
   changed (one of yours, in a folder only you can write to, is followed one
   hop, `readlink` not `realpath`, to a folder that is not a link and that no
@@ -279,8 +284,11 @@ Found in safety reviews (the first one of M1) and accepted for now:
   swapping the folder in the moments between listing and reading can make
   flib read (and send to the provider) one file of a folder of yours that
   has the same name, though it then refuses to move it (a different inode);
-  an undo across volumes copies into the original folder by path once its
-  identity is checked; and the last step of deleting a cross-volume source
+  an undo across volumes copies into the original folder through a descriptor
+  of it once its identity is checked (`fsops.copy_move_into`: the staging
+  folder is made in it, the copy written there by path only while the path
+  still leads to it and checked to be in it, then renamed relative to the
+  descriptors, second audit L12); and the last step of deleting a cross-volume source
   (a file's `unlink`, a folder's `rmdir`) is by name after its identity was
   checked, so a swap in that instant is not excluded. Flib organizes only
   folders that are yours as safely as described above: keep shared folders

@@ -20,6 +20,10 @@ de revisão. Os comandos que organizam mantêm estas garantias:
   atributos estendidos (origem do download, tags do Finder), permissões e
   datas vão junto. Discos exFAT e FAT não conseguem renomear sem substituir,
   então o flib não move nada para eles.
+- **Nenhuma outra conta consegue levar o flib às suas pastas.** Uma entrada
+  alcançada por uma pasta que outra conta possui ou pode alterar não é lida, e
+  um desfazer devolve um item só para a mesma pasta de onde ele veio, por um
+  descritor dela, também quando a cópia cruza volumes.
 - **Toda execução é registrada e pode ser desfeita**, exceto arquivos que
   você alterou ou moveu depois, que são pulados e listados.
 - **Nada é baixado do iCloud.** Arquivos que existem só na nuvem, e pastas

@@ -19,6 +19,10 @@ keep these guarantees:
   the original removed; extended attributes (download origin, Finder tags),
   permissions and dates go with it. exFAT and FAT drives cannot rename
   without replacing, so flib does not move anything onto them.
+- **No other account can steer flib into your folders.** An input reached
+  through a folder another account owns or can change is not read, and an
+  undo puts an item back only into the very folder it came from, through a
+  descriptor of it, also when the copy crosses volumes.
 - **Every run is recorded and can be undone**, except files you changed or
   moved afterwards, which are skipped and listed.
 - **Nothing is downloaded from iCloud.** Files that exist only in the cloud,

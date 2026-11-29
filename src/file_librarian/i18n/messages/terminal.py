@@ -972,6 +972,11 @@ EN: dict[str, Entry] = {
         "what you want; flib refuses a plain http:// address on another machine unless "
         "provider.allow_key_over_http is true."
     ),
+    "term.check.input.above": (
+        "input {path} is reached through {above}, which another account owns or can change: "
+        "that account could replace it with a link to a folder of yours, so flib does not "
+        "read this input. Put in inputs a folder whose way is only yours."
+    ),
     "term.check.input.link": (
         "input {path} is a symbolic link flib does not follow (it belongs to another account, "
         "or is in a folder others can change): nothing in it is organized. If the folder it "
@@ -2915,6 +2920,11 @@ PT_BR: dict[str, Entry] = {
         "chave de API e o texto dos arquivos, para {url} em vez da API da Anthropic. Remova-a, "
         "a não ser que seja isso que você quer; o flib recusa um endereço http:// simples em "
         "outra máquina, a não ser que provider.allow_key_over_http seja true."
+    ),
+    "term.check.input.above": (
+        "a entrada {path} é alcançada por {above}, que outra conta possui ou pode alterar: "
+        "essa conta poderia trocá-la por um link para uma pasta sua, então o flib não lê "
+        "esta entrada. Coloque em inputs uma pasta cujo caminho seja só seu."
     ),
     "term.check.input.link": (
         "a entrada {path} é um link simbólico que o flib não segue (ele pertence a outra conta, "

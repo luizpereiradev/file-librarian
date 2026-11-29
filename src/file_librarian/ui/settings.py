@@ -98,6 +98,7 @@ from file_librarian.config import (
     stays_on_this_mac,
 )
 from file_librarian.config_edit import Append, Delete, Edit, EditError, Set
+from file_librarian.fsops import changeable_above
 from file_librarian.i18n import Msg, formats, t
 from file_librarian.locales import LOCALES
 from file_librarian.lock import AlreadyRunningError, instance_lock
@@ -1480,7 +1481,9 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 "li",
                 el("bdi", name, class_="name", dir="ltr"),
                 _rules(config, entry),
-                el("p", t(f"settings.inputs.risk.{risk}"), class_="note") if risk else None,
+                el("p", t(f"settings.inputs.risk.{risk}", above=_above(entry.path)), class_="note")
+                if risk
+                else None,
                 el("div", remove, class_="acts") if remove else None,
                 class_="hit",
             )
@@ -2776,3 +2779,9 @@ def open_in_editor(path: Path | None, program: str, runner: Callable[[list[str]]
     if code != 0:
         return refused(t("settings.file.open_failed"))
     return Outcome(t("settings.file.opened"), anchor="file")
+
+
+def _above(folder: Path) -> str:
+    """The folder on the way to ``folder`` another account could replace, or ``""``."""
+    found = changeable_above(folder)
+    return "" if found is None else str(found)
