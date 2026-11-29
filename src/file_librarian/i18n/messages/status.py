@@ -15,7 +15,8 @@ EN: dict[str, Entry] = {
     "js.nothing_to_review": "Nothing to review.",
     "js.oldest_today": "The oldest arrived today.",
     "js.oldest_days": Plural(
-        one="The oldest has waited {count} day.", other="The oldest has waited {count} days."
+        one="The oldest has waited {count}\u00a0day.",
+        other="The oldest has waited {count}\u00a0days.",
     ),
     "js.failed_retried": Plural(
         one="{count} file: {error}. flib will try again on the next run.",
@@ -79,6 +80,12 @@ EN: dict[str, Entry] = {
     "js.part_overdue": Plural(one="{count} overdue", other="{count} overdue"),
     "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
     "js.fresh": "flib has not run yet.",
+    "js.due_note_overdue": Plural(
+        zero="{overdue}, nothing else due in the next {days}.",
+        one="{overdue}, {upcoming} due in the next {days}.",
+        other="{overdue}, {upcoming} due in the next {days}.",
+        by="upcoming",
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -87,8 +94,8 @@ PT_BR: dict[str, Entry] = {
     "js.oldest_today": "O mais antigo chegou hoje.",
     "js.oldest_days": Plural(
         zero="O mais antigo chegou hoje.",
-        one="O mais antigo espera há {count} dia.",
-        other="O mais antigo espera há {count} dias.",
+        one="O mais antigo espera há {count}\u00a0dia.",
+        other="O mais antigo espera há {count}\u00a0dias.",
     ),
     "js.failed_retried": Plural(
         zero="Nenhum arquivo com falha.",
@@ -171,6 +178,12 @@ PT_BR: dict[str, Entry] = {
     ),
     "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
     "js.fresh": "O flib ainda não rodou.",
+    "js.due_note_overdue": Plural(
+        zero="{overdue}, nada mais vence nos próximos {days}.",
+        one=("{overdue}, {upcoming} vence nos próximos {days}."),
+        other=("{overdue}, {upcoming} vencem nos próximos {days}."),
+        by="upcoming",
+    ),
 }
 
 SCRIPT_IDS: tuple[str, ...] = (

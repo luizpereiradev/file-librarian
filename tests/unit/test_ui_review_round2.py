@@ -87,7 +87,7 @@ def test_the_undo_page_offers_a_half_done_move_and_the_undo_restores_it(
     assert "moved again since" not in page and skipped_on_page(page) == {}
     assert "This puts 1 file back where it was" in page
     done = act(client, "/undo", **undo_form(client, f"run={run_id}"))  # recovers first
-    assert "1 file is back in" in done.text
+    assert "</bdi> is back in" in done.text
     assert row(cfg, "shot-1.png").current_path == before.current_path
 
 
@@ -105,7 +105,7 @@ def test_a_file_moved_away_and_back_is_offered_and_restored(
     assert "shot-1.png" not in skipped_on_page(page)
     done = act(client, "/undo", **undo_form(client, f"run={seeded}"))
     assert row(cfg, "shot-1.png").current_path.parent == cfg.input_paths[0]
-    assert "shot-1.png</bdi> <span>is back in Downloads/.</span>" in done.text
+    assert "more are back in Downloads/." in done.text
 
 
 @pytest.mark.parametrize("case", ["moved_on", "moved_on_replaced", "edited", "taken", "locked"])

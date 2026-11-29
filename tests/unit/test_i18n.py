@@ -865,6 +865,10 @@ _HALF_PLURAL = re.compile(r"\((?:s|es|ies)\)")
 """A plural in brackets: "file(s)", "marcador(es)", "entr(ies)", wherever it is."""
 
 _INVARIANT = "the count names no noun: what follows it reads the same for 1 and for 2"
+_NAMED = (
+    'a named file and the others: the verb agrees with both together ("a.jpg and 1 more'
+    ' are back"); zero is the one file alone'
+)
 SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
     "en": {
         **dict.fromkeys(
@@ -889,17 +893,23 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             ),
             _INVARIANT,
         ),
+        # "1 overdue, 2 due in the next 7 days": "due" reads the same for 1 and for 2
+        "js.due_note_overdue": _INVARIANT,
+        **dict.fromkeys(("undo.named_review", "undo.named_folder"), _NAMED),
     },
-    "pt-BR": dict.fromkeys(
-        (
-            # "1 para revisar", "2 com falha", "3 só no iCloud": no noun, nothing agrees
-            "activity.to_review", "activity.failed", "menu.failed",
-            "js.part_review", "js.part_failed",
-            "term.skipped.cloud_only", "term.reconcile.icloud_count",
-            "term.reprocess.to_ask", "term.reprocess.in_place", "term.init.to_review",
+    "pt-BR": {
+        **dict.fromkeys(
+            (
+                # "1 para revisar", "2 com falha", "3 só no iCloud": no noun, nothing agrees
+                "activity.to_review", "activity.failed", "menu.failed",
+                "js.part_review", "js.part_failed",
+                "term.skipped.cloud_only", "term.reconcile.icloud_count",
+                "term.reprocess.to_ask", "term.reprocess.in_place", "term.init.to_review",
+            ),
+            _INVARIANT,
         ),
-        _INVARIANT,
-    ),
+        **dict.fromkeys(("undo.named_review", "undo.named_folder"), _NAMED),
+    },
 }  # fmt: skip
 """Plurals whose ``one`` is their ``other``, each with why that is right."""
 

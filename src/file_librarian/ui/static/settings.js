@@ -56,11 +56,15 @@
   }
 
   // The words come from the page (the catalogue, in its language), as data attributes.
-  function say(count) {
+  // ``section``: the one section every change is in, by its heading ("1 unsaved
+  // change in What flib reads and sends"); null when they are in several.
+  function say(count, section) {
+    const one = section ? state.dataset.dirtyOneIn : state.dataset.dirtyOne;
+    const other = section ? state.dataset.dirtyOtherIn : state.dataset.dirtyOther;
     const words =
       count === 0
         ? state.dataset.clean
-        : (count === 1 ? state.dataset.dirtyOne : state.dataset.dirtyOther).replace("{count}", String(count));
+        : (count === 1 ? one : other).replace("{count}", String(count)).replace("{section}", section || "");
     state.textContent = words;
     if (said && said.textContent !== words) said.textContent = words;
   }
@@ -105,7 +109,12 @@
       dirty = true; // as served: unsaved, the bar and its words stay
       return;
     }
-    say(names.size);
+    let section = null;
+    if (keys.size === 1) {
+      const heading = document.getElementById("h-" + keys.values().next().value);
+      section = heading ? heading.textContent : null;
+    }
+    say(names.size, section);
     bar.classList.toggle("is-dirty", dirty);
     bar.classList.toggle("is-clean", !dirty);
   }

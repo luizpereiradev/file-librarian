@@ -61,6 +61,7 @@ from file_librarian.ui.views import (
     read_index,
     sentence,
     shown,
+    together,
     unreadable,
 )
 
@@ -125,7 +126,7 @@ def outcome_notice(outcome: Outcome | None, gone: bool) -> Markup | None:
     )
 
 
-def _in_review(processed_at: str, now: datetime) -> Msg:
+def _in_review(processed_at: str, now: datetime) -> str:
     """How long a file has waited in review, in words."""
     try:
         moment = datetime.fromisoformat(processed_at)
@@ -134,7 +135,9 @@ def _in_review(processed_at: str, now: datetime) -> Msg:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
     days = (now - moment).days
-    return t("review.in_review_today") if days <= 0 else t("review.in_review_days", count=days)
+    if days <= 0:
+        return t("review.in_review_today")
+    return together(t("review.in_review_days", count=days))  # "há 1 dia" never split
 
 
 def _confidence(value: float) -> Msg:
@@ -247,43 +250,49 @@ def review_page(
     return HTTPStatus.OK, layout(title, "review", join(parts), csrf)
 
 
-def _facts(row: FileRow, config: Config, now: datetime) -> tuple[Msg, Msg]:
+def _facts(row: FileRow, config: Config, now: datetime) -> tuple[Msg, str]:
     """Where a file came from, and how long it has waited, in words."""
     return t("review.from", folder=folder(row.original_path, config)), _in_review(
         row.processed_at, now
     )
 
 
-def _sure(value: float | None) -> Markup | None:
-    """How sure flib was, as a small tag: unsure or confident, with the percentage."""
-    if value is None:
+def _sure(values: list[float]) -> Markup | None:
+    """How sure flib was, as one small tag: "unsure · 30%" (amber) or "confident · 90%"
+    (neutral); for files that differ, the range ("unsure · 30-45%", an en dash). None
+    when no file says, or when they are not all on the same side."""
+    if not values or len({v < SURE for v in values}) != 1:
         return None
-    percent = round(value * 100)
-    if value < 0.7:
-        return el("span", t("review.tag.unsure", percent=percent), class_="badge sure unsure")
-    return el("span", t("review.tag.confident", percent=percent), class_="badge sure")
+    low, high = round(min(values) * 100), round(max(values) * 100)
+    unsure = values[0] < SURE
+    kind = "unsure" if unsure else "confident"
+    if low == high:
+        words = t(f"review.tag.{kind}", percent=low)
+    else:
+        words = t(f"review.tag.{kind}_range", low=low, high=high)
+    return el("span", words, class_=f"badge sure {kind}")
+
+
+SURE = 0.7
+"""From this confidence on, a file reads as "confident" (below it, "unsure")."""
 
 
 def _shared_facts(rows: list[FileRow], config: Config, now: datetime) -> Markup | None:
     """What every file of a group shares (where from, how long it waited, how sure
-    flib was), said once in the group's header; ``None`` when they differ (or there is
-    one file: its card says it)."""
-    if len(rows) < 2:
+    flib was), said once in the group's header, for a group of one file too: every
+    group says its facts in the same place. ``None`` when they differ: each card says
+    its own."""
+    if not rows:
         return None
-    facts = {tuple(str(m.text()) for m in _facts(r, config, now)) for r in rows}
-    sure = {None if r.confidence is None else r.confidence < 0.7 for r in rows}
-    if len(facts) != 1 or len(sure) != 1:
+    facts = {tuple(together(m) for m in _facts(r, config, now)) for r in rows}
+    known = [r.confidence for r in rows if r.confidence is not None]
+    if len(facts) != 1 or (known and len(known) != len(rows)):
         return None
-    first = rows[0]
-    origin, waited = _facts(first, config, now)
-    tag = None
-    if first.confidence is not None:
-        tag = el(
-            "span",
-            t("review.tag.unsure_all") if first.confidence < 0.7 else t("review.tag.confident_all"),
-            class_="badge sure unsure" if first.confidence < 0.7 else "badge sure",
-        )
-    return join(origin, " · ", waited, " ", tag)
+    tag = _sure(known)
+    if known and tag is None:  # some unsure, some confident: each card says its own
+        return None
+    origin, waited = _facts(rows[0], config, now)
+    return join(el("span", origin, " · ", waited, class_="when"), " ", tag)
 
 
 def _group(
@@ -305,7 +314,12 @@ def _group(
     says_it = group.reason in (ReviewReason.LOW_CONFIDENCE, ReviewReason.UNKNOWN_CATEGORY)
     shared = _shared_facts(group.rows, config, now)
     head: list[Markup | None] = [
-        el("h2", _title(group, config), el("span", str(len(group.rows)), class_="badge count")),
+        el(
+            "h2",
+            _title(group, config),
+            "\u00a0",  # the count stays with the last word when the heading wraps
+            el("span", str(len(group.rows)), class_="badge count"),
+        ),
         None if says_it and not _set_up_since(group, config) else el("p", explained, class_="note"),
         el("p", shared, class_="meta shared") if shared is not None else None,
     ]
@@ -415,7 +429,7 @@ def _file(
             "div",
             el("span", origin, " · ", waited, class_="when"),
             " ",
-            _sure(row.confidence),
+            _sure([row.confidence] if row.confidence is not None else []),
             class_="meta",
         ),
     ]

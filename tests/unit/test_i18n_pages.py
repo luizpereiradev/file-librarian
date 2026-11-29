@@ -97,7 +97,7 @@ def test_due_in_portuguese(downloads: Path, cfg: Config) -> None:
         text = page(views.due_page(cfg, "tok", "within=7d"))
     assert "<h1>Vencimentos</h1>" in text
     assert f'datetime="{first.isoformat()}" class="date">{first:%d/%m/%Y}</time>' in text
-    assert "amanhã" in text and "em 3 dias" in text
+    assert "amanhã" in text and "em 3\u00a0dias" in text  # the number with its unit
     assert 'data-label="Vencimento"' in text and "Marcar como pago" in text  # a bill
     assert "R$ 1.234,56" in text and "US$ 12,34" in text
     assert "Total em aberto" in text and "1 documento" in text

@@ -423,8 +423,20 @@ EN: dict[str, Entry] = {
     ),
     "review.tag.unsure": "unsure · {percent}%",
     "review.tag.confident": "confident · {percent}%",
-    "review.tag.unsure_all": "unsure",
-    "review.tag.confident_all": "confident",
+    "review.tag.unsure_range": "unsure · {low}\u2013{high}%",
+    "review.tag.confident_range": "confident · {low}\u2013{high}%",
+    "undo.named_review": Plural(
+        zero="is back in review.",
+        one="and {more} more are back in review.",
+        other="and {more} more are back in review.",
+        by="more",
+    ),
+    "undo.named_folder": Plural(
+        zero="is back in {folder}.",
+        one="and {more} more are back in {folder}.",
+        other="and {more} more are back in {folder}.",
+        by="more",
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -925,6 +937,18 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.tag.unsure": "incerto · {percent}%",
     "review.tag.confident": "confiante · {percent}%",
-    "review.tag.unsure_all": "incerto",
-    "review.tag.confident_all": "confiante",
+    "review.tag.unsure_range": "incerto · {low}\u2013{high}%",
+    "review.tag.confident_range": "confiante · {low}\u2013{high}%",
+    "undo.named_review": Plural(
+        zero="voltou para a revisão.",
+        one="e mais {more} voltaram para a revisão.",
+        other="e mais {more} voltaram para a revisão.",
+        by="more",
+    ),
+    "undo.named_folder": Plural(
+        zero="voltou para {folder}.",
+        one="e mais {more} voltaram para {folder}.",
+        other="e mais {more} voltaram para {folder}.",
+        by="more",
+    ),
 }

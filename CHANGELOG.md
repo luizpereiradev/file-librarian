@@ -632,6 +632,30 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Interface defects from the fifth assessment** (`flib ui`):
+  - Due: Due, Amount and Issuer have fixed widths, and File takes the rest. A long
+    name is cut with an ellipsis (the whole name is in its tooltip) and ends at
+    least 16 px before the row's buttons, in both languages.
+  - Status: one card template (label and count on one line, one count size and
+    colour, the link at the bottom); the Due card says "1 overdue, 2 due in the
+    next 7 days".
+  - Settings: the unsaved-changes bar runs across the window on the page's
+    colour, with a line and a shadow above it. It names the section when every
+    change is in one ("1 unsaved change in What flib reads and sends"). The
+    time field is at full contrast when a daily run uses it, and plainly not in
+    use otherwise.
+  - The top bar stays in view on long pages. Under a confirmation it is dimmed
+    with the page, and the phone menu still opens over the dialog.
+  - Review: one "unsure · 30%" / "confident · 90%" tag (amber, neutral), and
+    every group says its shared facts in its header. A wrapped heading keeps its
+    count with its last word, a number keeps its unit, and on a phone the
+    description and buttons stay in the text column.
+  - One banner structure (icon, title, sub-line, buttons below). After an undo,
+    "IMG_2041.jpg and 3 more are back in review." replaces the folded list.
+  - Phones: Due's checkboxes sit on the gutter; "Local only" is plain text in the
+    menu, which dims the page behind it; no rule runs edge to edge under the
+    Settings chips.
+
 - **The interface, polished a fifth time** (`flib ui`):
   - A confirmation (accept a group, undo, add the suggested category, restore the
     previous settings, stop organizing a folder) opens as a dialog over the page it

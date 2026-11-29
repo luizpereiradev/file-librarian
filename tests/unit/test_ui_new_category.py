@@ -234,7 +234,7 @@ def test_add_and_move_then_undo(client: UiClient, cfg: Config, path: Path) -> No
     }
     reply = client.post_form("/undo", fields)
     assert reply.status == 303
-    assert "1 file is back in review." in text_of(page(client, reply.headers["Location"]))
+    assert " is back in review." in text_of(page(client, reply.headers["Location"]))
     back = row(cfg, "pie-recipe.txt")
     assert back.status is FileStatus.REVIEW and back.current_path == recipe.current_path
     assert names(path)[-1] == "Recipes"
