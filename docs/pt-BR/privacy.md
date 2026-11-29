@@ -23,7 +23,11 @@ de revisão. Os comandos que organizam mantêm estas garantias:
 - **Nenhuma outra conta consegue levar o flib às suas pastas.** Uma entrada
   alcançada por uma pasta que outra conta possui ou pode alterar não é lida, e
   um desfazer devolve um item só para a mesma pasta de onde ele veio, por um
-  descritor dela, também quando a cópia cruza volumes.
+  descritor dela, também quando a cópia cruza volumes. Num disco que não
+  guarda donos (FAT, exFAT, NTFS, ou um volume configurado para ignorar a
+  propriedade) toda pasta parece sua, então essa verificação não vale ali e
+  uma pasta trocada num disco assim não é detectada: qualquer conta neste Mac
+  pode mudar o que está nele.
 - **Toda execução é registrada e pode ser desfeita**, exceto arquivos que
   você alterou ou moveu depois, que são pulados e listados.
 - **Nada é baixado do iCloud.** Arquivos que existem só na nuvem, e pastas
@@ -239,7 +243,9 @@ sem dizer o nome.
 
 No máximo `provider.max_chars_per_file` caracteres (4.000 por padrão) do texto
 são enviados. Um arquivo danificado ou protegido por senha também é
-classificado pelo nome e pelos metadados. Para adicionar um formato, veja
+classificado pelo nome e pelos metadados (um danificado espera na revisão: veja
+[o que a busca por segredos cobre](#what-the-secret-scan-covers); um `.doc`
+antigo renomeado para `.docx` conta como danificado). Para adicionar um formato, veja
 [como adicionar um extrator](https://luizpereiradev.github.io/file-librarian/adding-an-extractor/) (em inglês).
 
 ## O que o índice guarda { #what-the-index-stores }

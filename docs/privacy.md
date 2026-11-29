@@ -22,7 +22,11 @@ keep these guarantees:
 - **No other account can steer flib into your folders.** An input reached
   through a folder another account owns or can change is not read, and an
   undo puts an item back only into the very folder it came from, through a
-  descriptor of it, also when the copy crosses volumes.
+  descriptor of it, also when the copy crosses volumes. On a drive that keeps
+  no owners (FAT, exFAT, NTFS, or a volume set to ignore ownership) every
+  folder looks like yours, so this check does not apply there and a swapped
+  folder on such a drive is not detected: any account on this Mac can change
+  what is on it.
 - **Every run is recorded and can be undone**, except files you changed or
   moved afterwards, which are skipped and listed.
 - **Nothing is downloaded from iCloud.** Files that exist only in the cloud,
@@ -226,7 +230,9 @@ without naming them.
 
 At most `provider.max_chars_per_file` characters (4,000 by default) of the
 text are sent. A damaged or password-protected file is classified from its
-name and metadata too. To add a format, see
+name and metadata too (a damaged one waits in review: see [what the secret
+scan covers](#what-the-secret-scan-covers); an old `.doc` renamed `.docx`
+counts as damaged). To add a format, see
 [adding an extractor](adding-an-extractor.md).
 
 ## What the index stores

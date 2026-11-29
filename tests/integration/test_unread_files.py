@@ -184,3 +184,18 @@ def test_types_with_no_reader_are_filed_as_before(
     cfg = _cfg(tmp_path, downloads, ocr={"enabled": False})
     _run(cfg, name)
     assert row_for(cfg, name).status is FileStatus.ORGANIZED
+
+
+def test_an_old_binary_document_renamed_docx_goes_to_review(
+    tmp_path: Path, downloads: Path
+) -> None:
+    """Not protected (no encrypted package inside) and not readable: never checked for
+    secrets, so it waits in review rather than being filed unscanned."""
+    head = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 504
+    path = downloads / "report.docx"
+    path.write_bytes(head + b"W\x00o\x00r\x00d\x00" + b"\x00" * 2048)
+    os.utime(path, (1_700_000_000, 1_700_000_000))
+    cfg = _cfg(tmp_path, downloads)
+    assert build_context_safely(candidate(path), cfg).metadata.unscanned
+    _run(cfg, "report.docx")
+    assert row_for(cfg, "report.docx").status is FileStatus.REVIEW

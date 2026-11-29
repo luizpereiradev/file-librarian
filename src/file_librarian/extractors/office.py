@@ -169,19 +169,26 @@ def _extract(path: Path, max_chars: int, kind: str, read: _Reader) -> str | None
 
 
 _CFB = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-"""The signature of an OLE compound file. An Office Open XML document (.docx, .xlsx,
-.pptx) is a ZIP; one that is an OLE container instead is protected by a password (its
-content encrypted in an ``EncryptedPackage`` stream) or by rights management."""
+"""The signature of an OLE compound file, the container Office writes for an Office Open
+XML document (.docx, .xlsx, .pptx) protected by a password or by rights management."""
+_PROTECTED_STREAMS = tuple(
+    name.encode("utf-16-le") for name in ("EncryptedPackage", "\x06DataSpaces")
+)
+"""The streams such a container holds; an old binary ``.doc`` renamed has neither."""
+_DIRECTORY_BYTES = 1024 * 1024
 
 
 def encrypted_ooxml(path: Path) -> bool:
-    """``path``, named as an Office Open XML document, is an OLE compound file: what
-    Office writes for one protected by a password."""
+    """``path``, named as an Office Open XML document, is an OLE compound file whose
+    directory (in its first ``_DIRECTORY_BYTES``) names an encrypted package: what
+    Office writes for one protected by a password. A legacy ``.doc`` or ``.xls``
+    renamed is not: it is read as a file its reader failed on."""
     try:
         with path.open("rb") as fh:
-            return fh.read(len(_CFB)) == _CFB
+            head = fh.read(_DIRECTORY_BYTES)
     except OSError:
         return False
+    return head.startswith(_CFB) and any(name in head for name in _PROTECTED_STREAMS)
 
 
 def _numbered(names: list[str], prefix: str) -> list[str]:

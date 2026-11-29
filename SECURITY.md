@@ -141,7 +141,10 @@ What flib does not protect against, stated plainly:
    own files. flib refuses an input reached through a folder another account
    could replace (owned by it, or in a folder others can write to without the
    sticky bit), and an undo puts an item back only into the very folder it
-   came from, through a descriptor of it, across volumes too.
+   came from, through a descriptor of it, across volumes too. On a volume that
+   keeps no owners (FAT, exFAT, NTFS, or one mounted ignoring ownership) the
+   owner and mode check is not applied, so a folder swapped there is not
+   detected; ACLs are not read anywhere.
 
 ## Urgent security fixes
 
