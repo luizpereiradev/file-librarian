@@ -169,16 +169,20 @@ MAX_REQUEST_LINE = 4096
 MAX_HEADER_BYTES = 16 * 1024
 MAX_BODY = 96 * 1024
 """Bytes of a form body, except a Settings save (``SETTINGS_MAX_BODY``); read within
-``REQUEST_DEADLINE``."""
+``REQUEST_DEADLINE``. The most the accepting thread reads of any body."""
 SETTINGS_MAX_BODY = 768 * 1024
 """Bytes of a Settings save, which posts every setting at once: as many categories as
 ``MAX_FORM_FIELDS`` lets the form hold, each with a name of 64 and a hint of 300
 characters that may all be four-byte ones (twelve bytes each once percent-encoded).
-A ``Content-Length`` has at most six digits (``_CONTENT_LENGTH``)."""
+A ``Content-Length`` has at most six digits (``_CONTENT_LENGTH``). Past ``MAX_BODY``,
+the request goes to a thread once its headers are in, and its body is read only once
+``_guard`` passed and the request carries the session's cookie (``_Handler._body``),
+within the same deadline: nobody without the session gets the larger allowance."""
 MAX_BUFFERED = 4 * 1024 * 1024
-"""Bytes the accepting thread holds for all the requests still arriving: past it, the
-oldest are dropped. Above what ``MAX_PENDING`` heads take (about 3 MiB), so one large
-save fits beside them, and below the 12 MiB that 128 bodies of ``MAX_BODY`` took."""
+"""Bytes the accepting thread holds for all the requests still arriving, none of them
+checked yet: past it, the largest is dropped (of two as large, the newest), so a
+client that keeps sending loses its own request first. Above what ``MAX_PENDING``
+heads take (about 3 MiB), below the 12 MiB that 128 bodies of ``MAX_BODY`` could."""
 MAX_FORM_FIELDS = 1000
 """Fields of a form body or a query: the search form has a chip per category; the
 Settings page's one form has six per category, the kinds of document and its values."""
@@ -899,14 +903,6 @@ def body_limit(path: str) -> int:
     return SETTINGS_MAX_BODY if path == SAVE_ROUTE else MAX_BODY
 
 
-def _head_path(head: bytes) -> str:
-    """The path of the request line in ``head`` (no query), or "" if there is none."""
-    parts = head.split(b"\n", 1)[0].split(b" ")
-    if len(parts) < 2:
-        return ""
-    return urlsplit(parts[1].decode("latin-1")).path
-
-
 def ambiguous_head(head: bytes) -> bool:
     """The request line and headers could be read two ways: a byte some parser takes
     for a line break, or a ``Content-Length`` line not spelled exactly. Refused (400)
@@ -977,17 +973,16 @@ class _Heads:
             self._check(sock, pending)
 
     def _bound(self, newest: socket.socket) -> None:
-        """Drop the oldest other requests while all those arriving hold more than
-        ``MAX_BUFFERED`` bytes."""
+        """While all the requests arriving hold more than ``MAX_BUFFERED`` bytes, drop
+        the largest (of two as large, the newest)."""
         held = sum(len(p.data) for p in self.pending.values())
-        for sock in list(self.pending):
-            if held <= MAX_BUFFERED:
-                return
-            if sock is not newest:
-                held -= len(self.pending[sock].data)
-                self._forget(sock)
-        if held > MAX_BUFFERED:
-            self._forget(newest)
+        while held > MAX_BUFFERED and self.pending:
+            # Dicts keep order, oldest first: of two as large, the later one goes.
+            _, sock = max(
+                enumerate(self.pending), key=lambda e: (len(self.pending[e[1]].data), e[0])
+            )
+            held -= len(self.pending[sock].data)
+            self._forget(sock)
 
     def _check(self, sock: socket.socket, pending: _Pending) -> None:
         data = pending.data
@@ -1008,8 +1003,10 @@ class _Heads:
             self._refuse(sock, pending, HTTPStatus.BAD_REQUEST)
             return
         wanted = int(lengths[0]) if len(lengths) == 1 else 0
-        if wanted > body_limit(_head_path(head)):
-            wanted = 0  # the handler refuses it before reading
+        if wanted > MAX_BODY:
+            # Never more than this here, whatever the path: the handler refuses it, or
+            # (a Settings save) reads it once the request is checked (``_Handler._body``).
+            wanted = 0
         if len(data) - end.end() >= wanted:
             self._hand_off(sock)
 
@@ -1352,7 +1349,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _body(self, limit: int) -> bytes:
         """The body of a POST: one plain ``Content-Length`` of ASCII digits, no
-        ``Transfer-Encoding``, at most ``limit`` bytes (``body_limit``). The length line is checked
+        ``Transfer-Encoding``, at most ``limit`` bytes (``body_limit``); more than
+        ``MAX_BODY`` only with the session's cookie. The length line is checked
         as it arrived, not only as ``http.client`` read it (which drops a stray
         ``\\r``)."""
         if self.headers.get_all("Transfer-Encoding"):
@@ -1369,6 +1367,10 @@ class _Handler(BaseHTTPRequestHandler):
         length = int(lengths[0])
         if length > limit:
             raise _Reject(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+        if length > MAX_BODY and self._session() is None:
+            # The larger allowance of a Settings save is for the session only: refused
+            # before a byte of the body is read (``_guard`` has checked the rest).
+            raise _Reject(HTTPStatus.FORBIDDEN)
         body = self.rfile.read(length)
         if len(body) != length:
             raise _Reject(HTTPStatus.BAD_REQUEST)

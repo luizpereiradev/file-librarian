@@ -1276,33 +1276,42 @@ def test_past_the_pending_cap_the_oldest_connection_is_dropped(
         ui.close()
 
 
-def test_requests_still_arriving_hold_a_bounded_number_of_bytes(
+def test_past_the_buffer_cap_the_largest_request_still_arriving_goes(
     monkeypatch: pytest.MonkeyPatch, loopback_network: None, cfg: Config
 ) -> None:
-    """A Settings save may be larger than other forms; what the accepting thread holds
-    for all the requests still arriving stays under ``MAX_BUFFERED``: the oldest go."""
+    """None of the requests still arriving is checked yet: past ``MAX_BUFFERED`` the
+    largest goes (of two as large, the newest), never the user's older, smaller one."""
     monkeypatch.setattr(ui_server, "MAX_BUFFERED", 12_000)
     ui = Ui(cfg, poll_seconds=0.01, request_deadline=60)  # no help from the deadline
     ui.start()
-    head = (
-        f"POST {ui_server.SAVE_ROUTE} HTTP/1.1\r\nHost: {ui.host_name}:{ui.port}\r\n"
-        "Content-Length: 200000\r\n\r\n"
-    ).encode()
-    socks = []
+
+    def head(length: int) -> bytes:
+        return (
+            f"POST /search HTTP/1.1\r\nHost: {ui.host_name}:{ui.port}\r\n"
+            f"Content-Length: {length}\r\n\r\n"
+        ).encode()
 
     def held() -> int:
         heads = ui._heads
         return 0 if heads is None else sum(len(p.data) for p in heads.pending.values())
 
+    socks = []
     try:
-        for _ in range(3):
+        total = 0
+        for sent in (3000, 6000, 5000):
             sock = socket.create_connection(("127.0.0.1", ui.port), timeout=FAILURE_SECONDS)
-            sock.sendall(head + b"a" * 5000)  # a large save, still arriving
+            sock.sendall(head(50_000) + b"a" * sent)  # each still arriving
             socks.append(sock)
-            wait_for(lambda: held() >= 5000)
-        assert socks[0].recv(10) == b""  # the oldest, dropped to make room
+            total += sent
+            if len(socks) < 3:
+                wait_for(lambda: held() >= total)  # noqa: B023 - waited for here
+        assert socks[1].recv(10) == b""  # the largest, dropped to make room
         wait_for(lambda: ui._heads is not None and len(ui._heads.pending) == 2)
         assert held() <= 12_000
+        for kept in (socks[0], socks[2]):  # the oldest and the newest wait on
+            kept.settimeout(0.5)
+            with pytest.raises(TimeoutError):
+                kept.recv(10)
         assert UiClient(ui.port, ui.host_name).get("/static/app.css").status == 200
     finally:
         for sock in socks:
@@ -1310,12 +1319,64 @@ def test_requests_still_arriving_hold_a_bounded_number_of_bytes(
         ui.close()
 
 
+def test_a_large_save_without_the_session_is_refused_before_its_body_is_read(
+    loopback_network: None, cfg: Config
+) -> None:
+    """The larger allowance of a Settings save is granted by the session, never by the
+    path: the accepting thread reads no more than ``MAX_BODY`` of any request, and a
+    request over it without the cookie is refused before its body is read."""
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=60)
+    ui.start()
+    try:
+        c = UiClient(ui.port, ui.host_name)
+        length = ui_server.SETTINGS_MAX_BODY - 1000
+        for host, status in ((f"{ui.host_name}:{ui.port}", b"403"), ("evil.example", b"421")):
+            with socket.create_connection(("127.0.0.1", ui.port), timeout=FAILURE_SECONDS) as sock:
+                sock.sendall(
+                    (
+                        f"POST {ui_server.SAVE_ROUTE} HTTP/1.1\r\nHost: {host}\r\n"
+                        f"Origin: {c.origin}\r\nContent-Length: {length}\r\n\r\n"
+                    ).encode()
+                    + b"a" * 1000  # and never the rest
+                )
+                assert sock.recv(64).split(b" ")[1] == status, host
+            assert ui._heads is not None and not ui._heads.pending
+    finally:
+        ui.close()
+
+
+def test_a_large_save_with_the_session_still_has_the_deadline(
+    loopback_network: None, cfg: Config
+) -> None:
+    """Read by its thread once checked, a large body that trickles in is cut off at the
+    request deadline like any other: it cannot hold a thread."""
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=DEADLINE)
+    ui.start()
+    try:
+        c = UiClient(ui.port, ui.host_name)
+        assert c.launch(ui.launch_url).status == 303
+        cookie = "; ".join(f"{k}={v}" for k, v in c.cookies.items())
+        with socket.create_connection(("127.0.0.1", ui.port), timeout=FAILURE_SECONDS) as sock:
+            sock.sendall(
+                (
+                    f"POST {ui_server.SAVE_ROUTE} HTTP/1.1\r\nHost: {ui.host_name}:{ui.port}\r\n"
+                    f"Origin: {c.origin}\r\nCookie: {cookie}\r\n"
+                    f"Content-Length: {ui_server.MAX_BODY * 2}\r\n\r\n"
+                ).encode()
+                + b"a" * 1000
+            )
+            started = time.monotonic()
+            while sock.recv(65536):
+                pass  # until the server cuts it off
+            assert time.monotonic() - started < FAILURE_SECONDS
+    finally:
+        ui.close()
+
+
 def test_only_a_settings_save_may_send_more_than_max_body() -> None:
     assert ui_server.body_limit(ui_server.SAVE_ROUTE) == ui_server.SETTINGS_MAX_BODY
     assert ui_server.body_limit("/search") == ui_server.MAX_BODY
     assert ui_server.SETTINGS_MAX_BODY < 1_000_000  # six digits at most
-    assert ui_server._head_path(b"POST /settings/save?x=1 HTTP/1.1\r\n") == "/settings/save"
-    assert ui_server._head_path(b"garbage") == ""
 
 
 @pytest.mark.parametrize(
