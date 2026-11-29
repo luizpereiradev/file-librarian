@@ -608,6 +608,46 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **One Save for the Settings page** (`flib ui`). Every setting is in one form
+  with one "Save changes", in a bar that stays at the bottom of the window. One
+  Save writes every changed field of every section together, or nothing: a
+  refused value anywhere writes none of them, each problem is shown in its
+  section and summarised at the top, and everything typed stays on the page.
+  One write means one backup, one list of what changed, one Restore step. A
+  changed schedule is part of the same Save: the file is written first, then
+  launchd is asked once; its refusal is said next to what was saved. Removing a
+  category, organizing another folder, stopping one, opening the file and
+  restoring stay separate actions with their own forms and confirmations. The
+  per-section routes are gone (`/settings/schedule` answers 404; a form with a
+  `section` field is refused).
+  Saving never changes launchd from anything but what the page showed: launchd
+  changed since (by `flib schedule`, another page) refuses the Save as stale, and
+  a page shown while launchd could not be read offers no schedule to change. A
+  refused Save reloaded after the file changed by hand shows the file, not the
+  old typed values. Adding or editing a category and changing the language in
+  one Save keeps the category change (it was lost to the language's copy of the
+  list), and any two changes to one setting in a Save are refused rather than
+  one silently winning. When removing the schedule fails after a good Save, the
+  message says the other settings were saved.
+  After a refused Save the page says what is unsaved (in the bar, without script
+  too), marks those sections, asks before leaving, and Discard returns to the
+  file's values. A Save refused because another tab changed the file lists what
+  that page had, read only. On a phone the bar keeps its words, Discard and Save
+  sit side by side, and marking a section never widens the page; the section
+  chips sit on a solid strip that fades where it scrolls. An emptied category
+  name is refused with a message instead of blocking Save without a word.
+  A Save refused as a whole (a run in progress, a failed write) keeps what was
+  typed too. The stale-page list shows both sides of each difference, names a
+  category by its name (one removed since is said to be gone), and is shown even
+  if the file became unreadable since. launchd changed while saving is left as it
+  is, and said. A broken plist in ~/Library/LaunchAgents no longer fails the page.
+  A double-clicked Save says "Saved." (it is written once), with or without script.
+  A small script on this page only (the page works fully without it) says when
+  something is unsaved and in how many sections, marks those sections in the
+  list, makes Save the filled button only then, offers Discard, and asks before
+  leaving with unsaved changes. It follows the rules now written for page
+  scripts: no HTML sinks, no network, no storage, its words from the catalogue.
+
 - **The interface, polished again** (`flib ui`, second pass after a new round of
   reviews).
   - **No English left in Portuguese**: the run kinds ("Execução diária",

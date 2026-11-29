@@ -602,10 +602,68 @@ JavaScript: the Move form folds under a `<details>`.
 changes the configuration and launchd. `flib ui` passes it the path of the
 file it loaded (`Ui.config_path`); `GET /settings` reads that file, the index
 (read-only, for the categories' file counts) and launchd's state, and changes
-nothing. Each section is a form posted to `POST /settings/save` (with a
-`section` field), `/settings/schedule` or `/settings/restore`, all in
-`POST_ROUTES`, answered 303 to `GET /settings?n=<id>` like the actions. Each
-form carries a *pin*, a digest of the file's bytes as the page read them.
+nothing. Every value of the page is in **one form** with **one Save**
+(`POST /settings/save`), in a bar that stays at the bottom of the window (CSS
+`position: sticky`). Without script the bar is always there and complete (Save,
+and Discard as the form's reset); `ui/static/settings.js`, an enhancement under the
+rules for page scripts below, says when a field differs from what was served,
+marks the changed sections, makes Save the filled button only then, and asks before
+leaving with unsaved changes. The actions that are not values have their
+own small forms after the main one (forms cannot nest; their buttons name them
+with `form=`): remove a category (`/settings/category-remove`), organize another
+folder (`/settings/input-add`), stop organizing one (a confirmation page, then
+`/settings/input-remove`), open the file, restore. Enter in a text field
+submits the main form's only button, Save. All are in `POST_ROUTES`, answered
+303 to `GET /settings?n=<id>` like the actions. Each form carries a *pin*, a
+digest of the file's bytes as the page read them.
+
+The Save is **all or nothing**. Under the lock, against the pinned file, every
+section builds its edits from the form (a field the page never sends, or one it
+sends once sent twice, is a 400); every refusal is collected, not only the
+first; the edits are then made in one text edit and validated by the parser.
+Any refusal (a value, the parser, another database) writes nothing: the page
+comes back with each problem in its section, a summary at the top linking to
+them, and every field as it was typed. Otherwise there is one write, one
+backup, one "what changed" list and one Restore step. The schedule is part of
+the same Save: launchd is asked once, after the file is written, and only when
+the mode or time differs from what the page showed; its refusal is said next to
+what was saved, never undoing or hiding it. What the page showed is carried in
+the form (`schedule`, a digest of the mode, time and other configuration file
+launchd had): the Save reads launchd again, and another state since (a
+`flib schedule` in Terminal, another page) refuses the whole Save as stale, so a
+schedule the page never showed is never removed or replaced. A page shown while
+launchd's state could not be read has no schedule fields at all (`schedule` is
+`unreadable`), and its Save leaves launchd alone; it is never taken for "off".
+A refused Save keeps the pin its values were typed against: shown again over a
+file that changed since, they are dropped and the page says the file changed. A
+Save refused because the file changed since (another tab, an edit by hand) puts
+nothing back in the fields either; what that page had that differs from the file
+now is listed, read only, in the page's words, so nothing is lost unseen
+(`ui/typed.py` reads the server's own form for the file to name each field and
+value; each line gives both sides, what the page had and what the file has now,
+since a value the person typed cannot be told from an old one the page showed). Any
+refusal of the whole Save (a run holding the lock, the file changed since, the
+write itself failing) keeps what was typed and the pin it was typed against, so it
+comes back on the page or in that list, never lost unseen. The same comparison makes
+a refused Save's page unsaved: its fields hold what was typed, so the bar says so
+without script, the form gives `settings.js` the file's values (`data-file`, JSON
+data in an escaped attribute: no token, no pin, no secret, which the form has none
+of) so each field is compared with those, and Discard is then a link back to the
+file's values, not a form reset. launchd's state is read again right before launchd
+is asked (`flib schedule` takes no lock): changed while the file was written, the
+settings stay saved and the schedule is left as it is, said so. Anything reading
+launchd's state raises (its error, an unreadable file, a plist in
+~/Library/LaunchAgents that is not one) is "cannot be read now", never a failed page.
+One Save runs at a time (`Ui.saving`), and the exact repeat of the Save that just
+wrote the file (same session, same body: token, pin and every field; the file still
+as that Save left it) is sent to that Save's outcome: a double click says "Saved.",
+never "the file changed since" because of its own first click. Only the last Save is
+kept, as a digest; any field different is another Save.
+No two edits of one Save may reach the same setting (`config_edit.collide`: the
+same key twice, a key and one under it, an item deleted from a list another edit
+indexes): such a set is refused whole, never applied with one silently winning.
+A change of language writes the defaults it brings (the categories among them)
+only where no other section of the same Save already writes that key whole.
 Under `instance_lock` (a run in progress: said, nothing done) the file is read
 again; a different pin (edited by hand, another tab, flib itself) is refused
 and nothing is written. The change is then made **in the text**:
@@ -639,17 +697,17 @@ hold (line breaks, tabs, longer than 300 characters) is shown as text, not
 offered for editing. A cost cap is shown with every digit the file has (never
 `1e-05`), and a value posted as shown is not written again; `due.kinds`
 keeps the file's order. What changed is said field by field ("Category Work
-hint: old → new", "Category Taxes: added"). The outcome, or the refusal with
-what was typed, is shown inside the section that was sent, where the
-redirect's anchor lands. Removing an input folder has a confirmation page
+hint: old → new", "Category Taxes: added"). The Save's outcome is said at the
+top; an action's, or its refusal with what was typed, inside its section, where
+the redirect's anchor lands. Removing an input folder has a confirmation page
 (`GET /settings/input-remove?index=<i>`), and the comment lines right above a
 removed list item, at its indentation, go with it. A command the page
 suggests in a refusal (`flib reprocess --rename-category ...`) is quoted with
 `shlex.quote` and carries `-c <file>` when this is not the default
 configuration file; text from the file or the user is never turned into
 `<code>`. When the installed agents belong to another configuration file, the
-page says so: Save the schedule changes nothing in launchd unless "Use this
-file for the schedule" is ticked, and a change of input folders never
+page says so: a changed schedule changes nothing in launchd, and the whole Save
+is refused, unless "Use this file for the schedule" is ticked, and a change of input folders never
 refreshes them. A refused install reports what launchd has loaded, or that
 the agent is written but not loaded.
 
@@ -865,10 +923,42 @@ browser's cookies). How each is handled:
 | Renaming or removing a category that holds files | refused, with the `flib reprocess --rename-category` / `--remove-category` command (the one path that moves its files); the language change writes its defaults into the file first, so the library never moves | `test_a_category_that_holds_files_is_renamed_only_by_reprocess`, `test_a_category_whose_folder_has_files_is_not_renamed`, `test_a_category_an_input_files_into_is_kept`, `test_the_language_never_moves_the_library` |
 | Clickjacking, cross-origin windows | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `-Resource-Policy: same-origin` | `test_every_reply_carries_the_security_headers` (all seven headers on every kind of reply, the 503 and malformed requests included), `test_the_turned_away_reply_carries_the_security_headers` |
 | Reading files through the server | static files from an in-memory map of packaged resources, looked up by exact path: no traversal, no directory listing; no file contents are ever served; Status serves counts only (suggested categories the model wrote are masked when not configured); sensitive files are never listed with details, only counted | `test_nothing_outside_the_packaged_files_is_served`, `test_status_holds_counts_and_never_a_file_name`, `test_sensitive_files_never_appear_in_search`, `test_activity_shows_each_run_and_what_it_moved` |
-| Exhausting it | request line ≤ 4 KiB, headers ≤ 16 KiB (and at most 100), POST body ≤ 16 KiB with one `Content-Length` of 1 to 5 ASCII digits, no `Transfer-Encoding`; requests read in the accepting thread, so idle or trickling connections hold no request thread; 5 s for the whole request (then 408), at most 128 waiting connections (the oldest dropped), one request per connection, at most 8 requests at once (one more gets 503), 10 s per write | `test_clients_that_never_finish_their_request_hold_no_thread`, `test_past_the_pending_cap_the_oldest_connection_is_dropped`, `test_a_head_too_long_is_refused_without_a_thread`, `test_a_body_that_never_arrives_gets_a_timeout`, `test_a_body_shorter_than_its_length_gets_a_reply`, `test_long_request_lines_and_headers_are_refused`, `test_a_large_body_is_refused_before_it_is_read`, `test_a_post_needs_a_plain_length`, `test_a_slow_client_is_dropped`, `test_a_client_that_trickles_its_request_is_cut_off_at_the_deadline`, `test_a_keep_alive_connection_gets_one_reply_and_is_closed`, `test_requests_beyond_the_thread_cap_are_turned_away` |
+| Exhausting it | request line ≤ 4 KiB, headers ≤ 16 KiB (and at most 100), POST body ≤ 96 KiB (the Settings page's one form; at most 1000 fields) with one `Content-Length` of 1 to 5 ASCII digits, no `Transfer-Encoding`; requests read in the accepting thread, so idle or trickling connections hold no request thread; 5 s for the whole request (then 408), at most 128 waiting connections (the oldest dropped), one request per connection, at most 8 requests at once (one more gets 503), 10 s per write | `test_clients_that_never_finish_their_request_hold_no_thread`, `test_past_the_pending_cap_the_oldest_connection_is_dropped`, `test_a_head_too_long_is_refused_without_a_thread`, `test_a_body_that_never_arrives_gets_a_timeout`, `test_a_body_shorter_than_its_length_gets_a_reply`, `test_long_request_lines_and_headers_are_refused`, `test_a_large_body_is_refused_before_it_is_read`, `test_a_post_needs_a_plain_length`, `test_a_slow_client_is_dropped`, `test_a_client_that_trickles_its_request_is_cut_off_at_the_deadline`, `test_a_keep_alive_connection_gets_one_reply_and_is_closed`, `test_requests_beyond_the_thread_cap_are_turned_away` |
 | Outliving its use | ends on idle (only the session resets the timer), End session or a signal; `stop` is signal-safe; every end closes the sockets, deletes the handoff file and joins all threads | `test_the_server_ends_after_the_idle_minutes`, `test_only_the_session_keeps_the_server_alive`, `test_a_signal_handler_never_waits_on_a_lock`, `test_close_cuts_off_a_request_in_progress`, `test_the_server_ends_if_its_loop_fails` |
 | Referrer policy and origin checks | not `no-referrer`: under it a browser sends `Origin: null` on a same-origin form post, which the origin check refuses, so every form failed in a real browser; `same-origin` sends the real origin; `Origin: null` is still accepted on `POST /launch` only | `test_the_referrer_policy_lets_a_browser_send_its_origin_on_a_post`, `tests/integration/test_ui_browser.py` (headless Chrome, opt-in: `FLIB_TEST_BROWSER=1`) |
 | Leaking through errors | GET and POST only (405, unknown methods 501); every error body is its status phrase, or for a browser's page a short page with the menu, with a status line even for a request line that makes no sense; a bug gets a plain 500 and no traceback; `Server: flib`; `Cache-Control: no-store` | `test_only_get_and_post_are_allowed`, `test_error_pages_reveal_nothing`, `test_a_bug_gets_a_plain_500_and_no_traceback` |
+
+**Page scripts.** The pages are built on the server and work without script. A
+script is an enhancement a page may have when a server-built page cannot give the
+feedback itself (Status's counts; the Settings page's unsaved changes, #117), and
+every one follows the same rules, which the next one copies:
+
+- **Progressive enhancement.** With scripting off or blocked, the page works the same:
+  nothing is hidden or disabled in the HTML for a script to reveal; the script only
+  adds state (classes, attributes, text, plain elements).
+- **A packaged file** under `ui/static/`, served by the static route, loaded with
+  `defer` by the one page it is for (`markup.SCRIPTS` lists what a server-built page
+  may load). No inline script or event handler, no `eval` or code built at run time,
+  no third-party code. The CSP does not loosen for it: `script-src 'self'`,
+  `require-trusted-types-for 'script'`.
+- **No HTML sink** (`innerHTML`, `insertAdjacentHTML`, `document.write`...): text by
+  `textContent`, elements by `createElement`. No value from a form or the index ever
+  becomes markup.
+- **No network and no storage**: no `fetch`, XHR, beacon, WebSocket or EventSource
+  (Status's one read of `/api/v1/status` is the exception, and the API holds counts
+  only); nothing in `localStorage`, `sessionStorage`, IndexedDB or cookies.
+- **Words from the catalogue**, delivered in the page (data attributes, elements
+  already there), in the page's language: a script holds no user-facing sentence.
+- **Never acts for the user**: no submit of its own, no change to a field's value
+  except through the user's own controls (Settings' Discard is the form's reset),
+  never the CSRF token or the pin.
+- **Accessible**: a state it shows is announced (a polite live region), marks have
+  words for a screen reader, everything stays keyboard-operable.
+
+Tested by `test_the_scripts_are_known_and_the_policy_is_unchanged`,
+`test_the_script_holds_no_words_and_no_sink`, `test_the_page_works_with_no_script`,
+and in a real browser `test_unsaved_changes_in_a_real_browser` (no CSP violation, no
+console error, and the page saving two sections with scripting disabled).
 
 Known limits: the cookie is not `Secure` nor `__Host-`: there is no TLS on
 loopback, and neither would keep it from another port (`Secure` is about

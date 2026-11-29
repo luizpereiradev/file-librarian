@@ -10,23 +10,26 @@ writes nothing at all.
 
 from __future__ import annotations
 
+import contextlib
+import html
 import json
 import os
 import re
 import stat
+import threading
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
 import yaml
 
-from file_librarian import config_edit, keychain, scheduler
+from file_librarian import config_edit, i18n, keychain, scheduler
 from file_librarian.config import Config, load_config
 from file_librarian.lock import instance_lock
 from file_librarian.ui import server as ui_server
 from file_librarian.ui import settings
 from file_librarian.ui.server import Ui
-from tests._helpers import UiClient, UiResponse, answer, text_of
+from tests._helpers import UiClient, UiResponse, answer, page_forms, text_of
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -113,7 +116,9 @@ def form_values(c: UiClient) -> tuple[str, str]:
     return csrf.group(1), pin.group(1)
 
 
-def post(c: UiClient, route: str, fields: Mapping[str, object], **kw: str) -> UiResponse:
+def post(
+    c: UiClient, route: str, fields: Mapping[str, object] | list[tuple[str, str]], **kw: str
+) -> UiResponse:
     from urllib.parse import urlencode
 
     return c.request(
@@ -129,6 +134,60 @@ def post(c: UiClient, route: str, fields: Mapping[str, object], **kw: str) -> Ui
     )
 
 
+SECTION_FIELDS = {
+    "schedule": {"mode", "time", "takeover"},
+    "provider": {"choice"},
+    "reading": {"vision", "ocr", "semantic"},
+    "duplicates": {"duplicates"},
+    "costs": {"per_run", "per_day", "day_amount"},
+    "reminders": {"notify", "remind", "days", "kinds"},
+    "language": {"language"},
+}
+"""The page's one form, by the section each of its fields is shown in."""
+ACTION_ROUTES = {
+    "category-remove": "/settings/category-remove",
+    "input-add": "/settings/input-add",
+    "input-remove": "/settings/input-remove",
+}
+"""What stays an action with its own form and route."""
+
+
+def main_form(text: str) -> list[tuple[str, str]]:
+    """What the page's one form sends with nobody touching it."""
+    (fields,) = [f for a, f in page_forms(text) if a.get("id") == "settings"]
+    return fields
+
+
+def category_index(fields: list[tuple[str, str]], name: str) -> int | None:
+    found = [k for k, v in fields if k.endswith(".category") and v == name]
+    return int(found[0].split(".")[1]) if found else None
+
+
+def section_form(
+    text: str, section: str, fields: Mapping[str, str | list[str]]
+) -> list[tuple[str, str]]:
+    """The page's one form as a browser sends it after the user changed ``section`` to
+    ``fields`` and touched nothing else (a box left out of ``fields`` is unticked)."""
+    base = main_form(text)
+    given = dict(fields)
+    if section == "category-edit":
+        name = str(given.pop("category"))
+        i = category_index(base, name)
+        prefix = f"cat.{0 if i is None else i}."
+        base = [(k, v) for k, v in base if not k.startswith(prefix)]
+        given = {prefix + k: v for k, v in given.items()} | {f"{prefix}category": name}
+    elif section == "category-add":
+        base = [(k, v) for k, v in base if not k.startswith("new.")]
+        given = {f"new.{k}": v for k, v in given.items()}
+    else:
+        names = SECTION_FIELDS[section]
+        base = [(k, v) for k, v in base if k not in names]
+    out = list(base)
+    for k, v in given.items():
+        out += [(k, x) for x in (v if isinstance(v, list) else [v])]
+    return out
+
+
 def change(
     c: UiClient,
     section: str,
@@ -136,13 +195,21 @@ def change(
     pin: str | None = None,
     **fields: str | list[str],
 ) -> str:
-    """Post one section's form as the page does, follow the redirect; the page's text."""
+    """Change one section as a person does on the page, follow the redirect; the page's
+    text. A value section goes through the page's one form and its one Save (the other
+    sections sent as shown); an action through its own form and route."""
+    text = page(c)
     csrf, shown_pin = form_values(c)
-    body: dict[str, str | list[str]] = {"csrf": csrf, "pin": pin or shown_pin}
-    body |= fields
-    if route == "/settings/save":
-        body["section"] = section
-    reply = post(c, route, body)
+    if section in ACTION_ROUTES:
+        body: list[tuple[str, str]] = [("csrf", csrf), ("pin", pin or shown_pin)]
+        for k, v in fields.items():
+            body += [(k, x) for x in (v if isinstance(v, list) else [v])]
+        reply = post(c, ACTION_ROUTES[section], body)
+    else:
+        body = section_form(text, section, fields)
+        if pin is not None:
+            body = [(k, pin if k == "pin" else v) for k, v in body]
+        reply = post(c, "/settings/save", body)
     assert reply.status == 303, (reply.status, reply.text)
     location = reply.headers["Location"]
     assert re.fullmatch(r"/settings\?n=[A-Za-z0-9_-]{16}(#o-[a-z]+)?", location), location
@@ -202,13 +269,35 @@ def test_flib_ui_can_open_on_settings() -> None:
 
 def test_every_form_carries_the_pin_and_the_csrf_token(client: UiClient, path: Path) -> None:
     text = page(client)
-    forms = re.findall(r'<form [^>]*action="(/settings/[a-z]+)"[^>]*>(.*?)</form>', text, re.S)
-    assert len(forms) > 10
+    forms = page_forms(text)
     pin = config_edit.pin(path.read_bytes())
-    for action, body in forms:
-        assert 'name="csrf"' in body, action
-        if action != "/settings/open":
-            assert f'name="pin" value="{pin}"' in body, action
+    actions = [a["action"] for a, _ in forms if a.get("action", "").startswith("/settings/")]
+    # One form for every value; the actions apart, each its own small form.
+    assert actions.count("/settings/save") == 1
+    assert {"/settings/open", "/settings/category-remove"} <= set(actions)
+    for attrs, fields in forms:
+        if not attrs.get("action", "").startswith("/settings/"):
+            continue
+        assert "csrf" in dict(fields), attrs
+        if attrs["action"] != "/settings/open":
+            assert ("pin", pin) in fields, attrs
+
+
+def test_enter_in_any_field_submits_the_one_save(client: UiClient) -> None:
+    """Enter in a field submits its form's first submit button: in the page's one form
+    that is Save and only Save. Every action button inside it names its own form."""
+    text = page(client)
+    main = text.split('id="settings"', 1)[1].split("</form>", 1)[0]
+    buttons = re.findall(r"<button\b[^>]*>", main)
+    own = [b for b in buttons if " form=" not in b and 'type="submit"' in b]
+    assert own == ['<button type="submit" class="primary">'], own
+    # Discard is the form's own reset (it works with no script); no other kind.
+    assert [b for b in buttons if 'type="submit"' not in b] == [
+        '<button type="reset" class="small">'
+    ]
+    assert main.count("<form") == 0  # no form inside the form
+    for target in re.findall(r' form="([^"]+)"', main):
+        assert re.search(rf'<form [^>]*id="{target}"', text), target  # its own form exists
 
 
 def test_every_label_is_tied_to_its_control(client: UiClient) -> None:
@@ -488,7 +577,7 @@ def test_a_bad_category_name_is_said_with_its_field(
     client: UiClient, path: Path, name: str, says: str
 ) -> None:
     before = path.read_bytes()
-    text = change(client, "category-add", name=name, layout="none")
+    text = change(client, "category-add", name=name, hint="a hint", layout="none")
     assert says in text, text
     unchanged(path, before)
 
@@ -681,6 +770,9 @@ def test_the_last_input_cannot_be_removed(client: UiClient, path: Path) -> None:
     for index in ("1", "x", "-1"):
         fields = {"csrf": csrf, "pin": pin, "section": "input-remove", "index": index}
         assert post(client, "/settings/save", fields).status == 400
+    # Its own route takes only what its form sends: the old per-section field is refused.
+    fields = {"csrf": csrf, "pin": pin, "index": "0", "section": "inputs"}
+    assert post(client, "/settings/input-remove", fields).status == 400
     unchanged(path, before)
 
 
@@ -801,8 +893,7 @@ def test_launchd_refusing_is_said_honestly(
 @pytest.mark.parametrize("fields", [{"mode": "hourly"}, {"mode": "daily", "time": "x"}])
 def test_a_bad_schedule_is_refused(client: UiClient, path: Path, fields: dict[str, str]) -> None:
     before = path.read_bytes()
-    csrf, pin = form_values(client)
-    reply = post(client, "/settings/schedule", {"csrf": csrf, "pin": pin} | fields)
+    reply = post(client, "/settings/save", section_form(page(client), "schedule", fields))
     if fields["mode"] == "hourly":
         assert reply.status == 400
     else:
@@ -828,14 +919,722 @@ def test_the_schedule_warns_about_a_key_only_in_the_environment(
     assert "only in this Terminal" in text and SECRET not in text
 
 
+# --- one Save for the page -------------------------------------------------------------
+
+
+def save_with(c: UiClient, changes: dict[str, dict[str, str | list[str]]]) -> str:
+    """Change several sections on one page, as a person does, then the one Save."""
+    text = page(c)
+    body = main_form(text)
+    for section, fields in changes.items():
+        names = SECTION_FIELDS[section]
+        body = [(k, v) for k, v in body if k not in names]
+        for k, v in fields.items():
+            body += [(k, x) for x in (v if isinstance(v, list) else [v])]
+    reply = post(c, "/settings/save", body)
+    assert reply.status == 303, (reply.status, reply.text)
+    result = c.get(reply.headers["Location"].split("#", 1)[0])
+    assert_safe(result.text)
+    return result.text
+
+
+def test_two_sections_are_saved_together_in_one_write(client: UiClient, path: Path) -> None:
+    text = save_with(
+        client,
+        {"reading": {"vision": "1", "ocr": "1"}, "duplicates": {"duplicates": "leave"}},
+    )
+    data = on_disk(path)
+    assert data["vision"] == {"enabled": True} and data["duplicates"] == "leave"
+    assert len(config_edit.backups(path)) == 1  # one write, one backup, one Restore step
+    assert text.count("Saved.") == 1
+    assert "<strong>Images to the model (vision)</strong>: off → on" in text
+    assert re.search(r"<strong>Duplicates</strong>: [^<]* → leave", text)
+
+
+def test_one_bad_value_among_good_ones_writes_nothing(client: UiClient, path: Path) -> None:
+    """All or nothing: a refused cap next to good changes elsewhere writes none of them;
+    the page says what and where (a link to its section, the problem again there) and
+    keeps everything as typed."""
+    before = path.read_bytes()
+    text = save_with(
+        client,
+        {
+            "reading": {"vision": "1", "ocr": "1"},
+            "costs": {"per_run": "abc", "per_day": "amount", "day_amount": "2"},
+            "reminders": {"days": "99", "kinds": ["bill"]},
+        },
+    )
+    unchanged(path, before)
+    assert "Nothing was saved: 2 settings need a look." in text
+    assert '<a href="#s-costs">Cost caps</a>' in text  # the summary links each section
+    assert '<a href="#s-reminders">Notifications and what is due</a>' in text
+    costs = text[text.index('id="s-costs"') :].split("</section>", 1)[0]
+    assert "the cap per run must be an amount" in costs  # and says it in its section
+    fields = dict(main_form(text))
+    assert fields["per_run"] == "abc" and fields["day_amount"] == "2"  # as typed
+    assert fields["per_day"] == "amount" and fields["days"] == "99"
+    assert fields["vision"] == "1"  # the good changes are kept on the page too
+    again = page(client)  # and only on the page right after it
+    assert dict(main_form(again)).get("vision") is None
+
+
+def test_launchd_refusing_never_undoes_what_was_saved(
+    client: UiClient, path: Path, monkeypatch: pytest.MonkeyPatch, fake_launchd: Path
+) -> None:
+    monkeypatch.setenv("FAKE_LAUNCHD_FAIL", "bootstrap")
+    text = save_with(
+        client,
+        {"reading": {"vision": "1", "ocr": "1"}, "schedule": {"mode": "daily", "time": "08:00"}},
+    )
+    data = on_disk(path)
+    assert data["vision"] == {"enabled": True}  # saved
+    assert data["schedule"] == {"time": "08:00", "mode": "daily"}
+    assert "launchd did not take the schedule (the settings were saved)" in text  # both said
+    assert "<strong>Images to the model (vision)</strong>: off → on" in text
+    assert "Restore the previous settings" in text and len(config_edit.backups(path)) == 1
+
+
+def test_an_unchanged_schedule_never_asks_launchd(
+    client: UiClient, path: Path, fake_launchd: Path
+) -> None:
+    """The schedule as the page showed it is no change: saving another section leaves
+    launchd alone (and the file's schedule untouched)."""
+    save_with(client, {"duplicates": {"duplicates": "leave"}})
+    assert loaded(fake_launchd) == {} and not scheduler.status().installed
+    assert on_disk(path)["schedule"] == {"time": "12:30"}
+
+
+# --- review of #158: what the page showed is what the Save changes ----------------------
+
+
+def test_launchd_changed_since_the_page_was_shown_refuses_the_save(
+    client: UiClient, path: Path, fake_launchd: Path
+) -> None:
+    """The page showed no schedule; then `flib schedule` (Terminal, same file) installs
+    the daily run. A Save of an unrelated setting from the page still open must not
+    remove it as if "off" were asked: the page is stale for the schedule, refused whole,
+    and shown again with launchd as it is now (the typed "off" not put back)."""
+    body = main_form(page(client))
+    assert ("mode", "off") in body
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+    before = path.read_bytes()
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
+    reply = post(client, "/settings/save", body)
+    assert reply.status == 303
+    text = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    unchanged(path, before)
+    assert scheduler.status().installed and scheduler.status().mode == "daily"
+    schedule = text[text.index('id="s-schedule"') :].split("</section>", 1)[0]
+    assert "The schedule changed since this page was shown" in schedule
+    fields = dict(main_form(text))
+    assert fields["mode"] == "daily"  # launchd as it is, not the "off" that was sent
+    assert fields["duplicates"] == "leave"  # the rest as typed
+    reply = post(client, "/settings/save", main_form(text))  # saving that page is fine
+    assert on_disk(path)["duplicates"] == "leave" and scheduler.status().installed
+
+
+def test_launchd_unreadable_offers_no_schedule_and_its_save_leaves_launchd_alone(
+    client: UiClient, path: Path, fake_launchd: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page shown while launchd's state could not be read never shows "off" as if it
+    were the state: it has no schedule fields, and its Save never touches launchd."""
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+    real = scheduler.status
+
+    def unreadable(*, probe: bool = True) -> scheduler.Status:
+        raise scheduler.ScheduleError("transient")
+
+    monkeypatch.setattr(scheduler, "status", unreadable)
+    text = page(client)
+    monkeypatch.setattr(scheduler, "status", real)
+    body = main_form(text)
+    assert ("schedule", settings.UNREADABLE) in body
+    assert not {"mode", "time", "takeover"} & {k for k, _ in body}
+    assert "the schedule cannot be changed here" in text_of(text)
+    forged = [*body, ("mode", "off")]  # such a page never sends a mode
+    assert post(client, "/settings/save", forged).status == 400
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
+    assert post(client, "/settings/save", body).status == 303
+    assert on_disk(path)["duplicates"] == "leave"
+    assert scheduler.status().installed and scheduler.status().mode == "daily"
+
+
+def test_a_refused_save_shown_again_over_a_changed_file_is_not_replayed(
+    client: UiClient, path: Path
+) -> None:
+    """A refused Save's page, reloaded after the file changed by hand: its typed values
+    are not put back over the new file (the next Save would undo the hand edit
+    unseen); the page says the file changed and shows it as it is."""
+    body = [(k, "99" if k == "days" else v) for k, v in main_form(page(client))]
+    reply = post(client, "/settings/save", body)
+    location = reply.headers["Location"].split("#", 1)[0]
+    assert "Nothing was saved" in client.get(location).text  # refused: values kept
+    text = path.read_text(encoding="utf-8").replace("run: 1.00", "run: 5.00")
+    path.write_text(text, encoding="utf-8")
+    again = client.get(location).text
+    assert str(settings.STALE).split(":", 1)[0] in text_of(again)
+    fields = dict(main_form(again))
+    assert fields["per_run"] == "5.0" and fields["days"] != "99"  # the file, as it is now
+    reply = post(client, "/settings/save", [*main_form(again)])
+    assert on_disk(path)["limits"] == {"max_cost_usd_per_run": 5.0}
+
+
+def test_a_new_category_and_a_language_change_in_one_save(
+    serve: list[Ui], fake_home: Path, downloads: Path
+) -> None:
+    """A file without ``categories`` (the language's defaults): a category added, one
+    edited, and the language changed in one Save. Both the categories and the language
+    write the whole list: the categories' (the defaults with the changes on top) is the
+    one written, never silently replaced by the language's unedited copy."""
+    path = fake_home / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n",
+        encoding="utf-8",
+    )
+    client = start(serve, load_config(path), path)
+    body = main_form(page(client))
+    first = next(v for k, v in body if k == "cat.0.category")
+    body = [(k, v) for k, v in body if not k.startswith("new.") and k not in ("language",)]
+    body = [(k, f"{first} 2" if k == "cat.0.name" else v) for k, v in body]
+    body += [("new.name", "Receipts2"), ("new.layout", "none"), ("language", "pt-BR")]
+    reply = post(client, "/settings/save", body)
+    assert reply.status == 303
+    data = on_disk(path)
+    categories = data["categories"]
+    assert isinstance(categories, list)
+    names = [c["name"] for c in categories]
+    assert data["language"] == "pt-BR"
+    assert names[0] == f"{first} 2" and names[-1] == "Receipts2"
+    assert data["output_root"] and data["review_folder"]  # the rest of what it brings
+
+
+def test_removing_the_schedule_failing_says_the_rest_was_saved(
+    client: UiClient, path: Path, fake_launchd: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+
+    def refuse() -> None:
+        raise scheduler.ScheduleError("busy")
+
+    monkeypatch.setattr(scheduler, "remove", refuse)
+    text = save_with(client, {"schedule": {"mode": "off"}, "duplicates": {"duplicates": "leave"}})
+    assert on_disk(path)["duplicates"] == "leave"
+    assert "The settings were saved, but the schedule could not be removed" in text
+    assert "Restore the previous settings" in text
+
+
+# --- review of #158 in a real browser: what the page says is unsaved -------------------
+
+
+def save_bar(text: str) -> str:
+    return text[text.index('class="save-bar') :].split("</form>", 1)[0]
+
+
+def bar_words(text: str) -> str:
+    """What the Save bar says (its text, not the words it holds for the script)."""
+    found = re.search(r'id="save-state"[^>]*>([^<]*)<', text)
+    assert found is not None
+    return found.group(1)
+
+
+def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
+    client: UiClient, path: Path
+) -> None:
+    """A refused Save's page holds what was typed, which is not the file: the page says
+    it is unsaved, in how many sections, without any script (the bar's words, its
+    state), gives settings.js the file's values to compare each field with, and its
+    Discard leads back to the file's values (the page again), not to what was typed (a
+    form reset would). A typed field of "Add a category" counts too."""
+    plain = page(client)
+    assert "data-file" not in plain and 'type="reset"' in save_bar(plain)
+    text = save_with(
+        client,
+        {"costs": {"per_run": "abc", "per_day": "default", "day_amount": ""}},
+    )
+    assert "Nothing was saved" in text
+    bar = save_bar(text)
+    assert bar_words(text) == "You have unsaved changes in one section." and "is-dirty" in bar
+    assert '<a href="/settings" class="button small">Discard</a>' in bar
+    assert 'type="reset"' not in bar
+    found = re.search(r'data-file="([^"]*)"', text)
+    assert found is not None
+    values = json.loads(html.unescape(found.group(1)))
+    assert values["per_run"] == ["1.0"] and "csrf" not in values and "pin" not in values
+    body = main_form(page(client))
+    body = [(k, "work things" if k == "cat.0.hint" else v) for k, v in body]
+    body = [(k, "x" if k == "days" else v) for k, v in body]
+    reply = post(client, "/settings/save", body)
+    text = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    assert bar_words(text) == "You have unsaved changes in 2 sections."
+    # A hint for a new category without its name: refused, and the hint is unsaved.
+    body = [(k, v) for k, v in main_form(page(client)) if k != "new.hint"]
+    reply = post(client, "/settings/save", [*body, ("new.hint", "receipts")])
+    text = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    assert "a category needs a name" in text
+    assert bar_words(text) == "You have unsaved changes in one section."
+
+
+def test_a_stale_tab_lists_what_was_typed_and_puts_nothing_back(
+    client: UiClient, path: Path
+) -> None:
+    """Two tabs: the second's Save is refused (the file changed since). Nothing of it is
+    written or put back in the fields (that would undo the first tab's change unseen),
+    and nothing is lost unseen either: where that page and the file now differ is listed,
+    read only, in the page's words, with both sides: the server cannot tell a typed value
+    from an old shown one, so the file's says which (the other tab's change is there)."""
+    text = page(client)
+    first = section_form(text, "reading", {"vision": "1", "ocr": "1"})
+    second = section_form(text, "costs", {"per_run": "2.5", "per_day": "default"})
+    second = [(k, v) for k, v in second if k not in ("duplicates",)] + [("duplicates", "leave")]
+    assert post(client, "/settings/save", first).status == 303
+    reply = post(client, "/settings/save", second)
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    assert_safe(shown)
+    words = text_of(shown)
+    assert "changed since this page was shown" in words
+    assert "Where this page and the file now differ" in words
+    assert (
+        "Cost caps · Per run, in USD (empty: no cap): this page had “2.5”; the file now has "
+        "“1.0”" in words
+    )
+    assert "this page had Leave them where they are" in words  # a radio by its words
+    assert "(vision): this page had off; the file now has on" in words  # the other tab's
+    fields = dict(main_form(shown))
+    assert fields["per_run"] != "2.5" and fields["duplicates"] == "move"  # the file's
+    assert "duplicates" not in on_disk(path) and on_disk(path)["vision"] == {"enabled": True}
+
+
+def test_a_category_name_left_empty_is_said_never_silently_blocked(
+    client: UiClient, path: Path
+) -> None:
+    """The name of a category is in a "Change" panel that may be closed: a browser would
+    refuse to submit an empty required field it cannot show. The server says it instead,
+    in the section, naming the category, with its panel open (and only that one)."""
+    text = page(client)
+    assert re.search(r'name="cat\.\d+\.name"[^>]*required', text) is None
+    before = path.read_bytes()
+    body = [(k, "" if k == "cat.0.name" else v) for k, v in main_form(text)]
+    reply = post(client, "/settings/save", body)
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    unchanged(path, before)
+    categories = shown[shown.index('id="s-categories"') :].split("</section>", 1)[0]
+    first = dict(main_form(text))["cat.0.category"]
+    assert f"the category {first} needs a name" in categories
+    assert len(re.findall(r"<details[^>]* open[ >]", categories)) == 1
+
+
+def test_the_bar_keeps_its_words_on_a_phone_and_leaving_asks_again() -> None:
+    """The bar's words are the live region: never hidden, on a phone either. And a
+    Save that did not leave the page (stopped, failed) lets leaving ask again."""
+    css = (Path(settings.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    assert ".save-bar .meta { display: none" not in css
+    script = (Path(settings.__file__).parent / "static" / "settings.js").read_text(encoding="utf-8")
+    assert '"pageshow"' in script and "setTimeout" in script
+
+
+# --- second security review of #158 ----------------------------------------------------
+
+
+def typed_changes(c: UiClient) -> list[tuple[str, str]]:
+    """The page's one form with two sections changed, as a person leaves it."""
+    body = main_form(page(c))
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
+    return [(k, "7" if k == "days" else v) for k, v in body]
+
+
+def test_a_run_in_progress_keeps_what_was_typed(client: UiClient, path: Path, cfg: Config) -> None:
+    """A Save refused as a whole (here a run holds the lock, as watch mode does often):
+    the page comes back with what was typed, and says it is unsaved; nothing written."""
+    before = path.read_bytes()
+    with instance_lock(cfg.database):
+        reply = post(client, "/settings/save", typed_changes(client))
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    unchanged(path, before)
+    fields = dict(main_form(shown))
+    assert fields["duplicates"] == "leave" and fields["days"] == "7"  # as typed
+    assert bar_words(shown) == "You have unsaved changes in 2 sections."
+
+
+@pytest.mark.parametrize("error", [OSError("disk full"), config_edit.Changed("raced")])
+def test_a_write_that_fails_keeps_what_was_typed(
+    client: UiClient, path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """The write itself refused (a full disk; the file changed in the last instant): the
+    typed values come back, on the page if the file is the same, listed if not."""
+    before = path.read_bytes()
+
+    def refuse(*_: object, **__: object) -> Path:
+        raise error
+
+    monkeypatch.setattr(config_edit, "write", refuse)
+    reply = post(client, "/settings/save", typed_changes(client))
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    unchanged(path, before)
+    assert dict(main_form(shown))["duplicates"] == "leave"  # the same file: on the page
+
+
+def test_launchd_changed_while_saving_is_left_alone_and_said(
+    client: UiClient, path: Path, fake_launchd: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``flib schedule`` takes no lock: launchd may change between the start of a Save
+    and its call to launchd. It is checked again right before: the settings stay
+    saved, launchd is left as it is now, and the page says so."""
+    real = config_edit.write
+
+    def write_then_schedule(*args: object, **kwargs: object) -> Path:
+        written = real(*args, **kwargs)  # type: ignore[arg-type]
+        scheduler.install_for(path, load_config(path), "09:00", "daily")  # in Terminal
+        return written
+
+    monkeypatch.setattr(config_edit, "write", write_then_schedule)
+    text = save_with(client, {"schedule": {"mode": "watch"}, "duplicates": {"duplicates": "leave"}})
+    assert on_disk(path)["duplicates"] == "leave"  # saved
+    assert "the schedule changed while they were" in text
+    state = scheduler.status()
+    assert state.mode == "daily" and state.time == "09:00"  # as Terminal left it
+
+
+def test_a_stale_list_names_categories_by_name_not_by_place(
+    serve: list[Ui], fake_home: Path, downloads: Path
+) -> None:
+    """The file reordered by hand after the page was shown: what was typed for a
+    category is named by that category, not by whichever is now at its place; one
+    removed since is said to be gone; one added since is not listed."""
+    path = fake_home / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n"
+        "categories:\n  - name: Alpha\n  - name: Beta\n  - name: Gamma\n",
+        encoding="utf-8",
+    )
+    client = start(serve, load_config(path), path)
+    body = main_form(page(client))
+    body = [(k, "alpha things" if k == "cat.0.hint" else v) for k, v in body]
+    body = [(k, "gamma things" if k == "cat.2.hint" else v) for k, v in body]
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "  - name: Alpha\n  - name: Beta\n  - name: Gamma\n",
+            "  - name: Beta\n  - name: Alpha\n  - name: Delta\n",  # Delta: new
+        ),
+        encoding="utf-8",
+    )
+    reply = post(client, "/settings/save", body)
+    words = text_of(client.get(reply.headers["Location"].split("#", 1)[0]).text)
+    assert "Categories · Alpha: Hint for the AI" in words and "“alpha things”" in words
+    assert "Beta: Hint" not in words
+    assert "Gamma (no longer in the file)" in words and "“gamma things”" in words
+    listed = words.split("Where this page", 1)[1].split("When to organize", 1)[0]
+    assert "Delta" not in listed  # added since: the typed page never had it, nothing to say
+
+
+def test_a_file_made_invalid_since_still_lists_what_was_typed(client: UiClient, path: Path) -> None:
+    """A refused Save, then the file is broken by hand before the page is reloaded: the
+    page cannot show the form, but it still lists what was typed (named by the
+    configuration in effect), never dropping it unseen."""
+    body = [(k, "99" if k == "days" else v) for k, v in typed_changes(client)]
+    reply = post(client, "/settings/save", body)
+    location = reply.headers["Location"].split("#", 1)[0]
+    path.write_text("inputs: [unclosed\n", encoding="utf-8")
+    words = text_of(client.get(location).text)
+    assert "Where this page and the file now differ" in words
+    assert "Leave them where they are" in words and "“99”" in words
+
+
+def test_after_a_stale_schedule_the_schedule_is_not_the_persons_change(
+    client: UiClient, path: Path, fake_launchd: Path
+) -> None:
+    """A Save refused because launchd changed since: the schedule the page showed was
+    never the person's change, so it is not counted as unsaved; the rest is."""
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in main_form(page(client))]
+    scheduler.install_for(path, load_config(path), "12:30", "daily")
+    reply = post(client, "/settings/save", body)
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    assert "The schedule changed since this page was shown" in text_of(shown)
+    assert bar_words(shown) == "You have unsaved changes in one section."  # Folders only
+
+
+NOT_PLISTS = [
+    b"\x00 not a plist <<<",  # not a plist at all (ValueError)
+    b'<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key>',  # cut short (Expat)
+    b'<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>x</string>'
+    b"<key>EnvironmentVariables</key><array/></dict></plist>",  # not the shape flib writes
+]
+"""Agents' files under flib's name it cannot read, each in its own way."""
+
+
+@pytest.mark.parametrize("data", NOT_PLISTS)
+def test_a_launch_agent_that_is_not_a_plist_is_unreadable_not_a_failed_page(
+    client: UiClient, path: Path, fake_launchd: Path, data: bytes
+) -> None:
+    """Anything in ~/Library/LaunchAgents under flib's name that cannot be read is
+    "launchd cannot be read now": the page works, without a schedule to change, and its
+    Save leaves launchd alone; the Status page says it too, never fails."""
+    scheduler.plist_path(scheduler.LABEL).parent.mkdir(parents=True, exist_ok=True)
+    scheduler.plist_path(scheduler.LABEL).write_bytes(data)
+    text = page(client)
+    assert "The state of launchd cannot be read now" in text_of(text)
+    assert ("schedule", settings.UNREADABLE) in main_form(text)
+    body = [(k, "leave" if k == "duplicates" else v) for k, v in main_form(text)]
+    assert post(client, "/settings/save", body).status == 303
+    assert on_disk(path)["duplicates"] == "leave"
+    assert scheduler.plist_path(scheduler.LABEL).read_bytes() == data  # never touched
+    assert client.get("/api/v1/status").status == 200
+
+
+# --- a double-clicked Save ---------------------------------------------------------------
+
+
+def test_a_save_sent_twice_is_answered_with_the_first_ones_outcome(
+    client: UiClient, path: Path
+) -> None:
+    """A double click sends the same Save twice; the second carries the pin the first
+    changed. It is recognised as the repeat (same session, same pin, same fields) and
+    sent to the first one's outcome: "Saved.", not "the file changed since". Written
+    once."""
+    body = typed_changes(client)
+    first = post(client, "/settings/save", body)
+    second = post(client, "/settings/save", body)
+    assert first.status == second.status == 303
+    assert second.headers["Location"] == first.headers["Location"]
+    shown = client.get(second.headers["Location"].split("#", 1)[0]).text
+    assert "Saved." in text_of(shown) and "changed since" not in text_of(shown)
+    assert len(config_edit.backups(path)) == 1
+
+
+def test_a_repeat_is_found_when_the_first_reply_could_not_be_sent(
+    client: UiClient, path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A browser that goes on with the second click drops the first request: its reply
+    cannot be written. The first Save is noted before its reply, so the second still
+    finds it."""
+    real = ui_server._Handler._redirect
+    calls: list[str] = []
+
+    def gone_once(self: ui_server._Handler, location: str) -> None:
+        calls.append(location)
+        if len(calls) == 1:
+            raise BrokenPipeError("the browser went on")  # as a closed connection does
+        real(self, location)
+
+    monkeypatch.setattr(ui_server._Handler, "_redirect", gone_once)
+    body = typed_changes(client)
+    with contextlib.suppress(OSError, ValueError):
+        post(client, "/settings/save", body)
+    second = post(client, "/settings/save", body)
+    assert second.headers["Location"] == calls[0]
+    assert "Saved." in text_of(client.get(calls[0].split("#", 1)[0]).text)
+    assert len(config_edit.backups(path)) == 1
+
+
+def test_a_save_sent_twice_at_once_is_one_save(client: UiClient, path: Path) -> None:
+    """Both at the same moment: one waits for the other (never "a run is in progress"
+    from the lock the first holds), then is its repeat."""
+    body = typed_changes(client)
+    replies: list[UiResponse] = []
+
+    def send() -> None:
+        replies.append(post(client, "/settings/save", body))
+
+    threads = [threading.Thread(target=send) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert [r.status for r in replies] == [303, 303]
+    assert replies[0].headers["Location"] == replies[1].headers["Location"]
+    assert len(config_edit.backups(path)) == 1
+
+
+@pytest.mark.parametrize("field", ["duplicates", "days", "csrf"])
+def test_a_save_that_differs_in_any_field_is_not_a_repeat(
+    client: UiClient, path: Path, field: str
+) -> None:
+    """Any field different (a value, even the token) is another Save: against the pin
+    the first one changed, it is refused as stale, never answered as the first."""
+    body = typed_changes(client)
+    first = post(client, "/settings/save", body)
+    other = {"duplicates": "move", "days": "8", "csrf": "x" * 43}[field]
+    changed = [(k, other if k == field else v) for k, v in body]
+    second = post(client, "/settings/save", changed)
+    if field == "csrf":
+        assert second.status == 403  # a token not the session's: refused before anything
+        return
+    assert second.headers["Location"] != first.headers["Location"]
+    shown = text_of(client.get(second.headers["Location"].split("#", 1)[0]).text)
+    assert "changed since this page was shown" in shown
+    assert len(config_edit.backups(path)) == 1
+
+
+def test_a_repeat_after_the_file_changed_is_not_answered_as_saved(
+    client: UiClient, path: Path
+) -> None:
+    """The same Save again after the file changed since it was written (an edit by
+    hand, Restore): not the first one's "Saved.", but stale like any old page."""
+    body = typed_changes(client)
+    first = post(client, "/settings/save", body)
+    path.write_text(path.read_text(encoding="utf-8") + "# by hand\n", encoding="utf-8")
+    second = post(client, "/settings/save", body)
+    assert second.headers["Location"] != first.headers["Location"]
+    shown = text_of(client.get(second.headers["Location"].split("#", 1)[0]).text)
+    assert "changed since this page was shown" in shown
+
+
+def test_every_section_at_once_is_not_a_false_collision(
+    client: UiClient, path: Path, fake_launchd: Path
+) -> None:
+    """Every section changed in one Save, the language and a category among them: no
+    two of its edits reach the same setting, so it is saved whole."""
+    body = main_form(page(client))
+    i = next(k.split(".")[1] for k, v in body if k.endswith(".category") and v == "Other")
+    drop = set().union(*SECTION_FIELDS.values())
+    body = [(k, v) for k, v in body if k not in drop and not k.startswith("new.")]
+    body = [(k, v) for k, v in body if not k.startswith(f"cat.{i}.") or k.endswith("category")]
+    body += [
+        ("mode", "daily"), ("time", "07:15"), ("choice", "0"), ("vision", "1"),
+        ("semantic", "1"), ("duplicates", "leave"), ("per_run", "2"), ("per_day", "amount"),
+        ("day_amount", "5"), ("notify", "1"), ("remind", "1"), ("days", "7"),
+        ("kinds", "bill"), ("kinds", "tax"), ("language", "pt-BR"),
+        (f"cat.{i}.name", "Misc"), (f"cat.{i}.hint", "anything"),
+        (f"cat.{i}.hint_field", "1"), (f"cat.{i}.layout", "none"),
+        ("new.name", "Receipts2"), ("new.hint", "shop receipts"), ("new.layout", "none"),
+    ]  # fmt: skip
+    reply = post(client, "/settings/save", body)
+    assert reply.status == 303
+    data = on_disk(path)
+    assert data["duplicates"] == "leave" and data["language"] == "pt-BR"
+    categories = data["categories"]
+    assert isinstance(categories, list)
+    names = [c["name"] for c in categories]
+    assert "Misc" in names and "Receipts2" in names
+    assert data["schedule"] == {"time": "07:15", "mode": "daily"}
+    assert loaded(fake_launchd)
+
+
+def test_an_empty_new_category_is_no_change(client: UiClient, path: Path) -> None:
+    before = path.read_bytes()
+    text = change(client, "category-add", name="", hint="", layout="none")
+    assert str(settings.NOTHING) in text_of(text)
+    unchanged(path, before)
+
+
+def test_the_old_routes_are_gone(client: UiClient, path: Path) -> None:
+    """One way to save: the per-section schedule route is gone (404), and an old
+    per-section form is not the page's form (400)."""
+    before = path.read_bytes()
+    body = section_form(page(client), "schedule", {"mode": "daily", "time": "09:00"})
+    assert post(client, "/settings/schedule", body).status == 404
+    assert post(client, "/settings/save", [*body, ("section", "schedule")]).status == 400
+    unchanged(path, before)
+
+
+@pytest.mark.parametrize(("count", "letter"), [(100, "a"), (40, "é")])
+def test_the_whole_form_fits_the_servers_limits(
+    path: Path, downloads: Path, count: int, letter: str
+) -> None:
+    """One Save posts every field of the page: 100 categories with the longest hints in
+    plain letters (or 40 with accented ones: six bytes each once percent-encoded) still
+    fit a request the server reads (body and field count)."""
+    from urllib.parse import urlencode
+
+    hint = letter * settings.MAX_HINT
+    entries = "".join(f"  - name: C{i}\n    hint: {hint}\n" for i in range(count))
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n"
+        f"categories:\n{entries}",
+        encoding="utf-8",
+    )
+    code, body = settings.settings_page(path, "token", None, gone=False)
+    assert code == 200
+    fields = main_form(body.decode("utf-8"))
+    assert len(fields) <= ui_server.MAX_FORM_FIELDS
+    assert len(urlencode(fields).encode()) <= ui_server.MAX_BODY
+
+
+def test_a_category_named_otherwise_than_shown_is_refused(client: UiClient, path: Path) -> None:
+    """The form names each category again: a form that puts another name in front of a
+    category's fields (a forged or confused one) changes nothing."""
+    before = path.read_bytes()
+    fields = [
+        (k, "Somewhere" if k == "cat.0.category" else ("Renamed" if k == "cat.0.name" else v))
+        for k, v in main_form(page(client))
+    ]
+    reply = post(client, "/settings/save", fields)
+    text = client.get(reply.headers["Location"]).text
+    assert "changed since this page was shown" in text
+    unchanged(path, before)
+
+
+def test_a_refused_save_keeps_no_token(path: Path) -> None:
+    """What a refused Save keeps to show again is what was typed: never the session's
+    token or the file's pin."""
+    from tests.unit.test_i18n_settings import as_posted, page_text
+
+    form = as_posted(
+        section_form(page_text(path), "costs", {"per_run": "abc", "per_day": "default"})
+    )
+    form["csrf"] = ["the-token"]
+    outcome, saved = settings.save(load_config(path), path, form)
+    assert saved is None and outcome.errors
+    kept = dict(outcome.form)
+    assert "csrf" not in kept and "pin" not in kept and kept["per_run"] == "abc"
+
+
+# --- the page's one script (settings.js): an enhancement, never a requirement ----------
+
+SCRIPT = Path(settings.__file__).parent / "static" / "settings.js"
+
+
+def test_the_page_works_with_no_script(client: UiClient, path: Path) -> None:
+    """Nothing on the page waits for the script: the bar, its words, Save and Discard
+    are in the HTML, visible; the script only adds state. (Every other test here posts
+    the form as a page with no script would.)"""
+    text = page(client)
+    assert '<script src="/static/settings.js" defer></script>' in text
+    bar = text.split('class="save-bar"', 1)[1].split("</div></div>", 1)[0]
+    assert " hidden" not in bar and "disabled" not in bar
+    assert "One Save for the whole page" in bar
+    assert ">Save changes</button>" in bar and ">Discard</button>" in bar
+    change(client, "reading", vision="1", ocr="1")
+    assert on_disk(path)["vision"] == {"enabled": True}
+
+
+def test_only_the_settings_page_loads_a_script_of_its_own(client: UiClient) -> None:
+    for where in ("/review", "/search", "/activity", "/due", "/settings/restore"):
+        assert "<script" not in client.get(where).text, where
+
+
+def test_the_script_holds_no_words_and_no_sink() -> None:
+    """What a page script may do (docs/architecture.md): read form values, toggle classes
+    and attributes, set text with textContent, make plain elements. Its words come from
+    the page."""
+    code = re.sub(r"//[^\n]*", "", SCRIPT.read_text(encoding="utf-8"))
+    for banned in (
+        "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(",
+        "Function(", "setTimeout(\"", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+        "EventSource", "localStorage", "sessionStorage", "indexedDB", "document.cookie",
+        ".submit(", "requestSubmit", ".value =", ".checked =", "csrf", "pin", "import(",
+    ):  # fmt: skip
+        assert banned not in code, banned
+    strings = re.findall(r'"([^"\n]*)"', code.replace('"use strict"', ""))
+    words = [s for s in strings if re.search(r"[A-Za-z]{3,} [A-Za-z]{3,}", s)]
+    assert words == [], words  # no sentence of its own: they come from data attributes
+
+
+def test_the_scripts_words_are_in_the_pages_language(path: Path) -> None:
+    from tests.unit.test_i18n_settings import page_text
+
+    with i18n.using("pt-BR"):
+        text = page_text(path)
+    assert 'data-dirty-other="Há alterações não salvas em {count} seções."' in text
+    assert 'data-changed="(alterada)"' in text and 'aria-live="polite"' in text
+
+
 # --- what never happens ----------------------------------------------------------------
 
 
 def test_a_file_changed_since_the_page_is_never_overwritten(client: UiClient, path: Path) -> None:
-    csrf, pin = form_values(client)
+    fields = section_form(page(client), "reading", {"vision": "1", "ocr": "1"})
     hand = path.read_text(encoding="utf-8") + "# edited by hand\n"
     path.write_text(hand, encoding="utf-8")
-    fields = {"csrf": csrf, "pin": pin, "section": "reading", "vision": "1", "ocr": "1"}
     reply = post(client, "/settings/save", fields)
     assert reply.status == 303
     text = client.get(reply.headers["Location"]).text
@@ -846,9 +1645,9 @@ def test_a_file_changed_since_the_page_is_never_overwritten(client: UiClient, pa
 
 
 def test_two_tabs_the_second_is_refused(client: UiClient, path: Path) -> None:
-    csrf, pin = form_values(client)
-    first = {"csrf": csrf, "pin": pin, "section": "reading", "vision": "1", "ocr": "1"}
-    second = {"csrf": csrf, "pin": pin, "section": "duplicates", "duplicates": "leave"}
+    text = page(client)  # two tabs: the same page, each changing its own section
+    first = section_form(text, "reading", {"vision": "1", "ocr": "1"})
+    second = section_form(text, "duplicates", {"duplicates": "leave"})
     assert post(client, "/settings/save", first).status == 303
     reply = post(client, "/settings/save", second)
     assert "changed since" in client.get(reply.headers["Location"]).text
@@ -869,8 +1668,7 @@ def test_a_run_in_progress_holds_every_change(client: UiClient, cfg: Config, pat
 
 
 def test_reload_back_and_forward_never_change_again(client: UiClient, path: Path) -> None:
-    csrf, pin = form_values(client)
-    fields = {"csrf": csrf, "pin": pin, "section": "reading", "vision": "1", "ocr": "1"}
+    fields = section_form(page(client), "reading", {"vision": "1", "ocr": "1"})
     location = post(client, "/settings/save", fields).headers["Location"]
     after = path.read_bytes()
     for _ in range(3):
@@ -892,37 +1690,57 @@ def test_getting_every_page_changes_nothing(
 
 def test_a_forged_post_changes_nothing(client: UiClient, path: Path) -> None:
     before = path.read_bytes()
-    csrf, pin = form_values(client)
-    good = {"csrf": csrf, "pin": pin, "section": "reading", "vision": "1"}
-    for route in ("/settings/save", "/settings/schedule", "/settings/restore", "/settings/open"):
+    good = dict(section_form(page(client), "reading", {"vision": "1"}))
+    routes = (
+        "/settings/save",
+        "/settings/category-remove",
+        "/settings/input-add",
+        "/settings/input-remove",
+        "/settings/restore",
+        "/settings/open",
+    )
+    for route in routes:
         assert post(client, route, good, Origin="http://evil.example").status == 403
         assert post(client, route, good, **{"Sec-Fetch-Site": "same-site"}).status == 403
         assert post(client, route, good | {"csrf": "x"}).status == 403
         assert post(UiClient(client.port, client.name), route, good).status == 403
     unchanged(path, before)
-    for route in ("/settings/save", "/settings/schedule", "/settings/restore", "/settings/open"):
+    for route in routes:
         assert route in ui_server.POST_ROUTES
+    assert "/settings/schedule" not in ui_server.POST_ROUTES  # no second way to save
 
 
 @pytest.mark.parametrize(
-    "fields",
+    "extra",
     [
-        {"section": "nope"},
-        {"section": "reading", "pin": "short"},
-        {"section": "reading", "vision": "yes"},
-        {"section": "reading", "vision": ["1", "1"]},
-        {"section": "duplicates", "duplicates": "delete"},
-        {"section": "language", "language": "xx"},
-        {"section": "costs", "per_day": "sometimes"},
+        [("section", "reading")],  # the old per-section form: not the page's any more
+        [("nope", "1")],
+        [("pin", "short")],
+        [("vision", "yes")],
+        [("vision", "1"), ("vision", "1")],
+        [("duplicates", "delete")],
+        [("language", "xx")],
+        [("per_day", "sometimes")],
+        [("mode", "hourly")],
+        [("kinds", "bill"), ("kinds", "bill")],
+        [("kinds", "nonsense")],
+        [("cat.99.name", "x")],
+        [("cat.0.colour", "red")],
+        [("cat.x.name", "x")],
+        [("choice", "99")],
     ],
 )
 def test_a_form_the_page_never_sends_is_400(
-    client: UiClient, path: Path, fields: dict[str, object]
+    client: UiClient, path: Path, extra: list[tuple[str, str]]
 ) -> None:
+    """The page's one form with a field it never sends, or one it sends once sent twice,
+    or a value outside its fixed choices: 400, nothing written."""
     before = path.read_bytes()
-    csrf, pin = form_values(client)
-    body = {"csrf": csrf, "pin": pin} | fields
-    assert post(client, "/settings/save", body).status == 400
+    names = {k for k, _ in extra}
+    body = [(k, v) for k, v in main_form(page(client)) if k not in names]
+    if not any(k == "csrf" for k, _ in body):
+        body.append(("csrf", form_values(client)[0]))
+    assert post(client, "/settings/save", body + extra).status == 400
     unchanged(path, before)
 
 
@@ -1004,25 +1822,20 @@ def test_the_api_key_never_reaches_any_byte(
     )
     c = start(serve, load_config(target), target)
     replies = [c.get("/settings"), c.get("/settings/restore")]
-    csrf, pin = form_values(c)
-    for fields in (
-        {"section": "reading", "vision": "1", "ocr": "1", "semantic": "1"},
-        {"section": "costs", "per_run": "zz", "per_day": "default"},
+    for section, fields in (
+        ("reading", {"vision": "1", "ocr": "1", "semantic": "1"}),
+        ("costs", {"per_run": "zz", "per_day": "default"}),
     ):
-        reply = post(
-            c,
-            "/settings/save",
-            {"csrf": csrf, "pin": config_edit.pin(target.read_bytes())} | fields,
-        )
+        reply = post(c, "/settings/save", section_form(page(c), section, fields))
         replies += [reply, c.get(reply.headers["Location"].split("#")[0])]
+    csrf, _ = form_values(c)
     replies += [
         c.get("/settings/restore"),
         c.get("/settings?x=1"),
         post(c, "/settings/save", {"csrf": csrf}),
     ]
-    replies += [
-        post(c, "/settings/schedule", {"csrf": csrf, "pin": pin, "mode": "daily", "time": "09:00"})
-    ]
+    schedule = section_form(page(c), "schedule", {"mode": "daily", "time": "09:00"})
+    replies += [post(c, "/settings/save", schedule)]
     replies += [c.get("/settings"), c.get("/status"), c.get("/api/v1/status")]
     for reply in replies:
         raw = bytes(reply.body) + str(reply.headers).encode()

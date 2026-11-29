@@ -28,7 +28,6 @@ EN: dict[str, Entry] = {
     "settings.section.reminders": "Notifications and what is due",
     "settings.section.language": "Language",
     "settings.section.file": "Everything else",
-    "settings.save": "Save",
     "settings.back": "Back to Settings",
     "settings.command": "`{text}`",
     "settings.list.semicolon": "{first}; {rest}",
@@ -201,7 +200,10 @@ EN: dict[str, Entry] = {
     ),
     "settings.rules.ai": "classified by the AI",
     # the schedule
-    "settings.schedule.unreadable": "Launchd's state cannot be read now.",
+    "settings.schedule.unreadable": (
+        "The state of launchd cannot be read now, so the schedule cannot be changed "
+        "here; the rest can. Reload the page later to change it."
+    ),
     "settings.schedule.not_loaded": "The schedule is written but not loaded: save it again.",
     "settings.schedule.other": (
         "The installed schedule uses another configuration file, {other}. Saving here "
@@ -218,7 +220,6 @@ EN: dict[str, Entry] = {
     "settings.schedule.mode.both": "As files arrive, and every day at the time below",
     "settings.schedule.legend": "Run flib",
     "settings.schedule.time": "Daily run at (24-hour)",
-    "settings.schedule.save": "Save the schedule",
     "settings.schedule.help": (
         "flib runs in the background at the time you choose. If your Mac is asleep "
         "then, it runs when it wakes. With “As files arrive”, the reminders and the "
@@ -344,7 +345,6 @@ EN: dict[str, Entry] = {
     "settings.category.add": "Add a category",
     "settings.category.new_name": "Name (a folder name)",
     "settings.category.new_hint": "Hint for the AI (optional)",
-    "settings.category.add_button": "Add",
     "settings.category.help": (
         "Each one is a folder in the library. A hint tells the AI what belongs there. A "
         "category that already holds files is renamed or removed in Terminal, because "
@@ -427,10 +427,7 @@ EN: dict[str, Entry] = {
         "The configuration file: {path}. `config.example.yaml` in the repository lists "
         "every setting."
     ),
-    "settings.file.check": (
-        "`flib check-config` checks the file; `flib doctor` checks flib as a whole "
-        "(folder access, the schedule, the key)."
-    ),
+    "settings.file.check": "`flib check-config` checks the file.",
     "settings.file.open": "Open it in a text editor",
     "settings.file.missing": "There is no configuration file there.",
     "settings.file.unreadable": "The configuration file cannot be read.",
@@ -497,6 +494,43 @@ EN: dict[str, Entry] = {
         "Names, tags, descriptions and categories (never what is inside your files) are "
         "turned into search data here, on this Mac; nothing is sent."
     ),
+    "settings.save_all": "Save changes",
+    "settings.save_note": (
+        "One Save for the whole page: every change is written together, or none is."
+    ),
+    "settings.schedule.name": "Schedule",
+    "settings.category.add_help": "It is added when you save, if it has a name.",
+    "settings.not_saved_any": Plural(
+        one="Nothing was saved: {count} setting needs a look.",
+        other="Nothing was saved: {count} settings need a look.",
+    ),
+    "settings.discard": "Discard",
+    "settings.unsaved_one": "You have unsaved changes in one section.",
+    "settings.unsaved_other": "You have unsaved changes in {count} sections.",
+    "settings.changed_mark": "(changed)",
+    "settings.schedule.stale": (
+        "The schedule changed since this page was shown (by `flib schedule` or another "
+        "page). Nothing was saved; the page now shows it as it is."
+    ),
+    "settings.schedule.remove_failed_saved": (
+        "The settings were saved, but the schedule could not be removed; `flib schedule "
+        "--remove` in Terminal says why."
+    ),
+    "settings.not_saved_typed": (
+        "Not saved. Where this page and the file now differ: a change of yours, or a "
+        "change made elsewhere since. Set again below only what you still want."
+    ),
+    "settings.file.doctor": (
+        "`flib doctor` checks flib as a whole: folder access, the schedule, the key."
+    ),
+    "settings.schedule.changed_meanwhile": (
+        "The settings were saved, but the schedule changed while they were (by `flib "
+        "schedule` or another page), so it was left as it is now. Reload the page to "
+        "see it."
+    ),
+    "settings.category.gone": "{name} (no longer in the file)",
+    "settings.page_and_file": "this page had {page}; the file now has {file}",
+    "settings.category.needs_name_of": "Not saved: the category {name} needs a name.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -517,7 +551,6 @@ PT_BR: dict[str, Entry] = {
     "settings.section.reminders": "Notificações e vencimentos",
     "settings.section.language": "Idioma",
     "settings.section.file": "Todo o resto",
-    "settings.save": "Salvar",
     "settings.back": "Voltar para Configurações",
     "settings.command": "`{text}`",
     "settings.list.semicolon": "{first}; {rest}",
@@ -689,7 +722,11 @@ PT_BR: dict[str, Entry] = {
         "categoria fixa {category} (sem IA), subpastas {layout}, nomes mantidos"
     ),
     "settings.rules.ai": "classificados pela IA",
-    "settings.schedule.unreadable": "Não foi possível ler o estado do launchd agora.",
+    "settings.schedule.unreadable": (
+        "Não foi possível ler o estado do launchd agora, então o agendamento não pode "
+        "ser alterado aqui; o resto pode. Recarregue a página mais tarde para "
+        "alterá-lo."
+    ),
     "settings.schedule.not_loaded": (
         "O agendamento está gravado, mas não carregado: salve de novo."
     ),
@@ -709,7 +746,6 @@ PT_BR: dict[str, Entry] = {
     "settings.schedule.mode.both": "Quando chegarem arquivos, e todo dia no horário abaixo",
     "settings.schedule.legend": "Rodar o flib",
     "settings.schedule.time": "Execução diária às (24 horas)",
-    "settings.schedule.save": "Salvar o agendamento",
     "settings.schedule.help": (
         "O flib roda em segundo plano no horário que você escolher. Se o Mac estiver "
         "dormindo nessa hora, ele roda quando o Mac acordar. No modo “quando chegarem "
@@ -850,7 +886,6 @@ PT_BR: dict[str, Entry] = {
     "settings.category.add": "Adicionar uma categoria",
     "settings.category.new_name": "Nome (um nome de pasta)",
     "settings.category.new_hint": "Dica para a IA (opcional)",
-    "settings.category.add_button": "Adicionar",
     "settings.category.help": (
         "Cada uma é uma pasta na biblioteca. A dica diz à IA o que vai ali. Uma "
         "categoria que já tem arquivos é renomeada ou removida pelo Terminal, porque os "
@@ -940,10 +975,7 @@ PT_BR: dict[str, Entry] = {
         "O arquivo de configuração: {path}. O `config.example.yaml` do repositório lista "
         "todas as opções."
     ),
-    "settings.file.check": (
-        "`flib check-config` confere o arquivo; `flib doctor` confere o flib inteiro "
-        "(acesso às pastas, o agendamento, a chave)."
-    ),
+    "settings.file.check": "`flib check-config` confere o arquivo.",
     "settings.file.open": "Abrir num editor de texto",
     "settings.file.missing": "Não há arquivo de configuração nesse lugar.",
     "settings.file.unreadable": "Não foi possível ler o arquivo de configuração.",
@@ -1015,4 +1047,42 @@ PT_BR: dict[str, Entry] = {
         "Nomes, tags, descrições e categorias (nunca o que há dentro dos arquivos) "
         "viram dados de busca aqui, neste Mac; nada é enviado."
     ),
+    "settings.save_all": "Salvar alterações",
+    "settings.save_note": (
+        "Um só Salvar para a página inteira: todas as alterações são gravadas juntas, ou nenhuma."
+    ),
+    "settings.schedule.name": "Agendamento",
+    "settings.category.add_help": "Ela é adicionada quando você salva, se tiver um nome.",
+    "settings.not_saved_any": Plural(
+        zero="Nada foi salvo.",
+        one="Nada foi salvo: {count} configuração precisa de atenção.",
+        other="Nada foi salvo: {count} configurações precisam de atenção.",
+    ),
+    "settings.discard": "Descartar",
+    "settings.unsaved_one": "Há alterações não salvas em uma seção.",
+    "settings.unsaved_other": "Há alterações não salvas em {count} seções.",
+    "settings.changed_mark": "(alterada)",
+    "settings.schedule.stale": (
+        "O agendamento mudou desde que esta página foi aberta (pelo `flib schedule` ou "
+        "por outra página). Nada foi salvo; a página agora mostra como ele está."
+    ),
+    "settings.schedule.remove_failed_saved": (
+        "As configurações foram salvas, mas não foi possível remover o agendamento; "
+        "`flib schedule --remove` no Terminal diz por quê."
+    ),
+    "settings.not_saved_typed": (
+        "Não salvo. Onde esta página e o arquivo agora diferem: uma mudança sua, ou uma "
+        "feita em outro lugar desde então. Ajuste de novo abaixo só o que ainda quiser."
+    ),
+    "settings.file.doctor": (
+        "`flib doctor` confere o flib inteiro: acesso às pastas, o agendamento, a chave."
+    ),
+    "settings.schedule.changed_meanwhile": (
+        "As configurações foram salvas, mas o agendamento mudou enquanto isso (pelo "
+        "`flib schedule` ou por outra página), então ficou como está agora. Recarregue "
+        "a página para vê-lo."
+    ),
+    "settings.category.gone": "{name} (não está mais no arquivo)",
+    "settings.page_and_file": "esta página tinha {page}; o arquivo agora tem {file}",
+    "settings.category.needs_name_of": "Não salvo: a categoria {name} precisa de um nome.",
 }

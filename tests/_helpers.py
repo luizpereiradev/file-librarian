@@ -24,6 +24,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from datetime import date
+from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -561,3 +562,69 @@ def wait_for(condition: Callable[[], object], timeout: float = 5.0) -> None:
 def text_of(page: str) -> str:
     """What a page says, its tags left out: a result's first clause is in ``<strong>``."""
     return html.unescape(re.sub(r"<[^>]+>", "", page))
+
+
+class _Forms(HTMLParser):
+    """Each <form>: (its attributes, the fields a browser sends with nobody touching
+    it): text and hidden inputs, checked boxes and radios, each select's chosen option.
+    A control with a ``form`` attribute belongs to that form, wherever it stands."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.forms: list[tuple[dict[str, str], list[tuple[str, str]]]] = []
+        self._by_id: dict[str, list[tuple[str, str]]] = {}
+        self._open: list[tuple[str, str]] | None = None
+        self._target: list[tuple[str, str]] | None = None
+        self._select: str | None = None
+        self._first: str | None = None
+        self._chosen: str | None = None
+
+    def _owner(self, a: dict[str, str | None]) -> list[tuple[str, str]] | None:
+        named = a.get("form")
+        if named:
+            return self._by_id.get(named)
+        return self._open
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = dict(attrs)
+        if tag == "form":
+            self._open = []
+            self.forms.append(({k: v or "" for k, v in a.items()}, self._open))
+            if a.get("id"):
+                self._by_id[a["id"] or ""] = self._open
+            return
+        if tag == "input" and a.get("name"):
+            kind, name, value = a.get("type") or "text", a["name"] or "", a.get("value") or ""
+            if kind in ("checkbox", "radio") and "checked" not in a:
+                return
+            if kind in ("checkbox", "radio"):
+                value = value or "on"
+            elif kind == "text":  # a browser drops a text field's line breaks
+                value = value.replace("\r", "").replace("\n", "")
+            owner = self._owner(a)
+            if owner is not None:
+                owner.append((name, value))
+        elif tag == "select":
+            self._target = self._owner(a)
+            self._select, self._first, self._chosen = a.get("name"), None, None
+        elif tag == "option" and self._select is not None:
+            if self._first is None:
+                self._first = a.get("value") or ""
+            if "selected" in a:
+                self._chosen = a.get("value") or ""
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "select" and self._select is not None:
+            chosen = self._chosen if self._chosen is not None else self._first
+            if self._target is not None:
+                self._target.append((self._select, chosen or ""))
+            self._select = self._target = None
+        elif tag == "form":
+            self._open = None
+
+
+def page_forms(text: str) -> list[tuple[dict[str, str], list[tuple[str, str]]]]:
+    """Every form of a page: its attributes and what a browser would send."""
+    parser = _Forms()
+    parser.feed(text)
+    return parser.forms

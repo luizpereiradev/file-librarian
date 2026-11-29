@@ -21,6 +21,7 @@ import secrets
 import shutil
 import socket
 import threading
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler
@@ -34,6 +35,7 @@ from file_librarian import config_edit, pipeline
 from file_librarian.config import Category, Config, load_config
 from file_librarian.db.store import Store
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.ui import settings as ui_settings
 from file_librarian.ui.server import Running, Ui, write_opener
 from tests._cdp import find_browser, headless
 from tests._helpers import answer, put
@@ -351,9 +353,10 @@ def test_review_and_undo_in_a_real_browser(
 def test_settings_in_a_real_browser(
     loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
 ) -> None:
-    """Change a setting by a real click (#117): it is in the file on disk, with its
-    comment; Back and Forward change nothing again; Restore, confirmed by a click, puts
-    the file back byte for byte."""
+    """One Save for the page (#117): two sections changed by real clicks, one Save, both
+    in the file on disk (with their comments) in one write; Back and Forward change
+    nothing again; Restore, confirmed by a click, puts both back byte for byte; Enter
+    in a text field submits that one Save; at 390 px the Save bar covers no field."""
     assert BROWSER is not None
     path = tmp_path / "config.yaml"
     path.write_text(
@@ -374,22 +377,25 @@ def test_settings_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.click("nav a[href='/settings']")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
-            # Vision on, by a click on its box and on the section's Save.
+            # Two sections changed by clicks, then the page's one Save.
             tab.click("#s-reading input[name=vision]")
-            tab.click("#s-reading button[type=submit]")
+            tab.click("#s-inputs input[name=duplicates][value=leave]")
+            tab.click(".save-bar button[type=submit]")
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             after = tab.url()
             assert "Saved." in tab.text() and "off → on" in tab.text()
-            assert "  enabled: true  # images stay here" in path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8")
+            assert "  enabled: true  # images stay here" in text
+            assert load_config(path).duplicates == "leave"
             changed = path.read_bytes()
-            assert len(config_edit.backups(path)) == 1
+            assert len(config_edit.backups(path)) == 1  # one write for both
             # Back and Forward: plain GETs, nothing written again.
             tab.evaluate("history.back()")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
             tab.evaluate("history.forward()")
             tab.wait_for(lambda: tab.url() == after and tab.ready())
             assert path.read_bytes() == changed and len(config_edit.backups(path)) == 1
-            # Restore: the confirmation page (a GET), then a click.
+            # Restore: the confirmation page (a GET), then a click: both changes go back.
             tab.click(".outcome a[href='/settings/restore']")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings/restore" and tab.ready())
             assert "on → off" in tab.text() and path.read_bytes() == changed
@@ -400,7 +406,29 @@ def test_settings_in_a_real_browser(
             tab.evaluate("location.reload()")
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert path.read_bytes() == original
-            # At 390 px neither page scrolls sideways.
+            # Enter in a text field submits the one Save, never an action's form.
+            tab.goto(f"{ui.origin}/settings")
+            tab.evaluate(
+                "(() => { const f = document.querySelector('input[name=per_run]');"
+                " f.value = '2'; f.focus(); })()"
+            )
+            for kind in ("keyDown", "keyUp"):
+                tab.call(
+                    "Input.dispatchKeyEvent",
+                    {
+                        "type": kind,
+                        "key": "Enter",
+                        "code": "Enter",
+                        "windowsVirtualKeyCode": 13,
+                        **({"text": "\r"} if kind == "keyDown" else {}),
+                    },
+                )
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            assert "Saved." in tab.text()
+            assert load_config(path).limits.max_cost_usd_per_run == 2.0
+            assert load_config(path).duplicates == "move"  # nothing else changed
+            # At 390 px neither page scrolls sideways, and at the end of the page the
+            # Save bar sits below the last field instead of over it.
             tab.call(
                 "Emulation.setDeviceMetricsOverride",
                 {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True},
@@ -411,6 +439,319 @@ def test_settings_in_a_real_browser(
                     "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
                 )
                 assert wide <= 0, (page, wide)
+            tab.goto(f"{ui.origin}/settings")
+            tab.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            gap = tab.evaluate(
+                "(() => { const form = document.getElementById('settings');"
+                " const fields = [...form.querySelectorAll('input:not([type=hidden]), select')]"
+                ".filter(e => e.getBoundingClientRect().height > 0);"
+                " const last = fields[fields.length - 1].getBoundingClientRect();"
+                " const bar = form.querySelector('.save-bar').getBoundingClientRect();"
+                " return bar.top - last.bottom; })()"
+            )
+            assert gap >= 0, gap
+            on_screen = tab.evaluate(
+                "(() => { const r = document.querySelector('.save-bar button')"
+                ".getBoundingClientRect(); return r.bottom <= window.innerHeight; })()"
+            )
+            assert on_screen  # the Save is reachable without scrolling to it
+    finally:
+        ui.close()
+
+
+RECORD_VIOLATIONS = """
+window.__violations = [];
+document.addEventListener("securitypolicyviolation", (e) => {
+  window.__violations.push(e.violatedDirective + " " + e.blockedURI);
+});
+"""
+"""Injected by the test (DevTools), not by the page: what the CSP refused on the page."""
+
+
+def _state(tab: Any) -> tuple[str, str, list[str]]:
+    """The Save bar's words, its state class, and the sections marked as changed."""
+    return (
+        str(tab.evaluate("document.getElementById('save-state').textContent")),
+        str(tab.evaluate("document.querySelector('.save-bar').className")),
+        list(
+            tab.evaluate(
+                "[...document.querySelectorAll('nav.toc a')]"
+                ".filter(a => a.querySelector('.changed-mark'))"
+                ".map(a => a.getAttribute('href') + '|' + a.textContent)"
+            )
+        ),
+    )
+
+
+def test_unsaved_changes_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
+) -> None:
+    """settings.js (#117): a changed field shows the unsaved state, in words and on its
+    section; changing it back is clean; Discard is clean with the values restored;
+    leaving asks first; Save leaves without asking and comes back clean. No CSP
+    violation, no console error. With scripting disabled the page still saves two
+    sections in one go."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\n"
+        "provider: {name: fake, model: x}\n"
+        "vision:\n  enabled: false  # images stay here\n",
+        encoding="utf-8",
+    )
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Log.enable")
+            tab.call("Page.addScriptToEvaluateOnNewDocument", {"source": RECORD_VIOLATIONS})
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            tab.goto(f"{ui.origin}/settings")
+            clean, bar, marked = _state(tab)
+            assert clean.startswith("One Save for the whole page") and "is-clean" in bar
+            assert marked == []
+            # A field changed: said, marked, Save filled.
+            tab.click("#s-reading input[name=vision]")
+            words, bar, marked = _state(tab)
+            assert words == "You have unsaved changes in one section." and "is-dirty" in bar
+            assert marked == ["#s-reading|What flib reads and sends (changed)"]
+            # Changed back: clean again.
+            tab.click("#s-reading input[name=vision]")
+            assert _state(tab)[0] == clean and _state(tab)[2] == []
+            # Two sections, then Discard: clean, the values as served.
+            tab.click("#s-reading input[name=vision]")
+            tab.click("#s-inputs input[name=duplicates][value=leave]")
+            assert _state(tab)[0] == "You have unsaved changes in 2 sections."
+            tab.click(".save-bar button[type=reset]")
+            tab.wait_for(lambda: _state(tab)[0] == clean)
+            assert tab.evaluate("document.querySelector('input[name=vision]').checked") is False
+            assert tab.evaluate(
+                "document.querySelector('input[name=duplicates][value=move]').checked"
+            )
+            # Leaving with a change asks first; staying keeps the page and the change.
+            tab.click("#s-reading input[name=vision]")
+            before = len(tab.events)
+            # The click waits for the dialog it opens: it runs beside the test.
+            leaving = threading.Thread(target=tab.click, args=("nav.pages a[href='/status']",))
+            leaving.start()
+            tab.wait_for(
+                lambda: any(
+                    m == "Page.javascriptDialogOpening" and p.get("type") == "beforeunload"
+                    for m, p in tab.events[before:]
+                )
+            )
+            tab.call("Page.handleJavaScriptDialog", {"accept": False})
+            leaving.join(10)
+            assert tab.url() == f"{ui.origin}/settings"
+            assert _state(tab)[0] == "You have unsaved changes in one section."
+            # Save: no question, and the page comes back clean.
+            before = len(tab.events)
+            tab.click(".save-bar button[type=submit]")
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            assert not any(m == "Page.javascriptDialogOpening" for m, _ in tab.events[before:])
+            assert "Saved." in tab.text() and _state(tab)[0] == clean
+            assert load_config(path).vision.enabled
+            # Nothing refused by the CSP, nothing logged as an error.
+            assert tab.evaluate("window.__violations") == []
+            errors = [
+                (m, p)
+                for m, p in tab.events
+                if m == "Runtime.exceptionThrown"
+                or (m == "Runtime.consoleAPICalled" and p.get("type") == "error")
+                or (m == "Log.entryAdded" and p.get("entry", {}).get("level") == "error")
+            ]
+            assert errors == [], errors
+            # Scripting disabled: the page is the same form, and saves two sections at once.
+            tab.call("Emulation.setScriptExecutionDisabled", {"value": True})
+            tab.goto(f"{ui.origin}/settings")
+            assert tab.evaluate("1 + 1") == 2  # DevTools still evaluates; the page does not
+            tab.click("#s-reading input[name=ocr]")
+            tab.click("#s-inputs input[name=duplicates][value=leave]")
+            tab.click(".save-bar button[type=submit]")
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            saved = load_config(path)
+            assert not saved.ocr.enabled and saved.duplicates == "leave"
+            assert "Saved." in tab.text()
+    finally:
+        ui.close()
+
+
+PHONE = {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True}
+
+
+def test_a_refused_save_and_a_phone_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
+) -> None:
+    """Review of #158. A refused Save's page holds what was typed, not the file's values:
+    it is unsaved (said in the bar, its sections marked, Save filled, leaving asks) and
+    Discard goes back to the file. On a phone a marked section never widens the page,
+    nor after the change is undone, and the bar keeps its words."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\n"
+        "provider: {name: fake, model: x}\n"
+        "categories:\n  - name: Work\n",
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            tab.goto(f"{ui.origin}/settings")
+            tab.evaluate(
+                "(() => { const set = (name, value) => { const f = document.querySelector("
+                "`input[name='${name}']`); f.value = value;"
+                " f.dispatchEvent(new Event('input', {bubbles: true})); };"
+                " set('per_run', 'abc'); set('cat.0.hint', 'work things'); })()"
+            )
+            tab.click(".save-bar button[type=submit]")
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            assert "Nothing was saved" in tab.text() and path.read_bytes() == before
+            words, bar, marked = _state(tab)
+            assert words == "You have unsaved changes in 2 sections." and "is-dirty" in bar
+            assert [m.split("|")[0] for m in marked] == ["#s-categories", "#s-costs"]
+            # Typed back to the file's value, a field is no longer unsaved (the script
+            # compares with the file's values the page gives it, not with what was typed).
+            tab.evaluate(
+                "(() => { const f = document.querySelector('input[name=per_run]');"
+                " f.value = JSON.parse(document.getElementById('settings').dataset.file)"
+                ".per_run[0]; f.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            )
+            words, _, marked = _state(tab)
+            assert words == "You have unsaved changes in one section."
+            assert [m.split("|")[0] for m in marked] == ["#s-categories"]
+            # Leaving asks first: the typed work is not lost without a word.
+            seen = len(tab.events)
+            threading.Thread(target=tab.click, args=("nav.pages a[href='/review']",)).start()
+            tab.wait_for(
+                lambda: any(
+                    m == "Page.javascriptDialogOpening" and p.get("type") == "beforeunload"
+                    for m, p in tab.events[seen:]
+                )
+            )
+            tab.call("Page.handleJavaScriptDialog", {"accept": False})
+            assert "/settings?n=" in tab.url()
+            # Discard: back to the file's values, asking nothing.
+            seen = len(tab.events)
+            tab.click(".save-bar a.button")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
+            assert not any(m == "Page.javascriptDialogOpening" for m, _ in tab.events[seen:])
+            assert tab.evaluate("document.querySelector('input[name=per_run]').value") != "abc"
+            assert "is-clean" in _state(tab)[1]
+            # A phone: a section marked, then unmarked, never widens the page; the bar
+            # keeps its words (the live region) and its Save in view.
+            tab.call("Emulation.setDeviceMetricsOverride", PHONE)
+            tab.goto(f"{ui.origin}/settings")
+            wide = "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
+            tab.click("#s-reading input[name=semantic]")
+            assert _state(tab)[2] and tab.evaluate(wide) <= 0
+            shown = tab.evaluate(
+                "(() => { const p = document.getElementById('save-state').getBoundingClientRect();"
+                " const b = document.querySelector('.save-bar button[type=submit]')"
+                ".getBoundingClientRect(); return p.height > 0 && p.width > 0"
+                " && b.right <= 390 && b.bottom <= window.innerHeight; })()"
+            )
+            assert shown
+            tab.click("#s-reading input[name=semantic]")
+            assert _state(tab)[2] == [] and tab.evaluate(wide) <= 0
+            # A section reached by its chip: its heading below the sticky strip, in view.
+            tab.click("nav.toc a[href='#s-costs']")
+            tab.wait_for(lambda: tab.url().endswith("#s-costs"))
+            clear = tab.evaluate(
+                "(() => { const strip = document.querySelector('nav.toc').getBoundingClientRect();"
+                " const h = document.getElementById('h-costs').getBoundingClientRect();"
+                " return h.top >= strip.bottom && h.bottom <= window.innerHeight; })()"
+            )
+            assert clear
+            # The bar takes little of the screen.
+            height = tab.evaluate(
+                "document.querySelector('.save-bar').getBoundingClientRect().height"
+            )
+            assert height <= 120, height
+    finally:
+        ui.close()
+
+
+@pytest.mark.parametrize("script", [True, False], ids=["script", "no-script"])
+def test_a_double_clicked_save_in_a_real_browser(
+    loopback_network: None,
+    downloads: Path,
+    tmp_path: Path,
+    fake_launchd: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    script: bool,
+) -> None:
+    """A real double click on Save, several times over, with scripting on and off: the
+    file is written once each time and the page always says "Saved.", never "nothing
+    changed" or "the file changed since" (the second click's request is the first's
+    repeat, answered with its outcome)."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n",
+        encoding="utf-8",
+    )
+    real_save = ui_settings.save
+
+    def slow_save(*args: Any) -> Any:  # as a Save takes with a slow disk: both in flight
+        time.sleep(0.3)
+        return real_save(*args)
+
+    monkeypatch.setattr(ui_settings, "save", slow_save)
+    seen: list[str | None] = []  # each Save request the server got: a repeat, or not
+    real_again = Ui.saved_again
+
+    def counted(self: Ui, *args: Any) -> str | None:
+        again = real_again(self, *args)
+        seen.append(again)
+        return again
+
+    monkeypatch.setattr(Ui, "saved_again", counted)
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            if not script:
+                tab.call("Emulation.setScriptExecutionDisabled", {"value": True})
+            for days in ("4", "5", "6"):
+                tab.goto(f"{ui.origin}/settings")
+                tab.evaluate(f"document.querySelector('input[name=days]').value = '{days}'")
+                box = tab.evaluate(
+                    "(() => { const e = document.querySelector('.save-bar button[type=submit]');"
+                    " e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect();"
+                    " return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                )
+                x, y = box
+                for count in (1, 2):  # a double click: two presses, the second counted 2
+                    for kind in ("mousePressed", "mouseReleased"):
+                        tab.call(
+                            "Input.dispatchMouseEvent",
+                            {"type": kind, "x": x, "y": y, "button": "left", "clickCount": count},
+                        )
+                    time.sleep(0.08)
+                tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+                words = tab.text()
+                assert "Saved." in words, words[:400]
+                assert "changed since" not in words and "Nothing changed" not in words
+                assert load_config(path).due.remind_days_before == int(days)
+            assert len(config_edit.backups(path)) == 3  # once per double click
+            assert any(seen)  # the browser did send a second Save, answered as a repeat
     finally:
         ui.close()
 
@@ -763,7 +1104,7 @@ def test_every_page_in_portuguese_in_a_real_browser(
             # A cost cap typed with a decimal comma, as the page shows numbers.
             tab.goto(f"{ui.origin}/settings")
             tab.evaluate("document.querySelector('input[name=per_run]').value = '3,00'")
-            tab.click("#s-costs button[type=submit]")
+            tab.click(".save-bar button[type=submit]")  # the page's one Save
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert "Salvo." in tab.text()
             assert load_config(path).limits.max_cost_usd_per_run == 3.0

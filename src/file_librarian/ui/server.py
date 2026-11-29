@@ -178,9 +178,14 @@ REQUEST_DEADLINE = 5.0
 """Seconds a client has to send its whole request: line, headers and body."""
 MAX_REQUEST_LINE = 4096
 MAX_HEADER_BYTES = 16 * 1024
-MAX_BODY = 16 * 1024
-MAX_FORM_FIELDS = 100
-"""Fields of a form body or a query: the search form has a chip per category."""
+MAX_BODY = 96 * 1024
+"""Bytes of a form body: the Settings page posts every setting at once, six fields per
+category with a hint of up to 300 characters (percent-encoded, up to three times that):
+room for about 100 categories. A ``Content-Length`` has at most five digits
+(``_CONTENT_LENGTH``), so this stays under 100 000; read within ``REQUEST_DEADLINE``."""
+MAX_FORM_FIELDS = 1000
+"""Fields of a form body or a query: the search form has a chip per category; the
+Settings page's one form has six per category, the kinds of document and its values."""
 IDLE_POLL_SECONDS = 1.0
 CLOSE_GRACE = 1.0
 """Seconds a request in progress may take to finish once the server ends."""
@@ -507,6 +512,10 @@ class Ui:
         self.stolen_linger = STOLEN_LINGER if stolen_linger is None else stolen_linger
         self._searches: OrderedDict[str, tuple[str, dict[str, list[str]]]] = OrderedDict()
         self._outcomes: OrderedDict[str, tuple[str, actions.Outcome]] = OrderedDict()
+        self.saving = threading.Lock()
+        """One Save of the settings at a time: a double-clicked Save waits for the first,
+        then is recognised as its repeat (``saved_again``)."""
+        self._last_save: tuple[str, bytes, str, str] | None = None
         self.assets = load_assets()
         self.pages = load_pages()
         self.reason: str | None = None
@@ -775,6 +784,7 @@ class Ui:
             self._session = None
             self._searches.clear()
             self._outcomes.clear()
+            self._last_save = None
 
     def live(self) -> bool:
         """Whether a session is going on (in some browser)."""
@@ -807,6 +817,28 @@ class Ui:
             while len(self._outcomes) > MAX_SAVED_SEARCHES:
                 self._outcomes.popitem(last=False)
         return key
+
+    def note_save(self, session: Session, body: bytes, location: str, pin: str) -> None:
+        """The Save that just wrote the file: its request (a digest of its body: the
+        token, the pin, every field), where its outcome is, and the file's pin as it
+        left it. One, the last."""
+        digest = hashlib.sha256(body).digest()
+        with self._lock:
+            self._last_save = (session.id, digest, location, pin)
+
+    def saved_again(self, session: Session, body: bytes, pin: str) -> str | None:
+        """Where the outcome of the Save that just wrote the file is, when ``body`` is
+        exactly that Save's request again from this session (a double click, a resent
+        form) and the file is still as that Save left it (``pin``, now): it is answered
+        with the same outcome, never refused as stale by the pin the first one changed.
+        Any field different, or the file changed since (Restore, an edit by hand), is
+        another Save."""
+        digest = hashlib.sha256(body).digest()
+        with self._lock:
+            last = self._last_save
+        if last is None or not same(last[0], session.id) or not same(last[3], pin):
+            return None
+        return last[2] if hmac.compare_digest(last[1], digest) else None
 
     def kept_outcome(self, session: Session, key: str) -> actions.Outcome | None:
         """An outcome this session kept, or ``None`` (unknown, dropped, another session)."""
@@ -1429,7 +1461,9 @@ class _Handler(BaseHTTPRequestHandler):
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         outcome = None if key is None else ui.kept_outcome(session, key)
         gone = key is not None and outcome is None
-        code, body = settings.settings_page(ui.config_path, session.csrf, outcome, gone=gone)
+        code, body = settings.settings_page(
+            ui.config_path, session.csrf, outcome, gone=gone, running=ui.config
+        )
         self._reply(code, body, _HTML)
 
     def _action_page(self, session: Session, path: str, query: str) -> None:
@@ -1588,6 +1622,7 @@ class _Handler(BaseHTTPRequestHandler):
         do: Callable[[], actions.Outcome],
         *,
         prefix: str = "g-",
+        kept: Callable[[str], None] | None = None,
     ) -> None:
         """Run one action and send the browser to ``back`` with what happened (post,
         redirect, get): reload, Back and Forward never do it again. A form the pages
@@ -1600,7 +1635,10 @@ class _Handler(BaseHTTPRequestHandler):
             outcome = exc.outcome
         key = self.server.ui.keep_outcome(session, outcome)
         anchor = f"#{prefix}{outcome.anchor}" if outcome.anchor else ""
-        self._redirect(f"{back}{'&' if '?' in back else '?'}n={key}{anchor}")
+        location = f"{back}{'&' if '?' in back else '?'}n={key}{anchor}"
+        if kept is not None:  # before the reply: the browser may have gone (a 2nd click)
+            kept(location)
+        self._redirect(location)
 
     def _review_file(self, session: Session) -> None:
         fields = self._fields()
@@ -1674,15 +1712,25 @@ class _Handler(BaseHTTPRequestHandler):
 
     # --- settings (#117): each change ends in a redirect to the page, like the actions ---
 
-    def _change_settings(self, session: Session, change: settings.Change) -> None:
-        """Run one settings change; the server goes on with the configuration it saved."""
+    def _change_settings(
+        self,
+        session: Session,
+        change: settings.Change,
+        wrote_to: Callable[[str], None] | None = None,
+    ) -> None:
+        """Run one settings change; the server goes on with the configuration it saved.
+        ``wrote_to``: told where the outcome is when the change wrote the file, before
+        the reply is sent."""
         ui = self.server.ui
         fields = self._fields()
+        wrote = False
 
         def do() -> actions.Outcome:
+            nonlocal wrote
             if ui.config_path is None:
                 raise actions.Refused(settings.NO_PATH)
             outcome, saved = change(ui.config, ui.config_path, fields)
+            wrote = saved is not None
             if saved is not None:
                 # The server goes on with what is saved before anything else happens.
                 old, ui.config = ui.config, saved
@@ -1691,13 +1739,45 @@ class _Handler(BaseHTTPRequestHandler):
                     outcome = dataclasses.replace(outcome, items=(*outcome.items, *notes))
             return outcome
 
-        self._act(session, "/settings", do, prefix="o-")
+        def kept(location: str) -> None:
+            if wrote and wrote_to is not None:
+                wrote_to(location)
+
+        self._act(session, "/settings", do, prefix="o-", kept=kept)
 
     def _settings_save(self, session: Session) -> None:
-        self._change_settings(session, settings.save)
+        """The page's one Save. One at a time; the exact repeat of the Save that just
+        wrote the file (a double click: same session, same pin, same fields) is sent to
+        that Save's outcome, decided while no other Save runs: the page says "Saved.",
+        not "the file changed since" because of the first click's own write."""
+        ui = self.server.ui
+        path = ui.config_path
+        with ui.saving:
+            now = settings.read(path).pin if path is not None else ""
+            again = ui.saved_again(session, self._posted, now)
+            if again is not None:
+                self._redirect(again)
+                return
+            if path is None:
+                self._change_settings(session, settings.save)
+                return
 
-    def _settings_schedule(self, session: Session) -> None:
-        self._change_settings(session, settings.schedule)
+            # Noted before the reply is written: a double click's first request may have
+            # no browser left to answer (it went on with the second), and the second must
+            # still find it.
+            def wrote_to(location: str) -> None:
+                ui.note_save(session, self._posted, location, settings.read(path).pin)
+
+            self._change_settings(session, settings.save, wrote_to)
+
+    def _settings_category_remove(self, session: Session) -> None:
+        self._change_settings(session, settings.action("category-remove"))
+
+    def _settings_input_add(self, session: Session) -> None:
+        self._change_settings(session, settings.action("input-add"))
+
+    def _settings_input_remove(self, session: Session) -> None:
+        self._change_settings(session, settings.action("input-remove"))
 
     def _settings_restore(self, session: Session) -> None:
         self._change_settings(session, settings.restore)
@@ -1789,7 +1869,9 @@ POST_ROUTES: dict[str, PostRoute] = {
     "/undo": _Handler._undo,
     "/due/settle": _Handler._settle,
     "/settings/save": _Handler._settings_save,
-    "/settings/schedule": _Handler._settings_schedule,
+    "/settings/category-remove": _Handler._settings_category_remove,
+    "/settings/input-add": _Handler._settings_input_add,
+    "/settings/input-remove": _Handler._settings_input_remove,
     "/settings/restore": _Handler._settings_restore,
     "/settings/open": _Handler._settings_open,
 }

@@ -36,6 +36,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from file_librarian import due as due_mod
 from file_librarian import notifier, scheduler
@@ -438,7 +439,16 @@ def next_run(now: datetime, inputs: list[Path] | None = None, *, probe: bool = T
     """The daily run's next start, from the installed agent (``None`` if not active)."""
     try:
         state = scheduler.status(probe=probe)
-    except (scheduler.ScheduleError, OSError, ValueError) as exc:
+    # A plist that is not one (XML cut short: ExpatError) or not of the shape flib
+    # writes is "cannot be read", as Settings says it: never a failed Status page.
+    except (
+        scheduler.ScheduleError,
+        OSError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        ExpatError,
+    ) as exc:
         return NextRun(False, False, None, None, str(exc))
     at = None
     if state.installed and state.loaded and state.time is not None:

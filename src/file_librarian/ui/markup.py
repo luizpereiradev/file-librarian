@@ -200,7 +200,7 @@ def header(current: str, csrf: str | None) -> Markup:
     )
 
 
-_SLOT = re.compile(r"\{\{(title|header|main|lang|skip)\}\}")
+_SLOT = re.compile(r"\{\{(title|header|main|lang|skip|script)\}\}")
 LAYOUT = """<!doctype html>
 <html lang="{{lang}}">
 <head>
@@ -209,7 +209,7 @@ LAYOUT = """<!doctype html>
 <title>{{title}} · file-librarian</title>
 <link rel="icon" href="/static/icon.png">
 <link rel="stylesheet" href="/static/app.css">
-</head>
+{{script}}</head>
 <body>
 <a class="skip" href="#main">{{skip}}</a>
 {{header}}
@@ -221,11 +221,22 @@ LAYOUT = """<!doctype html>
 """
 
 
-def layout(title: str, current: str, main: Markup, csrf: str | None) -> bytes:
+SCRIPTS = frozenset({"settings.js"})
+"""The scripts a page built here may load, each a packaged file (``ui/static``): only
+the Settings page's (``status.js`` and ``opening.js`` belong to packaged pages)."""
+
+
+def layout(
+    title: str, current: str, main: Markup, csrf: str | None, *, script: str | None = None
+) -> bytes:
     """A whole page: the frame, the navigation and ``main``; one pass, no re-expansion.
     ``csrf`` ``None``: a page for a browser without the session (no End session).
-    In the language in use: ``<html lang>`` says which."""
+    In the language in use: ``<html lang>`` says which. ``script``: one of ``SCRIPTS``,
+    loaded with ``defer`` (the page works without it)."""
+    if script is not None and script not in SCRIPTS:
+        raise ValueError(f"no script {script!r}")
     slots = {
+        "script": el("script", src=f"/static/{script}", defer=True) + "\n" if script else "",
         "title": esc(attr_text(title)),
         "header": header(current, csrf),
         "main": esc(main),
