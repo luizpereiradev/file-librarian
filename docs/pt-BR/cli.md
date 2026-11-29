@@ -111,7 +111,7 @@ flib key delete [OPTIONS]
 
 Mostra o plano completo sem mover nada.
 
-Para planejar, ele envia cada arquivo novo (o nome, os detalhes e até provider.max_chars_per_file caracteres do texto) para o provedor de IA, o que custa o mesmo que classificar; depois o `flib run` reaproveita as respostas. Antes de enviar, ele diz o que vai para onde e o custo estimado e, num terminal, pergunta antes (o padrão é não). Com um provedor local nada sai do Mac e ele não pergunta. Com --yes, ou com uma saída que não é um terminal, ele envia sem perguntar.
+Para planejar, ele envia cada arquivo novo (o nome, os detalhes e até provider.max_chars_per_file caracteres do texto) para o provedor de IA, o que custa o mesmo que classificar; depois o `flib run` reaproveita as respostas. Antes de enviar, ele diz o que vai para onde e o custo estimado, e pergunta antes (o padrão é não). Com um provedor local nada sai do Mac e ele não pergunta. Ele pergunta sempre que a entrada é um terminal, mesmo com a saída num pipe ou num arquivo (`flib simulate | less`); quando a entrada não é um terminal (um script, o cron), ele não envia nada e para, a não ser que --yes diga para enviar sem perguntar. Enquanto uma execução estiver rodando, ele para antes de enviar: ela está enviando os mesmos arquivos.
 
 ```text
 flib simulate [OPTIONS]
@@ -156,7 +156,7 @@ Mais: [Uso diário](daily-use.md#activity-and-undo).
 
 Deixa a próxima execução pegar de novo arquivos que o flib agora deixa de lado.
 
-São os arquivos que o `flib undo` (ou você) devolveu a uma pasta de entrada, e os que falharam limits.max_attempts vezes. Nada é movido agora: o próximo `flib run` os pega como arquivos novos (um que falhou recebe as tentativas de volta), e o `flib undo` desfaz essa execução como sempre. Lista os arquivos e pergunta antes; --simulate só os lista.
+São os arquivos que o `flib undo` (ou você) devolveu a uma pasta de entrada, e os que falharam limits.max_attempts vezes. Nada é movido agora: o próximo `flib run` os pega como arquivos novos (um que falhou recebe as tentativas de volta), e o `flib undo` desfaz essa execução como sempre. Lista os arquivos e pergunta antes; --simulate só os lista. Quando a entrada não é um terminal (um script), ele para em vez de perguntar, a não ser com --yes.
 
 ```text
 flib retry [OPTIONS] [PATHS...]
@@ -255,7 +255,7 @@ Mais: [Uso diário](daily-use.md#teaching-it).
 
 Reclassifica arquivos organizados depois que as regras mudam (categorias, dicas, nomes, modelo).
 
-Mostra o custo estimado e pergunta antes de enviar qualquer coisa; depois mostra o plano e pergunta antes de mover. Os nomes dos arquivos são mantidos, a não ser com --rename. Arquivos que você corrigiu mantêm a sua escolha. É uma única execução: `flib undo` desfaz tudo. Uma categoria renomeada ou removida na configuração exige antes --rename-category ou --remove-category. --scrub-descriptions só limpa o que o índice já guarda, sem consultar a IA. --apply-layout só move os arquivos para as subpastas da sua categoria. --fill-fields só registra os campos estruturados dos arquivos guardados antes de esses campos existirem.
+Mostra o custo estimado e pergunta antes de enviar qualquer coisa; depois mostra o plano e pergunta antes de mover; quando a entrada não é um terminal (um script), ele para em vez de perguntar, a não ser com --yes. Os nomes dos arquivos são mantidos, a não ser com --rename. Arquivos que você corrigiu mantêm a sua escolha. É uma única execução: `flib undo` desfaz tudo. Uma categoria renomeada ou removida na configuração exige antes --rename-category ou --remove-category. --scrub-descriptions só limpa o que o índice já guarda, sem consultar a IA. --apply-layout só move os arquivos para as subpastas da sua categoria. --fill-fields só registra os campos estruturados dos arquivos guardados antes de esses campos existirem.
 
 ```text
 flib reprocess [OPTIONS]

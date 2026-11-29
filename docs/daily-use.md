@@ -363,13 +363,35 @@ extension, and the categories before and after). A file matching `never_send`
 goes without its text and with only the site it came from; a sensitive file is
 never sent. Before sending, it says how many files go where and what that
 costs, about and at most (every answer as long as allowed and every retry
-billed), and in a terminal asks first, with no as the default (as `flib
-reprocess` does). At the end it says what was sent. The answers are kept for 7
+billed), and asks first, with no as the default (as `flib reprocess` does).
+At the end it says what was sent, and how many answers came back: when the
+provider refused some (overloaded, or limiting the rate), only those are
+reused. The answers are kept for 7
 days, so the `flib run` that follows pays nothing for them. With a provider on
 this Mac (Ollama with a local model, or a server on this Mac) nothing leaves
 the Mac and it does not ask; an Ollama cloud model (`…:cloud`) is not local.
-`flib simulate --yes`, or output that is not a terminal (a script), sends
-without asking.
+While a `flib run` is going on, it stops before sending (that run is sending
+the same files): try again when it finishes.
+
+### In scripts: questions and `--yes`
+
+`flib simulate`, the trial of `flib init`, `flib reprocess` and `flib retry`
+ask before they send files or change anything, and one rule decides whether
+they can: a question is asked when the command's **input** is a terminal (a
+keyboard), wherever its output goes. So `flib simulate | less` and `flib
+simulate > plan.txt` still ask, on the terminal (the question and what it is
+about go to stderr, and the pipe or the file gets only the plan). When the
+input is not a terminal (a script, cron, launchd), the command sends and
+changes nothing, and stops with exit status 1 and a line saying to add `--yes`:
+
+```sh
+flib simulate --yes > plan.txt    # sends without asking: for a script
+flib retry --yes
+flib reprocess --yes
+```
+
+`flib init --yes` never sends a file for its trial to a provider off this Mac;
+`flib simulate --yes` does, after you have seen what it sends.
 
 `flib run` sends without asking: running it is the decision to classify, and
 by then `flib simulate` (or `flib check-config`, which says what leaves the Mac)

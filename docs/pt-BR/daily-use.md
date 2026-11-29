@@ -381,13 +381,36 @@ junto como exemplos (o tipo e a extensão do arquivo, e as categorias antes e
 depois). Um arquivo que casa com `never_send` vai sem o texto e só com o site
 de onde veio; um arquivo sensível nunca é enviado. Antes de enviar, ele diz
 quantos arquivos vão para onde e quanto isso custa, cerca de e no máximo (toda
-resposta do tamanho permitido e toda nova tentativa cobrada) e, num terminal,
-pergunta antes, com não como padrão (como o `flib reprocess`). No fim, ele diz
-o que foi enviado. As respostas ficam guardadas por 7 dias, então o `flib run`
+resposta do tamanho permitido e toda nova tentativa cobrada) e pergunta antes,
+com não como padrão (como o `flib reprocess`). No fim, ele diz o que foi
+enviado, e quantas respostas voltaram: quando o provedor recusou algumas
+(sobrecarregado, ou limitando a velocidade), só essas são reaproveitadas. As respostas ficam guardadas por 7 dias, então o `flib run`
 seguinte não paga por elas. Com um provedor neste Mac (Ollama com um modelo
 local, ou um servidor neste Mac) nada sai do Mac e ele não pergunta; um modelo
-de nuvem do Ollama (`…:cloud`) não é local. O `flib simulate --yes`, ou uma
-saída que não é um terminal (um script), envia sem perguntar.
+de nuvem do Ollama (`…:cloud`) não é local. Enquanto um `flib run` estiver
+rodando, ele para antes de enviar (aquela execução está enviando os mesmos
+arquivos): tente de novo quando ela terminar.
+
+### Em scripts: perguntas e `--yes` { #in-scripts-questions-and-yes }
+
+O `flib simulate`, o teste do `flib init`, o `flib reprocess` e o `flib retry`
+perguntam antes de enviar arquivos ou mudar qualquer coisa, e uma regra só
+decide se eles podem perguntar: a pergunta é feita quando a **entrada** do
+comando é um terminal (um teclado), seja para onde for a saída. Então `flib
+simulate | less` e `flib simulate > plano.txt` continuam perguntando, no
+terminal (a pergunta e o que ela explica vão para o stderr, e o pipe ou o
+arquivo recebe só o plano). Quando a entrada não é um terminal (um script, o
+cron, o launchd), o comando não envia nem muda nada, e para com status de
+saída 1 e uma linha dizendo para acrescentar `--yes`:
+
+```sh
+flib simulate --yes > plano.txt   # envia sem perguntar: para um script
+flib retry --yes
+flib reprocess --yes
+```
+
+O `flib init --yes` nunca envia um arquivo do teste para um provedor fora deste
+Mac; o `flib simulate --yes` envia, depois que você viu o que ele envia.
 
 O `flib run` envia sem perguntar: rodá-lo é a decisão de classificar, e até lá
 o `flib simulate` (ou o `flib check-config`, que diz o que sai do Mac) já

@@ -112,6 +112,27 @@ EN: dict[str, Entry] = {
     "term.unknown_kind": "unknown kind {value} (kinds: {kinds})",
     # flib status
     "term.status.no_run": "No run yet: the index is created by the first `flib run`.",
+    "term.status.demo": (
+        "demo mode: no AI classifies anything, and every file goes to {category}, named by "
+        "the date and its own name. Automatic runs are paused; `flib run` works by hand. "
+        "`flib init` again, or the Settings page of `flib ui`, sets up a real AI."
+    ),
+    "term.run.demo_paused": (
+        "demo mode: automatic runs are paused, so nothing was looked at; `flib run` works by "
+        "hand, and `flib init` sets up a real AI."
+    ),
+    "term.run.simulation_going_on": (
+        "a `flib simulate` is sending these files right now: this run leaves them to the next one."
+    ),
+    "term.unattended.demo": "demo mode is on (no AI: every new file would go into one folder)",
+    "term.unattended.no_key": "there is no Anthropic API key yet (`flib key set` stores one)",
+    "term.schedule.refused": (
+        "no daily run or watch mode was set up: {why}. Once flib can run, `flib schedule` "
+        "sets it up."
+    ),
+    "term.menu.refused": (
+        "the menu bar item was not set up: {why}. Once flib can run, `flib menu` adds it."
+    ),
     "term.status.review_none": "Review: nothing waits in {folder}.",
     "term.status.review": "Review: {files} in {folder}, the oldest for {age}",
     "term.status.group": "  {count}  {text}",
@@ -465,6 +486,10 @@ EN: dict[str, Entry] = {
     ),
     "term.skip.with_detail": "{reason}: {detail}",
     "term.skip.too_recent_left": "{reason} ({left})",
+    "term.skip.unstable_left": (
+        "{reason}: changed in the last {seconds} seconds, maybe still downloading; the next "
+        "run takes it"
+    ),
     "term.skip.days_left": Plural(one="{count} day left", other="{count} days left"),
     "term.run.known": Plural(
         one="  ({count} item already processed earlier was left alone)",
@@ -510,6 +535,18 @@ EN: dict[str, Entry] = {
     "term.run.deferred": Plural(
         one="{count} more file waits for the next run.",
         other="{count} more files wait for the next run.",
+    ),
+    "term.run.gave_up_row": Plural(
+        one="    flib gave up on it after {count} attempt: later runs leave it alone "
+        "(`flib retry` tries again)",
+        other="    flib gave up on it after {count} attempts: later runs leave it alone "
+        "(`flib retry` tries again)",
+    ),
+    "term.run.gave_up": Plural(
+        one="flib gave up on {count} file after {attempts} attempts: later runs leave it "
+        "alone, and `flib status` lists it; `flib retry` tries it again.",
+        other="flib gave up on {count} files after {attempts} attempts: later runs leave "
+        "them alone, and `flib status` lists them; `flib retry` tries them again.",
     ),
     "term.run.not_again": (
         "Not running again after the unlock: {error}. That run takes care of them."
@@ -575,6 +612,7 @@ EN: dict[str, Entry] = {
     "term.reason.classification_failed_kind": "classification failed",
     "term.reason.invalid_answer": "invalid answer: {why}",
     "term.reason.invalid_answer_kind": "invalid answer",
+    "term.reason.answer_unreadable": "the AI's answer was not in the expected form",
     "term.reason.move_failed": "move failed: {why}",
     "term.reason.move_failed_kind": "move failed",
     "term.reason.no_space": "not enough space at the destination; retried next run: {why}",
@@ -696,9 +734,6 @@ EN: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "cannot make flib's own interpreter in Homebrew's var folder: {error}"
     ),
-    "term.schedule.no_key": (
-        "no API key found; the daily run will fail until you run `flib key set`."
-    ),
     "term.schedule.save_key": (
         "The API key is only in this shell's environment, which the daily run cannot "
         "see. Save it to the macOS Keychain?"
@@ -787,7 +822,8 @@ EN: dict[str, Entry] = {
     "term.config.problem": "  {where}: {why}",
     "term.config.not_mapping": "the configuration must be a YAML mapping",
     "term.config.missing": (
-        "no configuration at {path}; run `flib init`, or copy config.example.yaml there"
+        "no configuration at {path}; run `flib init` (every setting, with its default, is "
+        "in {example})"
     ),
     "term.config.unreadable": "cannot read {path}: {error}",
     "term.config.not_yaml": "{path} is not valid YAML: {error}",
@@ -1309,10 +1345,59 @@ EN: dict[str, Entry] = {
         "Next:\n"
         "  flib simulate   the plan for your real folders; nothing moves\n"
         "  flib run        organize now; `flib undo` reverts it\n"
-        "  flib status     what waits for you in review or failed, and the last and next run\n"
-        "Optional: let Claude search your library through the MCP server; enable it with "
-        "`./scripts/install.sh --with-mcp` from the file-librarian folder."
+        "  flib status     what waits for you in review or failed, and the last and next run"
     ),
+    "term.init.option.demo": (
+        "  demo           just try it: no AI and no account, sample results (every file goes "
+        "to one folder); nothing leaves this Mac"
+    ),
+    "term.init.demo_explained": (
+        "Demo mode: no AI looks at your files, and nothing is sent anywhere. Every file is "
+        "planned into {category}, named by the date and its own name (like "
+        "2026-11-01_notes.txt), so you see how flib works, not how well it sorts. Daily and "
+        "watch runs are paused in demo mode; `flib run` works by hand.\n"
+        "To try it and leave it: `flib run` (files really move into {category}), `flib undo` "
+        "(they come back, and later runs leave them alone), then set up a real AI (`flib "
+        "init` again, or the Settings page of `flib ui`), then `flib retry` so the next run "
+        "classifies them for real. Files you keep in {category} are not classified again "
+        "unless `flib reprocess`."
+    ),
+    "term.init.demo_schedule_paused": (
+        "A daily run or watch mode is already set up for flib: in demo mode it is paused, and "
+        "does nothing until a real AI is set up. To remove it: `flib schedule --remove`."
+    ),
+    "term.init.later_demo": (
+        "No daily run or menu bar item in demo mode: they would file every new download into "
+        "one folder. Once a real AI is set up, `flib schedule` adds the daily run and "
+        "`flib menu` the menu bar item."
+    ),
+    "term.init.later_not_ready": (
+        "The daily run and the menu bar item are not offered yet: nothing can run until the "
+        "AI provider is ready (see above). Once it is, `flib schedule` sets up the daily run "
+        "and `flib menu` the menu bar item."
+    ),
+    "term.init.next_demo": (
+        "Next, in demo mode:\n"
+        "  flib simulate   the plan for your real folders; nothing moves\n"
+        "  flib run        try it for real; `flib undo` reverts it\n"
+        "  flib status     what waits for you, and which AI is set up\n"
+        "Then a real AI: `flib init` again (or Settings in `flib ui`), and `flib retry` for "
+        "the files `flib undo` put back."
+    ),
+    "term.init.mcp_ready": (
+        "Optional: let Claude search your library through the MCP server (`flib mcp`, "
+        "installed); {docs} says how to add it to Claude Code or Claude Desktop."
+    ),
+    "term.init.mcp_missing": (
+        "Optional: let Claude search your library through the MCP server (`flib mcp`); "
+        "add it with {how}."
+    ),
+    "term.mcp.enable.homebrew": "`brew reinstall flib` (the Homebrew install includes it)",
+    "term.mcp.enable.uv_tool": (
+        "`./scripts/install.sh --with-mcp` from your clone of file-librarian"
+    ),
+    "term.mcp.enable.development": "`uv sync --extra mcp` in this checkout",
+    "term.mcp.enable.other": "the `mcp` extra of the file-librarian package ({docs})",
     "term.init.language": "Language of names, descriptions and folders",
     "term.init.choose_one": "choose one of {options}.",
     "term.init.folders_again": "Let's try the folders again.",
@@ -1427,7 +1512,7 @@ EN: dict[str, Entry] = {
         "offer to file it by a fixed category. To have screenshots filed on their own, "
         "choose a folder just for them in the Screenshot app (Cmd+Shift+5 > Options > "
         "Other Location), then run `flib init` again or add it to `inputs` "
-        "(see config.example.yaml)."
+        "(see {example})."
     ),
     "term.init.shots": Plural(
         one="Screenshots are saved in {where} ({count} item there looks like a screenshot or a "
@@ -1504,15 +1589,21 @@ EN: dict[str, Entry] = {
         "No files to try it on in {where}: it is empty, or holds only hidden, sensitive "
         "or large items. `flib simulate` shows the plan once files arrive."
     ),
-    "term.init.try_question": Plural(
-        one="Try it on a copy of your {count} most recent item? It is copied to a temporary folder "
-        "and classified with {provider}; nothing in {where} moves.",
-        other="Try it on copies of your {count} most recent items? They are copied to a temporary "
-        "folder and classified with {provider}; nothing in {where} moves.",
+    "term.init.trial_intro": Plural(
+        one="The trial copies your {count} most recent item to a temporary folder and "
+        "classifies the copy; nothing in {where} moves.",
+        other="The trial copies your {count} most recent items to a temporary folder and "
+        "classifies the copies; nothing in {where} moves.",
     ),
-    "term.init.classifying": Plural(
-        one="Classifying {count} copy; this can take a minute...",
-        other="Classifying {count} copies; this can take a minute...",
+    "term.init.trial_declined": (
+        "Skipping the trial; nothing was sent. `flib simulate` shows the plan for your "
+        "folders, and asks the same question first."
+    ),
+    "term.init.trial_unasked": (
+        "Skipping the trial; nothing was sent. It would send files to the AI provider, which "
+        "flib does only after a yes typed at the keyboard (here the input is not a terminal, "
+        "or --yes was given). `flib simulate` asks first; `flib simulate --yes` sends without "
+        "asking, for scripts."
     ),
     "term.init.trial_stopped": "the trial stopped: {error}",
     "term.init.trial": Plural(
@@ -1535,6 +1626,10 @@ EN: dict[str, Entry] = {
     "term.init.trial_cost": (
         "Estimated cost of the trial: {cost}. Nothing in your folders "
         "moved; the copies and the trial's index are already deleted."
+    ),
+    "term.init.trial_local": (
+        "Nothing left this Mac, and nothing in your folders moved; the copies and the "
+        "trial's index are already deleted."
     ),
     "term.init.schedule_unreadable": "cannot read the schedule: {error}",
     "term.init.watch_already": "Watch mode is already on; `flib schedule` changes it.",
@@ -1652,6 +1747,14 @@ EN: dict[str, Entry] = {
         "and the next run tries them again; if this keeps happening, lower "
         "provider.requests_per_minute.",
     ),
+    "term.run.outage.overloaded": Plural(
+        one="The AI provider ({provider}) is overloaded: {detail}. {count} file was left as "
+        "it is, with no attempt counted, and the next run tries it again; the load is on the "
+        "provider's side, so waiting is all it takes.",
+        other="The AI provider ({provider}) is overloaded: {detail}. {count} files were left "
+        "as they are, with no attempt counted, and the next run tries them again; the load is "
+        "on the provider's side, so waiting is all it takes.",
+    ),
     "term.run.outage.unreachable": Plural(
         one="Could not reach the AI provider ({provider}): {detail}. Check the connection "
         "(is it running?); {count} file was left as it is, with no attempt counted, and the "
@@ -1704,14 +1807,19 @@ EN: dict[str, Entry] = {
     "term.progress": "Classifying {done} of {total}: {name}",
     # flib simulate: what it sends, before and after
     "term.simulate.estimate": Plural(
-        one="{count} new file to classify: {cached}, {to_ask} ({cost}).",
-        other="{count} new files to classify: {cached}, {to_ask} ({cost}).",
+        one="{count} new item: {cached}, {to_ask}{rest} ({cost}).",
+        other="{count} new items: {cached}, {to_ask}{rest} ({cost}).",
+    ),
+    "term.simulate.rest_sensitive": Plural(
+        one=", {count} sensitive, kept on this Mac", other=", {count} sensitive, kept on this Mac"
+    ),
+    "term.simulate.rest_no_ai": Plural(
+        one=", {count} needing no AI (a duplicate, or in an input with a fixed category)",
+        other=", {count} needing no AI (duplicates, or in an input with a fixed category)",
     ),
     "term.simulate.estimate_cap": Plural(
-        one="{count} new file to classify: {cached}, {to_ask} ({cost}; the "
-        "limit per run is {cap}).",
-        other="{count} new files to classify: {cached}, {to_ask} ({cost}; "
-        "the limit per run is {cap}).",
+        one="{count} new item: {cached}, {to_ask}{rest} ({cost}; the limit per run is {cap}).",
+        other="{count} new items: {cached}, {to_ask}{rest} ({cost}; the limit per run is {cap}).",
     ),
     "term.simulate.cost_unknown": "cost unknown",
     "term.simulate.cost": "estimated {cost}",
@@ -1737,6 +1845,18 @@ EN: dict[str, Entry] = {
         other="Nothing was moved. {count} files were sent to {where} for this plan ({cost}); "
         "`flib run` reuses the answers it got at no cost.",
     ),
+    "term.simulate.sent_partly": Plural(
+        one="Nothing was moved. {count} file was sent to {where} for this plan ({cost}); {reused}.",
+        other="Nothing was moved. {count} files were sent to {where} for this plan ({cost}); "
+        "{reused}.",
+    ),
+    "term.simulate.answers_back": Plural(
+        one="only {count} answer came back, which `flib run` reuses at no cost; it asks "
+        "again for the rest",
+        other="only {count} answers came back, which `flib run` reuses at no cost; it asks "
+        "again for the rest",
+    ),
+    "term.simulate.no_answers": "no answer came back, so `flib run` asks again",
     "term.simulate.sent_none": "Nothing was moved, and nothing was sent.",
     "term.simulate.sent_local": "Nothing was moved, and nothing left this Mac.",
     # flib init: the closing lines when the provider is not ready
@@ -1794,8 +1914,10 @@ EN: dict[str, Entry] = {
         one="Let the next run take this file again?",
         other="Let the next run take these {count} files again?",
     ),
-    "term.retry.needs_yes": (
-        "`flib retry` asks before it changes anything; add --yes to do it without asking."
+    "term.needs_yes": (
+        "`{command}` asks before it sends files or changes anything, and nobody can answer "
+        "here: its input is not a terminal. Nothing was sent or changed. Add --yes to go "
+        "ahead without asking."
     ),
     "term.retry.nothing_changed": "Nothing changed.",
     "term.retry.simulation": (
@@ -1811,10 +1933,10 @@ EN: dict[str, Entry] = {
     "term.check.categories_replaced": Plural(
         one="  note: a `categories:` list replaces flib's default categories entirely, and "
         "{count} of them is not in yours: {missing}. To keep it, add it to the list "
-        "(config.example.yaml shows the defaults with their hints).",
+        "({example} shows the defaults with their hints).",
         other="  note: a `categories:` list replaces flib's default categories entirely, and "
         "{count} of them are not in yours: {missing}. To keep them, add them to the list "
-        "(config.example.yaml shows the defaults with their hints).",
+        "({example} shows the defaults with their hints).",
     ),
 }
 
@@ -1887,6 +2009,34 @@ PT_BR: dict[str, Entry] = {
     "term.unknown_kind": "tipo desconhecido {value} (tipos: {kinds})",
     # flib status
     "term.status.no_run": "Nenhuma execução ainda: o índice é criado pelo primeiro `flib run`.",
+    "term.status.demo": (
+        "modo de demonstração: nenhuma IA classifica nada, e todo arquivo vai para "
+        "{category}, com a data e o próprio nome. As execuções automáticas estão pausadas; o "
+        "`flib run` funciona à mão. `flib init` de novo, ou a página Configurações do "
+        "`flib ui`, configura uma IA de verdade."
+    ),
+    "term.run.demo_paused": (
+        "modo de demonstração: as execuções automáticas estão pausadas, então nada foi "
+        "olhado; o `flib run` funciona à mão, e o `flib init` configura uma IA de verdade."
+    ),
+    "term.run.simulation_going_on": (
+        "um `flib simulate` está enviando estes arquivos agora: esta execução os deixa para a "
+        "próxima."
+    ),
+    "term.unattended.demo": (
+        "o modo de demonstração está ligado (sem IA: todo arquivo novo iria para uma pasta só)"
+    ),
+    "term.unattended.no_key": (
+        "ainda não há chave de API da Anthropic (o `flib key set` guarda uma)"
+    ),
+    "term.schedule.refused": (
+        "nenhuma execução diária nem modo de observação foi configurado: {why}. Quando o flib "
+        "puder rodar, o `flib schedule` configura."
+    ),
+    "term.menu.refused": (
+        "o item da barra de menus não foi configurado: {why}. Quando o flib puder rodar, o "
+        "`flib menu` o adiciona."
+    ),
     "term.status.review_none": "Revisão: nada espera em {folder}.",
     "term.status.review": "Revisão: {files} em {folder}, o mais antigo há {age}",
     "term.status.group": "  {count}  {text}",
@@ -2304,6 +2454,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.skip.with_detail": "{reason}: {detail}",
     "term.skip.too_recent_left": "{reason} ({left})",
+    "term.skip.unstable_left": (
+        "{reason}: mudou nos últimos {seconds} segundos, talvez ainda baixando; a próxima "
+        "execução o pega"
+    ),
     "term.skip.days_left": Plural(
         zero="nenhum dia restante", one="falta {count} dia", other="faltam {count} dias"
     ),
@@ -2366,6 +2520,21 @@ PT_BR: dict[str, Entry] = {
         zero="Nenhum arquivo ficou para a próxima execução.",
         one="Mais {count} arquivo espera a próxima execução.",
         other="Mais {count} arquivos esperam a próxima execução.",
+    ),
+    "term.run.gave_up_row": Plural(
+        zero="    o flib desistiu dele sem nenhuma tentativa",
+        one="    o flib desistiu dele depois de {count} tentativa: as próximas execuções o "
+        "deixam em paz (`flib retry` tenta de novo)",
+        other="    o flib desistiu dele depois de {count} tentativas: as próximas execuções o "
+        "deixam em paz (`flib retry` tenta de novo)",
+    ),
+    "term.run.gave_up": Plural(
+        zero="O flib não desistiu de nenhum arquivo.",
+        one="O flib desistiu de {count} arquivo depois de {attempts} tentativas: as próximas "
+        "execuções o deixam em paz, e o `flib status` o lista; `flib retry` tenta de novo.",
+        other="O flib desistiu de {count} arquivos depois de {attempts} tentativas: as "
+        "próximas execuções os deixam em paz, e o `flib status` os lista; `flib retry` tenta "
+        "de novo.",
     ),
     "term.run.not_again": (
         "Não vou rodar de novo depois do desbloqueio: {error}. Aquela execução cuida deles."
@@ -2439,6 +2608,7 @@ PT_BR: dict[str, Entry] = {
     "term.reason.classification_failed_kind": "a classificação falhou",
     "term.reason.invalid_answer": "resposta inválida: {why}",
     "term.reason.invalid_answer_kind": "resposta inválida",
+    "term.reason.answer_unreadable": "a resposta da IA não veio no formato esperado",
     "term.reason.move_failed": "a movimentação falhou: {why}",
     "term.reason.move_failed_kind": "a movimentação falhou",
     "term.reason.no_space": (
@@ -2575,10 +2745,6 @@ PT_BR: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"
     ),
-    "term.schedule.no_key": (
-        "nenhuma chave de API encontrada; a execução diária vai falhar até você rodar "
-        "`flib key set`."
-    ),
     "term.schedule.save_key": (
         "A chave de API está só no ambiente deste shell, que a execução diária não enxerga. "
         "Salvar no Keychain do macOS?"
@@ -2684,7 +2850,8 @@ PT_BR: dict[str, Entry] = {
     "term.config.problem": "  {where}: {why}",
     "term.config.not_mapping": "a configuração precisa ser um mapeamento YAML (chave: valor)",
     "term.config.missing": (
-        "não há configuração em {path}; rode `flib init`, ou copie o config.example.yaml para lá"
+        "não há configuração em {path}; rode `flib init` (todas as opções, com o padrão, "
+        "estão em {example})"
     ),
     "term.config.unreadable": "não foi possível ler {path}: {error}",
     "term.config.not_yaml": "{path} não é um YAML válido: {error}",
@@ -3265,7 +3432,9 @@ PT_BR: dict[str, Entry] = {
         "Configuração gravada em {path} (só você pode lê-la). `flib check-config` confere se "
         "está tudo certo."
     ),
-    "term.init.no_trial": "Teste pulado.",
+    "term.init.no_trial": (
+        "Teste pulado. O `flib simulate` mostra o plano assim que o flib puder rodar."
+    ),
     "term.init.local_quality": (
         "O que esperar, medido no corpus de teste do flib (docs/quality.md): {model} coloca "
         "92% (inglês) e 97% (português) dos itens numa categoria certa, contra 99% e 100% do "
@@ -3277,10 +3446,60 @@ PT_BR: dict[str, Entry] = {
         "  flib simulate   o plano para as suas pastas de verdade; nada é movido\n"
         "  flib run        organiza agora; `flib undo` desfaz\n"
         "  flib status     o que espera por você em revisão ou com falha, e a última e a "
-        "próxima execução\n"
-        "Opcional: deixe o Claude buscar na sua biblioteca pelo servidor MCP; ative com "
-        "`./scripts/install.sh --with-mcp` na pasta do file-librarian."
+        "próxima execução"
     ),
+    "term.init.option.demo": (
+        "  demo           só experimentar: sem IA e sem conta, resultados de exemplo (todo "
+        "arquivo vai para uma pasta só); nada sai deste Mac"
+    ),
+    "term.init.demo_explained": (
+        "Modo de demonstração: nenhuma IA olha os seus arquivos, e nada é enviado para lugar "
+        "nenhum. Todo arquivo é planejado para {category}, com a data e o próprio nome (como "
+        "2026-11-01_notas.txt), para você ver como o flib funciona, e não o quanto ele acerta. "
+        "As execuções diárias e de observação ficam pausadas no modo de demonstração; o `flib "
+        "run` funciona à mão.\n"
+        "Para experimentar e sair dele: `flib run` (os arquivos vão de verdade para "
+        "{category}), `flib undo` (eles voltam, e as próximas execuções os deixam em paz), "
+        "depois configure uma IA de verdade (`flib init` de novo, ou a página Configurações "
+        "do `flib ui`), e então `flib retry` para que a próxima execução os classifique de "
+        "verdade. Arquivos que você deixar em {category} não são classificados de novo, a não "
+        "ser com `flib reprocess`."
+    ),
+    "term.init.demo_schedule_paused": (
+        "Já há uma execução diária ou o modo de observação configurado para o flib: no modo "
+        "de demonstração ele fica pausado, e não faz nada até haver uma IA de verdade. Para "
+        "removê-lo: `flib schedule --remove`."
+    ),
+    "term.init.later_demo": (
+        "Sem execução diária nem item na barra de menus no modo de demonstração: eles "
+        "guardariam todo download novo numa pasta só. Quando houver uma IA de verdade, "
+        "`flib schedule` cria a execução diária e `flib menu` o item na barra de menus."
+    ),
+    "term.init.later_not_ready": (
+        "A execução diária e o item na barra de menus ainda não são oferecidos: nada pode "
+        "rodar até o provedor de IA estar pronto (veja acima). Quando estiver, `flib "
+        "schedule` cria a execução diária e `flib menu` o item na barra de menus."
+    ),
+    "term.init.next_demo": (
+        "Próximos passos, no modo de demonstração:\n"
+        "  flib simulate   o plano para as suas pastas de verdade; nada é movido\n"
+        "  flib run        experimente de verdade; `flib undo` desfaz\n"
+        "  flib status     o que espera por você, e qual IA está configurada\n"
+        "Depois, uma IA de verdade: `flib init` de novo (ou Configurações no `flib ui`), e "
+        "`flib retry` para os arquivos que o `flib undo` devolveu."
+    ),
+    "term.init.mcp_ready": (
+        "Opcional: deixe o Claude buscar na sua biblioteca pelo servidor MCP (`flib mcp`, "
+        "já instalado); {docs} explica como adicioná-lo ao Claude Code ou ao Claude Desktop."
+    ),
+    "term.init.mcp_missing": (
+        "Opcional: deixe o Claude buscar na sua biblioteca pelo servidor MCP (`flib mcp`); "
+        "instale-o com {how}."
+    ),
+    "term.mcp.enable.homebrew": "`brew reinstall flib` (a instalação pelo Homebrew já o inclui)",
+    "term.mcp.enable.uv_tool": "`./scripts/install.sh --with-mcp` no seu clone do file-librarian",
+    "term.mcp.enable.development": "`uv sync --extra mcp` nesta cópia do código",
+    "term.mcp.enable.other": "o extra `mcp` do pacote file-librarian ({docs})",
     "term.init.language": "Idioma dos nomes, descrições e pastas",
     "term.init.choose_one": "escolha uma opção: {options}.",
     "term.init.folders_again": "Vamos tentar as pastas de novo.",
@@ -3399,7 +3618,7 @@ PT_BR: dict[str, Entry] = {
         "flib não oferece organizá-la por uma categoria fixa. Para organizar as capturas à "
         "parte, escolha uma pasta só para elas no app Captura de Tela (Cmd+Shift+5 > Opções > "
         "Outro Local), e depois rode `flib init` de novo ou adicione-a em `inputs` "
-        "(veja config.example.yaml)."
+        "(veja {example})."
     ),
     "term.init.shots": Plural(
         zero="As capturas de tela são salvas em {where} (nada lá parece captura ou gravação de "
@@ -3483,17 +3702,22 @@ PT_BR: dict[str, Entry] = {
         "Nenhum arquivo para testar em {where}: está vazia, ou só tem itens ocultos, sensíveis "
         "ou grandes. `flib simulate` mostra o plano quando chegarem arquivos."
     ),
-    "term.init.try_question": Plural(
-        zero="Nada para testar em {where} com {provider}.",
-        one="Testar numa cópia do seu item mais recente? Ele é copiado para uma pasta "
-        "temporária e classificado com {provider}; nada em {where} é movido.",
-        other="Testar em cópias dos seus {count} itens mais recentes? Eles são copiados para "
-        "uma pasta temporária e classificados com {provider}; nada em {where} é movido.",
+    "term.init.trial_intro": Plural(
+        zero="Nada para testar em {where}.",
+        one="O teste copia o seu item mais recente para uma pasta temporária e classifica a "
+        "cópia; nada em {where} é movido.",
+        other="O teste copia os seus {count} itens mais recentes para uma pasta temporária e "
+        "classifica as cópias; nada em {where} é movido.",
     ),
-    "term.init.classifying": Plural(
-        zero="Nada para classificar.",
-        one="Classificando {count} cópia; isso pode levar um minuto...",
-        other="Classificando {count} cópias; isso pode levar um minuto...",
+    "term.init.trial_declined": (
+        "Teste pulado; nada foi enviado. O `flib simulate` mostra o plano para as suas "
+        "pastas, e faz a mesma pergunta antes."
+    ),
+    "term.init.trial_unasked": (
+        "Teste pulado; nada foi enviado. Ele enviaria arquivos ao provedor de IA, o que o flib "
+        "só faz depois de um sim digitado no teclado (aqui a entrada não é um terminal, ou "
+        "--yes foi dado). O `flib simulate` pergunta antes; `flib simulate --yes` envia sem "
+        "perguntar, para scripts."
     ),
     "term.init.trial_stopped": "o teste parou: {error}",
     "term.init.trial": Plural(
@@ -3528,6 +3752,10 @@ PT_BR: dict[str, Entry] = {
     "term.init.trial_cost": (
         "Custo estimado do teste: {cost}. Nada nas suas pastas foi movido; as cópias e o "
         "índice do teste já foram apagados."
+    ),
+    "term.init.trial_local": (
+        "Nada saiu deste Mac, e nada nas suas pastas foi movido; as cópias e o índice do "
+        "teste já foram apagados."
     ),
     "term.init.schedule_unreadable": "não foi possível ler o agendamento: {error}",
     "term.init.watch_already": "O modo de observação já está ativo; `flib schedule` muda isso.",
@@ -3656,6 +3884,15 @@ PT_BR: dict[str, Entry] = {
         "tentativa, e a próxima execução tenta de novo; se isso continuar, diminua "
         "provider.requests_per_minute.",
     ),
+    "term.run.outage.overloaded": Plural(
+        zero="O provedor de IA ({provider}) está sobrecarregado: {detail}.",
+        one="O provedor de IA ({provider}) está sobrecarregado: {detail}. {count} arquivo "
+        "ficou como estava, sem contar tentativa, e a próxima execução tenta de novo; a carga "
+        "é do lado do provedor, então basta esperar.",
+        other="O provedor de IA ({provider}) está sobrecarregado: {detail}. {count} arquivos "
+        "ficaram como estavam, sem contar tentativa, e a próxima execução tenta de novo; a "
+        "carga é do lado do provedor, então basta esperar.",
+    ),
     "term.run.outage.unreachable": Plural(
         zero="Não foi possível falar com o provedor de IA ({provider}): {detail}. Confira a "
         "conexão (ele está rodando?).",
@@ -3717,16 +3954,25 @@ PT_BR: dict[str, Entry] = {
     "term.progress": "Classificando {done} de {total}: {name}",
     # flib simulate: o que ele envia, antes e depois
     "term.simulate.estimate": Plural(
-        zero="Nenhum arquivo novo para classificar.",
-        one="{count} arquivo novo para classificar: {cached}, {to_ask} ({cost}).",
-        other="{count} arquivos novos para classificar: {cached}, {to_ask} ({cost}).",
+        zero="Nenhum item novo.",
+        one="{count} item novo: {cached}, {to_ask}{rest} ({cost}).",
+        other="{count} itens novos: {cached}, {to_ask}{rest} ({cost}).",
+    ),
+    "term.simulate.rest_sensitive": Plural(
+        zero=", nenhum sensível",
+        one=", {count} sensível, mantido neste Mac",
+        other=", {count} sensíveis, mantidos neste Mac",
+    ),
+    "term.simulate.rest_no_ai": Plural(
+        zero=", nenhum sem precisar de IA",
+        one=", {count} que não precisa de IA (uma duplicata, ou numa entrada com categoria fixa)",
+        other=", {count} que não precisam de IA (duplicatas, ou numa entrada com categoria fixa)",
     ),
     "term.simulate.estimate_cap": Plural(
-        zero="Nenhum arquivo novo para classificar (o limite por execução é {cap}).",
-        one="{count} arquivo novo para classificar: {cached}, {to_ask} ({cost}; o limite por "
-        "execução é {cap}).",
-        other="{count} arquivos novos para classificar: {cached}, {to_ask} ({cost}; o limite por "
-        "execução é {cap}).",
+        zero="Nenhum item novo (o limite por execução é {cap}).",
+        one="{count} item novo: {cached}, {to_ask}{rest} ({cost}; o limite por execução é {cap}).",
+        other="{count} itens novos: {cached}, {to_ask}{rest} ({cost}; o limite por execução "
+        "é {cap}).",
     ),
     "term.simulate.cost_unknown": "custo desconhecido",
     "term.simulate.cost": "estimativa: {cost}",
@@ -3753,6 +3999,21 @@ PT_BR: dict[str, Entry] = {
         other="Nada foi movido. {count} arquivos foram enviados para {where} para este plano "
         "({cost}); o `flib run` reaproveita as respostas recebidas sem custo.",
     ),
+    "term.simulate.sent_partly": Plural(
+        zero="Nada foi movido, e nada foi enviado.",
+        one="Nada foi movido. {count} arquivo foi enviado para {where} para este plano "
+        "({cost}); {reused}.",
+        other="Nada foi movido. {count} arquivos foram enviados para {where} para este plano "
+        "({cost}); {reused}.",
+    ),
+    "term.simulate.answers_back": Plural(
+        zero="nenhuma resposta voltou, então o `flib run` pergunta de novo",
+        one="só {count} resposta voltou, que o `flib run` reaproveita sem custo; ele pergunta "
+        "de novo pelo resto",
+        other="só {count} respostas voltaram, que o `flib run` reaproveita sem custo; ele "
+        "pergunta de novo pelo resto",
+    ),
+    "term.simulate.no_answers": "nenhuma resposta voltou, então o `flib run` pergunta de novo",
     "term.simulate.sent_none": "Nada foi movido, e nada foi enviado.",
     "term.simulate.sent_local": "Nada foi movido, e nada saiu deste Mac.",
     # flib init: as últimas linhas quando o provedor não está pronto
@@ -3821,9 +4082,10 @@ PT_BR: dict[str, Entry] = {
         one="Deixar a próxima execução pegar este arquivo de novo?",
         other="Deixar a próxima execução pegar estes {count} arquivos de novo?",
     ),
-    "term.retry.needs_yes": (
-        "o `flib retry` pergunta antes de mudar qualquer coisa; acrescente --yes para fazer "
-        "sem perguntar."
+    "term.needs_yes": (
+        "O `{command}` pergunta antes de enviar arquivos ou mudar qualquer coisa, e ninguém "
+        "pode responder aqui: a entrada não é um terminal. Nada foi enviado nem mudou. "
+        "Acrescente --yes para seguir sem perguntar."
     ),
     "term.retry.nothing_changed": "Nada mudou.",
     "term.retry.simulation": (
@@ -3842,9 +4104,9 @@ PT_BR: dict[str, Entry] = {
         zero="  nota: uma lista `categories:` substitui por completo as categorias padrão do flib.",
         one="  nota: uma lista `categories:` substitui por completo as categorias padrão do "
         "flib, e {count} delas não está na sua: {missing}. Para mantê-la, acrescente-a à "
-        "lista (o config.example.yaml mostra as padrão com as dicas).",
+        "lista ({example} mostra as padrão com as dicas).",
         other="  nota: uma lista `categories:` substitui por completo as categorias padrão do "
         "flib, e {count} delas não estão na sua: {missing}. Para mantê-las, acrescente-as à "
-        "lista (o config.example.yaml mostra as padrão com as dicas).",
+        "lista ({example} mostra as padrão com as dicas).",
     ),
 }

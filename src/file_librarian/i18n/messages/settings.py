@@ -440,8 +440,7 @@ EN: dict[str, Entry] = {
     ),
     # everything else
     "settings.file.where": (
-        "The configuration file: {path}. `config.example.yaml` in the repository lists "
-        "every setting."
+        "The configuration file: {path}. Every setting, with its default: {example}."
     ),
     "settings.file.check": "`flib check-config` checks the file.",
     "settings.file.open": "Open it in a text editor",
@@ -1003,8 +1002,7 @@ PT_BR: dict[str, Entry] = {
         "página os escreve no arquivo antes."
     ),
     "settings.file.where": (
-        "O arquivo de configuração: {path}. O `config.example.yaml` do repositório lista "
-        "todas as opções."
+        "O arquivo de configuração: {path}. Todas as opções, com o padrão: {example}."
     ),
     "settings.file.check": "`flib check-config` confere o arquivo.",
     "settings.file.open": "Abrir num editor de texto",

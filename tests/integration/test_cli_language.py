@@ -114,7 +114,8 @@ def test_help_stays_english(pt: Path) -> None:
 
 def test_status_in_portuguese(filed: Path) -> None:
     shown = lines(flib("status", "-c", str(filed)))
-    assert shown[0] == "Revisão: nada espera em _Revisar."
+    assert shown[0].startswith("aviso: modo de demonstração: nenhuma IA classifica nada")
+    assert shown[1] == "Revisão: nada espera em _Revisar."
     assert not any("venc" in line.casefold() for line in shown)  # no tracker of what is due
     last = next(line for line in shown if line.startswith("Última execução: "))
     # the Status page's words for the same run (one source): trigger and counts
@@ -143,7 +144,8 @@ def test_status_review_groups_and_plurals(pt: Path, downloads: Path) -> None:
     }
     organize(downloads, load_config(pt), unsure)
     shown = lines(flib("status", "-c", str(pt)))
-    assert shown[0].startswith("Revisão: 2 arquivos em _Revisar, o mais antigo há menos de um dia")
+    assert shown[0].startswith("aviso: modo de demonstração")  # the offline provider
+    assert shown[1].startswith("Revisão: 2 arquivos em _Revisar, o mais antigo há menos de um dia")
     assert "    2  a IA não teve certeza suficiente; ela sugeriu Financeiro" in shown
 
 

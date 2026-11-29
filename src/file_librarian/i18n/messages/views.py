@@ -218,6 +218,10 @@ EN: dict[str, Entry] = {
     "activity.show_all": Plural(one="Show {count} file", other="Show all {count} files"),
     "search.total_files": Plural(one="({count} file)", other="({count} files)"),
     "activity.no_files": "no files",
+    "activity.quiet_runs": Plural(
+        one="{count} run that filed nothing is not listed.",
+        other="{count} runs that filed nothing are not listed.",
+    ),
     "activity.failed_label": "Files it failed on",
     "activity.name_kept": "(name kept)",
     "activity.why.cannot_plan": "flib could not work out where it goes",
@@ -496,6 +500,11 @@ PT_BR: dict[str, Entry] = {
         zero="(nenhum arquivo)", one="({count} arquivo)", other="({count} arquivos)"
     ),
     "activity.no_files": "nenhum arquivo",
+    "activity.quiet_runs": Plural(
+        zero="Nenhuma execução deixada de fora.",
+        one="{count} execução que não arquivou nada não aparece aqui.",
+        other="{count} execuções que não arquivaram nada não aparecem aqui.",
+    ),
     "activity.failed_label": "Arquivos com falha",
     "activity.name_kept": "(nome mantido)",
     "activity.why.cannot_plan": "o flib não conseguiu definir para onde ele vai",

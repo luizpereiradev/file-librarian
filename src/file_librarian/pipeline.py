@@ -34,8 +34,11 @@ never taken as an item.
 
 ``before_send``, when given, hears how many files would go to the provider and
 roughly what they cost (``classifier.Estimate``) before any is sent; it says
-whether to go on (``flib simulate`` asks the user). ``progress`` hears of each
-file before it is classified (``classifier.Progress``).
+whether to go on (``flib simulate`` asks the user). A simulation then takes the
+instance lock for its sending (``lock.simulation_lock``: not while it asks), and
+gives way (``AlreadyRunningError``) to a run going on, which is sending the same
+files; a scheduled run that finds a simulation sending gives way quietly instead.
+``progress`` hears of each file before it is classified (``classifier.Progress``).
 
 When the provider stops the run (``FatalProviderError``), the error carries how
 many items the run left where they were (``untouched``). When the sending
@@ -54,7 +57,8 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from contextlib import nullcontext
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -74,7 +78,7 @@ from file_librarian.db.store import Store
 from file_librarian.embeddings import RefreshReport, refresh
 from file_librarian.executor import RECHECK_HASH_MAX_BYTES, RunReport, execute, recover
 from file_librarian.i18n import Msg, t
-from file_librarian.lock import instance_lock
+from file_librarian.lock import instance_lock, simulation_lock
 from file_librarian.models import CategoryRule, FileStatus, Rules, RunMode, RunTrigger
 from file_librarian.planner import Plan, plan
 from file_librarian.providers.base import FatalProviderError, Outage, Provider
@@ -121,6 +125,9 @@ class Outcome:
     """Files sent to the provider."""
     declined: bool = False
     """``before_send`` said not to send: nothing was classified, planned or moved."""
+    answered: int = 0
+    """Files the provider answered for (cached for ``flib run``); fewer than ``sent``
+    when it refused some, for load or for good."""
 
 
 log = logging.getLogger(__name__)
@@ -264,14 +271,20 @@ def _run(
     rules = rules_for(config, store)
     if hooks.before_send is not None and contexts:
         estimate = estimate_contexts(contexts, provider, rules, capped, store)
+        estimate = replace(estimate, others=len(ruled) + len(found.duplicates))
         if not hooks.before_send(estimate):
             return Outcome(found, Plan(), None, declined=True)
+    # A simulation holds the instance lock while it sends, as a run does: never the same
+    # files sent (and paid for) twice by a simulation and the run going on beside it.
+    # Not while ``before_send`` waits for an answer, which would hold up the daily run.
+    sending = simulation_lock(config.database) if simulate and contexts else nullcontext()
     try:
         back = {c.sha256 for c in found.candidates if c.returning}
-        classified = classify_all(
-            contexts, provider, rules, capped, cache=store, progress=hooks.progress,
-            returning=back,
-        )  # fmt: skip
+        with sending:
+            classified = classify_all(
+                contexts, provider, rules, capped, cache=store, progress=hooks.progress,
+                returning=back,
+            )  # fmt: skip
     except FatalProviderError as exc:
         exc.untouched = len(found.candidates) + len(found.duplicates)
         # What was billed counts toward the daily cap; with unknown prices (``None``) the
@@ -312,6 +325,7 @@ def _run(
             cost_known=classified.cost_known,
             outage=classified.outage,
             sent=classified.sent,
+            answered=classified.answered,
         )
     if planned.moves():
         _make_library(config)

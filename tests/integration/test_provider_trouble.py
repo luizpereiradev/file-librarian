@@ -239,7 +239,10 @@ def test_persistent_throttling_stops_the_run_and_counts_no_attempt(
     provider = Scripted(lambda _ctx, _n: error())
     use(monkeypatch, provider)
     out = run(path)
-    assert "is limiting how fast flib may send, or is overloaded" in out
+    # A 429 is a limit on this account's rate; a 529 is the provider's own load, where a
+    # lower provider.requests_per_minute would not help.
+    assert ("is limiting how fast flib may send" in out) or ("is overloaded:" in out)
+    assert ("requests_per_minute" in out) is ("is limiting how fast" in out)
     assert "3 files were left as they are, with no attempt counted" in out
     assert provider.made == TRIES  # one file, its retries, then nothing more
     assert state(load_config(path)) == {}

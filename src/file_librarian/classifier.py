@@ -433,6 +433,19 @@ class Estimate:
     cost_max: float = 0.0
     """The most it can cost (``bound_usage``): every answer as long as allowed, every
     retry billed again."""
+    others: int = 0
+    """Items of the run that need no AI at all (duplicates, inputs with a fixed
+    category), counted by the caller so the numbers a person reads add up."""
+
+    @property
+    def sensitive(self) -> int:
+        """Of ``files``, the sensitive ones: never sent."""
+        return self.files - self.cached - self.to_ask
+
+    @property
+    def items(self) -> int:
+        """Every item of the run: ``files`` and ``others``."""
+        return self.files + self.others
 
 
 def estimate_contexts(

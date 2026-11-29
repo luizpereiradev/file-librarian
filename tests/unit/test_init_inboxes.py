@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 from file_librarian import onboarding
 from file_librarian.cli import app
 from file_librarian.config import load_config
+from file_librarian.locales import LOCALES
 from tests._helpers import fake_config, put
 
 runner = CliRunner()
@@ -82,7 +83,11 @@ def test_yes_keeps_the_easiest_setup_downloads_only(
     assert "File screenshots too? [y/N]: n" in result.stdout
     cfg = load_config(path)
     assert cfg.input_paths == [downloads]
-    assert "categories:" not in path.read_text(encoding="utf-8")
+    # A new English configuration gets the 15 starter categories, written out.
+    assert [c.name for c in cfg.categories] == [
+        c.name for c in LOCALES["en"].starter_categories or ()
+    ]
+    assert len(cfg.categories) == 15 and "Screenshots" not in path.read_text(encoding="utf-8")
 
 
 def test_accepting_both_adds_conservative_desktop_and_a_screenshots_category(
@@ -111,15 +116,12 @@ def test_accepting_both_adds_conservative_desktop_and_a_screenshots_category(
     assert cfg.folders_for(screenshots) == "ignore"
     assert "0 items there look like screenshots" in result.stdout
     assert "warning" not in result.stderr  # no fixed category without `only`
-    # The language's default categories are written out, with Screenshots added.
+    # The language's starter categories are written out, with Screenshots added.
     assert [c.name for c in cfg.categories] == [
-        "Finance",
-        "Contracts",
-        "Installers",
-        "Images",
-        "Other",
-        "Screenshots",
-    ]
+        "Finance", "Taxes", "Contracts", "Personal documents", "Health", "Work", "Study",
+        "Travel", "Shopping", "Home and vehicles", "Images", "Video and audio", "Installers",
+        "Code and data", "Other", "Screenshots",
+    ]  # fmt: skip
     installers = cfg.category("Installers")
     assert installers is not None and installers.rename is False
     text = path.read_text(encoding="utf-8")

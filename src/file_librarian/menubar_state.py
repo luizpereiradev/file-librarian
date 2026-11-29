@@ -102,15 +102,16 @@ def _fit(text: str) -> str:
 
 
 def describe(
-    status: status_mod.Status | None, *, running: bool, problem: str | None
+    status: status_mod.Status | None, *, running: bool, problem: str | None, demo: bool = False
 ) -> tuple[str, str]:
-    """The menu's two lines: the state in words, and the next run."""
+    """The menu's two lines: the state in words, and the next run. ``demo``: the demo
+    provider is in use, said first so it is never left on by mistake."""
     upcoming = "" if status is None else next_line(status.schedule)
     if running:
         return t("menu.organizing").text(), upcoming
     if status is None:
         return t("menu.unreadable").text(), upcoming
-    parts = []
+    parts = [t("menu.demo").text()] if demo else []
     if problem is not None:
         parts.append(PROBLEMS.get(problem, PROBLEMS["run_failed"]).text())
     if status.review_total:
@@ -151,6 +152,14 @@ def _config(path: Path) -> Config:
     return config
 
 
+def _demo(config_path: Path) -> bool:
+    """The configuration uses the demo provider (``provider.name: fake``)."""
+    try:
+        return _config(config_path).provider.name == "fake"
+    except Exception:
+        return False
+
+
 def _language(config_path: Path) -> str:
     """The configuration's language for the menu's lines; English when the file cannot
     be read or parsed now (the state is still written)."""
@@ -177,11 +186,12 @@ def view(
             status = status_mod.collect(config, now=now, menu_bar=False, probe=probe)
         except Exception:  # an index it cannot read, whatever the reason: trouble
             status = None
-    running = lock.holder(database) is not None
+    # A simulation that is sending holds the lock too, but organizes nothing.
+    running = lock.holder(database) is not None and not lock.simulating(database)
     problem = read_problem()
     shown = poses.menu_state(status, running=running, blocked=problem is not None)
     with i18n.using(_language(config_path)):
-        line, upcoming = describe(status, running=running, problem=problem)
+        line, upcoming = describe(status, running=running, problem=problem, demo=_demo(config_path))
     return View(
         shown.pose,
         shown.count,
