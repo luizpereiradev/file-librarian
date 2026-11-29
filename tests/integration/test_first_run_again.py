@@ -82,9 +82,11 @@ def test_reprocess_without_a_keyboard_refuses_and_names_yes(
 
 
 def test_the_rule_is_in_the_help_of_every_command_that_asks() -> None:
-    for command in ("simulate", "reprocess", "retry"):
-        said = " ".join(flib(command, "--help").stdout.split())
-        assert "not a terminal" in said and "--yes" in said, command
+    # The help text itself (what `--help` and docs/cli.md show), not Rich's rendering of
+    # it, which colours and wraps it differently from one terminal to the next.
+    for command in (cli.simulate, cli.reprocess, cli.retry):
+        said = " ".join((command.__doc__ or "").split())
+        assert "not a terminal" in said and "--yes" in said, command.__name__
 
 
 # --- 3. demo mode, from flib init --------------------------------------------------------
