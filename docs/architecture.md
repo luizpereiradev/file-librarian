@@ -773,12 +773,14 @@ changes the configuration and launchd. `flib ui` passes it the path of the
 file it loaded (`Ui.config_path`); `GET /settings` reads that file, the index
 (read-only, for the categories' file counts) and launchd's state, and changes
 nothing. Every value of the page is in **one form** with **one Save**
-(`POST /settings/save`), in a bar that stays at the bottom of the window (CSS
-`position: sticky`). Without script the bar is always there and complete (Save,
+(`POST /settings/save`), in a bar fixed across the bottom of the window, on the
+page's colour with a line above it (the page's bottom padding keeps its last
+field clear of it). Without script the bar is always there and complete (Save,
 and Discard as the form's reset); `ui/static/settings.js`, an enhancement under the
-rules for page scripts below, says when a field differs from what was served,
-marks the changed sections, makes the bar slim and muted while nothing has changed (Save
-stays the primary button), and asks before leaving with unsaved changes. It also marks
+rules for page scripts below, says when a field differs from what was served
+("1 unsaved change in What flib reads and sends" when they are all in one
+section), marks the changed sections, hides the bar while nothing has changed
+and slides it in when something has, and asks before leaving with unsaved changes. It also marks
 the section in view in the section list (an `IntersectionObserver`: `aria-current` on
 the list's links and, on a phone, the chip strip's own scroll position; nothing else). The actions that are not values have their
 own small forms after the main one (forms cannot nest; their buttons name them
