@@ -143,6 +143,21 @@ uma categoria que você não configurou, a categoria dele foi removida
 pasta de revisão. Decida na interface, ou no terminal com
 [`flib fix`](#teaching-it).
 
+Quando a IA escolheu uma categoria que não está configurada (“Categoria não
+configurada: sugestão Receitas”), o cartão oferece **Adicionar Receitas como
+categoria e mover o arquivo para lá…** (e, para um grupo, para todos de uma vez).
+Uma página de confirmação diz exatamente o que acontece: a categoria entra no
+arquivo de configuração como se você a tivesse adicionado nas Configurações (sem
+dica, nomes pelo padrão de nomes, sem subpastas; o arquivo anterior fica como
+backup), qual pasta ela usa e quais arquivos vão para lá. Desfazer devolve os
+arquivos para a revisão; a categoria continua, e você pode alterá-la ou
+removê-la nas Configurações. O nome é sempre o que a IA sugeriu, nunca digitado
+nessa página, e ela só é oferecida quando tem letras de a a z (com ou sem acento),
+algarismos, espaços simples e `- & ' + ( ) ,`, e não se parece demais com uma
+categoria sua nem com as pastas do próprio flib; senão o cartão diz por quê, e
+você ainda pode adicionar uma categoria sua nas Configurações. No terminal, o mesmo é: adicionar a categoria em `categories:` no
+arquivo de configuração e depois `flib fix ARQUIVO --category Receitas`.
+
 ## Busca { #search }
 
 ![A página Busca: três documentos encontrados para "fatura", totais por moeda,

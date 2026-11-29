@@ -112,7 +112,7 @@ from file_librarian.config import Config
 from file_librarian.i18n import Msg, t
 from file_librarian.i18n.messages import status as status_messages
 from file_librarian.lock import AlreadyRunningError, ui_holder, ui_lock
-from file_librarian.ui import actions, api, markup, review, settings, views
+from file_librarian.ui import actions, api, markup, review, settings, suggested, views
 
 OPEN = "/usr/bin/open"
 """Opens the handoff file in the default browser; tests swap in a fake."""
@@ -818,22 +818,25 @@ class Ui:
                 self._outcomes.popitem(last=False)
         return key
 
-    def note_save(self, session: Session, body: bytes, location: str, pin: str) -> None:
+    def note_save(
+        self, session: Session, body: bytes, location: str, pin: str, *, route: str
+    ) -> None:
         """The Save that just wrote the file: its request (a digest of its body: the
         token, the pin, every field), where its outcome is, and the file's pin as it
-        left it. One, the last."""
-        digest = hashlib.sha256(body).digest()
+        left it. One, the last. ``route``: part of the digest, so a body sent to another
+        route is never taken for its repeat."""
+        digest = _request_digest(route, body)
         with self._lock:
             self._last_save = (session.id, digest, location, pin)
 
-    def saved_again(self, session: Session, body: bytes, pin: str) -> str | None:
+    def saved_again(self, session: Session, body: bytes, pin: str, *, route: str) -> str | None:
         """Where the outcome of the Save that just wrote the file is, when ``body`` is
         exactly that Save's request again from this session (a double click, a resent
         form) and the file is still as that Save left it (``pin``, now): it is answered
         with the same outcome, never refused as stale by the pin the first one changed.
         Any field different, or the file changed since (Restore, an edit by hand), is
         another Save."""
-        digest = hashlib.sha256(body).digest()
+        digest = _request_digest(route, body)
         with self._lock:
             last = self._last_save
         if last is None or not same(last[0], session.id) or not same(last[3], pin):
@@ -854,6 +857,14 @@ class Ui:
         if current is None or not same(session_id, current.id):
             return None
         return current
+
+
+SAVE_ROUTE = "/settings/save"
+
+
+def _request_digest(route: str, body: bytes) -> bytes:
+    """A request as its repeat is recognised: the route and the exact body."""
+    return hashlib.sha256(route.encode("ascii") + b"\0" + body).digest()
 
 
 MAX_PENDING = 128
@@ -1475,6 +1486,10 @@ class _Handler(BaseHTTPRequestHandler):
                 code, body = review.accept_page(
                     ui.config, session.csrf, query, secret=session.secret
                 )
+            elif path == suggested.ROUTE:
+                code, body = suggested.confirm_page(
+                    ui.config, ui.config_path, session.csrf, query, secret=session.secret
+                )
             else:
                 known = frozenset({"n"}) if path == "/review" else frozenset({"run", "file", "n"})
                 key = views.one_choice(views.query_params(query, known), "n")
@@ -1482,7 +1497,12 @@ class _Handler(BaseHTTPRequestHandler):
                 gone = key is not None and outcome is None
                 if path == "/review":
                     code, body = review.review_page(
-                        ui.config, session.csrf, outcome, gone=gone, secret=session.secret
+                        ui.config,
+                        session.csrf,
+                        outcome,
+                        gone=gone,
+                        secret=session.secret,
+                        config_path=ui.config_path,
                     )
                 else:
                     code, body = review.undo_page(
@@ -1671,6 +1691,46 @@ class _Handler(BaseHTTPRequestHandler):
 
         self._act(session, "/review", do)
 
+    def _review_new_category(self, session: Session) -> None:
+        """Add the suggested category and move the file(s) there (#155): two writes, the
+        configuration file first. One at a time with the Settings page's Saves
+        (``Ui.saving``), and the exact repeat of the one that just wrote the file (a
+        double click: same session, same body, the file and the files as it left them)
+        is sent to its outcome, never refused as stale by its own first click. Once the
+        file is written the server goes on with it, whatever the move then says."""
+        ui = self.server.ui
+        fields = self._fields()
+        path = ui.config_path
+        with ui.saving:
+            now = suggested.state(ui.config, path, fields)
+            again = (
+                ui.saved_again(session, self._posted, now, route=suggested.ROUTE) if now else None
+            )
+            if again is not None:
+                self._redirect(again)
+                return
+            wrote = False
+
+            def do() -> actions.Outcome:
+                nonlocal wrote
+                outcome, saved = suggested.add_and_move(
+                    ui.config, path, fields, secret=session.secret
+                )
+                if saved is not None and path is not None:
+                    wrote = True
+                    old, ui.config = ui.config, saved
+                    notes = settings.after_change(old, saved, path)
+                    if notes:
+                        outcome = dataclasses.replace(outcome, items=(*outcome.items, *notes))
+                return outcome
+
+            def kept(location: str) -> None:
+                if wrote:  # before the reply: a double click's second request may wait
+                    now = suggested.state(ui.config, path, fields)
+                    ui.note_save(session, self._posted, location, now, route=suggested.ROUTE)
+
+            self._act(session, "/review", do, kept=kept)
+
     def _undo(self, session: Session) -> None:
         fields = self._fields()
 
@@ -1754,7 +1814,7 @@ class _Handler(BaseHTTPRequestHandler):
         path = ui.config_path
         with ui.saving:
             now = settings.read(path).pin if path is not None else ""
-            again = ui.saved_again(session, self._posted, now)
+            again = ui.saved_again(session, self._posted, now, route=SAVE_ROUTE)
             if again is not None:
                 self._redirect(again)
                 return
@@ -1766,7 +1826,9 @@ class _Handler(BaseHTTPRequestHandler):
             # no browser left to answer (it went on with the second), and the second must
             # still find it.
             def wrote_to(location: str) -> None:
-                ui.note_save(session, self._posted, location, settings.read(path).pin)
+                ui.note_save(
+                    session, self._posted, location, settings.read(path).pin, route=SAVE_ROUTE
+                )
 
             self._change_settings(session, settings.save, wrote_to)
 
@@ -1849,7 +1911,7 @@ PROBLEMS: dict[int, str] = {
 STALE_FORM = t("problem.stale_form")
 STALE_SESSION = t("problem.stale_session")
 
-ACTION_PAGES = frozenset({"/review", "/review/accept", "/undo"})
+ACTION_PAGES = frozenset({"/review", "/review/accept", suggested.ROUTE, "/undo"})
 SETTINGS_PAGES: dict[str, Callable[[Path | None, str, str], views.Page]] = {
     "/settings/restore": settings.restore_page,
     "/settings/input-remove": settings.input_remove_page,
@@ -1866,9 +1928,10 @@ POST_ROUTES: dict[str, PostRoute] = {
     "/files/reveal": _Handler._reveal,
     "/review/file": _Handler._review_file,
     "/review/accept": _Handler._review_accept,
+    suggested.ROUTE: _Handler._review_new_category,
     "/undo": _Handler._undo,
     "/due/settle": _Handler._settle,
-    "/settings/save": _Handler._settings_save,
+    SAVE_ROUTE: _Handler._settings_save,
     "/settings/category-remove": _Handler._settings_category_remove,
     "/settings/input-add": _Handler._settings_input_add,
     "/settings/input-remove": _Handler._settings_input_remove,
