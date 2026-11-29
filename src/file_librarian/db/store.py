@@ -1250,7 +1250,9 @@ class Store:
             where.insert(0, "files_fts MATCH ?")
             params.insert(0, fts_query)
             source = "files_fts JOIN files f ON f.id = files_fts.rowid"
-            order = "bm25(files_fts, 3.0, 3.0, 1.0, 2.0)"
+            # Ties broken by id: a total order, so pages (MCP ``offset``) never repeat
+            # or skip a row.
+            order = "bm25(files_fts, 3.0, 3.0, 1.0, 2.0), f.id"
         else:
             source = "files f"
             order = "f.processed_at DESC, f.id DESC"
@@ -1324,7 +1326,7 @@ class Store:
                 FROM {source}
                 WHERE {condition} AND f.amount_minor IS NOT NULL AND f.currency IS NOT NULL
                 GROUP BY {key}, f.currency
-                ORDER BY SUM(f.amount_minor) DESC, label""",  # noqa: S608
+                ORDER BY SUM(f.amount_minor) DESC, label, f.currency""",  # noqa: S608
             params,
         ).fetchall()
         missing = self.conn.execute(

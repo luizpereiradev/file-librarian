@@ -724,6 +724,14 @@ def test_lists_come_in_pages_with_a_next_offset(downloads: Path, cfg: Config) ->
         seen += [u(f)["path"] for f in page["files"]]
         offset = page["next_offset"]
     assert len(seen) == len(set(seen)) == 7
+    # Equal scores (same words, same lengths) are ordered by id: one at a time, the
+    # pages give every file once, in the order of one big page.
+    one: list[str] = []
+    for start in range(7):
+        page = ok(call(cfg, "search_files", query="bill", limit=1, offset=start))
+        one += [u(f)["path"] for f in page["files"]]
+    whole = ok(call(cfg, "search_files", query="bill", limit=7))
+    assert one == [u(f)["path"] for f in whole["files"]]
     recent = ok(call(cfg, "list_recent", limit=5))
     assert (len(recent["files"]), recent["next_offset"]) == (5, 5)
     rest = ok(call(cfg, "list_recent", limit=5, offset=5))
