@@ -92,6 +92,7 @@ from file_librarian.onboarding import (
     LOCAL_MODEL,
     display_path,
 )
+from file_librarian.ui import typed
 from file_librarian.ui.actions import BUSY, Item, Malformed, Outcome, Refused, a_pin, one, stop
 from file_librarian.ui.markup import (
     Markup,
@@ -815,9 +816,18 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         el("p", prose(t("settings.lead")), class_="lead"),
     ]
     snap = read(path) if path is not None else None
-    if outcome is not None and outcome.errors and (snap is None or outcome.pin != snap.pin):
-        # A refused Save shown again over a file that changed since (by hand, in another
-        # tab): its values are not put back over the new file; the page says so.
+    lost: tuple[tuple[str, str], ...] = ()
+    if (
+        outcome is not None
+        and outcome.pin is not None
+        and outcome.form
+        and (snap is None or outcome.pin != snap.pin)
+    ):
+        # A Save refused, then shown again over a file that changed since (by hand, in
+        # another tab), or refused because it had: its values are never put back over
+        # the new file (the next Save would undo that change unseen); what was typed
+        # that differs from the file is listed instead, to be typed again.
+        lost = outcome.form
         outcome = Outcome(STALE, error=True)
     if gone or (outcome is not None and outcome.anchor is None):
         parts.append(outcome_notice(outcome, gone))
@@ -829,7 +839,7 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         if outcome is not None and outcome.anchor is not None:  # no section to show it in
             parts.append(outcome_notice(outcome, False))
         parts.append(message(t("settings.unusable", problem=_value(snap.problem)), error=True))
-        parts.append(_file_section(view))
+        parts.append(_file_section(view, inside=False))
         return HTTPStatus.OK, layout(t("settings.title"), "settings", join(parts), csrf)
     config = snap.config
     toc = el(
@@ -838,10 +848,39 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         class_="toc",
         aria_label=t("settings.toc"),
     )
+    sections = _sections(view, config)
+    unsaved: list[str] = []
+    if lost or view.refused:  # what differs from the file, by the page's form for it
+        controls = typed.Controls(_sections(_View(snap, csrf, None), config))
+        found = typed.differences(controls, lost or (view.outcome.form if view.outcome else ()))
+        if lost:
+            parts.append(_not_saved_list(found))
+        else:
+            unsaved = list(dict.fromkeys(d.section for d in found if d.section))
     main_form = el(
         "form",
         csrf_field(csrf),
         el("input", type="hidden", name="pin", value=snap.pin),
+        sections,
+        _file_section(view),
+        _save_bar(unsaved),
+        method="post",
+        action="/settings/save",
+        id=FORM_ID,
+        class_="settings-all",
+        # A refused Save's page: these sections hold what was typed, not the file's
+        # values (settings.js counts them as unsaved; the bar already says so).
+        data_unsaved=" ".join(unsaved) or None,
+    )
+    forms = el("div", main_form, *_action_forms(view, config))
+    parts.append(el("div", toc, forms, class_="settings-layout"))
+    page = layout(t("settings.title"), "settings", join(parts), csrf, script="settings.js")
+    return HTTPStatus.OK, page
+
+
+def _sections(view: _View, config: Config) -> Markup:
+    """The sections of values, in the page's order, as ``view`` shows them."""
+    return join(
         _schedule_section(view, config),
         _provider_section(view, config),
         _reading_section(view, config),
@@ -850,38 +889,75 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         _costs_section(view, config),
         _reminders_section(view, config),
         _language_section(view, config),
+    )
+
+
+def _save_bar(unsaved: list[str]) -> Markup:
+    """The one Save, in a bar that stays in view. Its words: what it says now (after a
+    refused Save, that what was typed is not saved, in how many sections: so without
+    script too), and what settings.js says once a field differs from what was served
+    (from the catalogue, never the script's own). After a refused Save, Discard goes back
+    to the file's values (the page again), not to what was typed."""
+    if not unsaved:
+        now: Msg = t("settings.save_note")
+    elif len(unsaved) == 1:
+        now = t("settings.unsaved_one")
+    else:
+        now = t("settings.unsaved_other", count=len(unsaved))
+    if unsaved:
+        discard = el("a", t("settings.discard"), href="/settings", class_="button small")
+    else:
+        discard = el("button", t("settings.discard"), type="reset", class_="small")
+    return el(
+        "div",
+        el(
+            "p",
+            now,
+            class_="meta",
+            id="save-state",
+            aria_live="polite",
+            data_clean=t("settings.save_note"),
+            data_dirty_one=t("settings.unsaved_one"),
+            data_dirty_other=t("settings.unsaved_other", count="{count}"),
+            data_changed=t("settings.changed_mark"),
+        ),
         el(
             "div",
-            # The bar's words: what it says now, and what settings.js says once a field
-            # differs from what was served (from the catalogue, never the script's own).
-            el(
-                "p",
-                t("settings.save_note"),
-                class_="meta",
-                id="save-state",
-                aria_live="polite",
-                data_clean=t("settings.save_note"),
-                data_dirty_one=t("settings.unsaved_one"),
-                data_dirty_other=t("settings.unsaved_other", count="{count}"),
-                data_changed=t("settings.changed_mark"),
-            ),
-            el(
-                "div",
-                el("button", t("settings.discard"), type="reset", class_="small"),
-                el("button", t("settings.save_all"), type="submit", class_="primary"),
-                class_="acts",
-            ),
-            class_="save-bar",
+            discard,
+            el("button", t("settings.save_all"), type="submit", class_="primary"),
+            class_="acts",
         ),
-        method="post",
-        action="/settings/save",
-        id=FORM_ID,
-        class_="settings-all",
+        class_="save-bar is-dirty" if unsaved else "save-bar",
     )
-    sections = el("div", main_form, _file_section(view), *_action_forms(view, config))
-    parts.append(el("div", toc, sections, class_="settings-layout"))
-    page = layout(t("settings.title"), "settings", join(parts), csrf, script="settings.js")
-    return HTTPStatus.OK, page
+
+
+def _not_saved_list(found: list[typed.Difference]) -> Markup | None:
+    """What was typed and not saved because the file changed: read only, to type again
+    on the page as it is now (never put back in the fields)."""
+    if not found:
+        return None
+    titles = dict(SECTION_TITLES)
+    return el(
+        "div",
+        el("p", t("settings.not_saved_typed"), class_="meta"),
+        el(
+            "ul",
+            *(
+                el(
+                    "li",
+                    el("strong", titles.get(d.section, d.section) if d.section else d.label),
+                    " · " if d.section else None,
+                    d.label if d.section else None,
+                    ": ",
+                    d.value,
+                )
+                for d in found
+            ),
+            class_="moves",
+            aria_label=t("settings.not_saved_typed"),
+        ),
+        class_="outcome",
+    )
 
 
 def _action_forms(view: _View, config: Config) -> list[Markup]:
@@ -912,6 +988,7 @@ def _action_forms(view: _View, config: Config) -> list[Markup]:
         for candidate in candidates()
         if folder_problem(candidate.path, config) is None  # only what the page offers
     ]
+    forms.append(_open_form(view, ident="open-file"))
     return forms
 
 
@@ -1377,14 +1454,13 @@ def _layout_options(current: str | None, chosen: str | None = None) -> list[Mark
     return options
 
 
-def _text_input(name: str, value: str, limit: int, *, required: bool = False) -> Markup:
+def _text_input(name: str, value: str, limit: int) -> Markup:
     return el(
         "input",
         type="text",
         name=name,
         value=value,
         maxlength=limit,
-        required=required,
         autocomplete="off",
         spellcheck="false",
     )
@@ -1432,7 +1508,7 @@ def _categories_section(view: _View, config: Config) -> Markup:
                 el("input", type="hidden", name=f"{prefix}category", value=category.name),
                 _field(
                     t("settings.category.name"),
-                    _text_input(f"{prefix}name", typed_name, MAX_NAME, required=True),
+                    _text_input(f"{prefix}name", typed_name, MAX_NAME),
                 ),
                 _hint_field(
                     prefix,
@@ -1685,10 +1761,18 @@ def _language_section(view: _View, config: Config) -> Markup:
     )
 
 
-def _file_section(view: _View) -> Markup:
+def _file_section(view: _View, *, inside: bool = True) -> Markup:
     """Where the file is, the button that opens it, Restore; and, once on the whole
-    interface, where it is served from. Actions: outside the page's one form."""
+    interface, where it is served from. The last section of the page's one form (before
+    its Save bar): the button names its own form (``open-file``, after the main one);
+    ``inside`` ``False``: the page without the form (a file the parser refuses)."""
     backup = config_edit.backups(view.snap.path)
+    if inside:
+        opener = el(
+            "button", t("settings.file.open"), type="submit", form="open-file", class_="small"
+        )
+    else:
+        opener = _open_form(view)
     return _section(
         view,
         "file",
@@ -1701,21 +1785,27 @@ def _file_section(view: _View) -> Markup:
         ),
         el(
             "div",
-            el(
-                "form",
-                csrf_field(view.csrf),
-                el("button", t("settings.file.open"), type="submit", class_="small"),
-                method="post",
-                action="/settings/open",
-                class_="inline",
-            ),
+            opener,
             el("a", t("settings.restore_link"), href="/settings/restore", class_="button small")
             if backup
             else None,
             class_="acts",
         ),
         terminal(t("settings.file.check")),
+        terminal(t("settings.file.doctor")),
         el("p", prose(t("frame.privacy")), class_="note privacy"),
+    )
+
+
+def _open_form(view: _View, *, ident: str | None = None) -> Markup:
+    return el(
+        "form",
+        csrf_field(view.csrf),
+        None if ident else el("button", t("settings.file.open"), type="submit", class_="small"),
+        method="post",
+        action="/settings/open",
+        class_="inline",
+        id=ident,
     )
 
 
@@ -2043,7 +2133,8 @@ def _category_edit(ctx: Context, i: int, prefix: str) -> list[Edit]:
     if one(fields, "category") != category.name:
         raise Refused(STALE)
     name = field(fields, "name", MAX_NAME, t("settings.what.name"))
-    name = name or category.name  # names are NFC with no spaces at the ends: as shown
+    if not name:  # emptied on the page (no "required": its panel may be closed)
+        raise Refused(t("settings.category.needs_name"))
     hint: str | None = category.hint
     if flag(fields, "hint_field") and editable_hint(category.hint):
         typed = field(fields, "hint", MAX_HINT, t("settings.what.hint"))
@@ -2257,7 +2348,14 @@ def save(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config |
     saved. ``running``: the configuration the server uses (its database is locked)."""
     pin = a_pin(fields)
     with locked(running):
-        snap, raw, config = _current(path, pin)
+        try:
+            snap, raw, config = _current(path, pin)
+        except Refused as exc:
+            if exc.outcome.text is not STALE:
+                raise
+            # Another tab or an edit by hand since: nothing written, and what was typed
+            # is listed (never put back over the new file) so nothing is lost unseen.
+            return Outcome(STALE, error=True, form=_kept(fields), pin=pin), None
         known_fields(fields, config)
         ctx = Context(raw, config, fields, path)
         edits: list[Edit] = []

@@ -19,6 +19,9 @@
   const state = document.getElementById("save-state");
   if (!form || !state) return;
   const bar = form.querySelector(".save-bar");
+  // After a refused Save the fields hold what was typed, not the file's values: the
+  // server names those sections, and they count as unsaved until saved or discarded.
+  const served = new Set((form.dataset.unsaved || "").split(" ").filter(Boolean));
 
   // What was served: each field's value or whether it is on.
   function fields() {
@@ -68,10 +71,10 @@
   }
 
   let dirty = false;
-  let leavingBySave = false;
+  let leaving = false; // by Save, or by Discard when it is a link back to the file
 
   function update() {
-    const keys = new Set();
+    const keys = new Set(served);
     for (const e of fields()) {
       if (!changed(e)) continue;
       const section = e.closest("section.settings");
@@ -88,11 +91,21 @@
   form.addEventListener("change", update);
   // Discard is the form's own reset; the fields change after this event.
   form.addEventListener("reset", () => window.setTimeout(update, 0));
-  form.addEventListener("submit", () => {
-    leavingBySave = true;
+  // Leaving by Save asks nothing; if the page is still here a moment later (the submit
+  // was stopped, or failed), or comes back from the history, leaving asks again.
+  function leave() {
+    leaving = true;
+    window.setTimeout(() => {
+      leaving = false;
+    }, 4000);
+  }
+  form.addEventListener("submit", leave);
+  for (const link of bar.querySelectorAll("a[href]")) link.addEventListener("click", leave);
+  window.addEventListener("pageshow", () => {
+    leaving = false;
   });
   window.addEventListener("beforeunload", (event) => {
-    if (dirty && !leavingBySave) {
+    if (dirty && !leaving) {
       event.preventDefault();
       event.returnValue = "";
     }

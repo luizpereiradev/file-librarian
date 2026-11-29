@@ -635,7 +635,15 @@ schedule the page never showed is never removed or replaced. A page shown while
 launchd's state could not be read has no schedule fields at all (`schedule` is
 `unreadable`), and its Save leaves launchd alone; it is never taken for "off".
 A refused Save keeps the pin its values were typed against: shown again over a
-file that changed since, they are dropped and the page says the file changed.
+file that changed since, they are dropped and the page says the file changed. A
+Save refused because the file changed since (another tab, an edit by hand) puts
+nothing back in the fields either; what that page had that differs from the file
+now is listed, read only, in the page's words, so nothing is lost unseen
+(`ui/typed.py` reads the server's own form for the file to name each field and
+value). The same comparison makes a refused Save's page unsaved: its fields hold
+what was typed, so the bar says so without script, the form names those sections
+for `settings.js` (`data-unsaved`), and Discard is then a link back to the file's
+values, not a form reset.
 No two edits of one Save may reach the same setting (`config_edit.collide`: the
 same key twice, a key and one under it, an item deleted from a list another edit
 indexes): such a set is refused whole, never applied with one silently winning.

@@ -578,6 +578,85 @@ def test_unsaved_changes_in_a_real_browser(
         ui.close()
 
 
+PHONE = {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True}
+
+
+def test_a_refused_save_and_a_phone_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path
+) -> None:
+    """Review of #158. A refused Save's page holds what was typed, not the file's values:
+    it is unsaved (said in the bar, its sections marked, Save filled, leaving asks) and
+    Discard goes back to the file. On a phone a marked section never widens the page,
+    nor after the change is undone, and the bar keeps its words."""
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\n"
+        "provider: {name: fake, model: x}\n"
+        "categories:\n  - name: Work\n",
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            tab.goto(f"{ui.origin}/settings")
+            tab.evaluate(
+                "(() => { const set = (name, value) => { const f = document.querySelector("
+                "`input[name='${name}']`); f.value = value;"
+                " f.dispatchEvent(new Event('input', {bubbles: true})); };"
+                " set('per_run', 'abc'); set('cat.0.hint', 'work things'); })()"
+            )
+            tab.click(".save-bar button[type=submit]")
+            tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
+            assert "Nothing was saved" in tab.text() and path.read_bytes() == before
+            words, bar, marked = _state(tab)
+            assert words == "You have unsaved changes in 2 sections." and "is-dirty" in bar
+            assert [m.split("|")[0] for m in marked] == ["#s-categories", "#s-costs"]
+            # Leaving asks first: the typed work is not lost without a word.
+            seen = len(tab.events)
+            threading.Thread(target=tab.click, args=("nav.pages a[href='/review']",)).start()
+            tab.wait_for(
+                lambda: any(
+                    m == "Page.javascriptDialogOpening" and p.get("type") == "beforeunload"
+                    for m, p in tab.events[seen:]
+                )
+            )
+            tab.call("Page.handleJavaScriptDialog", {"accept": False})
+            assert "/settings?n=" in tab.url()
+            # Discard: back to the file's values, asking nothing.
+            seen = len(tab.events)
+            tab.click(".save-bar a.button")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
+            assert not any(m == "Page.javascriptDialogOpening" for m, _ in tab.events[seen:])
+            assert tab.evaluate("document.querySelector('input[name=per_run]').value") != "abc"
+            assert "is-clean" in _state(tab)[1]
+            # A phone: a section marked, then unmarked, never widens the page; the bar
+            # keeps its words (the live region) and its Save in view.
+            tab.call("Emulation.setDeviceMetricsOverride", PHONE)
+            tab.goto(f"{ui.origin}/settings")
+            wide = "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
+            tab.click("#s-reading input[name=semantic]")
+            assert _state(tab)[2] and tab.evaluate(wide) <= 0
+            shown = tab.evaluate(
+                "(() => { const p = document.getElementById('save-state').getBoundingClientRect();"
+                " const b = document.querySelector('.save-bar button[type=submit]')"
+                ".getBoundingClientRect(); return p.height > 0 && p.width > 0"
+                " && b.right <= 390 && b.bottom <= window.innerHeight; })()"
+            )
+            assert shown
+            tab.click("#s-reading input[name=semantic]")
+            assert _state(tab)[2] == [] and tab.evaluate(wide) <= 0
+    finally:
+        ui.close()
+
+
 # --- another server on loopback (#125) ----------------------------------------------------
 
 

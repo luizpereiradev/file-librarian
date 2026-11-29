@@ -427,10 +427,7 @@ EN: dict[str, Entry] = {
         "The configuration file: {path}. `config.example.yaml` in the repository lists "
         "every setting."
     ),
-    "settings.file.check": (
-        "`flib check-config` checks the file; `flib doctor` checks flib as a whole "
-        "(folder access, the schedule, the key)."
-    ),
+    "settings.file.check": "`flib check-config` checks the file.",
     "settings.file.open": "Open it in a text editor",
     "settings.file.missing": "There is no configuration file there.",
     "settings.file.unreadable": "The configuration file cannot be read.",
@@ -518,6 +515,13 @@ EN: dict[str, Entry] = {
     "settings.schedule.remove_failed_saved": (
         "The settings were saved, but the schedule could not be removed; `flib schedule "
         "--remove` in Terminal says why."
+    ),
+    "settings.not_saved_typed": (
+        "Not saved, what your page had that differs from the file now (set again below "
+        "what you still want):"
+    ),
+    "settings.file.doctor": (
+        "`flib doctor` checks flib as a whole: folder access, the schedule, the key."
     ),
 }
 
@@ -963,10 +967,7 @@ PT_BR: dict[str, Entry] = {
         "O arquivo de configuração: {path}. O `config.example.yaml` do repositório lista "
         "todas as opções."
     ),
-    "settings.file.check": (
-        "`flib check-config` confere o arquivo; `flib doctor` confere o flib inteiro "
-        "(acesso às pastas, o agendamento, a chave)."
-    ),
+    "settings.file.check": "`flib check-config` confere o arquivo.",
     "settings.file.open": "Abrir num editor de texto",
     "settings.file.missing": "Não há arquivo de configuração nesse lugar.",
     "settings.file.unreadable": "Não foi possível ler o arquivo de configuração.",
@@ -1060,5 +1061,12 @@ PT_BR: dict[str, Entry] = {
     "settings.schedule.remove_failed_saved": (
         "As configurações foram salvas, mas não foi possível remover o agendamento; "
         "`flib schedule --remove` no Terminal diz por quê."
+    ),
+    "settings.not_saved_typed": (
+        "Não salvo, o que a sua página tinha de diferente do arquivo agora (ajuste de "
+        "novo abaixo o que ainda quiser):"
+    ),
+    "settings.file.doctor": (
+        "`flib doctor` confere o flib inteiro: acesso às pastas, o agendamento, a chave."
     ),
 }

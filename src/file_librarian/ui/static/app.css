@@ -151,8 +151,12 @@ main:focus, .outcome:focus { outline: none; }
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
@@ -1216,7 +1220,10 @@ nav.toc { margin: 0 0 var(--s4); }
 
 nav.toc ol { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--text-help); }
 
-nav.toc a { color: var(--ink-2); text-decoration: none; }
+/* The link holds its "changed" mark (and the mark's hidden words, positioned inside the
+   link, so inside the list that scrolls on a phone: never widening the page). The dot
+   stays at the end of the link's last line, never alone on a line of its own. */
+nav.toc a { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); color: var(--ink-2); text-decoration: none; }
 
 nav.toc a:hover { color: var(--link); text-decoration: underline; }
 
@@ -1236,18 +1243,21 @@ nav.toc a:hover { color: var(--link); text-decoration: underline; }
   font-weight: 600;
 }
 
-/* On a phone: one row of chips that scrolls */
+/* On a phone: one row of chips that scrolls, on a solid strip with a line under it; the
+   row fades at its right edge, so a chip cut there reads as "more this way". */
 @media (max-width: 959px) {
-  nav.toc { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); }
-  nav.toc ol { flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
-  nav.toc a { display: block; padding: 0.35rem 0.8rem; border: 1px solid var(--control); border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
+  nav.toc { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav.toc ol { flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+  nav.toc ol::after { content: ""; flex: none; width: 2rem; }  /* the last chip clears the fade */
+  nav.toc a { display: inline-flex; padding: 0.35rem 0.8rem; border: 1px solid var(--control); border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
+  section.settings { scroll-margin-top: 4.5rem; }  /* a section reached by its chip: its heading clears the strip */
 }
 
 @media (min-width: 960px) {
   .settings-layout { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: var(--s6); align-items: start; }
   nav.toc { position: sticky; top: var(--s4); margin: 0; }
   nav.toc ol { flex-direction: column; gap: 0; }
-  nav.toc a { display: block; padding: 0.35rem var(--s3); border-left: 2px solid var(--line); }
+  nav.toc a { padding: 0.35rem var(--s3); border-left: 2px solid var(--line); }
   nav.toc a:hover { border-left-color: var(--accent-line); }
 }
 
@@ -1336,6 +1346,8 @@ html { scroll-padding-bottom: 6rem; }
 
 .save-bar.is-dirty .meta { color: var(--ink); font-weight: 600; }
 
+.changed-mark { flex: none; }
+
 .changed-mark::before {
   content: "";
   display: inline-block;
@@ -1347,8 +1359,11 @@ html { scroll-padding-bottom: 6rem; }
   vertical-align: 0.1em;
 }
 
+/* On a phone: the words on one line above (they are the live region: always there),
+   Discard and Save side by side across the bar's width. */
 @media (max-width: 480px) {
-  .save-bar { padding: var(--s2) var(--s3); }
-  .save-bar .meta { display: none; }  /* the lead says it; the bar keeps to its button */
-  .save-bar button { width: 100%; }
+  .save-bar { padding: var(--s2) var(--s3); gap: var(--s1); }
+  .save-bar .meta { flex-basis: 100%; font-size: var(--text-sm); line-height: 1.35; }
+  .save-bar .acts { display: grid; grid-template-columns: 1fr 2fr; width: 100%; }
+  .save-bar .acts > * { width: 100%; }
 }

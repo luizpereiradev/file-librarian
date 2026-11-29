@@ -1120,6 +1120,96 @@ def test_removing_the_schedule_failing_says_the_rest_was_saved(
     assert "Restore the previous settings" in text
 
 
+# --- review of #158 in a real browser: what the page says is unsaved -------------------
+
+
+def save_bar(text: str) -> str:
+    return text[text.index('class="save-bar') :].split("</form>", 1)[0]
+
+
+def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
+    client: UiClient, path: Path
+) -> None:
+    """A refused Save's page holds what was typed, which is not the file: the page says
+    it is unsaved, in how many sections, without any script (the bar's words, its
+    state), names those sections for settings.js, and its Discard leads back to the
+    file's values (the page again), not to what was typed (a form reset would)."""
+    plain = page(client)
+    assert "data-unsaved" not in plain and 'type="reset"' in save_bar(plain)
+    text = save_with(
+        client,
+        {"costs": {"per_run": "abc", "per_day": "default", "day_amount": ""}},
+    )
+    assert "Nothing was saved" in text
+    bar = save_bar(text)
+    assert "You have unsaved changes in one section." in bar and "is-dirty" in bar
+    assert '<a href="/settings" class="button small">Discard</a>' in bar
+    assert 'type="reset"' not in bar
+    assert 'data-unsaved="costs"' in text
+    body = main_form(page(client))
+    body = [(k, "work things" if k == "cat.0.hint" else v) for k, v in body]
+    body = [(k, "x" if k == "days" else v) for k, v in body]
+    reply = post(client, "/settings/save", body)
+    text = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    assert 'data-unsaved="categories reminders"' in text
+    assert "You have unsaved changes in 2 sections." in save_bar(text)
+
+
+def test_a_stale_tab_lists_what_was_typed_and_puts_nothing_back(
+    client: UiClient, path: Path
+) -> None:
+    """Two tabs: the second's Save is refused (the file changed since). Nothing of it is
+    written or put back in the fields (that would undo the first tab's change unseen),
+    and nothing is lost unseen either: what it had typed that differs from the file is
+    listed, read only, in the page's words (the other tab's change shows there too: this
+    page had the old value)."""
+    text = page(client)
+    first = section_form(text, "reading", {"vision": "1", "ocr": "1"})
+    second = section_form(text, "costs", {"per_run": "2.5", "per_day": "default"})
+    second = [(k, v) for k, v in second if k not in ("duplicates",)] + [("duplicates", "leave")]
+    assert post(client, "/settings/save", first).status == 303
+    reply = post(client, "/settings/save", second)
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    assert_safe(shown)
+    words = text_of(shown)
+    assert "changed since this page was shown" in words
+    assert "what your page had that differs from the file now" in words
+    assert "Cost caps · Per run, in USD (empty: no cap): “2.5”" in words
+    assert "Leave them where they are" in words  # a radio by its words, never its value
+    listed = words.split("differs from the file now", 1)[1].split("When to organize", 1)[0]
+    assert "(vision): off" in listed  # the page had it off: the other tab's change shows
+    fields = dict(main_form(shown))
+    assert fields["per_run"] != "2.5" and fields["duplicates"] == "move"  # the file's
+    assert "duplicates" not in on_disk(path) and on_disk(path)["vision"] == {"enabled": True}
+
+
+def test_a_category_name_left_empty_is_said_never_silently_blocked(
+    client: UiClient, path: Path
+) -> None:
+    """The name of a category is in a "Change" panel that may be closed: a browser would
+    refuse to submit an empty required field it cannot show. The server says it instead,
+    in the section, with the panel open."""
+    text = page(client)
+    assert re.search(r'name="cat\.\d+\.name"[^>]*required', text) is None
+    before = path.read_bytes()
+    body = [(k, "" if k == "cat.0.name" else v) for k, v in main_form(text)]
+    reply = post(client, "/settings/save", body)
+    shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
+    unchanged(path, before)
+    categories = shown[shown.index('id="s-categories"') :].split("</section>", 1)[0]
+    assert "a category needs a name" in categories
+    assert re.search(r"<details[^>]* open[ >]", categories)
+
+
+def test_the_bar_keeps_its_words_on_a_phone_and_leaving_asks_again() -> None:
+    """The bar's words are the live region: never hidden, on a phone either. And a
+    Save that did not leave the page (stopped, failed) lets leaving ask again."""
+    css = (Path(settings.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    assert ".save-bar .meta { display: none" not in css
+    script = (Path(settings.__file__).parent / "static" / "settings.js").read_text(encoding="utf-8")
+    assert '"pageshow"' in script and "setTimeout" in script
+
+
 def test_an_empty_new_category_is_no_change(client: UiClient, path: Path) -> None:
     before = path.read_bytes()
     text = change(client, "category-add", name="", hint="", layout="none")

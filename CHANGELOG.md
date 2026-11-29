@@ -629,6 +629,13 @@ All notable changes to this project are documented here. The format follows
   list), and any two changes to one setting in a Save are refused rather than
   one silently winning. When removing the schedule fails after a good Save, the
   message says the other settings were saved.
+  After a refused Save the page says what is unsaved (in the bar, without script
+  too), marks those sections, asks before leaving, and Discard returns to the
+  file's values. A Save refused because another tab changed the file lists what
+  that page had, read only. On a phone the bar keeps its words, Discard and Save
+  sit side by side, and marking a section never widens the page; the section
+  chips sit on a solid strip that fades where it scrolls. An emptied category
+  name is refused with a message instead of blocking Save without a word.
   A small script on this page only (the page works fully without it) says when
   something is unsaved and in how many sections, marks those sections in the
   list, makes Save the filled button only then, offers Discard, and asks before
