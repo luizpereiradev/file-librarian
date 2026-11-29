@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from file_librarian import keychain, scheduler, status
+from tests import _diagnostics
 from tests._helpers import REPO_ROOT
 from tests.conftest import NetworkBlockedError
 
@@ -119,3 +120,19 @@ def test_no_test_starts_a_stock_http_server() -> None:
         if stock.search(line)
     ]
     assert found == []
+
+
+def test_a_note_is_kept_only_when_diagnostics_are_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What a test could only explain from outside (who held a disk image, #162) goes
+    to the diagnostics folder CI uploads; without one, nowhere."""
+    with monkeypatch.context() as m:
+        m.delitem(_diagnostics._state, "notes", raising=False)
+        assert _diagnostics.note("detach", "nobody") is None
+    with monkeypatch.context() as m:
+        m.setitem(_diagnostics._state, "notes", tmp_path / "main-1.notes")
+        assert _diagnostics.note("detach", "mds held it\n") == tmp_path / "main-1.notes"
+        _diagnostics.note("again", "fseventsd")
+    text = (tmp_path / "main-1.notes").read_text(encoding="utf-8")
+    assert re.fullmatch(r"=== \S+ detach\nmds held it\n\n=== \S+ again\nfseventsd\n\n", text)

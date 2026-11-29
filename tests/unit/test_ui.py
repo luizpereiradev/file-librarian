@@ -150,6 +150,12 @@ def client(ui: Ui) -> UiClient:
 FAILURE_SECONDS = 10
 """How long a test waits for a signal before it fails; never what it waits on.
 Under ``HANG_GUARD_SECONDS``, so the failure says what never happened."""
+DEADLINE = 0.5
+"""A request deadline for the tests that wait one out: short enough to wait, long
+enough for the requests that must get through. The deadline runs until a request
+thread has read the request, and on a loaded machine one can start more than 0.05
+seconds late: at 0.05 the server cut a whole request off as a slow client, and the
+client saw the connection closed without a reply (#162)."""
 
 
 class CountedSlots(threading.BoundedSemaphore):
@@ -1107,7 +1113,7 @@ def test_long_request_lines_and_headers_are_refused(client: UiClient, ui: Ui) ->
 
 
 def test_a_slow_client_is_dropped(loopback_network: None, cfg: Config) -> None:
-    ui = Ui(cfg, poll_seconds=0.01, request_deadline=0.05)
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=DEADLINE)
     ui.start()
     try:
         with socket.create_connection(("127.0.0.1", ui.port), timeout=5) as sock:
@@ -1123,7 +1129,7 @@ def test_a_slow_client_is_dropped(loopback_network: None, cfg: Config) -> None:
 
 
 def test_a_body_that_never_arrives_gets_a_timeout(loopback_network: None, cfg: Config) -> None:
-    ui = Ui(cfg, poll_seconds=0.01, request_deadline=0.05)
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=DEADLINE)
     ui.start()
     try:
         with socket.create_connection(("127.0.0.1", ui.port), timeout=5) as sock:
@@ -1142,7 +1148,7 @@ def test_a_client_that_trickles_its_request_is_cut_off_at_the_deadline(
 ) -> None:
     """A byte at a time, each well within the read timeout, never gets past the
     deadline for the whole request; and the threads come back for everyone else."""
-    ui = Ui(cfg, poll_seconds=0.01, max_threads=2, request_timeout=5, request_deadline=0.2)
+    ui = Ui(cfg, poll_seconds=0.01, max_threads=2, request_timeout=5, request_deadline=DEADLINE)
     ui.start()
     try:
         # Before connecting: the server's deadline starts no earlier than this.
@@ -1169,7 +1175,7 @@ def test_a_client_that_trickles_its_request_is_cut_off_at_the_deadline(
                     cut.add(i)
         for sock in slow:
             sock.close()
-        assert time.monotonic() - started >= 0.2
+        assert time.monotonic() - started >= DEADLINE
         all_slots_free(ui)
         assert UiClient(ui.port, ui.host_name).get("/static/app.css").status == 200
     finally:
@@ -1180,7 +1186,7 @@ def test_the_deadline_does_not_cut_a_reply_in_progress(
     monkeypatch: pytest.MonkeyPatch, loopback_network: None, cfg: Config
 ) -> None:
     """Once the whole request is in, the deadline no longer applies."""
-    ui = Ui(cfg, poll_seconds=0.01, request_deadline=0.05)
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=DEADLINE)
     ui.start()
     try:
         c = UiClient(ui.port, ui.host_name)
@@ -1188,7 +1194,7 @@ def test_the_deadline_does_not_cut_a_reply_in_progress(
         real = api.status
 
         def slow(config: Config) -> object:
-            time.sleep(0.2)  # longer than the deadline, inside the handler
+            time.sleep(DEADLINE * 2)  # longer than the deadline, inside the handler
             return real(config)
 
         monkeypatch.setattr(api, "status", slow)
@@ -1468,7 +1474,7 @@ def test_content_types(client: UiClient) -> None:
 def test_nothing_is_logged(
     loopback_network: None, cfg: Config, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    ui = Ui(cfg, poll_seconds=0.01, request_deadline=0.05)
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=DEADLINE)
     ui.start()
     try:
         c = UiClient(ui.port, ui.host_name)
@@ -1479,7 +1485,7 @@ def test_nothing_is_logged(
         c.request("BREW", "/")
         with socket.create_connection(("127.0.0.1", ui.port), timeout=5) as sock:
             sock.sendall(b"GET /launch?token=" + token_of(ui).encode())  # then times out
-            sock.recv(1024)
+            assert sock.recv(1024).startswith(b"HTTP/1.0 408 ")
         with socket.create_connection(("127.0.0.1", ui.port), timeout=5) as sock:
             sock.sendall(b"GET /status HTTP/1.1\r\n")  # and goes away mid-request
     finally:

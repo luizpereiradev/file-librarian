@@ -10,6 +10,8 @@ In that folder, per process (``<worker>-<pid>``, ``main`` without workers):
   ``HANG_SECONDS``.
 - ``.tests``: one line as each test starts and ends, with the process's open
   files, threads and peak memory, so the last lines say what ran before a death.
+- ``.notes``: what a test recorded with ``note`` about a failure it could only
+  explain from outside (who held a disk image that would not detach, #162).
 
 The controller writes ``controller.log``: each worker that went down, with its
 exit status (negative: the signal that ended it).
@@ -71,6 +73,7 @@ def configure(config: pytest.Config) -> None:
         return
     folder.mkdir(parents=True, exist_ok=True)
     name = f"{os.environ.get('PYTEST_XDIST_WORKER', 'main')}-{os.getpid()}"
+    _state["notes"] = folder / f"{name}.notes"
     faults: IO[str] = (folder / f"{name}.faulthandler").open("w", encoding="utf-8")
     _state["faults"] = faults
     _state["log"] = os.open(folder / f"{name}.tests", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
@@ -103,6 +106,17 @@ def _write(line: str) -> None:
     fd = _state.get("log")
     if fd is not None:
         os.write(fd, f"{time.strftime('%H:%M:%S')} {line}\n".encode())
+
+
+def note(title: str, text: str) -> Path | None:
+    """Keep ``text`` in this process's ``.notes`` file, under ``title``, when
+    diagnostics are on; returns that file (``None`` when they are off)."""
+    path: Path | None = _state.get("notes")
+    if path is None:
+        return None
+    with path.open("a", encoding="utf-8") as notes:
+        notes.write(f"=== {time.strftime('%H:%M:%S')} {title}\n{text.rstrip()}\n\n")
+    return path
 
 
 def _open_files() -> int:
