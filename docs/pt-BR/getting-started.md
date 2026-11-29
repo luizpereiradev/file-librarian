@@ -92,7 +92,13 @@ troca (veja [abaixo](#run-it-every-day)). Essa pasta precisa ser sua: quando
 outra conta de administrador é dona da instalação do Homebrew, você não pode
 gravar em `var`, e a execução diária, o modo de observação e o item da barra
 de menus não podem ser configurados a partir da instalação pelo Homebrew
-(use a instalação a partir do código-fonte).
+(use a instalação a partir do código-fonte). E o `flib-python` carrega o
+Python e os pacotes do flib das pastas do Homebrew, que o Homebrew deixa
+qualquer conta de administrador alterar: num Mac com outros administradores,
+eles podem usar o Acesso Total ao Disco que você der a ele. O `flib schedule`,
+o `flib status` e o `flib doctor` avisam quando é assim; então prefira a
+instalação a partir do código-fonte, que guarda tudo na sua pasta pessoal
+([detalhes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#homebrew-and-other-accounts)).
 
 Para atualizar:
 

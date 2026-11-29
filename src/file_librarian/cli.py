@@ -2136,6 +2136,9 @@ def _install_schedule(
     _ensure_key_for_schedule(cfg, save_key)
     _ensure_claude_for_schedule(cfg)
     installed = scheduler.install_for(path, cfg, when, mode)
+    exposed = scheduler.interpreter_exposure()
+    if exposed:
+        _warn(exposed)
     if mode in ("daily", "both"):
         _echo(t("term.schedule.daily", time=when, plist=str(installed[0])))
         _echo(t("term.schedule.on_wake"))
@@ -2216,6 +2219,8 @@ def _print_schedule_status() -> None:
         _warn(t("term.schedule.program_other"))
     elif not state.interpreter_current:
         _warn(t("term.schedule.interpreter_stale"))
+    if state.exposed:
+        _warn(state.exposed)
 
 
 def _stale_watch_note(state: scheduler.Status) -> str | None:

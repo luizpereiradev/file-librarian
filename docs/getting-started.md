@@ -88,7 +88,12 @@ folders `brew upgrade` replaces (see [below](#run-it-every-day)). That folder
 must be yours: when another administrator account owns the Homebrew
 installation, `var` is not writable by you and the daily run, watch mode and
 menu bar item cannot be set up from the Homebrew install (use the install
-from source).
+from source). And `flib-python` loads Python and flib's packages from
+Homebrew's folders, which Homebrew lets every administrator account change:
+on a Mac with other administrators, they can reach the Full Disk Access you
+give it. `flib schedule`, `flib status` and `flib doctor` warn when that is
+so; then prefer the install from source, which keeps everything in your home
+folder ([details](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#homebrew-and-other-accounts)).
 
 To update:
 

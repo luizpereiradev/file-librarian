@@ -155,6 +155,9 @@ class NextRun:
     (``scheduler.program_runs``): the only one of these the menu bar shows."""
     interpreter_current: bool = True
     """False when flib's interpreter copy is missing, changed or out of date."""
+    exposed: str | None = None
+    """Other accounts can change what flib's interpreter loads: the warning
+    (``scheduler.interpreter_exposure``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -492,6 +495,7 @@ def next_run(now: datetime, inputs: list[Path] | None = None, *, probe: bool = T
         program_current=state.program_current,
         program_runs=state.program_runs,
         interpreter_current=state.interpreter_current,
+        exposed=state.exposed,
     )
 
 
@@ -854,6 +858,8 @@ def _schedule_lines(schedule: NextRun) -> list[str]:
         lines.append(warning(t("term.schedule.program_other")))
     elif not schedule.interpreter_current:
         lines.append(warning(t("term.schedule.interpreter_stale")))
+    if schedule.exposed:
+        lines.append(warning(schedule.exposed))
     if schedule.mode in ("watch", "both"):
         state = t("term.schedule.on") if schedule.loaded else t("term.schedule.not_loaded")
         lines.append(

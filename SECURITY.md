@@ -68,6 +68,33 @@ shell; Homebrew's own checks apply to what it installs. With `--yes` or
 without a terminal it never installs or starts anything. The models are
 downloaded by Ollama, again only after a yes.
 
+## Homebrew and other accounts
+
+With a Homebrew install, the program a scheduled run starts, `flib-python`
+(the one you may give Full Disk Access), is made in `$(brew --prefix)/var/flib`
+and loads Homebrew's Python framework, its standard library and flib's
+packages from Homebrew's folders. Homebrew makes its top folders (`var`,
+`opt`, `Cellar` and others) writable by the `admin` group. On a Mac where you
+are the only administrator that is no one else. **On a Mac with other
+administrator accounts, any of them can change what `flib-python` loads, and
+so use the access you gave it.** flib checks every folder on that path:
+
+- `flib schedule`, `flib schedule --status`, `flib status` and `flib doctor`
+  warn when an account other than yours (and root) can change one of them;
+- `flib schedule` refuses to build `flib-python` when every account on the Mac
+  can write one, and when the Python framework it would load is not the
+  installed `python@3.x` of the version flib runs on (Homebrew's receipt in
+  its keg, the `opt` link pointing at it);
+- anything added next to `flib.pth` in its `site-packages` (another `.pth`, a
+  `sitecustomize`) makes it out of date, and `flib schedule --refresh` removes
+  it.
+
+The check is not a defence against another administrator: one could still
+replace a keg with a doctored copy of the same version. If other people
+administer your Mac, install flib with `scripts/install.sh` (its environment
+is in your home folder, which only you can write) rather than Homebrew, or do
+not give `flib-python` Full Disk Access.
+
 ## Urgent security fixes
 
 The quarantine also delays fixes: a patched release younger than 7 days is

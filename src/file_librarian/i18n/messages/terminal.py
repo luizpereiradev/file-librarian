@@ -696,6 +696,14 @@ EN: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "cannot make flib's own interpreter in Homebrew's var folder: {error}"
     ),
+    "term.schedule.exposed": (
+        "{count} of the folders and files flib's interpreter loads its code through, such "
+        "as {path}, can be changed by {who}. Whoever can change them can use the Full "
+        "Disk Access you give flib-python: see “Homebrew and other accounts” in SECURITY.md."
+    ),
+    "term.schedule.exposed_group": "the other members of the {group} group",
+    "term.schedule.exposed_owner": "another account, which owns them",
+    "term.schedule.exposed_anyone": "every account on this Mac",
     "term.schedule.no_key": (
         "no API key found; the daily run will fail until you run `flib key set`."
     ),
@@ -2575,6 +2583,15 @@ PT_BR: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"
     ),
+    "term.schedule.exposed": (
+        "{count} das pastas e arquivos pelos quais o interpretador do flib carrega o seu "
+        "código, como {path}, podem ser alterados por {who}. Quem pode alterá-los pode usar "
+        "o Acesso Total ao Disco que você der ao flib-python: veja “Homebrew and other "
+        "accounts” no SECURITY.md (em inglês)."
+    ),
+    "term.schedule.exposed_group": "os outros membros do grupo {group}",
+    "term.schedule.exposed_owner": "outra conta, dona deles",
+    "term.schedule.exposed_anyone": "qualquer conta deste Mac",
     "term.schedule.no_key": (
         "nenhuma chave de API encontrada; a execução diária vai falhar até você rodar "
         "`flib key set`."
