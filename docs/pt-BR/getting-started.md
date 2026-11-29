@@ -94,7 +94,7 @@ com o Ollama ou o provedor offline; uma execução depois reaproveita essas
 respostas). O `flib init` pergunta antes de agendar qualquer coisa.
 
 Por padrão o flib também dá a cada arquivo um nome mais claro, como
-`2026-11-16_conta-de-luz.pdf` para `scan001.pdf`. Para organizar sem
+`2026-11-16_notas-da-reuniao-de-equipe.docx` para `Document1.docx`. Para organizar sem
 renomear, ponha `naming.keep_original: true` na configuração (ou marque
 **Manter os nomes originais dos arquivos** na página Configurações do
 `flib ui`):

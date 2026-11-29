@@ -86,7 +86,7 @@ provider; a later run reuses those answers). `flib init` asks before it
 schedules anything.
 
 By default flib also gives each file a clearer name, such as
-`2026-11-16_electricity-bill.pdf` for `scan001.pdf`. To sort files without
+`2026-11-16_team-meeting-notes.docx` for `Document1.docx`. To sort files without
 renaming them, set `naming.keep_original: true` in the configuration (or
 tick **Keep original file names** on the Settings page of `flib ui`):
 [Keeping the original names](configuration.md#keeping-the-original-names).

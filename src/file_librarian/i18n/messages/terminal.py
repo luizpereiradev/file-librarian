@@ -593,6 +593,9 @@ EN: dict[str, Entry] = {
     "term.reason.layout_not_used_alone": "layout not used ({why})",
     "term.reason.category_rule": "category {name} (input rule, no AI)",
     "term.reason.category_kept": "category {name}, original name kept",
+    "term.reason.category_rule_kept": "category {name} (input rule, no AI), original name kept",
+    "term.reason.category_restored": "category {name}, original name restored",
+    "term.reason.name_restored": "original name restored",
     "term.reason.category": "category {name}",
     "term.reason.confidence": "confidence {got} < {need}",
     "term.reason.unknown_category": "model chose unknown category {value}",
@@ -2596,6 +2599,11 @@ PT_BR: dict[str, Entry] = {
     "term.reason.layout_not_used_alone": "layout não usado ({why})",
     "term.reason.category_rule": "categoria {name} (regra da entrada, sem IA)",
     "term.reason.category_kept": "categoria {name}, nome original mantido",
+    "term.reason.category_rule_kept": (
+        "categoria {name} (regra da entrada, sem IA), nome original mantido"
+    ),
+    "term.reason.category_restored": "categoria {name}, nome original de volta",
+    "term.reason.name_restored": "nome original de volta",
     "term.reason.category": "categoria {name}",
     "term.reason.confidence": "confiança {got} < {need}",
     "term.reason.unknown_category": "o modelo escolheu a categoria desconhecida {value}",

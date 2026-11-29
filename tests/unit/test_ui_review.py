@@ -303,6 +303,16 @@ def test_with_names_kept_accept_keeps_the_name_and_a_typed_one_wins(
     assert row(cfg, "shot-2.png").current_path == cfg.output_root / "Images" / "holiday.png"
 
 
+def test_with_names_kept_accept_all_keeps_every_name(serve: list[Ui], downloads: Path) -> None:
+    cfg = fake_config(downloads, naming={"keep_original": True})
+    fill(downloads, cfg, REVIEW)
+    c = start(serve, cfg)
+    page = act(c, "/review/accept", **accept_all_form(c))
+    assert "<strong>Moved 3 files to Images.</strong>" in page.text
+    for name in ("shot-1.png", "shot-2.png", "shot-3.png"):
+        assert row(cfg, name).current_path == cfg.output_root / "Images" / name
+
+
 def test_a_rename_alone_stays_in_review(client: UiClient, cfg: Config) -> None:
     page = accept(client, cfg, "shot-3.png", category="", name="renamed")
     assert "is its new name.</strong> It stays in review." in page.text  # what happened, bold

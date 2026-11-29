@@ -4014,7 +4014,7 @@ def _reprocess_plan(
     )
     for path, reason in selection.left:
         _echo(_leave_row(path, reason, cfg))
-    if not selection.targets:
+    if not selection.targets and not selection.restore:
         _echo(t("term.reprocess.nothing"))
         return None
     if provider is None:
@@ -4032,7 +4032,9 @@ def _reprocess_plan(
     ):
         _echo(t("term.reprocess.nothing_sent"))
         return None
-    planned = reprocess_mod.plan_reprocess(selection.targets, provider, cfg, store)
+    planned = reprocess_mod.plan_reprocess(
+        selection.targets, provider, cfg, store, restore=selection.restore
+    )
     cost = _cost_line(planned.cost_usd, known=planned.cost_known)
     if cost:
         _echo(cost)

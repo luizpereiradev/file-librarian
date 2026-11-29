@@ -189,13 +189,16 @@ character becomes `-`, a leading dot goes) and when the name is already
 taken in the folder (`report.pdf` becomes `report-2.pdf`); the extension
 never changes. The AI still reads each file: its description and tags are
 indexed, so `flib search` finds a file by what is in it, not only by its
-name. `flib simulate` marks each file "original name kept".
+name. `flib simulate` says "original name kept" for each file it files into
+a category (a file that goes to review keeps its name in any case).
 
 A name you give a file yourself (`flib fix --name`, or a new name typed in
-Review) is still the name it gets. Files flib already renamed keep their
-current names; `flib reprocess --rename` gives them back the names they
-arrived with (except names you corrected), and `flib undo` reverts that like
-any reprocess.
+Review) is still the name it gets, even after a later move adds `-2` to it.
+Files flib already renamed keep their current names; `flib reprocess
+--rename` gives them back the names they arrived with ("original name
+restored"), files an input's `rename: true` renamed included (those without
+asking the AI). It keeps names you corrected and the current extension, and
+`flib undo` reverts it like any reprocess.
 
 ## Sub-folders by year or issuer
 

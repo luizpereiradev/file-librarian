@@ -493,6 +493,7 @@ def plan(
     made_by_flib: Collection[Path] = (),
     units: Collection[Path] = (),
     original_names: Mapping[Path, str] | None = None,
+    placement: Placement | None = None,
 ) -> Plan:
     """Plan every decision, then every duplicate. ``today`` names files that carry
     no other date.
@@ -506,10 +507,11 @@ def plan(
     ``units``: where the index has folder units (``Store.unit_paths``), never
     taken for layout folders. ``original_names``: with ``naming.keep_original``, the
     name a file had before flib first filed it (``flib reprocess --rename`` gives it
-    back); a file not in it keeps its current name.
+    back); a file not in it keeps its current name. ``placement``: names and folders
+    already taken by the caller (``flib reprocess`` places more files after the plan).
     """
     result = Plan()
-    placement = Placement(made_by_flib, units)
+    placement = placement or Placement(made_by_flib, units)
     names = placement.names
     today = today or date.today()
     layout_dates = layout_dates or {}
@@ -656,7 +658,9 @@ def _plan_one(
         config, category, chosen, ctx, when=layout_date, issuer=answer.issuer
     )
     reason = f"category {category.name}"
-    if choice == "original" or keep_original:
+    if keep_original and new_name is not None and new_name != original:
+        reason += ", original name restored"
+    elif choice == "original" or keep_original:
         reason += ", original name kept"
     if note:
         reason += f"; {note}"
@@ -699,6 +703,8 @@ def _plan_by_rule(
         chosen = build_name(original, original_subject(original), when, config.naming) or original
     destination, note = placement.in_category(config, category, chosen, ctx, when=when, issuer=None)
     reason = f"category {category.name} (input rule, no AI)"
+    if config.naming.keep_original:
+        reason += ", original name kept"
     if note:
         reason += f"; {note}"
     return PlannedItem(

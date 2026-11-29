@@ -144,14 +144,18 @@ avisa sobre este). O nome só muda onde as regras de segurança do flib exigem
 quando o nome já existe na pasta (`report.pdf` vira `report-2.pdf`); a
 extensão nunca muda. A IA continua lendo cada arquivo: a descrição e as tags
 vão para o índice, então o `flib search` encontra um arquivo pelo que há
-nele, e não só pelo nome. O `flib simulate` marca cada arquivo com "nome
-original mantido".
+nele, e não só pelo nome. O `flib simulate` diz "nome original mantido"
+para cada arquivo que vai para uma categoria (um arquivo que vai para a
+revisão mantém o nome de qualquer forma).
 
 Um nome que você mesmo dá a um arquivo (`flib fix --name`, ou um nome novo
-digitado na Revisão) continua sendo o nome que ele recebe. Arquivos que o
-flib já renomeou mantêm o nome atual; `flib reprocess --rename` devolve a
-eles o nome com que chegaram (menos os nomes que você corrigiu), e o
-`flib undo` desfaz isso como qualquer reprocessamento.
+digitado na Revisão) continua sendo o nome que ele recebe, mesmo depois que
+uma mudança de lugar acrescenta `-2` a ele. Arquivos que o flib já renomeou
+mantêm o nome atual; `flib reprocess --rename` devolve a eles o nome com que
+chegaram ("nome original de volta"), inclusive os que o `rename: true` de
+uma entrada renomeou (esses sem consultar a IA). Ele mantém os nomes que
+você corrigiu e a extensão atual, e o `flib undo` desfaz isso como qualquer
+reprocessamento.
 
 ## Subpastas por ano ou emissor { #sub-folders-by-year-or-issuer }
 

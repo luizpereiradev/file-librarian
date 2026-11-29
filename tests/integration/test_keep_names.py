@@ -6,20 +6,23 @@ offline fake one; nothing real is touched.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import pipeline
+from file_librarian import i18n, pipeline
 from file_librarian import reprocess as rp
 from file_librarian.cli import app
 from file_librarian.config import Config, ConfigError, parse_config
 from file_librarian.db.store import Store
 from file_librarian.fix import fix_file
+from file_librarian.i18n.core import detail
 from file_librarian.models import FileStatus
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.reconcile import reconcile
 from file_librarian.search import search
 from file_librarian.undo import undo_run
 from tests._helpers import answer, fake_config, library, put, row_for, rows, write_config
@@ -213,3 +216,172 @@ def test_reprocess_keeps_names_and_rename_gives_back_the_first_one(downloads: Pa
     with Store.open(cfg.database) as store:
         undo_run(store, run["id"], config=cfg)
     assert finance(downloads) == sorted([n for n in renamed if n != water] + ["water.txt"])
+
+
+def reprocess_rename(cfg: Config, provider: FakeProvider) -> rp.ReprocessPlan:
+    """``flib reprocess --rename`` as the command runs it, applied; its plan."""
+    with Store.open(cfg.database) as store:
+        store.conn.execute("DELETE FROM classification_cache")  # the provider's answers count
+        selection = rp.select(cfg, store, rename=True)
+        planned = rp.plan_reprocess(
+            selection.targets, provider, cfg, store, restore=selection.restore
+        )
+        rp.apply(planned, cfg, store, provider="fake", model="x")
+    return planned
+
+
+def ai_named(downloads: Path, name: str, content: bytes, subject: str) -> tuple[Path, Any]:
+    """``name`` filed into Finance and renamed by the AI (switch off); its path, its answer."""
+    put(downloads, name, content)
+    reply = bill(subject)
+    pipeline.run(fake_config(downloads), FakeProvider({name: reply}), simulate=False)
+    path = row_for(fake_config(downloads), name).current_path
+    assert path.parent.name == "Finance" and path.name != name
+    return path, reply
+
+
+def in_other(reply: Any) -> Any:
+    return reply.model_copy(update={"category": "Other"})
+
+
+def test_a_corrected_name_numbered_by_a_later_fix_is_not_given_back(downloads: Path) -> None:
+    path, reply = ai_named(downloads, "scan002.txt", b"Water bill", "water bill")
+    plain = fake_config(downloads)
+    other = library(downloads) / "Other"
+    other.mkdir(parents=True)
+    put(other, "water.txt", b"another file")  # taken there: the fix adds -2
+    with Store.open(plain.database) as store:
+        fixed = fix_file(plain, store, path, name="water")
+        moved = fix_file(plain, store, fixed.destination, category="Other")
+    assert moved.destination == other / "water-2.txt"
+    with Store.open(plain.database) as store:  # still sent to the AI as an example
+        named = [c.new_value for c in store.current_corrections() if c.field == "name"]
+        assert named == ["water.txt"]
+    cfg = keeping(downloads)
+    reprocess_rename(cfg, FakeProvider({"water-2.txt": in_other(reply)}))
+    assert sorted(p.name for p in other.iterdir()) == ["water-2.txt", "water.txt"]
+    assert row_for(cfg, "scan002.txt").current_name == "water-2.txt"
+
+
+def test_a_corrected_name_numbered_by_a_reprocess_move_is_not_given_back(
+    downloads: Path,
+) -> None:
+    path, reply = ai_named(downloads, "scan002.txt", b"Water bill", "water bill")
+    plain = fake_config(downloads)
+    with Store.open(plain.database) as store:
+        fix_file(plain, store, path, name="water")
+    other = library(downloads) / "Other"
+    other.mkdir(parents=True)
+    put(other, "water.txt", b"another file")
+    moving = FakeProvider({"water.txt": in_other(reply)})
+    with Store.open(plain.database) as store:  # the category changes: Other/water-2.txt
+        store.conn.execute("DELETE FROM classification_cache")
+        selection = rp.select(plain, store)
+        planned = rp.plan_reprocess(selection.targets, moving, plain, store)
+        rp.apply(planned, plain, store, provider="fake", model="x")
+    assert row_for(plain, "scan002.txt").current_path == other / "water-2.txt"
+    reprocess_rename(keeping(downloads), FakeProvider({"water-2.txt": in_other(reply)}))
+    assert row_for(plain, "scan002.txt").current_path == other / "water-2.txt"
+
+
+def test_an_extension_changed_by_hand_is_never_undone(downloads: Path) -> None:
+    path, reply = ai_named(downloads, "scan002.txt", b"Water bill", "water bill")
+    plain = fake_config(downloads)
+    by_hand = path.with_name("water.md")
+    path.rename(by_hand)  # in Finder; reconcile records it as a name correction
+    with Store.open(plain.database) as store:
+        reconcile(plain, store)
+    other = library(downloads) / "Other"
+    other.mkdir(parents=True)
+    put(other, "water.md", b"another file")
+    with Store.open(plain.database) as store:
+        moved = fix_file(plain, store, by_hand, category="Other")
+    assert moved.destination == other / "water-2.md"
+    cfg = keeping(downloads)
+    reprocess_rename(cfg, FakeProvider({"water-2.md": in_other(reply)}))
+    assert row_for(cfg, "scan002.txt").current_path == other / "water-2.md"
+
+
+def test_the_arrival_name_keeps_the_current_extension(downloads: Path) -> None:
+    put(downloads, "scan002.txt", b"Water bill")
+    pipeline.run(fake_config(downloads), FakeProvider({"scan002.txt": bill()}), simulate=False)
+    row = row_for(fake_config(downloads), "scan002.txt")
+    assert rp.arrival_name(row) == "scan002.txt"
+    assert rp.arrival_name(replace(row, current_name="power-bill.md")) == "scan002.md"
+
+
+def test_files_an_inputs_rename_renamed_get_their_names_back_without_the_ai(
+    downloads: Path, tmp_path: Path
+) -> None:
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    inputs = [str(downloads), {"path": str(desktop), "category": "Images", "rename": True}]
+    put(desktop, "holiday beach.jpg", b"pixels")
+    put(desktop, "city walk.jpg", b"more pixels")
+    plain = fake_config(downloads, inputs=inputs)
+    pipeline.run(plain, FakeProvider(), simulate=False)
+    images = library(downloads) / "Images"
+    renamed = sorted(p.name for p in images.iterdir())
+    assert all(n[:4].isdigit() for n in renamed)  # the pattern's date in front
+    walk = next(n for n in renamed if "city" in n)
+    with Store.open(plain.database) as store:  # the user names one of them
+        fix_file(plain, store, images / walk, name="walk")
+
+    cfg = keeping(downloads, inputs=inputs)
+    with Store.open(cfg.database) as store:
+        assert rp.select(cfg, store).restore == []  # only --rename gives names back
+    provider = FakeProvider({"walk.jpg": answer("Images", "walk", SURE)})
+    planned = reprocess_rename(cfg, provider)
+    # The renamed one is no longer filed by the rule alone; the other is never sent.
+    assert [c.path.name for c in provider.calls] == ["walk.jpg"]
+    assert sorted(p.name for p in images.iterdir()) == ["holiday beach.jpg", "walk.jpg"]
+    reasons = [str(c.relocation.reason) for c in planned.changes if c.moves]
+    assert reasons == ["original name restored"]
+    row = row_for(cfg, "holiday beach.jpg")
+    assert row.category == "Images" and row.filed_by_rule
+
+
+def test_undo_of_a_restore_that_hit_a_collision(downloads: Path) -> None:
+    path, reply = ai_named(downloads, "scan001.txt", b"Electricity bill", "power bill")
+    put(path.parent, "scan001.txt", b"put there by hand")  # the arrival name is taken
+    cfg = keeping(downloads)
+    planned = reprocess_rename(cfg, FakeProvider({path.name: reply}))
+    assert [str(c.relocation.reason) for c in planned.changes if c.moves] == [
+        "category Finance, original name restored"
+    ]
+    assert finance(downloads) == ["scan001-2.txt", "scan001.txt"]
+    [run] = rows(cfg, "SELECT id FROM runs WHERE trigger = 'reprocess'")
+    with Store.open(cfg.database) as store:
+        undo_run(store, run["id"], config=cfg)
+    assert finance(downloads) == sorted([path.name, "scan001.txt"])
+    assert (path.parent / "scan001.txt").read_bytes() == b"put there by hand"
+    assert row_for(cfg, "scan001.txt").current_path == path
+
+
+def test_the_reason_says_kept_for_rule_filed_files(downloads: Path, tmp_path: Path) -> None:
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    cfg = keeping(downloads, inputs=[str(downloads), {"path": str(desktop), "category": "Images"}])
+    put(desktop, "holiday beach.jpg", b"pixels")
+    outcome = pipeline.run(cfg, FakeProvider(), simulate=False)
+    assert outcome.report is not None
+    [item] = outcome.report.items
+    assert item.note == "category Images (input rule, no AI), original name kept"
+    with i18n.using("pt-BR"):
+        said = detail(item.note)
+    assert said == "categoria Images (regra da entrada, sem IA), nome original mantido"
+
+
+def test_a_rule_filed_file_gone_from_its_place_is_left_out(downloads: Path, tmp_path: Path) -> None:
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    inputs = [str(downloads), {"path": str(desktop), "category": "Images", "rename": True}]
+    put(desktop, "holiday beach.jpg", b"pixels")
+    pipeline.run(fake_config(downloads, inputs=inputs), FakeProvider(), simulate=False)
+    cfg = keeping(downloads, inputs=inputs)
+    row = row_for(cfg, "holiday beach.jpg")
+    row.current_path.unlink()
+    with Store.open(cfg.database) as store:
+        selection = rp.select(cfg, store, rename=True)
+    assert selection.restore == []
+    assert [path for path, _ in selection.left] == [row.current_path]
