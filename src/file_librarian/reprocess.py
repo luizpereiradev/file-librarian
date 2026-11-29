@@ -112,7 +112,13 @@ from file_librarian.models import (
 )
 from file_librarian.naming import split_name
 from file_librarian.pipeline import rules_for
-from file_librarian.planner import Placement, UnsafeDestinationError, plan, same_folder
+from file_librarian.planner import (
+    Placement,
+    UnsafeDestinationError,
+    plan,
+    safe_file_name,
+    same_folder,
+)
 from file_librarian.privacy import scrub, scrub_name, scrub_tags
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.providers.base import Provider
@@ -554,7 +560,8 @@ def _restore_name(target: Target, placement: Placement, result: ReprocessPlan) -
     (``-N`` when that name is taken there); its category and the rest stay."""
     row, path = target.row, target.context.path
     try:
-        name = placement.names.claim(path.parent, arrival_name(row), path, row.sha256[:8])
+        wanted = safe_file_name(arrival_name(row), row.sha256)  # as any destination
+        name = placement.names.claim(path.parent, wanted, path, row.sha256[:8])
     except UnsafeDestinationError as exc:
         result.kept.append((path, detail(f"cannot plan: {exc}"[:300])))
         return

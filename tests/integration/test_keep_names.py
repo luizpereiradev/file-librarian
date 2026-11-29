@@ -385,3 +385,21 @@ def test_a_rule_filed_file_gone_from_its_place_is_left_out(downloads: Path, tmp_
         selection = rp.select(cfg, store, rename=True)
     assert selection.restore == []
     assert [path for path, _ in selection.left] == [row.current_path]
+
+
+def test_a_rule_filed_name_given_back_goes_through_the_safety_rules(
+    downloads: Path, tmp_path: Path
+) -> None:
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    inputs = [str(downloads), {"path": str(desktop), "category": "Images", "rename": True}]
+    put(desktop, "a:b.jpg", b"pixels")
+    put(desktop, "c\x01d.jpg", b"more pixels")
+    pipeline.run(fake_config(downloads, inputs=inputs), FakeProvider(), simulate=False)
+    images = library(downloads) / "Images"
+    assert all(n[:4].isdigit() for n in (p.name for p in images.iterdir()))
+    cfg = keeping(downloads, inputs=inputs)
+    reprocess_rename(cfg, FakeProvider())
+    # Each name is the one it arrived with, made safe as any destination is (":" and
+    # control characters become "-"), never the raw one.
+    assert sorted(p.name for p in images.iterdir()) == ["a-b.jpg", "c-d.jpg"]

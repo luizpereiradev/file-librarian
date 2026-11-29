@@ -739,6 +739,15 @@ def _to_review(
     )
 
 
+def safe_file_name(file_name: str, sha256: str) -> str:
+    """``file_name`` made a harmless single file name (``safe_component``); one that
+    sanitizes to nothing (" ", "...") gets a neutral one from the content's hash."""
+    safe = safe_component(file_name)
+    if not safe.strip(" .\u00a0") or safe.startswith("."):
+        safe = f"unnamed-{sha256[:8]}{split_name(file_name)[1]}"
+    return safe
+
+
 def _destination(
     config: Config,
     folder_name: str,
@@ -756,10 +765,7 @@ def _destination(
         raise UnsafeDestinationError(f"folder {folder_name!r} is not configured")
     if sub and config.category(folder_name) is None:
         raise UnsafeDestinationError(f"folder {folder_name!r} has no layout")
-    safe = safe_component(file_name)
-    if not safe.strip(" .\u00a0") or safe.startswith("."):
-        # A name that sanitizes to nothing (" ", "..."): give it a neutral one.
-        safe = f"unnamed-{ctx.sha256[:8]}{split_name(file_name)[1]}"
+    safe = safe_file_name(file_name, ctx.sha256)
     top = config.output_root / folder_name
     folder = top
     for part in sub:
