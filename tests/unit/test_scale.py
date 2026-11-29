@@ -102,6 +102,44 @@ def test_planning_lists_each_destination_folder_once(
     assert sum(listings.values()) <= 5, listings
 
 
+@pytest.mark.parametrize("layout", ["{year}", "{issuer}", "{issuer}/{year}"])
+def test_planning_with_a_layout_lists_each_folder_once(
+    tmp_path: Path, listings: Counter[str], layout: str
+) -> None:
+    """The layout's folders, and the category folder they are made in, are listed once
+    per plan too, however many files go there."""
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    cfg = fake_config(
+        downloads, categories=[{"name": "Finance", "layout": layout}, {"name": "Other"}]
+    )
+    finance = cfg.output_root / "Finance"
+    (finance / "2025").mkdir(parents=True)
+    (finance / "Power Co").mkdir()
+    for n in range(200):
+        (finance / f"loose-{n}.pdf").write_bytes(b"x")
+    files = 120
+    decisions = [
+        Decision(
+            _context(downloads / f"in{n}" / f"bill{n}.pdf", n),
+            answer("Finance", issuer=["Power Co", "Water Ltd", "Gas SA"][n % 3]),
+        )
+        for n in range(files)
+    ]
+    listings.clear()
+    planned = plan(decisions, cfg)
+    assert {i.status for i in planned.items} == {FileStatus.ORGANIZED}
+    destinations = [i.destination for i in planned.items]
+    assert len(set(destinations)) == files
+    assert all(
+        d is not None and d.is_relative_to(finance) and d.parent != finance for d in destinations
+    )
+    # Once for its sub-folders (the layout), once for the names taken in it: never
+    # once per file (240 times for the category folder before).
+    assert max(listings.values()) <= 2, listings
+    assert sum(listings.values()) <= 12, listings
+
+
 # --- the thousandth file of one name ----------------------------------------------------
 
 

@@ -190,11 +190,7 @@ class _Names:
         name, ``name-<tag>``, then ``name-<tag>-2``...: a thousandth ``photo.png``
         in one folder is still filed.
         """
-        taken = self._taken.get(folder)
-        if taken is None:
-            # Listed once per plan, then kept up to date by the claims below: listing
-            # it for every file made planning quadratic in the folder's size.
-            taken = self._taken[folder] = self._on_disk(folder)
+        taken = self._listed(folder)
         mine = folder_key(own.name) if same_folder(own.parent, folder) else None
         candidates = candidate_names(name)
         if tag:
@@ -214,7 +210,15 @@ class _Names:
 
     def reserve(self, folder: Path, name: str) -> None:
         """``name`` is a layout folder planned in ``folder``: no item gets that name."""
-        self._taken.setdefault(folder, self._on_disk(folder)).add(folder_key(name))
+        self._listed(folder).add(folder_key(name))
+
+    def _listed(self, folder: Path) -> set[str]:
+        """The names taken in ``folder``, listed once per plan and kept up to date by
+        claims and reservations: listing it per file made planning quadratic."""
+        taken = self._taken.get(folder)
+        if taken is None:
+            taken = self._taken[folder] = self._on_disk(folder)
+        return taken
 
     @staticmethod
     def _on_disk(folder: Path) -> set[str]:
@@ -252,15 +256,19 @@ class _Folders:
         claimed = self._names.items if self._names is not None else set()
         return key in self._units or key in claimed or is_package_name(path.name)
 
-    def names(self, parent: Path) -> list[str]:
+    def _listed(self, parent: Path) -> list[str]:
+        """The folders in ``parent``, listed once per plan (then kept up to date)."""
         names = self._known.get(parent)
         if names is None:
             names = self._known[parent] = _real_folders(parent)
-        return [n for n in names if not self._item(parent / n)]
+        return names
+
+    def names(self, parent: Path) -> list[str]:
+        return [n for n in self._listed(parent) if not self._item(parent / n)]
 
     def add(self, parent: Path, name: str) -> None:
         """``name`` is planned under ``parent`` (a no-op if it is there already)."""
-        names = self._known.setdefault(parent, _real_folders(parent))
+        names = self._listed(parent)
         if not any(folder_key(n) == folder_key(name) for n in names):
             names.append(name)
         if self._names is not None:
@@ -323,7 +331,7 @@ class _Folders:
         name = name or issuer_folder_name(issuer)
         if name is None or self._item(parent / name):
             return None  # an item of its own is there, or will be: never a folder for it
-        self._known.setdefault(parent, []).append(name)
+        self._listed(parent).append(name)
         return name
 
     def _prefer(self, parent: Path, found: list[str]) -> str:
