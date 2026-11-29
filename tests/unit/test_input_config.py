@@ -153,16 +153,17 @@ inputs:
     assert result.exit_code == 0, result.stderr
     out = result.stdout
     assert (
-        f"    {fake_home / 'Downloads'}: ignore *.tmp; folders: as_unit; duplicates: move; "
-        "classified by the AI"
+        f"    {fake_home / 'Downloads'}: ignore *.tmp; sub-folders: kept whole; "
+        "duplicates: set aside; classified by the AI"
     ) in out
     assert (
         f"    {fake_home / 'Desktop'}: only *.pdf; ignore *.tmp, draft* (1 of them its own); "
-        "min_age_days 7; folders: ignore; duplicates: move; classified by the AI"
+        "only what has not changed for 7 days; sub-folders: left alone; duplicates: set aside; "
+        "classified by the AI"
     ) in out
     assert (
-        f"    {fake_home / 'Shots'}: ignore *.tmp; folders: as_unit; duplicates: move; "
-        "fixed category Images (no AI), layout {year}/{month}, name kept"
+        f"    {fake_home / 'Shots'}: ignore *.tmp; sub-folders: kept whole; duplicates: set aside; "
+        "always Images (no AI), sub-folders {year}/{month}, name kept"
     ) in out
 
 
@@ -174,7 +175,7 @@ def test_the_summary_can_hide_the_patterns(fake_home: Path) -> None:
     summary = cfg.input_summary(cfg.inputs[0], patterns=False)
     assert "Tax" not in summary
     assert summary.startswith("only 2 patterns;")
-    assert "fixed category Finance (no AI), renamed by naming.pattern" in summary
+    assert "always Finance (no AI), renamed by the naming pattern" in summary
 
 
 def test_the_commented_examples_in_config_example_are_valid(fake_home: Path) -> None:
