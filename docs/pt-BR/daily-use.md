@@ -75,7 +75,7 @@ mês](assets/screenshots/pt-BR/status.webp)
   então o flib aprende com isso), **Devolver para onde estava** (o `flib undo`
   daquele arquivo: de volta em Downloads, onde as próximas execuções o deixam),
   e **Abrir** ou **Mostrar no Finder** para olhar antes. Um grupo com sugestão
-  tem **Aceitar todos**, que lista os arquivos antes de movê-los (no máximo 100
+  tem **Aceitar todos**, que lista os arquivos antes de movê-los (no máximo 500
   por vez, nunca um que falte no disco), como uma execução só, que um único
   Desfazer reverte.
 - **Desfazer**: depois de cada ação, e para cada execução e cada movimentação

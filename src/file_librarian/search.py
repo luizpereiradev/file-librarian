@@ -458,7 +458,8 @@ def semantic_search(
     for ranking in (by_words, by_meaning):
         for rank, file_id in enumerate(ranking, start=1):
             scores[file_id] = scores.get(file_id, 0.0) + 1.0 / (RRF_K + rank)
-    best = sorted(scores, key=lambda file_id: -scores[file_id])[:limit]
+    # Ties broken by id: a total order, so pages (MCP ``offset``) never repeat a file.
+    best = sorted(scores, key=lambda file_id: (-scores[file_id], file_id))[:limit]
     rows = store.files_by_ids(best)
     notice = None
     outdated = outdated_count(store, config)

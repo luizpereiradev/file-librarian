@@ -81,6 +81,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import ValidationError
 
+from file_librarian._entry import incomplete
 from file_librarian.config import Config, VisionConfig
 from file_librarian.db.store import CorrectionRow
 from file_librarian.extractors import ocr, visual
@@ -366,7 +367,8 @@ def classify_all(
         if vision:
             try:
                 sent = replace(ctx, attachment=prepare(ctx, config.vision))
-            except Exception:
+            except Exception as exc:
+                incomplete(exc)  # pypdf missing is no trouble with the PDF
                 # Any trouble with the image or PDF: classify from metadata (RF-27).
                 vision = False
                 key = answer_key(ctx, text_key, config, vision=False) if cache is not None else ""

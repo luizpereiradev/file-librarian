@@ -330,6 +330,8 @@ def test_mcp_filters_fields_and_totals(downloads: Path, cfg: Config) -> None:
     assert totals == {
         "by": None,
         "groups": [],
+        "groups_total": 0,
+        "next_offset": None,
         "totals": [{"currency": "USD", "total": "321.38", "files": 2}],
         "files_without_amount": 0,
     }

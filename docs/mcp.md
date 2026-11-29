@@ -30,6 +30,14 @@ meaning sends the query there (the `search_files` tool then says so).
 | `get_stats` | Counts by status and by category, total size filed, the last run and its provider cost, and this month's total cost |
 | `summarize_amounts` | Add up the amounts of the matching documents per currency, optionally by issuer, month, year, kind or category, like `flib search --sum` ("what did I pay to Power Co in 2026?") |
 
+Every answer is bounded, so no call puts megabytes into the assistant's
+context: `search_files`, `list_recent` and `list_review` return at most 100
+files (20 unless `limit` says), `summarize_amounts` at most 100 groups (50
+unless `limit` says) with `groups_total`; each takes an `offset` and returns
+`next_offset` for the next page (null on the last one). `undo` counts every
+file it moved back or skipped and names the first 50 of each
+(`listed_all: false` when there were more).
+
 A file in review says why it is there: `low_confidence` (the AI's confidence
 was below `limits.confidence_threshold`), `unknown_category` (the AI chose a
 category you have not configured), `category_removed` (`flib reprocess

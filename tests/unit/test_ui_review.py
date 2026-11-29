@@ -918,6 +918,42 @@ def test_the_page_says_when_files_are_not_listed(
     assert "And 3 more files" in client.get("/review").text
 
 
+def _ids_on(page: str) -> set[int]:
+    return {int(i) for i in re.findall(r'name="id" value="(\d+)"', page)}
+
+
+def test_review_comes_in_pages_and_every_file_is_on_one(
+    client: UiClient, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """500 files on one page were 1.5 MB with 29,000 elements: a page holds
+    ``PER_PAGE`` files, a pager says which and leads on; nothing is left out."""
+    monkeypatch.setattr(review, "PER_PAGE", 2)
+    first = client.get("/review").text
+    assert_safe(first)
+    assert "Files 1\u20132 of 5" in first and 'href="/review?page=2"' in first
+    assert "Previous page" not in first
+    assert "for all 3 files" in first  # the group's whole count, whatever the page
+    pages = [first, client.get("/review?page=2").text, client.get("/review?page=3").text]
+    seen = [_ids_on(p) for p in pages]
+    assert [len(ids) for ids in seen] == [2, 2, 1]
+    assert set().union(*seen) == {row(cfg, n).id for n in REVIEW if n != "filed.pdf"}
+    assert "Files 5\u20135 of 5" in pages[2] and "Next page" not in pages[2]
+    assert 'href="/review?page=2"' in pages[2]  # back one
+    # A page that no longer exists (files handled since) shows the last one.
+    assert _ids_on(client.get("/review?page=9").text) == seen[2]
+    for bad in ("page=0", "page=x", "page=1&page=2", "page=%EF%BC%91", "page=12345"):
+        assert client.get(f"/review?{bad}").status == 400, bad
+
+
+def test_accept_all_takes_a_whole_listed_group_in_one_go(client: UiClient) -> None:
+    """A group of 200 once took two confirmations: one takes up to ``BULK_CAP`` (500),
+    as many as one page lists, still one form field far under the body cap."""
+    assert actions.BULK_CAP == 500
+    ids = ",".join(str(10**17 + i) for i in range(actions.BULK_CAP))
+    assert len(actions.ids(ids)) == actions.BULK_CAP
+    assert len(f"ids={ids}") < ui_server.MAX_BODY // 5
+
+
 def test_undo_confirmation_caps_its_list(
     client: UiClient, seeded: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:

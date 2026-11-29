@@ -1599,6 +1599,7 @@ PROBLEM_TITLES = {
     400: t("problem.title.400"),
     403: t("problem.title.403"),
     404: t("problem.title.404"),
+    413: t("problem.title.413"),
     502: t("problem.title.502"),
     503: t("problem.title.503"),
 }
