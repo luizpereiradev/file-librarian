@@ -23,12 +23,18 @@ import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, TypeVar
 from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 from xml.parsers import expat
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError, ProtectedError, check_time
+from file_librarian.extractors.base import (
+    ExtractionError,
+    PartKind,
+    Parts,
+    ProtectedError,
+    check_time,
+)
 
 MAX_PART_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
@@ -120,6 +126,36 @@ def _part_text(
     return "".join(pieces)
 
 
+def _collect_raw(
+    zf: zipfile.ZipFile,
+    parts: Iterable[str],
+    text_tags: set[str],
+    break_tags: set[str],
+    max_chars: int,
+) -> tuple[list[tuple[str, str]], bool]:
+    """Each part's raw text, ``(part name, text)``, and whether every part was read."""
+    out: list[tuple[str, str]] = []
+    remaining = max_chars
+    spent = _Bytes()
+    complete = True
+    for name in parts:
+        if remaining <= 0 or spent.left <= 0:
+            complete = False
+            break
+        try:
+            text = _part_text(zf, name, text_tags, break_tags, remaining, spent)
+        except KeyError:
+            continue
+        out.append((name, text))
+        remaining -= len(text)
+    return out, complete and remaining > 0 and spent.left > 0
+
+
+def _joined(raw: list[tuple[str, str]], max_chars: int) -> str | None:
+    joined = re.sub(r"\n{3,}", "\n\n", "".join(text for _, text in raw)).strip()
+    return joined[:max_chars] or None
+
+
 def _collect(
     zf: zipfile.ZipFile,
     parts: Iterable[str],
@@ -127,26 +163,19 @@ def _collect(
     break_tags: set[str],
     max_chars: int,
 ) -> str | None:
-    out: list[str] = []
-    remaining = max_chars
-    spent = _Bytes()
-    for name in parts:
-        if remaining <= 0 or spent.left <= 0:
-            break
-        try:
-            text = _part_text(zf, name, text_tags, break_tags, remaining, spent)
-        except KeyError:
-            continue
-        out.append(text)
-        remaining -= len(text)
-    joined = re.sub(r"\n{3,}", "\n\n", "".join(out)).strip()
-    return joined[:max_chars] or None
+    return _joined(_collect_raw(zf, parts, text_tags, break_tags, max_chars)[0], max_chars)
 
 
-_Reader = Callable[[zipfile.ZipFile, list[str], int], "str | None"]
+DOCUMENT_PART_CHARS = 3000
+"""A Word document has no pages in its XML: it is kept in parts of about this many
+characters, cut at the end of a paragraph, numbered from 1."""
+
+_T = TypeVar("_T")
 
 
-def _extract(path: Path, max_chars: int, kind: str, read: _Reader) -> str | None:
+def _extract(
+    path: Path, max_chars: int, kind: str, read: Callable[[zipfile.ZipFile, list[str], int], _T]
+) -> _T:
     """Open ``path`` as a ZIP once and hand the open archive to ``read``.
 
     Any damage maps to ``ExtractionError``: while opening (not a ZIP, or a
@@ -197,13 +226,45 @@ def _numbered(names: list[str], prefix: str) -> list[str]:
     return [n for _, n in sorted(found)][:MAX_PARTS]
 
 
-def _docx_text(zf: zipfile.ZipFile, names: list[str], max_chars: int) -> str | None:
+def _docx_parts(zf: zipfile.ZipFile, names: list[str], max_chars: int) -> Parts:
     parts = [n for n in names if n == "word/document.xml"]
-    return _collect(zf, parts, {"t"}, {"p", "br", "tab"}, max_chars)
+    raw, complete = _collect_raw(zf, parts, {"t"}, {"p", "br", "tab"}, max_chars)
+    text = _joined(raw, max_chars)
+    items: list[tuple[PartKind, int, str]] = []
+    if text:
+        chunk: list[str] = []
+        size = 0
+        for paragraph in text.split("\n"):
+            chunk.append(paragraph)
+            size += len(paragraph) + 1
+            if size >= DOCUMENT_PART_CHARS:
+                items.append(("part", len(items) + 1, "\n".join(chunk)))
+                chunk, size = [], 0
+        if "".join(chunk).strip():
+            items.append(("part", len(items) + 1, "\n".join(chunk)))
+    return _parts(text, items, None, complete)
 
 
-def _pptx_text(zf: zipfile.ZipFile, names: list[str], max_chars: int) -> str | None:
-    return _collect(zf, _numbered(names, "ppt/slides/slide"), {"t"}, {"p"}, max_chars)
+def _pptx_parts(zf: zipfile.ZipFile, names: list[str], max_chars: int) -> Parts:
+    slides = _numbered(names, "ppt/slides/slide")
+    raw, complete = _collect_raw(zf, slides, {"t"}, {"p"}, max_chars)
+    items: list[tuple[PartKind, int, str]] = []
+    for name, piece in raw:
+        cleaned = re.sub(r"\n{3,}", "\n\n", piece).strip()
+        if cleaned:
+            items.append(("slide", _slide_number(name), cleaned))
+    return _parts(_joined(raw, max_chars), items, len(slides), complete)
+
+
+def _slide_number(name: str) -> int:
+    found = re.search(r"(\d+)\.xml$", name)
+    return int(found.group(1)) if found else 0
+
+
+def _parts(
+    text: str | None, items: list[tuple[PartKind, int, str]], total: int | None, complete: bool
+) -> Parts:
+    return Parts(text, tuple(items), total, complete, None if complete else "chars_cap")
 
 
 def _xlsx_text(zf: zipfile.ZipFile, names: list[str], max_chars: int) -> str | None:
@@ -218,14 +279,20 @@ class DocxExtractor:
     extensions = frozenset({".docx", ".docm"})
 
     def extract(self, path: Path, max_chars: int) -> str | None:
-        return _extract(path, max_chars, "document", _docx_text)
+        return self.extract_parts(path, max_chars).text
+
+    def extract_parts(self, path: Path, max_chars: int) -> Parts:
+        return _extract(path, max_chars, "document", _docx_parts)
 
 
 class PptxExtractor:
     extensions = frozenset({".pptx", ".pptm"})
 
     def extract(self, path: Path, max_chars: int) -> str | None:
-        return _extract(path, max_chars, "presentation", _pptx_text)
+        return self.extract_parts(path, max_chars).text
+
+    def extract_parts(self, path: Path, max_chars: int) -> Parts:
+        return _extract(path, max_chars, "presentation", _pptx_parts)
 
 
 class XlsxExtractor:

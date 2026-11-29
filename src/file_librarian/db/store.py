@@ -506,8 +506,9 @@ _INDEX_TARGETS = {
 class Store:
     """An open database. Use as a context manager."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, *, read_only: bool = False) -> None:
         self.conn = conn
+        self.read_only = read_only
         # Used by the field filters (#88); deterministic, so SQLite may reuse results.
         conn.create_function("flib_issuer_key", 1, _issuer_key_sql, deterministic=True)
         conn.create_function("flib_amount", 2, _amount_sql, deterministic=True)
@@ -534,7 +535,7 @@ class Store:
             f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_MS / 1000
         )
         conn.row_factory = sqlite3.Row
-        return cls(conn)
+        return cls(conn, read_only=True)
 
     @property
     def schema_version(self) -> int:
@@ -1407,6 +1408,40 @@ class Store:
         ]
         return totals, int(missing)
 
+    def fts_ids(self, fts_query: str) -> set[int]:
+        """Every row whose names, description or tags match an FTS5 query (search inside
+        files: a word found in the name counts with the words found in the text)."""
+        rows = self.conn.execute(
+            "SELECT rowid FROM files_fts WHERE files_fts MATCH ?", (fts_query,)
+        )
+        return {int(r[0]) for r in rows}
+
+    def filed_ids(
+        self,
+        ids: Sequence[int],
+        *,
+        categories: Sequence[str] = (),
+        extensions: Sequence[str] = (),
+        since: str | None = None,
+        until: str | None = None,
+        fields: FieldFilters | None = None,
+    ) -> list[int]:
+        """Those of ``ids`` (in order) that are filed (organized or in review), not
+        duplicates, and match the filters."""
+        kept: set[int] = set()
+        statuses = (FileStatus.ORGANIZED, FileStatus.REVIEW)
+        for start in range(0, len(ids), 500):
+            chunk = list(ids[start : start + 500])
+            where, params = _filter_clause(categories, extensions, since, until, statuses, fields)
+            where += [f"f.id IN ({', '.join('?' * len(chunk))})", "f.duplicate_of IS NULL"]
+            # Only fixed SQL fragments and placeholders are joined; every value is bound.
+            rows = self.conn.execute(
+                f"SELECT f.id FROM files f WHERE {' AND '.join(where)}",  # noqa: S608
+                (*params, *chunk),
+            )
+            kept.update(int(r[0]) for r in rows)
+        return [i for i in ids if i in kept]
+
     def files_by_ids(self, ids: Sequence[int]) -> dict[int, FileRow]:
         found: dict[int, FileRow] = {}
         for start in range(0, len(ids), 500):
@@ -1930,6 +1965,13 @@ class Store:
         return None if row is None else str(row[0])
 
     def close(self) -> None:
+        if not self.read_only:
+            # Search inside files: the marks of parts deleted by any change (undo,
+            # reconcile, a file turned sensitive) leave the file now, whether or not
+            # the option is still on. One query when nothing is queued.
+            from file_librarian import textindex
+
+            textindex.tidy(self)
         self.conn.close()
 
     def __enter__(self) -> Store:

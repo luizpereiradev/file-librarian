@@ -52,6 +52,7 @@ from file_librarian import (
     notifier,
     scheduler,
     setup_hints,
+    textindex,
 )
 from file_librarian import status as status_mod
 from file_librarian._lazy import lazy
@@ -330,6 +331,7 @@ def check_config(config: ConfigOption = None) -> None:
         _warn(t("term.check.planned_provider", provider=repr(cfg.provider.name), when=milestone))
     _report_ocr(cfg)
     _report_semantic(cfg)
+    _report_text(cfg)
     _echo(
         t(
             "term.check.mcp_read_only" if cfg.mcp.read_only else "term.check.mcp_writes",
@@ -490,6 +492,18 @@ def _report_semantic(cfg: Config) -> None:
         _echo(t("term.check.embeddings_key", source=found.source, hint=found.hint))
 
 
+def _report_text(cfg: Config) -> None:
+    """Search inside files: off, or on and whether its key is in the Keychain (the key
+    itself is never read here)."""
+    if not cfg.search.text.enabled:
+        _echo(t("term.check.text_off"))
+        return
+    _echo(t("term.check.text_on", key=t(f"term.check.text_key.{textindex.key_state()}")))
+    problem = textindex.supported()
+    if problem is not None:
+        _warn(t("term.check.text_sqlite", why=problem))
+
+
 def _report_claude(cfg: Config) -> None:
     """Where the ``claude`` executable is and whether it is logged in (no prompt is sent)."""
     from file_librarian.providers import claude_code
@@ -594,6 +608,9 @@ def inspect(
                 said = "original name kept" if choice == "original" else "new name from the AI"
                 reason = entry["name_choice_reason"]
                 _echo(f"  name:   {said}" + (f" ({reason})" if reason else ""))
+            indexed = entry.get("text_index")
+            if isinstance(indexed, dict):
+                _echo(f"  text index: {_describe_index(indexed)}")
             fields = entry["fields"]
             if isinstance(fields, dict):
                 for key, value in fields.items():
@@ -699,6 +716,30 @@ def _describe_text(summary: dict[str, object]) -> str:
     return f"{said} ({note})" if note else said
 
 
+_PART_NAMES = {
+    "page": "pages", "slide": "slides", "part": "parts", "line": "parts of 50 lines",
+    "message": "message", "list": "list of names",
+}  # fmt: skip
+
+
+def _describe_index(found: dict[str, object]) -> str:
+    """What search inside files holds for a file, in numbers: never which words."""
+    state, why = found["state"], found["why"]
+    if state == "excluded":
+        return "not indexed: excluded (by a name, a setting, or something like a secret in it)"
+    if state not in ("full", "partial"):
+        return f"not indexed: {state}" + (f" ({why})" if why else "")
+    kind = _PART_NAMES.get(str(found["kind"]), "parts")
+    read, total = found["parts_read"], found["parts_total"]
+    extent = f"{read} of {total} {kind}" if total is not None else f"{read} {kind}"
+    day = str(found["indexed_at"])[:10]
+    source = ", recognised by OCR" if found["source"] == "ocr" else ""
+    said = f"{extent}, {found['chars']} characters{source}, read {day}"
+    if state == "partial":
+        said += f" (stopped early: {why}; the rest is not searchable)"
+    return said
+
+
 def _index_entry(database: Path | None, digest: str | None, path: Path) -> dict[str, object] | None:
     """What the index says about a content hash (the model's words are untrusted data).
 
@@ -711,11 +752,12 @@ def _index_entry(database: Path | None, digest: str | None, path: Path) -> dict[
         if row is None or row.sha256 != digest or row.duplicate_of is None:
             row = store.file_by_sha256(digest)
         original = None if row is None else search_mod.original_path(store, row.duplicate_of)
+        indexed = None if row is None else textindex.file_state(store, row.id)
     if row is None:
         return None
     sensitive = row.status is FileStatus.SENSITIVE
     in_review = row.status is FileStatus.REVIEW
-    return {
+    entry: dict[str, object] = {
         "status": row.status.value,
         "category": row.category,
         "current_path": str(row.current_path),
@@ -729,6 +771,9 @@ def _index_entry(database: Path | None, digest: str | None, path: Path) -> dict[
         "duplicate_of": original,
         "fields": None if sensitive else _row_fields(row),
     }
+    if indexed is not None:
+        entry["text_index"] = indexed  # search inside files: numbers only
+    return entry
 
 
 def _row_fields(row: FileRow) -> dict[str, str | None]:
@@ -1046,6 +1091,11 @@ def _pipeline(
         _echo(t("term.cached", count=outcome.cached))
     if outcome.embedding is not None and outcome.embedding.error:
         _warn(t("term.run.embedding_failed", error=outcome.embedding.error))
+    if outcome.text is not None:
+        if outcome.text.skipped is not None:
+            _warn(t("term.run.text_skipped", why=t(f"term.text.why.{outcome.text.skipped}")))
+        elif outcome.text.indexed:
+            _echo(t("term.run.text_indexed", count=outcome.text.indexed))
     if will_wait and wait and outcome.report is not None:
         _wait_and_catch_up(config_path, cfg, outcome.report.run_id, locked, trigger)
     return outcome
@@ -1804,6 +1854,15 @@ def search(
             "--duplicates", help="Also list duplicates set aside in the duplicates folder."
         ),
     ] = False,
+    in_text: Annotated[
+        bool | None,
+        typer.Option(
+            "--in-text/--no-text",
+            help="Also match the words inside the files (needs search.text.enabled); "
+            "--no-text matches names and descriptions only. [default: search.text.enabled]",
+            show_default=False,
+        ),
+    ] = None,
     issuer: Annotated[
         str | None,
         typer.Option(
@@ -1860,6 +1919,8 @@ def search(
     if close enough (search.semantic.min_similarity); --no-semantic turns it off
     for one search when search.semantic.default is true.
     Duplicates are left out unless --duplicates is given.
+    With search.text.enabled, the words also match the text flib read inside the
+    files, on this Mac ("found in the text: page 4"); --no-text turns it off.
     --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after
     and --period filter by what the AI read in the document. --sum adds up the
     amounts of every match instead (never mixing currencies), --by groups them;
@@ -1897,6 +1958,7 @@ def search(
     use_semantic = cfg.search.semantic.default if semantic is None else semantic
     configured = [c.name for c in cfg.categories]
     hits: list[SearchHit] = []
+    inside: textindex.TextQuery | None = None
     notice: str | None = None
     weak = 0
     if total:
@@ -1908,6 +1970,9 @@ def search(
         with Store.open(cfg.database) as store:
             known = configured + store.categories()
             filters = _search_filters(known, category, ext, since, until, fields)
+            inside, why = _text_query(cfg, store, in_text, query)
+            if why is not None:
+                _echo(t("term.note", text=t("term.search.text_unavailable", why=why)), err=True)
             if use_semantic:
                 outcome = search_mod.semantic_search(
                     store,
@@ -1916,14 +1981,22 @@ def search(
                     filters=filters,
                     limit=limit,
                     include_duplicates=duplicates,
+                    inside=inside,
                 )
                 hits, notice, weak = outcome.hits, outcome.notice, outcome.weak
             else:
                 hits = search_mod.search(
-                    store, query, filters=filters, limit=limit, include_duplicates=duplicates
+                    store,
+                    query,
+                    filters=filters,
+                    limit=limit,
+                    include_duplicates=duplicates,
+                    inside=inside,
                 )
     if notice:
         _echo(t("term.note", text=notice), err=True)
+    if inside is not None and inside.cut:
+        _echo(t("term.note", text=t("term.search.text_cut", words=", ".join(inside.cut))), err=True)
     # Results the relevance floor left out are only mentioned when none is left.
     if as_json:
         if weak and not hits:
@@ -1949,6 +2022,36 @@ def search(
             _echo(f"  {shown(line)}")
         if hit.description:
             _echo(f"  {shown(hit.description)}")
+        if "text" in hit.matched_in and hit.text_where is not None:
+            _echo(t("term.search.in_text", where=_text_where(hit.text_where)))
+
+
+def _text_query(
+    cfg: Config, store: Store, wanted: bool | None, query: str
+) -> tuple[textindex.TextQuery | None, Msg | None]:
+    """Search inside files for ``flib search``, or ``None`` and why not (``None`` when
+    nothing needs saying). Never creates the key: a search only reads."""
+    if wanted is False or (wanted is None and not cfg.search.text.enabled):
+        return None, None
+    if not textindex.query_words(query):
+        return None, None
+    inside, reason = textindex.for_search(cfg, store)
+    if inside is not None or reason is None:
+        return inside, None
+    return None, t(f"term.text.why.{reason}")
+
+
+def _text_where(where: dict[str, object]) -> Msg:
+    """``page 4``, or ``page 4 (and 2 more)``: numbers flib counted, never text."""
+    locations = where.get("locations")
+    count = where.get("count")
+    first = locations[0] if isinstance(locations, list) and locations else None
+    if not isinstance(first, dict) or not isinstance(count, int):
+        return t("term.text.part.list")
+    said = t(f"term.text.part.{first['kind']}", number=int(first["number"]))
+    if count > 1:
+        return t("term.search.in_text_more", first=said, count=count - 1)
+    return said
 
 
 def _sum(
@@ -2029,6 +2132,133 @@ def _reindex(cfg: Config) -> None:
     _echo(t("term.reindex.done", count=report.embedded, model=semantic.model, where=where))
     if report.error:
         _fatal(t("term.reindex.failed", error=report.error, count=report.pending))
+
+
+@app.command()
+def reindex(
+    limit: Annotated[
+        int | None, typer.Option("--limit", min=1, help="Read at most this many files.")
+    ] = None,
+    minutes: Annotated[
+        float | None,
+        typer.Option(
+            "--minutes", min=0.1, help="Stop after about this long; the rest waits for next time."
+        ),
+    ] = None,
+    no_ocr: Annotated[
+        bool,
+        typer.Option(
+            "--no-ocr",
+            help="Skip images and scanned PDFs this time (text recognition is the slow part).",
+        ),
+    ] = False,
+    simulate: Annotated[
+        bool,
+        typer.Option(
+            "--simulate", help="Count what would be read and about how long; read nothing."
+        ),
+    ] = False,
+    forget_text: Annotated[
+        bool,
+        typer.Option(
+            "--forget-text",
+            help="Delete the text index and its key from the Keychain; nothing else changes.",
+        ),
+    ] = False,
+    config: ConfigOption = None,
+) -> None:
+    """Bring the indexes up to date: the text inside files first, then semantic search.
+
+    With search.text.enabled, reads the files already filed, on this Mac, and indexes
+    their words as keyed marks (never their text); no AI provider is called. A file
+    that exists only in iCloud is never read (nor downloaded), and one whose content
+    changed since it was filed is left to `flib reconcile`. It can stop at any time
+    and goes on from there the next time. --forget-text deletes the text index and its
+    key, then rebuilds the database file so nothing of it is left there.
+    """
+    cfg = _load(config)
+    if forget_text:
+        _forget_text(cfg)
+        return
+    if not cfg.search.text.enabled:
+        if not cfg.search.semantic.enabled:
+            _fatal(t("term.reindex.text_off"))
+        if not simulate:
+            _reindex(cfg)
+        return
+    _reindex_text(cfg, limit=limit, minutes=minutes, ocr=not no_ocr, simulate=simulate)
+    if cfg.search.semantic.enabled and not simulate:
+        _reindex(cfg)
+
+
+def _forget_text(cfg: Config) -> None:
+    """Delete the text index and its key; say truthfully what could not be done."""
+    if cfg.database.exists():
+        try:
+            with instance_lock(cfg.database), Store.open(cfg.database) as store:
+                done = textindex.forget(store)
+        except AlreadyRunningError as exc:
+            _fatal(str(exc))
+    else:
+        try:
+            gone = textindex.forget_key()
+        except keychain.KeychainError:
+            done = textindex.Forgotten(0, "failed", True)
+        else:
+            done = textindex.Forgotten(0, "deleted" if gone else "none", True)
+    if done.key == "failed":
+        _fatal(t("term.reindex.text_key_kept", count=done.files))
+    if not done.log_emptied:
+        _fatal(t("term.reindex.text_log_kept", count=done.files))
+    _echo(t("term.reindex.text_forgot", count=done.files))
+
+
+def _reindex_text(
+    cfg: Config, *, limit: int | None, minutes: float | None, ocr: bool, simulate: bool
+) -> None:
+    """``flib reindex`` for search inside files: read what is not indexed yet."""
+    if not cfg.database.exists():
+        _echo(t("term.reindex.text_done", count=0, parts=0))
+        return
+    with Store.open(cfg.database) as store:
+        if simulate:
+            found = textindex.backfill(cfg, store, None, simulate=True, ocr=ocr, limit=limit)
+            count = found.pending if limit is None else min(found.pending, limit)
+            wait = max(1, round(found.estimate_seconds / 60)) if count else 0
+            _echo(t("term.reindex.text_simulate", count=count, minutes=wait))
+            return
+        try:
+            with instance_lock(cfg.database):
+                marker, problem = textindex.open_index(store, create_key=True)
+                if marker is not None:
+                    with store.transaction():
+                        textindex.follow_rules(store, cfg)
+        except AlreadyRunningError as exc:
+            _fatal(str(exc))
+        if marker is None:
+            _fatal(t("term.reindex.text_cannot", why=t(f"term.text.why.{problem}")))
+        report = textindex.backfill(
+            cfg,
+            store,
+            marker,
+            seconds=None if minutes is None else minutes * 60,
+            limit=limit,
+            ocr=ocr,
+            lock=partial(instance_lock, cfg.database, wait=LOCK_WAIT_SECONDS),
+        )
+    _echo(t("term.reindex.text_done", count=report.indexed, parts=report.parts))
+    if report.stopped:
+        _fatal(t("term.reindex.text_index_changed"))
+    for key, value in (
+        ("term.reindex.text_recorded", report.recorded),
+        ("term.reindex.text_secret", report.secret),
+        ("term.reindex.text_changed", report.changed),
+        ("term.reindex.text_cloud", report.cloud_only),
+        ("term.reindex.text_locked", report.locked),
+        ("term.reindex.text_left", report.pending - report.cloud_only - report.locked),
+    ):
+        if value > 0:
+            _echo(t(key, count=value))
 
 
 @app.command()

@@ -19,6 +19,7 @@ Every command takes `--config PATH` (`-c`); without it, flib reads `$FLIB_CONFIG
 | [`flib retry`](#flib-retry) | Let the next run take again files flib now leaves alone. |
 | [`flib status`](#flib-status) | Show what waits for you: files in review and why, failures, the last and next run. |
 | [`flib search`](#flib-search) | Find organized files by name, description or tags, and by category, period or type. |
+| [`flib reindex`](#flib-reindex) | Bring the indexes up to date: the text inside files first, then semantic search. |
 | [`flib fix`](#flib-fix) | Correct a file's category or name; flib learns from it. `flib undo` reverts it. |
 | [`flib reconcile`](#flib-reconcile) | Update the index for files moved, renamed or deleted by hand. Moves nothing. |
 | [`flib reprocess`](#flib-reprocess) | Reclassify organized files after the rules change (categories, hints, names, model). |
@@ -195,7 +196,7 @@ More: [Daily use](daily-use.md#what-waits-for-you).
 
 Find organized files by name, description or tags, and by category, period or type.
 
-Without a query, the files matching the filters are listed newest first. With --semantic, files are also found by meaning ("invoice" finds a "bill"), if close enough (search.semantic.min_similarity); --no-semantic turns it off for one search when search.semantic.default is true. Duplicates are left out unless --duplicates is given. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after and --period filter by what the AI read in the document. --sum adds up the amounts of every match instead (never mixing currencies), --by groups them; --sum with no words or filter adds up every filed document.
+Without a query, the files matching the filters are listed newest first. With --semantic, files are also found by meaning ("invoice" finds a "bill"), if close enough (search.semantic.min_similarity); --no-semantic turns it off for one search when search.semantic.default is true. Duplicates are left out unless --duplicates is given. With search.text.enabled, the words also match the text flib read inside the files, on this Mac ("found in the text: page 4"); --no-text turns it off. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after and --period filter by what the AI read in the document. --sum adds up the amounts of every match instead (never mixing currencies), --by groups them; --sum with no words or filter adds up every filed document.
 
 ```text
 flib search [OPTIONS] [QUERY]
@@ -213,6 +214,7 @@ flib search [OPTIONS] [QUERY]
 | `--semantic / --no-semantic` | flag |  | Also find files by meaning, with embeddings (needs search.semantic.enabled); --no-semantic searches by words only. [default: search.semantic.default] |
 | `--reindex` | flag |  | First embed every file whose vector is missing or stale (semantic search). |
 | `--duplicates` | flag |  | Also list duplicates set aside in the duplicates folder. |
+| `--in-text / --no-text` | flag |  | Also match the words inside the files (needs search.text.enabled); --no-text matches names and descriptions only. [default: search.text.enabled] |
 | `--issuer` | text |  | Only documents from this organisation (case, accents, Inc/Ltd... ignored). |
 | `--kind` | text, repeatable |  | Only this kind of document: bill, receipt, invoice, statement, contract, payslip, tax, ticket, policy, report, form, letter, manual, other. Repeat it or use commas. |
 | `--min-amount` | text |  | Only amounts of at least this much. |
@@ -225,6 +227,27 @@ flib search [OPTIONS] [QUERY]
 | `--by` | text |  | With --sum: totals per issuer, per month, per year, per kind, per category. |
 
 More: [Daily use](daily-use.md#search).
+
+
+## flib reindex
+
+Bring the indexes up to date: the text inside files first, then semantic search.
+
+With search.text.enabled, reads the files already filed, on this Mac, and indexes their words as keyed marks (never their text); no AI provider is called. A file that exists only in iCloud is never read (nor downloaded), and one whose content changed since it was filed is left to `flib reconcile`. It can stop at any time and goes on from there the next time. --forget-text deletes the text index and its key, then rebuilds the database file so nothing of it is left there.
+
+```text
+flib reindex [OPTIONS]
+```
+
+| Option | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--limit` | integer |  | Read at most this many files. |
+| `--minutes` | number |  | Stop after about this long; the rest waits for next time. |
+| `--no-ocr` | flag |  | Skip images and scanned PDFs this time (text recognition is the slow part). |
+| `--simulate` | flag |  | Count what would be read and about how long; read nothing. |
+| `--forget-text` | flag |  | Delete the text index and its key from the Keychain; nothing else changes. |
+
+More: [Daily use](daily-use.md#search-inside-files).
 
 
 ## flib fix

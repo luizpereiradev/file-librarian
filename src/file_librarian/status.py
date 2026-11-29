@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import TypeVar
 from xml.parsers.expat import ExpatError
 
-from file_librarian import notifier, scheduler
+from file_librarian import notifier, scheduler, textindex
 from file_librarian.config import Config, canonical
 from file_librarian.db.store import RunRow, Store, WaitingRow, load_migrations
 from file_librarian.hashing import file_sha256, is_dataless
@@ -217,6 +217,8 @@ class Status:
     """The line about the menu bar item (#116); ``None`` when it is not installed."""
     outage: Outage | None = None
     """The provider could not be used in the last runs (``note_outage``)."""
+    text: textindex.Counts | None = None
+    """Search inside files, with ``search.text.enabled``: how much is indexed (counts only)."""
 
     @property
     def review_total(self) -> int:
@@ -290,6 +292,11 @@ def _collect(
         unchecked = store.meta(RULES_UNCHECKED_KEY) if older_rules else None
         left_unchecked = int(unchecked) if unchecked and unchecked.isdigit() else 0
         outage = read_outage(store) if version >= _META_SCHEMA else None
+        text = (
+            textindex.counts(store, config if probe else None)
+            if config.search.text.enabled
+            else None
+        )
     last = stats.last_run
     return Status(
         database_exists=True,
@@ -315,6 +322,7 @@ def _collect(
         notifier=posting,
         menu_bar=menu_line,
         outage=outage,
+        text=text,
     )
 
 
@@ -677,6 +685,7 @@ def render(
             )
         lines.extend(_input_lines(status, private=private))
         lines.extend(_last_run_lines(status, config))
+        lines.extend(_text_lines(status))
     lines.extend(_schedule_lines(status.schedule))
     if status.notifier is not None and status.schedule.installed:
         lines.append(notifier_line(status.notifier))
@@ -701,6 +710,27 @@ def demo_line(config: Config) -> Msg:
         "term.status.demo",
         category=catch_all([c.name for c in config.categories], config.language),
     )
+
+
+def _text_lines(status: Status) -> list[str]:
+    """Search inside files: how many files are indexed, how many wait; never a name."""
+    found = status.text
+    if found is None:
+        return []
+    states = found.by_state
+    lines: list[str] = [
+        t(
+            "term.status.text",
+            count=found.indexed,
+            partial=states.get("partial", 0),
+            unreadable=states.get("unreadable", 0),
+        )
+    ]
+    if found.pending:
+        lines.append(t("term.status.text_pending", count=found.pending))
+    if found.skipped is not None:
+        lines.append(t("term.status.text_skipped", why=t(f"term.text.why.{found.skipped}")))
+    return lines
 
 
 def notifier_line(choice: notifier.Choice) -> Msg:

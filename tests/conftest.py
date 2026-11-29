@@ -291,6 +291,7 @@ def fake_keychain(
     folder = tmp_path_factory.mktemp("keychain")
     script = fake_tools / "keychain" / "security"
     monkeypatch.setenv("FAKE_KEYCHAIN", str(folder / "items.json"))
+    monkeypatch.delenv("FAKE_KEYCHAIN_LOCKED", raising=False)
     monkeypatch.setattr("file_librarian.keychain.SECURITY", str(script))
     return folder / "items.json"
 

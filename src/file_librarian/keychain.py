@@ -20,6 +20,9 @@ OPENAI_COMPAT_ACCOUNT = "openai-compat-api-key"
 """One account per provider, so an ``openai-compat`` key never replaces the Anthropic one."""
 EMBEDDINGS_ACCOUNT = "embeddings-api-key"
 """Semantic search's embeddings server (``search.semantic``), apart from the provider's."""
+TEXT_KEY_ACCOUNT = "text-index-key"
+"""Search inside files (``search.text``): the secret key the index's word marks are made
+with (``textindex``). Not an API key: no command shows it, and it never leaves this Mac."""
 _NOT_FOUND = 44
 _TIMEOUT = 10
 

@@ -62,6 +62,7 @@ from file_librarian import (
     notifier,
     protection,
     scheduler,
+    textindex,
 )
 from file_librarian import status as status_mod
 from file_librarian.config import (
@@ -77,7 +78,7 @@ from file_librarian.config import (
     load_config,
     package_names,
 )
-from file_librarian.db.store import load_migrations
+from file_librarian.db.store import Store, load_migrations
 from file_librarian.extractors import ocr
 from file_librarian.locales import LOCALES
 from file_librarian.models import FileStatus
@@ -378,6 +379,7 @@ def collect(options: Options) -> tuple[list[Section], Redactor]:
         ("Schedule", lambda s: _schedule(s, redactor, path)),
         ("Menu bar", lambda s: _menu_bar(s, path)),
         ("Database", lambda s: _database(s, redactor, config, options.runs)),
+        ("Search inside files", lambda s: _text_index(s, config)),
         ("Status", lambda s: _status(s, redactor, config)),
         ("Logs", lambda s: _logs(s, redactor, config, options.run_logs)),
     ]
@@ -736,6 +738,8 @@ _SPECIAL: dict[str, Callable[[Any, Redactor], Any]] = {
     "search.semantic.api_key_env": _set("<env-var>"),
     "search.semantic.query_prefix": _text_length("prefix"),
     "search.semantic.document_prefix": _text_length("prefix"),
+    "search.text.exclude": _patterns,
+    "search.text.exclude_categories": lambda values, r: [_folder(v, r) for v in values],
 }
 """Fields whose values are redacted their own way (or known to be safe)."""
 
@@ -950,6 +954,38 @@ def _database(section: Section, r: Redactor, config: Config | None, runs: int) -
                 f"{run_id:<3} {mode:<9} {trigger:<9} {started:<26} {done:<8} {numbers} {price:>9}"
             )
         section.blocks.append((f"Last {i18n.counted(len(rows), 'run')}", block))
+
+
+def _text_index(section: Section, config: Config | None) -> None:
+    """Search inside files: on or off, whether its key is in the Keychain, and counts.
+    Never a word, a mark or the key (the key is not even read: ``key_state``)."""
+    if config is None:
+        section.lines.append("unknown (the configuration did not load)")
+        return
+    section.lines.append(f"enabled: {'yes' if config.search.text.enabled else 'no'}")
+    problem = textindex.supported()
+    section.lines.append(
+        f"SQLite: {sqlite3.sqlite_version} ({'can hold it' if problem is None else 'too old'})"
+    )
+    section.lines.append(f"key: {textindex.key_state()}")
+    path = config.database
+    if not path.exists():
+        section.lines.append("index: none (no database yet)")
+        return
+    with Store.open_read_only(path) as store:
+        found = textindex.counts(store)
+        marks = textindex.has_tables(store) and textindex.has_marks(store)
+    if found is None:
+        section.lines.append("index: none (schema older than 0024)")
+        return
+    states = ", ".join(f"{k} {v}" for k, v in sorted(found.by_state.items())) or "none"
+    section.lines += [
+        f"files by state: {states}",
+        f"parts: {found.parts}",
+        f"characters read: {found.chars}",
+        f"marks table: {'present' if marks else 'absent'}",
+        f"last run skipped: {found.skipped or 'no'}",
+    ]
 
 
 def _status(section: Section, r: Redactor, config: Config | None) -> None:

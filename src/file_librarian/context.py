@@ -50,6 +50,13 @@ provider:
    an image goes with ``metadata.picture`` (its size, lines and how much of it
    is text), so the model judges a flyer as a picture with words in it.
 
+7. With ``search.text.enabled``, the final step (and no earlier return) hands the
+   words of what was read to search inside files (``FileContext.indexable``,
+   ``textindex``): the extractor's pages, slides or parts, or the recognised
+   pages, only once the secret scan found nothing in them (run for this even
+   with ``sensitive.detect_secrets`` off). Text read only for that scan is never
+   indexed. What the provider is sent does not change.
+
 Extraction failures never stop a run (RF-27): the file falls back to metadata.
 """
 
@@ -63,15 +70,22 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from file_librarian import textindex
 from file_librarian._entry import incomplete
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
 from file_librarian.extractors.archive import ArchiveListing, Listing
-from file_librarian.extractors.base import ProtectedError, TooSlowError, read_deadline
+from file_librarian.extractors.base import (
+    Parts,
+    ProtectedError,
+    TooSlowError,
+    read_deadline,
+    read_parts,
+)
 from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
-from file_librarian.models import BundleInfo, FileContext, FileMetadata, VisualKind
+from file_librarian.models import BundleInfo, FileContext, FileMetadata, TextParts, VisualKind
 from file_librarian.privacy import safe_urls
 from file_librarian.scanner import Candidate
 from file_librarian.sensitive import (
@@ -92,7 +106,11 @@ UNIT_CHECKED = 100_000
 
 
 def build_context_safely(
-    candidate: Candidate, config: Config, *, also_named: tuple[str, ...] = ()
+    candidate: Candidate,
+    config: Config,
+    *,
+    also_named: tuple[str, ...] = (),
+    seconds: float | None = None,
 ) -> FileContext:
     """``build_context``, but nothing about one item can stop the run (RF-27).
 
@@ -101,7 +119,7 @@ def build_context_safely(
     narrower handlers inside only make the recorded reason more precise.
     """
     try:
-        with read_deadline():
+        with read_deadline(seconds):
             return build_context(candidate, config, also_named=also_named)
     except Exception as exc:
         incomplete(exc)  # a dependency's module missing: never filed unread
@@ -169,15 +187,19 @@ def build_context(
     inner: list[str] = []
     sendable = True
     unscanned = slow = protected = False
+    read: Parts | None = None
     try:
         if isinstance(extractor, ArchiveListing):
             listing: Listing | None = extractor.listing(path)
             text = None if listing is None else listing.text(SCAN_WINDOW)
             inner = [] if listing is None else listing.names
+            read = Parts(text, (("list", 1, text),) if text else ())
         elif isinstance(extractor, EmailExtractor):
             text, inner = extractor.extract_with_names(path, SCAN_WINDOW)
+            read = Parts(text, (("message", 1, text),) if text else ())
         elif extractor is not None:
-            text = extractor.extract(path, SCAN_WINDOW)
+            read = read_parts(extractor, path, SCAN_WINDOW)
+            text = read.text
         elif candidate.size_bytes <= SNIFF_LIMIT:
             text = _sniff_text(path)
             sendable = False
@@ -227,13 +249,13 @@ def build_context(
 
     # Recognised text is scanned for secrets even when too short to be sent.
     scanned = "\n".join(t for t in (text, found) if t)
-    if detect and scanned:
-        kinds = find_secrets(scanned)
-        if kinds:
-            metadata = FileMetadata(
-                sensitive=f"content: looks like {', '.join(kinds)}", sensitive_by="content"
-            )
-            return replace(base, sensitive=True, metadata=metadata)
+    indexing = config.search.text.enabled
+    kinds = find_secrets(scanned) if scanned and (detect or indexing) else []
+    if detect and scanned and kinds:
+        metadata = FileMetadata(
+            sensitive=f"content: looks like {', '.join(kinds)}", sensitive_by="content"
+        )
+        return replace(base, sensitive=True, metadata=metadata)
 
     from_ocr = found is not None and ocr.enough_text(found, config.ocr)
     if from_ocr:
@@ -260,7 +282,32 @@ def build_context(
     )
     document = from_ocr and recognized is not None and ocr.looks_like_document(recognized)
     visual = _visual(base, sent, metadata, config, document=document)
-    return replace(base, text=sent, metadata=metadata, visual=visual)
+    # Search inside files gets the text only here, once the secret scan found nothing
+    # (even with sensitive.detect_secrets off): never on an earlier return, never text
+    # read only for the scan (``_sniff_text``).
+    indexable = None
+    if indexing and not kinds:
+        indexable = _indexable(read if sendable else None, recognized, config)
+    return replace(base, text=sent, metadata=metadata, visual=visual, indexable=indexable)
+
+
+def _indexable(
+    read: Parts | None, recognized: ocr.Recognized | None, config: Config
+) -> TextParts | None:
+    """What search inside files may index: the recognised pages when OCR found text,
+    else the extractor's parts."""
+    if recognized is not None and recognized.text.strip():
+        pages = recognized.pages or ((1, recognized.text),)
+        complete = len(pages) < config.ocr.max_pages
+        return textindex.pack(
+            [("page", number, text) for number, text in pages],
+            complete=complete,
+            why=None if complete else "ocr_pages",
+            source="ocr",
+        )
+    if read is None or not read.items:
+        return None
+    return textindex.pack(read.items, total=read.total, complete=read.complete, why=read.why)
 
 
 def _visual(

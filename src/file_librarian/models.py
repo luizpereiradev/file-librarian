@@ -237,6 +237,27 @@ class FileMetadata:
 
 
 @dataclass(frozen=True, slots=True)
+class TextParts:
+    """What search inside files may index of a file (``textindex``), never sent anywhere.
+
+    Only the normalised words of each part are kept (``textindex.words``: no order,
+    no repeats), compressed: up to ``max_files_per_run`` of these wait in memory
+    until the run has filed the files.
+    """
+
+    blob: bytes = field(repr=False)
+    """zlib of the JSON ``[[kind, number, "word word ..."], ...]``."""
+    chars: int
+    """Characters of text read, all parts together."""
+    total: int | None = None
+    """The file's pages or slides, when known."""
+    complete: bool = True
+    why: str | None = None
+    """Why reading stopped early: ``pages_cap``, ``chars_cap``, ``time_cap``, ``ocr_pages``."""
+    source: Literal["text", "ocr"] = "text"
+
+
+@dataclass(frozen=True, slots=True)
 class FileContext:
     """Everything the classifier may know about one file (or one folder/.app unit)."""
 
@@ -260,6 +281,10 @@ class FileContext:
     """The answer came from a model that saw the image or pages (so renaming is allowed)."""
     input: Path | None = None
     """The input folder it was found in; ``None`` for a file already in the library."""
+    indexable: TextParts | None = field(default=None, repr=False)
+    """With ``search.text.enabled``: the words to index, set only once the secret scan
+    found nothing (``context.build_context``'s last step). The provider's prompt never
+    reads it (``providers/prompt.py`` reads named fields only)."""
 
 
 class Classification(BaseModel):
