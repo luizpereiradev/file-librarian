@@ -28,8 +28,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from pypdf import PdfReader, PdfWriter
-
 from file_librarian.config import VisionConfig
 from file_librarian.models import VISUAL_MEDIA_TYPES, Attachment, FileContext, VisualKind
 
@@ -158,6 +156,10 @@ def strip_jpeg_metadata(data: bytes) -> bytes:
 
 def prepare_pdf(path: Path, max_pages: int) -> tuple[bytes, int]:
     """The first ``max_pages`` pages of ``path`` as a new PDF, and how many there are."""
+    # Imported here: pypdf is a tenth of a second that a run with nothing to read,
+    # and `flib --version`, should not pay.
+    from pypdf import PdfReader, PdfWriter
+
     try:
         reader = PdfReader(path, strict=False)
         if reader.is_encrypted and not reader.decrypt(""):

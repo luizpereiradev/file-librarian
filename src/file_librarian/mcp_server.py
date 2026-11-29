@@ -46,10 +46,10 @@ full URL can carry credentials (presigned links) and text a page chose.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeVar
 from urllib.parse import urlsplit
 
 from mcp.server.mcpserver import MCPServer
@@ -127,6 +127,13 @@ PeriodParam = Annotated[
 SERVER_NAME = "file-librarian"
 MAX_RESULTS = 100
 MAX_HISTORY = 20
+MAX_OFFSET = 10_000
+"""How deep a client may page (``offset``): each call still returns at most a page."""
+MAX_GROUPS = 100
+"""Groups one ``summarize_amounts`` call returns at most (an issuer each, say)."""
+UNDO_LISTED = 50
+"""Paths each list of an ``undo`` result names at most; the counts are always whole.
+A daily run can hold thousands of files: never megabytes into a model's context."""
 
 INSTRUCTIONS = """\
 file-librarian keeps the user's Downloads folder organized and indexed. Use \
@@ -327,8 +334,12 @@ class SearchHitSummary(FileSummary):
     )
 
 
+NEXT_OFFSET = "Pass this as offset to get the next page; null when there is nothing more."
+
+
 class SearchResult(BaseModel):
     files: list[SearchHitSummary] = Field(description="Best matches first.")
+    next_offset: int | None = Field(default=None, description=NEXT_OFFSET)
     semantic: bool = Field(
         default=False, description="True if files were also found by meaning (embeddings)."
     )
@@ -409,6 +420,7 @@ class FileWithHistory(FileDetail):
 
 class RecentResult(BaseModel):
     files: list[FileSummary] = Field(description="Newest first.")
+    next_offset: int | None = Field(default=None, description=NEXT_OFFSET)
 
 
 class ReviewFile(FileSummary):
@@ -430,6 +442,7 @@ class ReviewResult(BaseModel):
     )
     total: int = Field(description="How many files wait in review, beyond the ones listed.")
     files: list[ReviewFile] = Field(description="Newest first.")
+    next_offset: int | None = Field(default=None, description=NEXT_OFFSET)
 
 
 class LastRun(BaseModel):
@@ -495,7 +508,11 @@ class GroupTotal(Total):
 
 class AmountSummary(BaseModel):
     by: str | None = Field(description="What the groups are: issuer, month, year, kind, category.")
-    groups: list[GroupTotal] = Field(description="Per group and currency, largest first.")
+    groups: list[GroupTotal] = Field(
+        description="Per group and currency, largest first: at most limit, from offset."
+    )
+    groups_total: int = Field(default=0, description="How many groups there are in all.")
+    next_offset: int | None = Field(default=None, description=NEXT_OFFSET)
     totals: list[Total] = Field(description="Per currency over every match, largest first.")
     files_without_amount: int = Field(
         description="Matching files that state no amount, left out of the totals.",
@@ -529,14 +546,26 @@ class Skipped(BaseModel):
 
 
 class UndoText(BaseModel):
-    restored: list[Restored] = Field(description="Files moved back.")
-    skipped: list[Skipped] = Field(description="Files left as they are, and why.")
-    warnings: list[Skipped] = Field(description="Restored, but something minor went wrong.")
+    restored: list[Restored] = Field(
+        description=f"Files moved back: the first {UNDO_LISTED} (restored has the count)."
+    )
+    skipped: list[Skipped] = Field(
+        description=f"Files left as they are, and why: the first {UNDO_LISTED}."
+    )
+    warnings: list[Skipped] = Field(
+        description=f"Restored, but something minor went wrong: the first {UNDO_LISTED}."
+    )
 
 
 class UndoResult(BaseModel):
     restored: int = Field(description="How many files were moved back.")
     skipped: int = Field(description="How many were left as they are.")
+    warnings: int = Field(default=0, description="How many restored files have a warning.")
+    listed_all: bool = Field(
+        default=True,
+        description="False when the lists name only the first files; the user sees every "
+        "one with `flib undo --all` in the terminal or on the Activity page (`flib ui`).",
+    )
     recovered: int = Field(description="Moves from an earlier crash finished first.")
     untrusted: UndoText = Field(description=UNTRUSTED)
 
@@ -586,6 +615,9 @@ def build_server(config: Config) -> MCPServer:
             description="Only files flib processed on or before this day (YYYY-MM-DD).",
         ),
         limit: int = Field(default=20, ge=1, le=MAX_RESULTS, description="Most results."),
+        offset: int = Field(
+            default=0, ge=0, le=MAX_OFFSET, description="Skip this many (see next_offset)."
+        ),
         semantic: bool | None = Field(
             default=None,
             description='Also find files by meaning, not just words ("invoice" finds a '
@@ -629,15 +661,17 @@ def build_server(config: Config) -> MCPServer:
                     query,
                     config,
                     filters=filters,
-                    limit=limit,
+                    limit=offset + limit + 1,
                     include_duplicates=include_duplicates,
                     hide_sensitive=True,
                 )
                 notice = outcome.notice
                 if outcome.weak and not outcome.hits:
                     notice = "no close matches; try other words or semantic=false"
+                page, next_offset = _page(outcome.hits, offset, limit)
                 return SearchResult(
-                    files=[_summary(hit) for hit in outcome.hits],
+                    files=[_summary(hit) for hit in page],
+                    next_offset=next_offset,
                     semantic=outcome.semantic,
                     notice=notice,
                 )
@@ -645,11 +679,12 @@ def build_server(config: Config) -> MCPServer:
                 store,
                 query,
                 filters=filters,
-                limit=limit,
+                limit=offset + limit + 1,
                 include_duplicates=include_duplicates,
                 hide_sensitive=True,
             )
-        return SearchResult(files=[_summary(hit) for hit in hits])
+        page, next_offset = _page(hits, offset, limit)
+        return SearchResult(files=[_summary(hit) for hit in page], next_offset=next_offset)
 
     @server.tool(annotations=reading, description=GET_FILE)
     def get_file(
@@ -681,6 +716,9 @@ def build_server(config: Config) -> MCPServer:
             description=f"Only files in this category (any case): {categories}.",
         ),
         limit: int = Field(default=20, ge=1, le=MAX_RESULTS, description="Most results."),
+        offset: int = Field(
+            default=0, ge=0, le=MAX_OFFSET, description="Skip this many (see next_offset)."
+        ),
     ) -> RecentResult:
         wanted = None if category is None else [category]
         configured = [c.name for c in config.categories]
@@ -693,25 +731,33 @@ def build_server(config: Config) -> MCPServer:
                 None,
                 categories=filters.categories,
                 statuses=(FileStatus.ORGANIZED,),
-                limit=limit,
+                limit=offset + limit + 1,
             )
-        return RecentResult(files=[_row_summary(row) for row in rows])
+        page, next_offset = _page(rows, offset, limit)
+        return RecentResult(files=[_row_summary(row) for row in page], next_offset=next_offset)
 
     @server.tool(annotations=reading, description=LIST_REVIEW)
     def list_review(
         limit: int = Field(default=20, ge=1, le=MAX_RESULTS, description="Most results."),
+        offset: int = Field(
+            default=0, ge=0, le=MAX_OFFSET, description="Skip this many (see next_offset)."
+        ),
     ) -> ReviewResult:
         rows: list[FileRow] = []
         total = 0
         if config.database.exists():
             with _reading(config) as store:
-                rows = store.search_files(None, statuses=(FileStatus.REVIEW,), limit=limit)
+                rows = store.search_files(
+                    None, statuses=(FileStatus.REVIEW,), limit=offset + limit + 1
+                )
                 total = store.stats().by_status[FileStatus.REVIEW.value]
+        page, next_offset = _page(rows, offset, limit)
         return ReviewResult(
             review_folder=config.review_folder,
             confidence_threshold=config.limits.confidence_threshold,
             total=total,
-            files=[_review_file(row) for row in rows],
+            files=[_review_file(row) for row in page],
+            next_offset=next_offset,
         )
 
     @server.tool(annotations=reading, description=GET_STATS)
@@ -775,6 +821,10 @@ def build_server(config: Config) -> MCPServer:
         due_before: DueBeforeParam = None,
         due_after: DueAfterParam = None,
         period: PeriodParam = None,
+        limit: int = Field(default=50, ge=1, le=MAX_GROUPS, description="Most groups."),
+        offset: int = Field(
+            default=0, ge=0, le=MAX_OFFSET, description="Skip this many (see next_offset)."
+        ),
     ) -> AmountSummary:
         configured = [c.name for c in config.categories]
         fields = _field_values(
@@ -793,9 +843,12 @@ def build_server(config: Config) -> MCPServer:
                 known = configured + store.categories()
                 filters = _filters(known, categories, extensions, since, until, fields)
                 sums = sum_amounts(store, query, filters=filters, by=by)
+        groups, next_offset = _page(sums.groups, offset, limit)
         return AmountSummary(
             by=by,
-            groups=[_group_total(total_dict(t)) for t in sums.groups],
+            groups=[_group_total(total_dict(t)) for t in groups],
+            groups_total=len(sums.groups),
+            next_offset=next_offset,
             totals=[Total.model_validate(total_dict(t)) for t in sums.totals],
             files_without_amount=sums.without_amount,
         )
@@ -1180,14 +1233,29 @@ def _refuse_reprocess(trigger: RunTrigger) -> None:
         )
 
 
+T = TypeVar("T")
+
+
+def _page(items: Sequence[T], offset: int, limit: int) -> tuple[Sequence[T], int | None]:
+    """``limit`` items of ``items`` from ``offset`` (fetched with one more, to know if
+    there is a next page), and the offset of that next page."""
+    page = items[offset : offset + limit]
+    return page, offset + limit if len(items) > offset + limit else None
+
+
 def _undo_result(report: UndoReport, recovered: int) -> UndoResult:
+    restored, skipped = report.restored[:UNDO_LISTED], report.skipped[:UNDO_LISTED]
+    warnings = report.warnings[:UNDO_LISTED]
     return UndoResult(
         restored=len(report.restored),
         skipped=len(report.skipped),
+        warnings=len(report.warnings),
+        listed_all=len(restored) + len(skipped) + len(warnings)
+        == len(report.restored) + len(report.skipped) + len(report.warnings),
         recovered=recovered,
         untrusted=UndoText(
-            restored=[Restored(from_path=str(d), to_path=str(s)) for d, s in report.restored],
-            skipped=[Skipped(path=str(p), reason=r) for p, r in report.skipped],
-            warnings=[Skipped(path=str(p), reason=w) for p, w in report.warnings],
+            restored=[Restored(from_path=str(d), to_path=str(s)) for d, s in restored],
+            skipped=[Skipped(path=str(p), reason=r) for p, r in skipped],
+            warnings=[Skipped(path=str(p), reason=w) for p, w in warnings],
         ),
     )

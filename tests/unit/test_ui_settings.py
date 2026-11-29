@@ -1529,17 +1529,25 @@ def test_the_old_routes_are_gone(client: UiClient, path: Path) -> None:
     unchanged(path, before)
 
 
-@pytest.mark.parametrize(("count", "letter"), [(100, "a"), (40, "é")])
+@pytest.mark.parametrize(
+    ("count", "letter", "hint_letter"),
+    [(100, "a", "a"), (100, "é", "é"), (100, "請", "請"), (163, "請", "\U0001f4c4")],
+)
 def test_the_whole_form_fits_the_servers_limits(
-    path: Path, downloads: Path, count: int, letter: str
+    path: Path, downloads: Path, count: int, letter: str, hint_letter: str
 ) -> None:
-    """One Save posts every field of the page: 100 categories with the longest hints in
-    plain letters (or 40 with accented ones: six bytes each once percent-encoded) still
-    fit a request the server reads (body and field count)."""
+    """One Save posts every field of the page: as many categories as the field cap lets
+    the form hold (163), with the longest names in three-byte letters and the longest
+    hints in four-byte characters (twelve bytes each once percent-encoded), still fit
+    a request the server reads (body and field count). With 100 categories and
+    Japanese hints it once did not (the scale study)."""
     from urllib.parse import urlencode
 
-    hint = letter * settings.MAX_HINT
-    entries = "".join(f"  - name: C{i}\n    hint: {hint}\n" for i in range(count))
+    hint = hint_letter * settings.MAX_HINT
+    entries = "".join(
+        f"  - name: {json.dumps(letter * (60 - len(str(i))) + str(i))}\n    hint: {hint}\n"
+        for i in range(count)
+    )
     path.write_text(
         f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n"
         f"categories:\n{entries}",
@@ -1549,7 +1557,52 @@ def test_the_whole_form_fits_the_servers_limits(
     assert code == 200
     fields = main_form(body.decode("utf-8"))
     assert len(fields) <= ui_server.MAX_FORM_FIELDS
-    assert len(urlencode(fields).encode()) <= ui_server.MAX_BODY
+    assert len(urlencode(fields).encode()) <= ui_server.body_limit(ui_server.SAVE_ROUTE)
+
+
+def test_a_save_with_100_categories_and_japanese_hints_is_saved(
+    serve: list[Ui], path: Path, downloads: Path
+) -> None:
+    """113 KB once percent-encoded: more than any other form may send, a Save's own."""
+    hint = "請求書と契約書の保管" * 12
+    entries = "".join(f"  - name: C{i}\n    hint: {hint}{i}\n" for i in range(100))
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n"
+        f"categories:\n{entries}",
+        encoding="utf-8",
+    )
+    c = start(serve, load_config(path), path)
+    body = main_form(page(c))
+    body = [(k, "08:15" if k == "time" else v) for k, v in body]
+    from urllib.parse import urlencode
+
+    assert len(urlencode(body).encode()) > ui_server.MAX_BODY
+    reply = post(c, "/settings/save", body)
+    assert reply.status == 303, (reply.status, reply.text[:300])
+    saved = load_config(path)
+    assert len(saved.categories) == 100 and saved.categories[7].hint == f"{hint}7"
+
+
+def test_a_body_over_the_limit_gets_a_page_that_says_what_to_do(client: UiClient) -> None:
+    """Never a bare "Bad Request": a browser is told nothing changed and what to do."""
+    cookie = "; ".join(f"{k}={v}" for k, v in client.cookies.items())
+
+    def head(route: str, length: int) -> bytes:
+        # Refused before the body is read: the head alone gets the answer.
+        return (
+            f"POST {route} HTTP/1.1\r\nHost: {client.name}:{client.port}\r\n"
+            f"Origin: {client.origin}\r\nSec-Fetch-Site: same-origin\r\nCookie: {cookie}\r\n"
+            f"Accept: text/html\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+            f"Content-Length: {length}\r\n\r\n"
+        ).encode()
+
+    reply = client.raw(head("/settings/save", ui_server.SETTINGS_MAX_BODY + 1))
+    assert reply.startswith(b"HTTP/1.0 413 ")
+    text = reply.decode("utf-8")
+    assert "Too much to send at once" in text
+    assert "nothing was changed" in text and "shorten" in text
+    # Any other form keeps the smaller limit.
+    assert client.raw(head("/search", ui_server.MAX_BODY + 1)).startswith(b"HTTP/1.0 413 ")
 
 
 def test_a_category_named_otherwise_than_shown_is_refused(client: UiClient, path: Path) -> None:

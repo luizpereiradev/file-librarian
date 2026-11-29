@@ -62,7 +62,6 @@ from file_librarian.providers.base import Provider
 from file_librarian.scanner import DAY, IN_PROGRESS_PATTERNS, item_age
 from file_librarian.sensitive import sensitive_name, withheld_by_config
 
-DEFAULT_SAMPLE = 30
 MAX_ITEM_BYTES = 20 * 1024 * 1024
 """Larger files and folders are left out of the trial: copying them takes too long."""
 MAX_UNIT_ENTRIES = 500

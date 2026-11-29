@@ -72,7 +72,7 @@ cost](assets/screenshots/en/status.webp)
   `flib fix`, so flib learns from it), **Put back where it was** (`flib undo`
   for that file: back in Downloads, where later runs leave it), and Open or
   Show in Finder to look first. A group with a suggestion has **Accept all**,
-  which lists the files before moving them (at most 100 at a time, never one
+  which lists the files before moving them (at most 500 at a time, never one
   missing on disk), as one run that one Undo reverts.
 - **Undo**: after each action, and for each run and move on Activity. It
   shows what will be put back, and where, and what will be skipped and why
