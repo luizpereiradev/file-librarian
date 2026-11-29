@@ -46,9 +46,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from typing import Literal
+from urllib.parse import unquote, urlsplit
 
 from file_librarian.models import Classification
-from file_librarian.sensitive import EMAIL_PATTERN, SECRET_PATTERNS
+from file_librarian.sensitive import EMAIL_PATTERN, SECRET_PATTERNS, find_secrets
 
 DescriptionsMode = Literal["redact", "verbatim"]
 
@@ -172,6 +173,98 @@ def scrub_answer(answer: Classification) -> Classification:
     if all(getattr(answer, k) == v for k, v in update.items()):
         return answer
     return answer.model_copy(update=update)
+
+
+# --- download URLs ----------------------------------------------------------------------
+
+TOKEN = "[token]"  # noqa: S105 - a marker, not a password
+# What in a path reads like a key or a signed id rather than a name: a run of 20 or more
+# letters and digits in any case, or of 12 or more that mixes digits, lower and upper case
+# (a Dropbox or Box link's id); a segment that carries parameters (``token=…``, ``;jsessionid``).
+_LONG_RUN_TOKEN = re.compile(r"[A-Za-z0-9]{20,}")
+_MIXED_RUN = re.compile(r"[A-Za-z0-9]{12,}")
+_PARAMETER_SEGMENT = re.compile(r"[^/]*[=;][^/]*")
+# Anything that is not printable (ESC, a newline, a zero-width or direction mark): a
+# decoded ``%1b`` or ``%0a`` must never reach the prompt or the index.
+_UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+WEB_SCHEMES = frozenset({"http", "https", "ftp"})
+SHARE_HOSTS = (
+    "dropbox.com", "dropboxusercontent.com", "box.com", "app.box.com", "drive.google.com",
+    "docs.google.com", "onedrive.live.com", "1drv.ms", "sharepoint.com", "wetransfer.com",
+    "we.tl", "mega.nz", "icloud.com", "wsend.net", "transfer.sh",
+)  # fmt: skip
+"""Sites whose links are the key to a shared file: only their host is kept."""
+
+
+def url_origin(url: str) -> str | None:
+    """``scheme://host`` of a download URL (the port too), never a user, path or query;
+    ``None`` for anything that is not a web address (``data:``, ``blob:``, a bad URL)."""
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in WEB_SCHEMES or not host:
+        return None
+    return f"{scheme}://{host}" + (f":{port}" if port else "")
+
+
+def safe_url(url: str) -> str | None:
+    """A download URL as flib passes it on and stores it (#audit M2).
+
+    The query and the fragment are dropped (that is where presigned links keep their
+    signature and tokens), and so are a user and password. A link of a file-sharing
+    site (``SHARE_HOSTS``) keeps its host only: its path is the key. Otherwise the
+    path is decoded with anything unprintable removed, runs that look like tokens and
+    segments with parameters become ``[token]``, and ``scrub`` replaces the
+    identifiers it knows (an e-mail address in the path). ``None`` when it is not a
+    web address. Cleaning a cleaned URL changes nothing.
+    """
+    origin = url_origin(url)
+    if origin is None:
+        return None
+    host = origin.split("://", 1)[1].split(":", 1)[0]
+    if any(host == site or host.endswith("." + site) for site in SHARE_HOSTS):
+        return origin
+    path = _UNPRINTABLE.sub("", unquote(urlsplit(url.strip()).path))
+    path = "/".join(
+        TOKEN if part != TOKEN and _PARAMETER_SEGMENT.fullmatch(part) else part
+        for part in path.split("/")
+    )
+    path = _LONG_RUN_TOKEN.sub(TOKEN, path)
+    path = _MIXED_RUN.sub(_token, path)
+    text = scrub(origin + path)
+    if find_secrets(text) or not text.startswith(origin):  # pragma: no cover - defensive
+        return origin
+    return text
+
+
+def _token(match: re.Match[str]) -> str:
+    run = match.group(0)
+    mixed = (
+        any(c.isdigit() for c in run)
+        and any(c.islower() for c in run)
+        and any(c.isupper() for c in run)
+    )
+    return TOKEN if mixed else run
+
+
+def stored_url(url: str | None) -> str | None:
+    """``safe_url`` for a value the index stores, from any source (a journaled record
+    written back by an undo included); ``None`` stays ``None``."""
+    return None if url is None else safe_url(url)
+
+
+def safe_urls(urls: Iterable[str], *, origin_only: bool = False) -> tuple[str, ...]:
+    """``safe_url`` (or ``url_origin``) of each URL, each once, in order."""
+    kept: list[str] = []
+    for url in urls:
+        clean = url_origin(url) if origin_only else safe_url(url)
+        if clean is not None and clean not in kept:
+            kept.append(clean)
+    return tuple(kept)
 
 
 def scrubber(mode: DescriptionsMode) -> Callable[[Classification], Classification]:

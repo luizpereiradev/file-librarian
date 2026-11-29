@@ -195,7 +195,7 @@ summary:                     # RF-40: after a scheduled run, what waits in revie
   min_age_days: 2            # only once a file has waited in review or failed this long
 
 mcp:                         # `flib mcp`: the local MCP server for AI assistants
-  read_only: false           # true hides the write tools, recategorize_file and undo
+  read_only: true            # the assistant only asks; false adds recategorize_file and undo
 
 ui:                          # #113: `flib ui`, the local interface in your browser (early)
   idle_minutes: 10           # 1-1440: the server on 127.0.0.1 ends after this long without use

@@ -13,13 +13,22 @@ from typing import Protocol, runtime_checkable
 
 from file_librarian.models import Classification, FileContext, Rules
 
+MAX_OUTPUT_TOKENS = 4096
+"""The most an answer may use (``max_tokens``); thinking models need room beyond the
+~300 tokens of the answer itself. Also what a timed-out call is assumed to have cost."""
+
 
 class ProviderError(Exception):
-    """The provider failed to produce a usable answer for one file."""
+    """The provider failed to produce a usable answer for one file.
 
-    def __init__(self, message: str, *, retryable: bool = False) -> None:
+    ``timed_out``: no answer came in time. The request may still have been billed,
+    so the classifier counts it at an estimate (``classifier.timed_out_usage``).
+    """
+
+    def __init__(self, message: str, *, retryable: bool = False, timed_out: bool = False) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.timed_out = timed_out
 
 
 class FatalProviderError(ProviderError):

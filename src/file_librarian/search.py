@@ -66,6 +66,7 @@ from file_librarian.fields import (
     parse_threshold,
 )
 from file_librarian.i18n import formats, t
+from file_librarian.models import FileStatus
 from file_librarian.naming import issuer_key
 
 
@@ -297,17 +298,19 @@ def search(
     filters: SearchFilters | None = None,
     limit: int = 20,
     include_duplicates: bool = False,
+    hide_sensitive: bool = False,
 ) -> list[SearchHit]:
     """Files matching all words of ``text`` and all ``filters``.
 
     No words and no filters find nothing. Filters without words list the
-    matches newest first; with words, best first.
+    matches newest first; with words, best first. ``hide_sensitive`` leaves out
+    the files left in place as sensitive (the MCP server names none).
     """
     filters = filters or SearchFilters()
     query = fts_query(text)
     if query is None and not filters:
         return []
-    rows = _word_rows(store, query, filters, limit, include_duplicates)
+    rows = _word_rows(store, query, filters, limit, include_duplicates, hide_sensitive)
     source = None if query is None else "text"
     return [_hit(store, row, source) for row in rows]
 
@@ -318,6 +321,7 @@ def _word_rows(
     filters: SearchFilters,
     limit: int,
     include_duplicates: bool = False,
+    hide_sensitive: bool = False,
 ) -> list[FileRow]:
     return store.search_files(
         query,
@@ -327,6 +331,7 @@ def _word_rows(
         until=filters.until,
         include_duplicates=include_duplicates,
         fields=filters.fields,
+        exclude_sensitive=hide_sensitive,
         limit=limit,
     )
 
@@ -390,6 +395,7 @@ def semantic_search(
     limit: int = 20,
     embedder: Embedder | None = None,
     include_duplicates: bool = False,
+    hide_sensitive: bool = False,
 ) -> SearchOutcome:
     """Words and meaning together: BM25 and cosine rankings fused by reciprocal rank.
 
@@ -406,7 +412,12 @@ def semantic_search(
 
     def words_only(notice: str | None) -> SearchOutcome:
         hits = search(
-            store, text, filters=filters, limit=limit, include_duplicates=include_duplicates
+            store,
+            text,
+            filters=filters,
+            limit=limit,
+            include_duplicates=include_duplicates,
+            hide_sensitive=hide_sensitive,
         )
         return SearchOutcome(hits, False, notice)
 
@@ -423,7 +434,10 @@ def semantic_search(
     except EmbeddingError as exc:
         return words_only(t("term.search.semantic_unavailable", why=str(exc)))
     pool = max(limit * 2, 50)
-    by_words = [row.id for row in _word_rows(store, query, filters, pool, include_duplicates)]
+    by_words = [
+        row.id
+        for row in _word_rows(store, query, filters, pool, include_duplicates, hide_sensitive)
+    ]
     similarity = similarities(
         vector,
         store.embedding_vectors(
@@ -453,7 +467,7 @@ def semantic_search(
     hits = [
         _hit(store, rows[i], _source(i in in_words, i in close), similarity.get(i))
         for i in best
-        if i in rows
+        if i in rows and not (hide_sensitive and rows[i].status is FileStatus.SENSITIVE)
     ]
     return SearchOutcome(hits, True, notice, weak)
 

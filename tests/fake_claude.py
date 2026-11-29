@@ -5,7 +5,8 @@ by FAKE_CLAUDE_DIR, which the shim sets itself because the provider passes
 only an allow-list of environment variables:
 
 - every call is appended to ``calls.jsonl``: argv, stdin, the environment
-  variable names it received and the working directory;
+  variable names it received, the working directory, and the text and
+  permission bits of the ``--system-prompt-file`` (gone once the call ends);
 - ``auth status`` exits 0 ("logged in") unless a file ``logged_out`` exists;
 - otherwise it prints a successful ``--output-format json`` result whose
   ``structured_output`` picks the first category of the ``--json-schema``,
@@ -63,6 +64,11 @@ def main(argv: list[str]) -> int:
         "path": os.environ.get("PATH", ""),
         "cwd": os.getcwd(),
     }
+    if "--system-prompt-file" in argv:
+        prompt_file = argv[argv.index("--system-prompt-file") + 1]
+        with open(prompt_file, encoding="utf-8") as fh:
+            call["system_prompt"] = fh.read()
+        call["system_prompt_mode"] = os.stat(prompt_file).st_mode & 0o777
     with open(os.path.join(state, "calls.jsonl"), "a", encoding="utf-8") as log:
         log.write(json.dumps(call) + "\n")
     if argv[:2] == ["auth", "status"]:

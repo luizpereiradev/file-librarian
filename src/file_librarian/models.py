@@ -303,20 +303,20 @@ class CategoryRule:
 
 @dataclass(frozen=True, slots=True)
 class Correction:
-    """A past user correction, reused as a few-shot example (RF-29).
+    """A past category correction, reused as a few-shot example (RF-29).
 
-    Only what the provider already saw or produced: the kind and extension of
-    the file, the description it wrote, and the value the user changed. Never
-    the file's content.
+    Only what flib itself decided or the user chose: the kind and extension of
+    the file and its category before and after. Never text that came from the
+    file or from the model reading it (its description, its names): an example
+    goes into the instructions of every later classification, and a hostile
+    file must not write those (security audit, M6).
     """
 
-    field: Literal["category", "name"]
     old_value: str | None
-    """``None`` for a category: the file had none (it was in review or left in place)."""
+    """``None``: the file had no category (it was in review or left in place)."""
     new_value: str
     extension: str = ""
     is_unit: bool = False
-    description: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

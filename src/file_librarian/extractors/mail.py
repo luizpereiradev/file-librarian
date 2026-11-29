@@ -223,13 +223,20 @@ class EmailExtractor:
     extensions = frozenset({".eml"})
 
     def extract(self, path: Path, max_chars: int) -> str | None:
+        return self.extract_with_names(path, max_chars)[0]
+
+    def extract_with_names(self, path: Path, max_chars: int) -> tuple[str | None, list[str]]:
+        """The text, and every attachment's name (``context.py`` checks them against
+        the sensitive names: a message with ``id_rsa`` attached is withheld)."""
         try:
-            text = _text(_read(path), max_chars)
+            msg = _read(path)
+            text = _text(msg, max_chars)
+            names = _attachment_names(msg)
         except OSError as exc:
             raise ExtractionError(str(exc)) from exc
         except _DAMAGED as exc:
             raise ExtractionError(f"cannot read the message: {exc}") from exc
-        return text[:max_chars].strip() or None
+        return text[:max_chars].strip() or None, names
 
 
 register(EmailExtractor())

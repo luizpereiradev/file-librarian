@@ -5,9 +5,15 @@ from typing import Any
 
 import pytest
 
-from file_librarian.classifier import classify_all
+from file_librarian.classifier import CHARS_PER_TOKEN, classify_all, timed_out_usage
 from file_librarian.models import CategoryRule, Classification, FileContext, Rules
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import (
+    MAX_OUTPUT_TOKENS,
+    FatalProviderError,
+    ProviderError,
+    Usage,
+)
+from file_librarian.providers.prompt import system_prompt, user_message
 from tests._helpers import fake_config
 
 RULES = Rules(categories=(CategoryRule("Other"),), language="en")
@@ -137,3 +143,42 @@ def test_the_cache_key_tells_servers_apart() -> None:
     assert key(base_url="https://llm.example.com/v1") != one
     # Scheme and host ignore case; a trailing slash is already dropped by the config.
     assert key(base_url="HTTP://127.0.0.1:8080/v1/") == one
+
+
+# --- The cost cap holds for every attempt (security audit, L4) ---------------------------
+
+
+def test_the_cost_cap_is_checked_before_every_retry() -> None:
+    flaky = ProviderError("overloaded", retryable=True)
+    prov = ScriptedProvider([flaky, flaky, flaky, ANSWER])  # each call costs US$ 0.10
+    cfg = config(max_retries=5, limits={"max_cost_usd_per_run": 0.25})
+    result, _ = run([ctx("a"), ctx("b")], prov, cfg)
+    assert prov.calls == ["a", "a", "a"]  # the fourth attempt would pass the cap
+    assert [c.path.name for c in result.deferred] == ["a", "b"]  # retried next run
+    assert result.decisions == []
+    assert result.cost_usd == pytest.approx(0.30)
+
+
+def test_a_timed_out_call_counts_at_an_estimate() -> None:
+    timeout = ProviderError("the server timed out", retryable=True, timed_out=True)
+    prov = ScriptedProvider([timeout], usage=Usage())  # nothing reported, as on a timeout
+    result, _ = run([ctx("a")], prov, config(max_retries=0))
+    [decision] = result.decisions
+    assert decision.error is not None
+    assert result.cost_usd > 0  # its prompt in and the answer cap out, at its prices
+    other = ProviderError("bad request")  # not a timeout: what it reported (nothing) counts
+    prov = ScriptedProvider([other], usage=Usage())
+    result, _ = run([ctx("a")], prov, config(max_retries=0))
+    assert result.cost_usd == 0
+
+
+def test_the_estimate_is_the_prompt_and_the_answer_cap() -> None:
+    prov = ScriptedProvider([], usage=Usage())
+    timed_out_usage(prov, ctx("a"), RULES)
+    chars = len(system_prompt(RULES)) + len(user_message(ctx("a")))
+    assert prov.last_usage.input_tokens == chars // CHARS_PER_TOKEN + 1
+    assert prov.last_usage.output_tokens == MAX_OUTPUT_TOKENS
+    reported = Usage(10, 2)
+    prov.last_usage = reported
+    timed_out_usage(prov, ctx("a"), RULES)  # what the provider did report stands
+    assert prov.last_usage is reported

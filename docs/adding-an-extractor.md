@@ -88,7 +88,10 @@ The contract (`extractors/base.py`):
   `office.py`, `MAX_TAR_BYTES` in `archive.py`), and nested or repeated
   structures need a count cap (parts, entries, pages). A file in Downloads is
   untrusted: think of zip bombs, XML entities (refuse a DTD, as `office.py`
-  does) and nesting deep enough to raise `RecursionError`.
+  does) and nesting deep enough to raise `RecursionError`. Count what you
+  inflate, not what is on disk (`MAX_TAR_READ` in `archive.py`), and in any
+  loop call `check_time()` from `extractors/base.py`: reading one file has
+  `READ_SECONDS` (15) in all, after which it is classified from its name.
 - **Never write** to the file, its metadata or its folder, and never extract
   an embedded file to disk (archives are listed, not unpacked).
 - **No new dependency** unless the standard library cannot do it; the bar is

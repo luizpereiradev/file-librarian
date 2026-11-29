@@ -31,6 +31,7 @@ from tests._helpers import (
     make_image,
     make_old,
     make_scan,
+    plain_excerpt,
     reply,
 )
 
@@ -141,7 +142,8 @@ def test_a_picture_with_words_is_sent_as_the_image_and_its_text(downloads: Path)
     flyer = sent["IMG_7310.jpg"]
     assert flyer.attachment is not None and flyer.text == FLYER_TEXT
     message = user_message(flyer)
-    assert "The attached image is this file" in message and "<file_excerpt>\nSWAP" in message
+    assert "The attached image is this file" in message
+    assert "<file_excerpt>\nSWAP" in plain_excerpt(message)
     assert '"size_px": "900 x 1200"' in message
     # A page of text is a document: its text alone, like a scanned PDF's.
     for name in ("IMG_7311.jpg", "scan0002.pdf"):

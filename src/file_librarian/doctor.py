@@ -449,6 +449,8 @@ def _configuration(
     output = _folder_state(config.output_root)
     section.lines.append(f"output: {output}")
     section.lines.append(f"ocr: {_ocr_state(config, r)}")
+    mode = "read-only" if config.mcp.read_only else "read and write (mcp.read_only: false)"
+    section.lines.append(f"mcp: {mode}")
     section.lines.extend(locality.summary_lines(config, hosts=False))
     section.blocks.append(("Configuration (redacted)", redacted_config(config, r)))
 

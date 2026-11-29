@@ -37,9 +37,10 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
   the AI wrote after reading them (`flib search`), or by meaning if you turn
   that on.
 - **Works with Claude:** `flib mcp` is an MCP server, so Claude (or any MCP
-  client) can find files for you, show where one is and where it came from,
-  and, unless you make it read-only, move a file or undo. It gives the
-  assistant paths, metadata and the AI's descriptions, never file content.
+  client) can find files for you and show where one is and where it came
+  from. The assistant only asks: moving a file or undoing is an opt-in
+  (`mcp.read_only: false`), with its risks stated. It gets paths, metadata
+  and the AI's descriptions, never file content.
   See [Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/).
 - **Extras for bills and other documents:** when a document states an amount
   or a date, flib keeps it, so `flib search` finds it by those facts and

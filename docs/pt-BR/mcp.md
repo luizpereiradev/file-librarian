@@ -2,14 +2,15 @@
 
 O `flib mcp` é um servidor [MCP](https://modelcontextprotocol.io) local via
 stdio, para que o Claude (ou qualquer cliente MCP) encontre arquivos da sua
-biblioteca para você. Você pergunta do seu jeito; o assistente busca no índice
-que o flib mantém e responde com o lugar onde cada arquivo está agora:
+biblioteca para você. **O assistente só pergunta.** Ele busca no índice que o
+flib mantém e responde com o lugar onde cada arquivo está agora; não move,
+não renomeia e não desfaz nada, a não ser que você ative isso
+([abaixo](#letting-the-assistant-change-files)).
 
 - "Cadê as notas daquela reunião sobre a mudança da fila de tarefas?"
-- "Acha o aditivo do contrato de aluguel que eu assinei e me diz de onde eu
-  baixei."
+- "Acha o aditivo do contrato de aluguel que eu assinei e me diz de que site
+  eu baixei."
 - "O que o flib arquivou esta semana, e o que está esperando na revisão?"
-- "Aquela apresentação foi para Outros; passa para Trabalho."
 
 O índice guarda os nomes, a categoria, as tags e a descrição que a IA escreveu
 depois de ler cada arquivo, então o assistente encontra um arquivo pelo
@@ -27,13 +28,11 @@ para lá (e a ferramenta `search_files` avisa isso).
 | Ferramenta | O que faz |
 | --- | --- |
 | `search_files` | Busca em nomes, descrições e tags, com os mesmos filtros do `flib search`: categoria, extensão, período, emissor, tipo, valor, moeda, vencimento e período do documento; `semantic: true` também busca por significado ([Busca por significado](daily-use.md#search-by-meaning-optional)); duplicados só com `include_duplicates` |
-| `get_file` | Tudo o que o índice sabe sobre um arquivo: onde está e onde esteve, categoria, descrição, tags, tipo, emissor, valor, datas e período, hash, tamanho, origem do download, se está só no iCloud, por que está na revisão (se estiver) e o histórico (movimentações, renomeações, correções, desfazeres com o momento em que cada um foi desfeito; mais recentes primeiro, últimos 20) |
+| `get_file` | Tudo o que o índice sabe sobre um arquivo: onde está e onde esteve, categoria, descrição, tags, tipo, emissor, valor, datas e período, hash, tamanho, os nomes dos sites de onde foi baixado, se está só no iCloud, por que está na revisão (se estiver) e o histórico (movimentações, renomeações, correções, desfazeres com o momento em que cada um foi desfeito; mais recentes primeiro, últimos 20) |
 | `list_recent` | Os arquivos organizados mais recentemente, mais recentes primeiro, opcionalmente de uma categoria |
 | `list_review` | O que espera na pasta de revisão, mais recentes primeiro, com a confiança da IA e o motivo de cada arquivo estar lá |
 | `get_stats` | Contagens por status e por categoria, tamanho total arquivado, a última execução e o custo dela no provedor, e o custo total do mês |
 | `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` ("quanto paguei para a Power Co em 2026?") |
-| `recategorize_file` | Move um arquivo para outra categoria configurada e/ou o renomeia, como o `flib fix` |
-| `undo` | Desfaz uma execução ou a última movimentação de um arquivo, como o `flib undo` |
 
 Um arquivo na revisão diz por que está lá: `low_confidence` (a confiança da
 IA ficou abaixo de `limits.confidence_threshold`), `unknown_category` (a IA
@@ -48,12 +47,46 @@ desconhecidos fica sem custo registrado, em vez de um custo zero, e o
 ([Custos e limites](providers.md#costs-and-caps)).
 
 Os resultados trazem metadados, descrições e os campos que a IA leu em cada
-documento, nunca o conteúdo dos arquivos; arquivos sensíveis não mostram
-descrição, tags, campos nem origem, e os valores deles nunca entram em somas.
-As ferramentas de escrita passam pelo mesmo diário que a CLI, então o
-`flib undo` desfaz o que um assistente fez, e elas se recusam a rodar
-enquanto uma execução está em andamento. Use `mcp.read_only: true` para
-oferecer só as ferramentas de leitura.
+documento, nunca o conteúdo dos arquivos. Arquivos deixados no lugar por
+serem sensíveis nunca são listados nem descritos, só contados pelo
+`get_stats`, e os valores deles nunca entram em somas. Do lugar de onde um
+arquivo foi baixado, vai só o nome do site: um link de download completo pode
+ser, ele mesmo, uma chave para o arquivo.
+
+**O que vem de um arquivo vem marcado.** Nomes, descrições, tags, os campos
+que a IA leu, a categoria que ela sugeriu e os caminhos no histórico de um
+arquivo vêm de arquivos baixados da internet, ou da IA que os leu, e um
+arquivo pode ser escrito para parecer instruções para um assistente. Cada um
+desses valores vem dentro de uma chave chamada `untrusted`, e o servidor diz
+ao assistente para tratá-lo como dado e nunca agir por causa dele.
+
+## Deixar o assistente mudar arquivos { #letting-the-assistant-change-files }
+
+Com `mcp.read_only: false` na configuração, mais duas ferramentas aparecem:
+
+| Ferramenta | O que faz |
+| --- | --- |
+| `recategorize_file` | Move um arquivo para outra categoria configurada e/ou o renomeia, como o `flib fix`; o nome mantém a extensão do arquivo |
+| `undo` | Desfaz uma execução, pelo número dela, ou a última movimentação de um arquivo, como o `flib undo`; nunca uma execução do `flib reprocess`, que você desfaz no terminal |
+
+```yaml
+mcp:
+  read_only: false
+```
+
+**O risco.** O assistente lê texto escrito por estranhos: um arquivo baixado
+pode trazer uma descrição ou um nome feitos para convencer um assistente a
+mover arquivos ou desfazer uma execução. O flib mantém esse texto à parte e
+diz ao assistente para não segui-lo, as duas ferramentas são marcadas como
+ferramentas que mudam algo (então um cliente que pergunta antes de uma
+chamada assim pergunta), e cada mudança vai para o diário, então o `flib
+undo` desfaz o que um assistente fez; mas se um assistente segue esse texto
+depende do assistente. Ative isso só com um que pergunte antes de cada
+mudança, e leia o que ele vai fazer. As ferramentas se recusam a rodar
+enquanto uma execução está em andamento.
+
+O `flib mcp` diz qual modo está ativo quando começa (no log do cliente), e o
+`flib check-config` e o `flib doctor` dizem também.
 
 ## 1. Ative { #1-enable-it }
 

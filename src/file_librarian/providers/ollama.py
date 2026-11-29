@@ -383,6 +383,22 @@ def ollama_command() -> str | None:
     return None
 
 
+def remote_host(config: ProviderConfig, *, timeout: float = 5.0) -> str | None:
+    """Where Ollama really runs ``config.model`` when it forwards it: the
+    ``remote_host`` of ``POST /api/show`` (a cloud model, under its own name or a
+    renamed copy, ``FROM …-cloud``). ``None`` when it runs here or Ollama does not say.
+    Sends the model's name only, to the server in ``base_url``."""
+    try:
+        provider = OllamaProvider(config)
+        payload = provider._chat_client.request(
+            "POST", "/api/show", {"model": config.model}, timeout=timeout
+        )
+    except (ProviderError, urllib.error.HTTPError, ValueError):
+        return None
+    host = payload.get("remote_host")
+    return host if isinstance(host, str) and host.strip() else None
+
+
 def check(config: ProviderConfig) -> tuple[bool, str]:
     """Whether Ollama answers and has the model, with a line explaining it. No file is sent."""
     url = config.base_url or OLLAMA_BASE_URL
