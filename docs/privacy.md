@@ -358,7 +358,8 @@ and rewrites the marks table without them, then empties the write-ahead log. A
 out at the next run or `flib reindex` with the option on; with it off they
 stay until then, or until `--forget-text`. If another
 flib is reading the database at that moment (the interface, an MCP client),
-the log is emptied at a later checkpoint instead. Only `flib reindex
+the removed marks stay in the database file and its log until a later
+checkpoint cleans both. Only `flib reindex
 --forget-text` makes sure: it deletes all of it and the key, overwrites what
 was freed, rebuilds the database file and empties its write-ahead log, and
 says so when another program kept the log from being emptied or the Keychain

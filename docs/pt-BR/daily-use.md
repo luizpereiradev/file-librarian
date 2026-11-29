@@ -317,7 +317,9 @@ Ela vem desligada. Para ligar:
    arquivos e mais ou menos quanto tempo, `--no-ocr` deixa imagens e PDFs
    escaneados para depois, `--minutes 10` ou `--limit 500` param antes, e o
    próximo `flib reindex` continua de onde parou. Um arquivo que existe só no
-   iCloud nunca é lido.
+   iCloud nunca é lido. Um arquivo cujo reconhecimento de texto falhou, ou cuja
+   leitura demorou demais, é lido de novo 1, 3 e 7 dias depois, e então fica
+   como ilegível até mudar.
 
 Depois disso, cada `flib run` indexa o que organiza e lê arquivos antigos por
 `search.text.backfill_seconds` (60 por padrão; 10 no modo watch).
@@ -332,7 +334,9 @@ continua encontrando). Um número só encontra o mesmo número inteiro. Palavras
 com menos de 3 letras e as mais comuns (para, que, the...) são ignoradas. Não
 há busca por frase: o índice não guarda a ordem das palavras. Texto escrito
 sem espaços entre as palavras (chinês, japonês, tailandês) na prática não dá
-para buscar. Arquivos cujo nome ou
+para buscar. Uma palavra em mais de 50.000 páginas ou partes só encontra as
+primeiras 50.000; a busca então avisa, e arquivos com ela podem faltar.
+Arquivos cujo nome ou
 descrição batem vêm primeiro; depois os encontrados pelo texto, na frente os
 que têm todas as palavras numa mesma página. `--no-text` procura só em nomes
 e descrições, numa busca. Com `--json`, cada arquivo diz `matched_in`

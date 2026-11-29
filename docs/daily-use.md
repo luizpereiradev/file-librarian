@@ -300,7 +300,9 @@ It is off by default. To turn it on:
    of it recognising text in images: `--simulate` says how many files and
    about how long, `--no-ocr` leaves images and scanned PDFs for later,
    `--minutes 10` or `--limit 500` stop early, and the next `flib reindex`
-   goes on from there. A file that exists only in iCloud is never read.
+   goes on from there. A file that exists only in iCloud is never read. A file
+   whose text recognition failed, or whose reading took too long, is read again
+   1, 3 and 7 days later, then left as unreadable until it changes.
 
 After that, every `flib run` indexes what it files, then reads older files
 for `search.text.backfill_seconds` (60 by default; 10 in watch mode).
@@ -314,7 +316,9 @@ the other way round, `invoice` finds `invoices`), never part of a word:
 descriptions). A number matches the same whole number only. Words under 3
 letters and the commonest words (the, para, que...) are ignored. There is no
 phrase search: the index keeps no word order. Text written without spaces
-between words (Chinese, Japanese, Thai) cannot really be searched. Files whose name or description match come first; then the files
+between words (Chinese, Japanese, Thai) cannot really be searched. A word on
+more than 50,000 pages or parts matches only the first 50,000 of them;
+the search then says so, and files with it may be missing. Files whose name or description match come first; then the files
 found by their text, those with every word on one page ahead.
 `--no-text` searches names and descriptions only, for one search. With
 `--json`, each file says `matched_in` (`name`, `description`, `tags`,

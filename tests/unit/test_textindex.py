@@ -697,3 +697,118 @@ def test_a_file_flib_could_not_read_is_never_recorded_as_indexed(downloads: Path
         parts = store.conn.execute("SELECT COUNT(*) FROM text_parts").fetchone()[0]
     assert found is not None and found["state"] == "unreadable", found
     assert parts == 0
+
+
+# --- a failed read is tried again, a few times -----------------------------------------------
+
+
+def test_an_image_whose_text_recognition_failed_is_read_again_later(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests._helpers import make_scan
+
+    make_old(make_scan(downloads / "receipt.png", f"Recibo {RARE} pago\n" * 20))
+    cfg = fake_config(downloads, search={"text": {"enabled": True, "backfill_seconds": 0}})
+    monkeypatch.setenv("FAKE_OCR_MODE", "fail")
+    answer = Classification(category="Other", suggested_name="x", description="d", confidence=0.9)
+    pipeline.run(cfg, FakeProvider(default=answer), simulate=False)
+    row = row_for(cfg, "receipt.png")
+
+    def state() -> tuple[str, str | None, int]:
+        with Store.open(cfg.database) as store:
+            found = store.conn.execute(
+                "SELECT state, why, attempts FROM text_state WHERE file_id = ?", (row.id,)
+            ).fetchone()
+        return found[0], found[1], found[2]
+
+    def days_later(days: int) -> None:
+        with Store.open(cfg.database) as store:
+            store.conn.execute(
+                "UPDATE text_state SET indexed_at = datetime('now', ?) WHERE file_id = ?",
+                (f"-{days} days", row.id),
+            )
+
+    assert state() == ("unreadable", "ocr_failed", 1)
+    with Store.open(cfg.database) as store:
+        assert textindex.pending_count(store) == 0  # not on the same day
+    days_later(1)
+    with Store.open(cfg.database) as store:
+        assert [r.id for r in textindex.pending_rows(store)] == [row.id]
+        marker, _ = textindex.open_index(store, create_key=False)
+        assert marker is not None
+        textindex.backfill(cfg, store, marker)  # it fails again: one more attempt
+    assert state() == ("unreadable", "ocr_failed", 2)
+    for attempt, wait in ((3, 3), (4, 7)):
+        days_later(wait)
+        with Store.open(cfg.database) as store:
+            textindex.backfill(cfg, store, marker)
+        assert state() == ("unreadable", "ocr_failed", attempt)
+    days_later(365)
+    with Store.open(cfg.database) as store:
+        assert textindex.pending_count(store) == 0  # out of attempts: left alone
+    # A retry once text recognition works again indexes it.
+    with Store.open(cfg.database) as store:
+        store.conn.execute("UPDATE text_state SET attempts = 1 WHERE file_id = ?", (row.id,))
+    days_later(1)
+    monkeypatch.delenv("FAKE_OCR_MODE")
+    with Store.open(cfg.database) as store:
+        textindex.backfill(cfg, store, marker)
+    assert state()[0] == "full"
+
+
+# --- a word on too many parts says so -----------------------------------------------------------
+
+
+def test_a_word_on_too_many_parts_is_cut_in_order_and_reported(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from file_librarian.cli import app
+    from tests._helpers import write_config
+
+    cfg = fake_config(downloads, search={"text": {"enabled": True, "backfill_seconds": 0}})
+    _filed(downloads, cfg)
+    monkeypatch.setattr(textindex, "MAX_PARTS_PER_MARK", 1)
+    with Store.open(cfg.database) as store:
+        inside, _ = textindex.for_search(cfg, store)
+        assert inside is not None
+        cut: list[str] = []
+        found = textindex.match(store, inside.marker, ["contrato", "segue"], cut)
+        first = store.conn.execute("SELECT MIN(file_id) FROM text_parts").fetchone()[0]
+    assert cut == ["contrato"]
+    assert first in found  # the oldest part kept, never an arbitrary one
+    config_file = write_config(
+        tmp_path, downloads, extra="search: {text: {enabled: true, backfill_seconds: 0}}\n"
+    )
+    result = CliRunner().invoke(app, ["search", "contrato", "-c", str(config_file)])
+    assert "contrato: in too many pages to match them all" in result.output, result.output
+
+
+# --- built-in sensitive names added by a newer flib ---------------------------------------------
+
+
+def test_a_newer_set_of_built_in_sensitive_names_takes_text_out(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from file_librarian import sensitive
+
+    cfg = fake_config(downloads, search={"text": {"enabled": True, "backfill_seconds": 0}})
+    _filed(downloads, cfg)
+    row = row_for(cfg, "a.pdf")
+    with Store.open(cfg.database) as store:
+        assert textindex.file_state(store, row.id) is not None
+    before = textindex.rules_print(cfg)
+    real = sensitive.sensitive_name
+
+    def newer(name: str, allow: object = ()) -> bool:
+        return name == "a.pdf" or real(name, allow)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("file_librarian.textindex.sensitive_name", newer)
+    monkeypatch.setattr(sensitive, "RULES_VERSION", sensitive.RULES_VERSION + "-next")
+    assert textindex.rules_print(cfg) != before
+    with Store.open(cfg.database) as store:
+        with store.transaction():
+            assert textindex.follow_rules(store, cfg) == 1
+        found = textindex.file_state(store, row.id)
+    assert found is not None and found["state"] == "excluded"

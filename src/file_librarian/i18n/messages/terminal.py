@@ -430,6 +430,9 @@ EN: dict[str, Entry] = {
     "term.text.part.message": "the message",
     "term.text.part.list": "the list of names",
     "term.search.text_unavailable": "searched names and descriptions only: {why}",
+    "term.search.text_cut": (
+        "{words}: in too many pages to match them all; files with it may be missing below"
+    ),
     "term.search.in_text": "  found in the text: {where}",
     "term.search.in_text_more": "{first} (and {count} more)",
     "term.run.text_skipped": "search inside files: nothing indexed this run: {why}",
@@ -2577,6 +2580,9 @@ PT_BR: dict[str, Entry] = {
     "term.text.part.message": "a mensagem",
     "term.text.part.list": "a lista de nomes",
     "term.search.text_unavailable": "busquei só nos nomes e descrições: {why}",
+    "term.search.text_cut": (
+        "{words}: em páginas demais para casar com todas; arquivos com ela podem faltar abaixo"
+    ),
     "term.search.in_text": "  encontrado no texto: {where}",
     "term.search.in_text_more": "{first} (e mais {count})",
     "term.run.text_skipped": "busca dentro dos arquivos: nada indexado nesta execução: {why}",

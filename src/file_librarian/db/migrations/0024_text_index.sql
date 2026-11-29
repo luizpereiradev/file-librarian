@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS text_state (
   chars       INTEGER NOT NULL DEFAULT 0,
   source      TEXT CHECK (source IN ('text', 'ocr')),
   version     INTEGER NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,  -- failed reads in a row (OCR, time): retried
   indexed_at  TEXT NOT NULL
 );
 

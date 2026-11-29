@@ -1958,6 +1958,7 @@ def search(
     use_semantic = cfg.search.semantic.default if semantic is None else semantic
     configured = [c.name for c in cfg.categories]
     hits: list[SearchHit] = []
+    inside: textindex.TextQuery | None = None
     notice: str | None = None
     weak = 0
     if total:
@@ -1994,6 +1995,8 @@ def search(
                 )
     if notice:
         _echo(t("term.note", text=notice), err=True)
+    if inside is not None and inside.cut:
+        _echo(t("term.note", text=t("term.search.text_cut", words=", ".join(inside.cut))), err=True)
     # Results the relevance floor left out are only mentioned when none is left.
     if as_json:
         if weak and not hits:

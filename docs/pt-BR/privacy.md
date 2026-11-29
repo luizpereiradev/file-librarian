@@ -383,8 +383,8 @@ escrita antecipada. Um padrão de `never_send` ou de `search.text.exclude`
 adicionado depois tira as marcas de um arquivo na próxima execução ou no
 próximo `flib reindex` com a opção ligada; com ela desligada, elas ficam até
 lá, ou até o `--forget-text`. Se outro flib estiver lendo o banco nesse
-momento (a interface, um cliente MCP), o log é esvaziado num checkpoint
-seguinte. Só o `flib reindex --forget-text` garante: ele apaga tudo e a
+momento (a interface, um cliente MCP), as marcas removidas ficam no arquivo
+do banco e no log até que um checkpoint seguinte limpe os dois. Só o `flib reindex --forget-text` garante: ele apaga tudo e a
 chave, sobrescreve o que foi liberado, refaz o arquivo do banco e esvazia o
 log de escrita antecipada, e avisa quando outro programa impediu que o log
 fosse esvaziado ou quando as Chaves não puderam ser alteradas (nesse caso,

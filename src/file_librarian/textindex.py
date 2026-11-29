@@ -68,6 +68,7 @@ from functools import cache
 from typing import TYPE_CHECKING, Literal
 
 from file_librarian import keychain
+from file_librarian import sensitive as sensitive_rules
 from file_librarian.config import Config
 from file_librarian.db.store import FileRow, Store
 from file_librarian.models import FileContext, FileMetadata, FileStatus, RunTrigger, TextParts
@@ -101,6 +102,12 @@ large library) matches only the first this many: a search never loads the whole 
 SEEN_MAX = 10_000
 """Marks a ``Marker`` remembers (word -> mark) before it starts again: one batch's worth."""
 CHECKPOINT_SECONDS = 5.0
+RETRYABLE = ("ocr_failed", "time_cap")
+"""Why a file could not be read this time, but may be next time: text recognition failed
+(Vision busy or not ready), or reading took longer than allowed (a busy Mac)."""
+RETRY_DAYS = (1, 3, 7)
+"""After a retryable failure, the file is read again this many days later, then the next;
+failing after the last, it stays ``unreadable`` until its content changes."""
 BATCH_FILES = 50
 BATCH_SECONDS = 20.0
 WATCH_BACKFILL_SECONDS = 10
@@ -448,8 +455,16 @@ def _record(
     parts: TextParts | None = None,
     marker: Marker | None = None,
 ) -> int:
-    """Replace what the index holds for a file; returns the parts written."""
+    """Replace what the index holds for a file; returns the parts written. A retryable
+    failure (``RETRYABLE``) counts one more attempt than the last, for the same content."""
     conn = store.conn
+    attempts = 0
+    if state == "unreadable" and why in RETRYABLE:
+        before = conn.execute(
+            "SELECT attempts FROM text_state WHERE file_id = ? AND sha256 = ? AND why IN (?, ?)",
+            (file_id, sha256, *RETRYABLE),
+        ).fetchone()
+        attempts = (int(before[0]) if before else 0) + 1
     conn.execute("DELETE FROM text_state WHERE file_id = ?", (file_id,))
     rows = unpack(parts) if parts is not None and marker is not None else []
     rows = [r for r in rows if r[2]]
@@ -457,7 +472,7 @@ def _record(
         state, why = "empty", None
     conn.execute(
         """INSERT INTO text_state (file_id, sha256, state, why, parts_read, parts_total, chars,
-               source, version, indexed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               source, version, attempts, indexed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             file_id,
             sha256,
@@ -468,6 +483,7 @@ def _record(
             parts.chars if parts is not None else 0,
             parts.source if parts is not None else None,
             VERSION,
+            attempts,
             _now(),
         ),
     )
@@ -517,6 +533,8 @@ def unindexed(ctx: FileContext) -> tuple[State, str | None]:
     if meta.extraction_error:
         slow = "longer than" in meta.extraction_error
         return "unreadable", "time_cap" if slow else "damaged"
+    if meta.ocr_error:
+        return "unreadable", "ocr_failed"  # tried again later (``RETRY_DAYS``)
     if meta.content == "no extractor for this format":
         return "none", "no_extractor"
     return "empty", None
@@ -551,6 +569,7 @@ def rules_print(config: Config) -> str:
         sorted(c.casefold() for c in text.exclude_categories),
         sorted(config.sensitive.allow_names),
         config.sensitive.detect_secrets,
+        sensitive_rules.RULES_VERSION,  # built-in names a newer flib calls sensitive
         SCHEME,
     ]
     return hashlib.sha256(json.dumps(rules, ensure_ascii=False).encode()).hexdigest()
@@ -721,9 +740,14 @@ def _index_context(
     report.recorded += 1
 
 
-_PENDING = """FROM files f LEFT JOIN text_state s ON s.file_id = f.id
+_WAIT = " ".join(f"WHEN {n} THEN {days}" for n, days in enumerate(RETRY_DAYS, start=1))
+_PENDING = f"""FROM files f LEFT JOIN text_state s ON s.file_id = f.id
     WHERE f.status IN ('organized', 'review') AND f.duplicate_of IS NULL
-      AND (s.file_id IS NULL OR s.sha256 != f.sha256 OR s.version < ?)"""
+      AND (s.file_id IS NULL OR s.sha256 != f.sha256 OR s.version < ?
+           OR (s.state = 'unreadable' AND s.why IN ('ocr_failed', 'time_cap')
+               AND s.attempts <= {len(RETRY_DAYS)}
+               AND julianday('now') - julianday(s.indexed_at)
+                   >= CASE s.attempts {_WAIT} ELSE 0 END))"""
 
 
 def pending_rows(store: Store) -> list[FileRow]:
@@ -1027,6 +1051,8 @@ class TextQuery:
 
     marker: Marker
     config: Config
+    cut: list[str] = field(default_factory=list)
+    """Words of the last search that were on too many parts to match them all (``match``)."""
 
 
 @dataclass(slots=True)
@@ -1050,23 +1076,34 @@ class FileMatch:
 
 
 def _token_parts(store: Store, token: str) -> list[tuple[int, str, int]]:
+    """The parts holding ``token``, oldest first, at most ``MAX_PARTS_PER_MARK`` + 1 (one
+    more than kept tells the caller the list was cut short)."""
     rows = store.conn.execute(
         """SELECT p.file_id, p.kind, p.number FROM text_marks
            JOIN text_parts p ON p.id = text_marks.rowid
-           WHERE text_marks MATCH ? LIMIT ?""",
-        (f'"{token}"', MAX_PARTS_PER_MARK),
+           WHERE text_marks MATCH ? ORDER BY text_marks.rowid LIMIT ?""",
+        (f'"{token}"', MAX_PARTS_PER_MARK + 1),
     )
     return [(int(r[0]), str(r[1]), int(r[2])) for r in rows]
 
 
-def match(store: Store, marker: Marker, query: Sequence[str]) -> dict[int, FileMatch]:
-    """For each file whose text holds at least one of ``query``'s words: where."""
+def match(
+    store: Store, marker: Marker, query: Sequence[str], cut: list[str] | None = None
+) -> dict[int, FileMatch]:
+    """For each file whose text holds at least one of ``query``'s words: where. A word on
+    more than ``MAX_PARTS_PER_MARK`` parts matches only the oldest of them, and is added
+    to ``cut``: files with it may be missing, and "and N more" may count too few."""
     found: dict[int, FileMatch] = {}
     for index, word in enumerate(query):
         tokens = [(marker.exact(word), True)]
         tokens += [(other, False) for other in marker.variants(word)]
         for token, whole in tokens:
-            for file_id, kind, number in _token_parts(store, token):
+            parts = _token_parts(store, token)
+            if len(parts) > MAX_PARTS_PER_MARK:
+                parts = parts[:MAX_PARTS_PER_MARK]
+                if cut is not None and word not in cut:
+                    cut.append(word)
+            for file_id, kind, number in parts:
                 hit = found.setdefault(file_id, FileMatch())
                 hit.words.add(index)
                 if whole:

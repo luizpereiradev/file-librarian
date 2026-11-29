@@ -423,7 +423,8 @@ def text_ranking(
     words = textindex.query_words(text)
     if not words:
         return [], {}
-    matches = textindex.match(store, inside.marker, words)
+    inside.cut.clear()
+    matches = textindex.match(store, inside.marker, words, inside.cut)
     if not matches:
         return [], {}
     in_names: dict[int, set[int]] = {}
