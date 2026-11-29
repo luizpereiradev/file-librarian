@@ -1289,20 +1289,20 @@ def test_requests_still_arriving_hold_a_bounded_number_of_bytes(
         "Content-Length: 200000\r\n\r\n"
     ).encode()
     socks = []
+
+    def held() -> int:
+        heads = ui._heads
+        return 0 if heads is None else sum(len(p.data) for p in heads.pending.values())
+
     try:
         for _ in range(3):
             sock = socket.create_connection(("127.0.0.1", ui.port), timeout=FAILURE_SECONDS)
             sock.sendall(head + b"a" * 5000)  # a large save, still arriving
             socks.append(sock)
-            wait_for(
-                lambda: (
-                    ui._heads is not None
-                    and sum(len(p.data) for p in ui._heads.pending.values()) >= 5000
-                )
-            )
+            wait_for(lambda: held() >= 5000)
         assert socks[0].recv(10) == b""  # the oldest, dropped to make room
         wait_for(lambda: ui._heads is not None and len(ui._heads.pending) == 2)
-        assert sum(len(p.data) for p in ui._heads.pending.values()) <= 12_000
+        assert held() <= 12_000
         assert UiClient(ui.port, ui.host_name).get("/static/app.css").status == 200
     finally:
         for sock in socks:
