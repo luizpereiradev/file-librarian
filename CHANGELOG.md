@@ -632,6 +632,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The interface, polished a fifth time** (`flib ui`):
+  - A confirmation (accept a group, undo, add the suggested category, restore the
+    previous settings, stop organizing a folder) opens as a dialog over the page it
+    came from, which stays in view, dimmed and inert underneath. No script; the
+    page underneath is a picture that cannot be acted on (see
+    `docs/architecture.md`).
+  - Plainer words: one idea per sentence, "flib" as the one actor, models by the
+    names people use ("Claude Haiku 5.5, via the Anthropic API"; "Demo mode"),
+    each folder's rules as sentences (in `flib check-config` too).
+  - Review: the count is in the lead; a group says once what its files share
+    (where from, how long, how sure: a small "unsure" tag) and no longer repeats
+    why; More keeps its button in the row when opened; on a phone Accept takes
+    the row and the group's action the column.
+  - Status: the most urgent card first, every card the same pattern, the count
+    links never split across lines.
+  - Activity: a run's cost and a quiet Undo on its header line; "1 run" is not
+    said.
+  - Due: a long name on one line, cut with an ellipsis (whole in its tooltip);
+    the two filters read as checkboxes. Search says which filters are on and can
+    clear them.
+  - Settings: the save bar is hidden while nothing has changed and slides in with
+    "2 unsaved changes · Discard · Save changes" (announced to a screen reader;
+    no motion when reduced motion is asked for).
+  - One banner component; one accent colour family, radios and checkboxes in the
+    text colour; "Local only" and inactive pages readable on the dark bar; each
+    page's empty state has its own heading; a category's exact name shown as a
+    chip.
+
 - **The interface, polished a fourth time: fewer, more consistent components**
   (`flib ui`):
   - One button system: a solid primary (at most one per section), a neutral
