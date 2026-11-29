@@ -588,6 +588,11 @@ class Store:
             (_now(), seen, moved, review, errors, cost_usd, duplicates, run_id),
         )
 
+    def run_by_id(self, run_id: int) -> RunRow | None:
+        """One run as read back, or ``None`` (the Undo page names it by what and when)."""
+        row = self.conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return None if row is None else RunRow.from_row(row)
+
     def run_trigger(self, run_id: int) -> RunTrigger:
         row = self.conn.execute("SELECT trigger FROM runs WHERE id = ?", (run_id,)).fetchone()
         if row is None:
