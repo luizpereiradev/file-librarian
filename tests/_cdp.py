@@ -191,7 +191,9 @@ class Tab:
         self.wait_for(lambda: self.url().startswith(url.split("#", 1)[0]) and self.ready())
 
     def click(self, selector: str) -> None:
-        """A real click: the mouse pressed and released at the element's centre."""
+        """A real click: the mouse pressed and released at the element's centre, once
+        nothing on the page is moving (a bar that slides in is clicked where it stops)."""
+        self.settled()
         box = self.evaluate(
             f"(() => {{ const e = document.querySelector({json.dumps(selector)});"
             "e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect();"
@@ -203,6 +205,15 @@ class Tab:
                 "Input.dispatchMouseEvent",
                 {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1},
             )
+
+    def settled(self) -> None:
+        """Until no transition or animation runs on the page."""
+        self.wait_for(
+            lambda: (
+                self.evaluate("document.getAnimations().every(a => a.playState !== 'running')")
+                is True
+            )
+        )
 
 
 @contextmanager

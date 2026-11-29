@@ -153,17 +153,17 @@ inputs:
     assert result.exit_code == 0, result.stderr
     out = result.stdout
     assert (
-        f"    {fake_home / 'Downloads'}: ignore *.tmp; sub-folders: kept whole; "
-        "duplicates: set aside; classified by the AI"
+        f"    {fake_home / 'Downloads'}: Ignores *.tmp. Sub-folders are kept whole. "
+        "Duplicates are set aside. flib classifies each file."
     ) in out
     assert (
-        f"    {fake_home / 'Desktop'}: only *.pdf; ignore *.tmp, draft* (1 of them its own); "
-        "only what has not changed for 7 days; sub-folders: left alone; duplicates: set aside; "
-        "classified by the AI"
+        f"    {fake_home / 'Desktop'}: Takes only *.pdf. Ignores *.tmp, draft* (1 of them its "
+        "own). Only what has not changed for 7 days. Sub-folders are left alone. Duplicates "
+        "are set aside. flib classifies each file."
     ) in out
     assert (
-        f"    {fake_home / 'Shots'}: ignore *.tmp; sub-folders: kept whole; duplicates: set aside; "
-        "always Images (no AI), sub-folders {year}/{month}, name kept"
+        f"    {fake_home / 'Shots'}: Ignores *.tmp. Sub-folders are kept whole. Duplicates are "
+        "set aside. Every file goes to Images ({year}/{month}), without AI, and keeps its name."
     ) in out
 
 
@@ -174,8 +174,8 @@ def test_the_summary_can_hide_the_patterns(fake_home: Path) -> None:
     )
     summary = cfg.input_summary(cfg.inputs[0], patterns=False)
     assert "Tax" not in summary
-    assert summary.startswith("only 2 patterns;")
-    assert "always Finance (no AI), renamed by the naming pattern" in summary
+    assert summary.startswith("Takes only 2 patterns.")
+    assert "Every file goes to Finance, without AI, and is renamed." in summary
 
 
 def test_the_commented_examples_in_config_example_are_valid(fake_home: Path) -> None:

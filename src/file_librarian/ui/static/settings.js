@@ -19,6 +19,7 @@
 (function () {
   const form = document.getElementById("settings");
   const state = document.getElementById("save-state");
+  const said = document.getElementById("save-said"); // the live region, never hidden
   if (!form || !state) return;
   const bar = form.querySelector(".save-bar");
   // After a refused Save the fields hold what was typed, not the file's values: the
@@ -30,6 +31,9 @@
   } catch (error) {
     file = null;
   }
+  // A bar served dirty (a refused Save) is hidden only once the file's values could be
+  // read: without them the comparison is with what was typed, and would call it clean.
+  const trusted = !bar.classList.contains("is-dirty") || file !== null;
 
   // What was served: each field's value or whether it is on.
   function fields() {
@@ -53,12 +57,12 @@
 
   // The words come from the page (the catalogue, in its language), as data attributes.
   function say(count) {
-    if (count === 0) {
-      state.textContent = state.dataset.clean;
-      return;
-    }
-    const words = count === 1 ? state.dataset.dirtyOne : state.dataset.dirtyOther;
-    state.textContent = words.replace("{count}", String(count));
+    const words =
+      count === 0
+        ? state.dataset.clean
+        : (count === 1 ? state.dataset.dirtyOne : state.dataset.dirtyOther).replace("{count}", String(count));
+    state.textContent = words;
+    if (said && said.textContent !== words) said.textContent = words;
   }
 
   // A mark beside each changed section in the section list, with words for a screen
@@ -88,14 +92,20 @@
 
   function update() {
     const keys = new Set();
+    const names = new Set(); // how many changes: a field, or a group of radios, once
     for (const e of fields()) {
       if (!changed(e)) continue;
+      names.add(e.name);
       const section = e.closest("section.settings");
       if (section && section.id.startsWith("s-")) keys.add(section.id.slice(2));
     }
-    dirty = keys.size > 0;
-    say(keys.size);
+    dirty = names.size > 0;
     mark(keys);
+    if (!dirty && !trusted) {
+      dirty = true; // as served: unsaved, the bar and its words stay
+      return;
+    }
+    say(names.size);
     bar.classList.toggle("is-dirty", dirty);
     bar.classList.toggle("is-clean", !dirty);
   }
@@ -116,6 +126,7 @@
   for (const link of bar.querySelectorAll("a[href]")) link.addEventListener("click", leave);
   window.addEventListener("pageshow", () => {
     leaving = false;
+    update(); // a page shown again from the history: its fields may differ from before
   });
   window.addEventListener("beforeunload", (event) => {
     if (dirty && !leaving) {

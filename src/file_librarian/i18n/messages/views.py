@@ -18,7 +18,7 @@ EN: dict[str, Entry] = {
     "activity.none": Plural(
         one="No run in the last {count} day.", other="No run in the last {count} days."
     ),
-    "activity.capped": "Only the newest {count} runs are shown; choose fewer days.",
+    "activity.capped": ("Only the newest {count} runs are shown. Choose fewer days."),
     "activity.trigger.schedule": "daily run",
     "activity.trigger.manual": "by hand",
     "activity.trigger.mcp": "from an assistant",
@@ -130,7 +130,6 @@ EN: dict[str, Entry] = {
     "search.button": "Search",
     "search.export": "Export CSV",
     "search.filters": "Filters",
-    "search.filters_used": "Filters ({count} in use)",
     "search.sensitive": Plural(
         one=(
             "{count} sensitive file also matched; it is never shown here (`flib search` in "
@@ -141,7 +140,7 @@ EN: dict[str, Entry] = {
             "Terminal lists them)."
         ),
     ),
-    "search.no_close": "No close matches; try other words, or search by words only.",
+    "search.no_close": ("No close matches. Try other words, or search by words only."),
     "search.no_matches": "No matches.",
     "search.matches_label": "Matches",
     "search.results_label": "Results",
@@ -165,8 +164,8 @@ EN: dict[str, Entry] = {
     "search.no_group": "(none)",
     "search.by_caption": "By {group}",
     "search.without_amount": Plural(
-        one="{count} matching file states no amount; not counted.",
-        other="{count} matching files state no amount; not counted.",
+        one=("{count} matching file states no amount. It is not counted."),
+        other=("{count} matching files state no amount. They are not counted."),
     ),
     "search.csv_cut": (
         "# cut: more than {count} matches; only the first {count} are here. Narrow the search."
@@ -177,9 +176,9 @@ EN: dict[str, Entry] = {
     "due.within.1m": "1 month",
     "due.within.3m": "3 months",
     "due.overdue_chip": "Only overdue",
-    "due.show_all": "Done and other kinds",
+    "due.show_all": "Include paid and other documents",
     "due.lead": (
-        "Bills and other documents with a due date the AI read in them; nothing is guessed."
+        "Bills and other documents with a due date that flib read in them. Nothing is guessed."
     ),
     "due.span_overdue": "Everything overdue, however long ago.",
     "due.span": Plural(
@@ -189,8 +188,8 @@ EN: dict[str, Entry] = {
     "due.nothing": "Nothing is due in this window.",
     "due.totals": "Total open",
     "due.without_amount": Plural(
-        one="{count} document states no amount; not counted.",
-        other="{count} documents state no amount; not counted.",
+        one=("{count} document states no amount. It is not counted."),
+        other=("{count} documents state no amount. They are not counted."),
     ),
     "due.hidden": Plural(
         one="{count} document marked done or of another kind not shown.",
@@ -220,7 +219,7 @@ EN: dict[str, Entry] = {
     "open.outside": "That file is not in the library or an input folder.",
     "open.gone": "That file is no longer where the index says.",
     "open.not_a_document": (
-        "Only documents are opened from here; this one could run a program or go somewhere. "
+        "Only documents open from here. This one could run a program or go somewhere. "
         "Use Show in Finder instead."
     ),
     "open.failed": "macOS could not open it.",
@@ -273,14 +272,17 @@ EN: dict[str, Entry] = {
     "due.mark_paid_named": "Mark paid: {name}",
     "activity.name_kept": "(name kept)",
     "activity.why.cannot_plan": "flib could not work out where it goes",
-    "activity.why.classification": "the AI could not classify it",
-    "activity.why.invalid_answer": "the AI's answer could not be used",
+    "activity.why.classification": "flib could not classify it",
+    "activity.why.invalid_answer": "the model's answer could not be used",
     "activity.why.move": "it could not be moved",
     "activity.why.space": "not enough space where it goes",
     "activity.why.unknown": "something unexpected went wrong",
     "search.totals_note_more": (
         "Totals include every match, even ones not shown here. Duplicates are not counted."
     ),
+    "search.clear_filters": "Clear filters",
+    "search.filters_more": "{named} and {count} more",
+    "search.filters_others": "{count} in use",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -297,9 +299,7 @@ PT_BR: dict[str, Entry] = {
         one="Nenhuma execução no último dia.",
         other="Nenhuma execução nos últimos {count} dias.",
     ),
-    "activity.capped": (
-        "Só as {count} execuções mais recentes aparecem; escolha um período menor."
-    ),
+    "activity.capped": ("Só as {count} execuções mais recentes aparecem. Escolha menos dias."),
     "activity.trigger.schedule": "execução diária",
     "activity.trigger.manual": "manual",
     "activity.trigger.mcp": "por um assistente",
@@ -442,7 +442,6 @@ PT_BR: dict[str, Entry] = {
     "search.button": "Buscar",
     "search.export": "Exportar CSV",
     "search.filters": "Filtros",
-    "search.filters_used": "Filtros ({count} em uso)",
     "search.sensitive": Plural(
         zero="Nenhum arquivo sensível foi encontrado.",
         one=(
@@ -455,7 +454,7 @@ PT_BR: dict[str, Entry] = {
         ),
     ),
     "search.no_close": (
-        "Nenhum resultado próximo; tente outras palavras, ou busque só pelas palavras."
+        "Nenhum resultado próximo. Tente outras palavras, ou busque só por palavras."
     ),
     "search.no_matches": "Nenhum resultado.",
     "search.matches_label": "Resultados",
@@ -482,9 +481,9 @@ PT_BR: dict[str, Entry] = {
     "search.no_group": "(nenhum)",
     "search.by_caption": "Por {group}",
     "search.without_amount": Plural(
-        zero="Todos os arquivos encontrados informam valor.",
-        one="{count} arquivo encontrado não informa valor; fica fora da conta.",
-        other="{count} arquivos encontrados não informam valor; ficam fora da conta.",
+        zero="Todos os resultados informam valor.",
+        one=("{count} resultado não informa valor. Ele fica fora da conta."),
+        other=("{count} resultados não informam valor. Eles ficam fora da conta."),
     ),
     "search.csv_cut": (
         "# cortado: mais de {count} resultados; só os primeiros {count} estão aqui. Refine a busca."
@@ -495,10 +494,10 @@ PT_BR: dict[str, Entry] = {
     "due.within.1m": "1 mês",
     "due.within.3m": "3 meses",
     "due.overdue_chip": "Só os vencidos",
-    "due.show_all": "Concluídos e outros tipos",
+    "due.show_all": "Incluir pagos e outros documentos",
     "due.lead": (
-        "Contas e outros documentos com uma data de vencimento que a IA leu neles; nada é "
-        "adivinhado."
+        "Contas e outros documentos com uma data de vencimento que o flib leu neles. "
+        "Nada é adivinhado."
     ),
     "due.span_overdue": "Tudo o que está vencido, há quanto tempo for.",
     "due.span": Plural(
@@ -510,8 +509,8 @@ PT_BR: dict[str, Entry] = {
     "due.totals": "Total em aberto",
     "due.without_amount": Plural(
         zero="Todos os documentos informam valor.",
-        one="{count} documento não informa valor; fica fora da conta.",
-        other="{count} documentos não informam valor; ficam fora da conta.",
+        one=("{count} documento não informa valor. Ele fica fora da conta."),
+        other=("{count} documentos não informam valor. Eles ficam fora da conta."),
     ),
     "due.hidden": Plural(
         zero="Nenhum documento escondido.",
@@ -542,8 +541,8 @@ PT_BR: dict[str, Entry] = {
     "open.outside": "Esse arquivo não está na biblioteca nem numa pasta de entrada.",
     "open.gone": "Esse arquivo não está mais onde o índice diz.",
     "open.not_a_document": (
-        "Daqui só se abrem documentos; este poderia rodar um programa ou abrir um endereço. "
-        "Use Mostrar no Finder."
+        "Só documentos abrem por aqui. Este poderia rodar um programa ou ir para algum "
+        "lugar. Use Mostrar no Finder."
     ),
     "open.failed": "O macOS não conseguiu abrir.",
     # o núcleo do flib (i18n.core)
@@ -609,8 +608,8 @@ PT_BR: dict[str, Entry] = {
     "due.mark_paid_named": "Marcar como pago: {name}",
     "activity.name_kept": "(nome mantido)",
     "activity.why.cannot_plan": "o flib não conseguiu definir para onde ele vai",
-    "activity.why.classification": "a IA não conseguiu classificá-lo",
-    "activity.why.invalid_answer": "a resposta da IA não pôde ser usada",
+    "activity.why.classification": "o flib não conseguiu classificá-lo",
+    "activity.why.invalid_answer": "a resposta do modelo não pôde ser usada",
     "activity.why.move": "não foi possível movê-lo",
     "activity.why.space": "falta espaço onde ele vai",
     "activity.why.unknown": "algo inesperado deu errado",
@@ -618,4 +617,7 @@ PT_BR: dict[str, Entry] = {
         "Os totais incluem todos os resultados, mesmo os que não aparecem aqui. "
         "Duplicados não entram na conta."
     ),
+    "search.clear_filters": "Limpar filtros",
+    "search.filters_more": "{named} e mais {count}",
+    "search.filters_others": "{count} em uso",
 }

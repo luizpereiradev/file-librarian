@@ -50,7 +50,7 @@ def test_activity_in_portuguese(downloads: Path, cfg: Config) -> None:
     assert "<h1>Atividade</h1>" in text
     assert "O que cada execução fez, da mais recente para a mais antiga." in text
     assert heading in text and " de " in heading  # "quarta-feira, 25 de novembro de 2026"
-    assert "1 execução</p>" in text  # the cost is said once, in the run
+    assert "1 execução</p>" not in text  # a day with one run does not count its runs
     assert f"execução {run_id}" in text and "Desfazer esta execução…" in text
     assert "3 organizados" in text  # the sensitive one is left in place
     assert "1 arquivo sensível ficou onde estava" in text
@@ -117,11 +117,11 @@ def test_review_in_portuguese(downloads: Path, cfg: Config) -> None:
     with i18n.using(PT):
         text = page(review.review_page(cfg, "tok", None, gone=False, secret=SECRET))
     assert "<h1>Revisão</h1>" in text
-    assert "5 arquivos em revisão" in text
+    assert "O flib não teve certeza de onde guardar estes 5 arquivos." in text
     assert "Sem certeza: sugestão Images" in text
-    assert "A IA não teve certeza suficiente; ela sugeriu Images." in text
+    assert "A IA não teve certeza suficiente" not in text  # the heading says it already
     assert "Aceitar Images para os 3 arquivos…" in text
-    assert "em revisão desde hoje" in text and "confiança baixa (30%)" in text
+    assert "em revisão desde hoje" in text and "incerto · 30%" in text
     assert "Devolver para onde estava…" in text and "Abrir" in text and ">Mais<" in text
 
 
@@ -129,9 +129,7 @@ def test_review_in_portuguese(downloads: Path, cfg: Config) -> None:
     ("count", "words"), [(0, "Nenhum arquivo"), (1, "1 arquivo"), (2, "2 arquivos")]
 )
 def test_plurals_in_portuguese_have_a_zero_form(count: int, words: str) -> None:
-    assert t("review.count", count=count).text(PT) == f"{words} em revisão"
-    english = "1 file in review" if count == 1 else f"{count} files in review"
-    assert t("review.count", count=count).text("en") == english
+    assert t("review.accept_moved", count=count, target="X").text(PT).startswith(words)
 
 
 def test_an_outcome_made_in_english_shows_in_portuguese() -> None:

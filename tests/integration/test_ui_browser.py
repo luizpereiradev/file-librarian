@@ -283,7 +283,7 @@ def test_review_and_undo_in_a_real_browser(
             tab.call("Page.navigate", {"url": handoff.as_uri()})
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.goto(f"{ui.origin}/review")
-            assert "2 files in review" in tab.text()
+            assert "where these 2 files go" in tab.text()
             # Accept, by a click on the first file's button: post, redirect, get.
             tab.click(f"form[action='/review/file']:has(input[name=id][value='{shot}']) button")
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
@@ -303,6 +303,22 @@ def test_review_and_undo_in_a_real_browser(
             tab.click(".outcome a")
             tab.wait_for(lambda: "/undo?run=" in tab.url() and tab.ready())
             assert "shot.png" in tab.text() and filed.exists()  # nothing undone yet
+            # The confirmation is a dialog over the page it came from: the focus is on
+            # it; Tab never reaches the page underneath, nor does a click.
+            assert tab.evaluate("document.activeElement.className") == "dialog"
+            assert tab.evaluate("document.querySelector('.behind h1').textContent") == "Review"
+            for _ in range(8):
+                for kind in ("keyDown", "keyUp"):
+                    tab.call(
+                        "Input.dispatchKeyEvent",
+                        {"type": kind, "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9},
+                    )
+                assert tab.evaluate("!document.activeElement.closest('.behind')")
+            hit = (
+                "document.elementFromPoint(10, innerHeight - 10)"
+                ".closest('.behind, .layer').className"
+            )
+            assert tab.evaluate(hit) == "layer"
             tab.click("form.confirm button")
             # back where it started, Review, with what it did on top
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
@@ -513,12 +529,12 @@ def test_unsaved_changes_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.goto(f"{ui.origin}/settings")
             clean, bar, marked = _state(tab)
-            assert clean == "" and "is-clean" in bar  # nothing to say: the bar is slim
+            assert clean == "" and "is-clean" in bar  # nothing to say: the bar is hidden
             assert marked == []
             # A field changed: said, marked, Save filled.
             tab.click("#s-reading input[name=vision]")
             words, bar, marked = _state(tab)
-            assert words == "You have unsaved changes in one section." and "is-dirty" in bar
+            assert words == "1 unsaved change" and "is-dirty" in bar
             assert marked == ["#s-reading|What flib reads and sends (changed)"]
             # Changed back: clean again.
             tab.click("#s-reading input[name=vision]")
@@ -526,7 +542,7 @@ def test_unsaved_changes_in_a_real_browser(
             # Two sections, then Discard: clean, the values as served.
             tab.click("#s-reading input[name=vision]")
             tab.click("#s-inputs input[name=duplicates][value=leave]")
-            assert _state(tab)[0] == "You have unsaved changes in 2 sections."
+            assert _state(tab)[0] == "2 unsaved changes"
             tab.click(".save-bar button[type=reset]")
             tab.wait_for(lambda: _state(tab)[0] == clean)
             assert tab.evaluate("document.querySelector('input[name=vision]').checked") is False
@@ -548,7 +564,7 @@ def test_unsaved_changes_in_a_real_browser(
             tab.call("Page.handleJavaScriptDialog", {"accept": False})
             leaving.join(10)
             assert tab.url() == f"{ui.origin}/settings"
-            assert _state(tab)[0] == "You have unsaved changes in one section."
+            assert _state(tab)[0] == "1 unsaved change"
             # Save: no question, and the page comes back clean.
             before = len(tab.events)
             tab.click(".save-bar button[type=submit]")
@@ -620,7 +636,7 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert "Nothing was saved" in tab.text() and path.read_bytes() == before
             words, bar, marked = _state(tab)
-            assert words == "You have unsaved changes in 2 sections." and "is-dirty" in bar
+            assert words == "2 unsaved changes" and "is-dirty" in bar
             assert [m.split("|")[0] for m in marked] == ["#s-categories", "#s-costs"]
             # Typed back to the file's value, a field is no longer unsaved (the script
             # compares with the file's values the page gives it, not with what was typed).
@@ -630,7 +646,7 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
                 ".per_run[0]; f.dispatchEvent(new Event('input', {bubbles: true})); })()"
             )
             words, _, marked = _state(tab)
-            assert words == "You have unsaved changes in one section."
+            assert words == "1 unsaved change"
             assert [m.split("|")[0] for m in marked] == ["#s-categories"]
             # Leaving asks first: the typed work is not lost without a word.
             seen = len(tab.events)
@@ -657,6 +673,7 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
             wide = "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
             tab.click("#s-reading input[name=semantic]")
             assert _state(tab)[2] and tab.evaluate(wide) <= 0
+            tab.settled()  # the bar has slid in
             shown = tab.evaluate(
                 "(() => { const p = document.getElementById('save-state').getBoundingClientRect();"
                 " const b = document.querySelector('.save-bar button[type=submit]')"
@@ -732,7 +749,12 @@ def test_a_double_clicked_save_in_a_real_browser(
                 tab.call("Emulation.setScriptExecutionDisabled", {"value": True})
             for days in ("4", "5", "6"):
                 tab.goto(f"{ui.origin}/settings")
-                tab.evaluate(f"document.querySelector('input[name=days]').value = '{days}'")
+                tab.evaluate(
+                    "(() => { const f = document.querySelector('input[name=days]');"
+                    f" f.value = '{days}'; f.dispatchEvent(new Event('input', {{bubbles: true}}));"
+                    " })()"
+                )
+                tab.settled()  # with the script, the bar slides in once a field changed
                 box = tab.evaluate(
                     "(() => { const e = document.querySelector('.save-bar button[type=submit]');"
                     " e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect();"
@@ -1100,13 +1122,16 @@ def test_every_page_in_portuguese_in_a_real_browser(
             assert tab.evaluate("document.documentElement.lang") == "pt-BR"
             # A review decision by a click, said in Portuguese.
             tab.goto(f"{ui.origin}/review")
-            assert "2 arquivos em revisão" in tab.text()
+            assert "guardar estes 2 arquivos" in tab.text()
             tab.click("form[action='/review/file'] button")
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
             assert "agora está em" in tab.text()
             # A cost cap typed with a decimal comma, as the page shows numbers.
             tab.goto(f"{ui.origin}/settings")
-            tab.evaluate("document.querySelector('input[name=per_run]').value = '3,00'")
+            tab.evaluate(
+                "(() => { const f = document.querySelector('input[name=per_run]');"
+                " f.value = '3,00'; f.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            )
             tab.click(".save-bar button[type=submit]")  # the page's one Save
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert "Salvo." in tab.text()
@@ -1167,7 +1192,7 @@ NEW_CATEGORY: dict[str, dict[str, Any]] = {
         "restored": "1 file is back in review",
         "accept": "Accept: Recipes",
         "group": "Add Gardening and move all 2 files…",
-        "refused": "It is the name of the review folder.",
+        "refused": "It is the name of the Review folder.",
     },
     "pt-BR": {
         "suggested": ("Receitas", "Jardinagem"),

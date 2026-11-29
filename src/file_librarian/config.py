@@ -941,10 +941,7 @@ class Config(_Section):
                 parts.append(t(msg_id, category=entry.category))
         else:
             parts.append(t("settings.rules.ai"))
-        joined = parts[0]
-        for part in parts[1:]:
-            joined = t("term.then", first=joined, second=part)
-        return joined
+        return " ".join(parts)  # each rule is a sentence of its own
 
     def folders_for(self, entry: InputConfig) -> Literal["as_unit", "ignore"]:
         return entry.folders or self.folders

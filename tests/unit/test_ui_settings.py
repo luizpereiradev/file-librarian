@@ -29,7 +29,15 @@ from file_librarian.lock import instance_lock
 from file_librarian.ui import server as ui_server
 from file_librarian.ui import settings
 from file_librarian.ui.server import Ui
-from tests._helpers import UiClient, UiResponse, answer, page_forms, text_of
+from tests._helpers import (
+    UiClient,
+    UiResponse,
+    answer,
+    behind_of,
+    dialog_of,
+    page_forms,
+    text_of,
+)
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -401,9 +409,10 @@ def test_the_provider_is_a_fixed_choice(client: UiClient, path: Path) -> None:
         r'<input type="radio" name="choice" value="(\d+)"[^>]*><span>([^<]+)</span>', text
     )
     offered = dict(labels)
-    assert offered["0"] == "Testing, without an AI: x"
-    anthropic = next(k for k, v in offered.items() if v.startswith("Anthropic API"))
-    assert "Ollama, on this Mac: gemma4:e4b" in offered.values()
+    assert offered["0"] == "Demo mode (no AI, sample results)"
+    anthropic = next(k for k, v in offered.items() if v.endswith("via the Anthropic API"))
+    assert "Gemma 4, on this Mac" in offered.values()  # the name; the id beside it
+    assert '<code class="model-id">gemma4:e4b</code>' in text
     assert not any("OpenAI" in v for v in offered.values())  # the file names no server
     assert 'name="base_url"' not in text and 'type="url"' not in text
     text = change(client, "provider", choice=anthropic)
@@ -439,7 +448,7 @@ def test_ollama_is_offered_only_on_this_mac_and_a_server_only_as_the_file_has_it
         }
     )
     labels = [c.label for c in settings.provider_choices(remote)]
-    assert labels[0] == "OpenAI-compatible API at api.example.com: m"
+    assert labels[0] == "m, via the API at api.example.com"  # an id it cannot read: as is
     assert not any("Ollama" in label for label in labels)
     assert "route-SECRET" not in " ".join(labels) + settings.leaves(remote)
     assert settings.leaves(remote).endswith("go to api.example.com.")
@@ -1050,7 +1059,7 @@ def test_launchd_unreadable_offers_no_schedule_and_its_save_leaves_launchd_alone
     body = main_form(text)
     assert ("schedule", settings.UNREADABLE) in body
     assert not {"mode", "time", "takeover"} & {k for k, _ in body}
-    assert "the schedule cannot be changed here" in text_of(text)
+    assert "The schedule cannot change from here until it can." in text_of(text)
     forged = [*body, ("mode", "off")]  # such a page never sends a mode
     assert post(client, "/settings/save", forged).status == 400
     body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
@@ -1119,7 +1128,7 @@ def test_removing_the_schedule_failing_says_the_rest_was_saved(
     monkeypatch.setattr(scheduler, "remove", refuse)
     text = save_with(client, {"schedule": {"mode": "off"}, "duplicates": {"duplicates": "leave"}})
     assert on_disk(path)["duplicates"] == "leave"
-    assert "The settings were saved, but the schedule could not be removed" in text
+    assert "The settings were saved.</strong> The schedule could not be removed" in text
     assert "Restore the previous settings" in text
 
 
@@ -1153,7 +1162,7 @@ def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
     )
     assert "Nothing was saved" in text
     bar = save_bar(text)
-    assert bar_words(text) == "You have unsaved changes in one section." and "is-dirty" in bar
+    assert bar_words(text) == "1 unsaved change" and "is-dirty" in bar
     assert '<a href="/settings" class="button small quiet">Discard</a>' in bar
     assert 'type="reset"' not in bar
     found = re.search(r'data-file="([^"]*)"', text)
@@ -1165,13 +1174,13 @@ def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
     body = [(k, "x" if k == "days" else v) for k, v in body]
     reply = post(client, "/settings/save", body)
     text = client.get(reply.headers["Location"].split("#", 1)[0]).text
-    assert bar_words(text) == "You have unsaved changes in 2 sections."
+    assert bar_words(text) == "2 unsaved changes"
     # A hint for a new category without its name: refused, and the hint is unsaved.
     body = [(k, v) for k, v in main_form(page(client)) if k != "new.hint"]
     reply = post(client, "/settings/save", [*body, ("new.hint", "receipts")])
     text = client.get(reply.headers["Location"].split("#", 1)[0]).text
     assert "a category needs a name" in text
-    assert bar_words(text) == "You have unsaved changes in one section."
+    assert bar_words(text) == "1 unsaved change"
 
 
 def test_a_stale_tab_lists_what_was_typed_and_puts_nothing_back(
@@ -1194,11 +1203,11 @@ def test_a_stale_tab_lists_what_was_typed_and_puts_nothing_back(
     assert "changed since this page was shown" in words
     assert "Where this page and the file now differ" in words
     assert (
-        "Cost caps · Per run, in USD (empty: no cap): this page had “2.5”; the file now has "
+        "Cost caps · Per run, in USD (empty: no cap): this page had “2.5”, the file now has "
         "“1.00”" in words
     )
     assert "this page had Leave them where they are" in words  # a radio by its words
-    assert "(vision): this page had off; the file now has on" in words  # the other tab's
+    assert "(vision): this page had off, the file now has on" in words  # the other tab's
     fields = dict(main_form(shown))
     assert fields["per_run"] != "2.5" and fields["duplicates"] == "move"  # the file's
     assert "duplicates" not in on_disk(path) and on_disk(path)["vision"] == {"enabled": True}
@@ -1252,7 +1261,7 @@ def test_a_run_in_progress_keeps_what_was_typed(client: UiClient, path: Path, cf
     unchanged(path, before)
     fields = dict(main_form(shown))
     assert fields["duplicates"] == "leave" and fields["days"] == "7"  # as typed
-    assert bar_words(shown) == "You have unsaved changes in 2 sections."
+    assert bar_words(shown) == "2 unsaved changes"  # two fields
 
 
 @pytest.mark.parametrize("error", [OSError("disk full"), config_edit.Changed("raced")])
@@ -1319,7 +1328,7 @@ def test_a_stale_list_names_categories_by_name_not_by_place(
     )
     reply = post(client, "/settings/save", body)
     words = text_of(client.get(reply.headers["Location"].split("#", 1)[0]).text)
-    assert "Categories · Alpha: Hint for the AI" in words and "“alpha things”" in words
+    assert "Categories · Alpha: Hint for flib" in words and "“alpha things”" in words
     assert "Beta: Hint" not in words
     assert "Gamma (no longer in the file)" in words and "“gamma things”" in words
     listed = words.split("Where this page", 1)[1].split("When to organize", 1)[0]
@@ -1349,7 +1358,7 @@ def test_after_a_stale_schedule_the_schedule_is_not_the_persons_change(
     reply = post(client, "/settings/save", body)
     shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
     assert "The schedule changed since this page was shown" in text_of(shown)
-    assert bar_words(shown) == "You have unsaved changes in one section."  # Folders only
+    assert bar_words(shown) == "1 unsaved change"  # Folders only
 
 
 NOT_PLISTS = [
@@ -1624,7 +1633,7 @@ def test_the_scripts_words_are_in_the_pages_language(path: Path) -> None:
 
     with i18n.using("pt-BR"):
         text = page_text(path)
-    assert 'data-dirty-other="Há alterações não salvas em {count} seções."' in text
+    assert 'data-dirty-other="{count} alterações não salvas"' in text
     assert 'data-changed="(alterada)"' in text and 'aria-live="polite"' in text
 
 
@@ -1899,6 +1908,21 @@ def test_restore_the_previous_settings(client: UiClient, path: Path) -> None:
     assert path.read_bytes() == original
 
 
+def test_restore_is_drawn_over_the_settings_page(client: UiClient) -> None:
+    """The confirmation over Settings: that page inert underneath, its forms without a
+    token, so its Save could only be refused; the card a modal dialog."""
+    change(client, "reading", vision="1", ocr="1")
+    confirm = client.get("/settings/restore").text
+    behind = behind_of(confirm)
+    assert behind.startswith('<div class="behind" inert aria-hidden="true">')
+    assert "<h1>Settings</h1>" in behind and "Save changes" in behind
+    assert set(re.findall(r'name="csrf" value="([^"]*)"', behind)) == {""}
+    card = dialog_of(confirm)
+    assert 'role="dialog" aria-modal="true"' in card and "autofocus" in card
+    assert '<a href="/settings" class="button">Cancel</a>' in card
+    assert "settings.js" not in confirm  # the page's script is not loaded under a dialog
+
+
 def test_restore_refuses_a_backup_that_changed_or_is_invalid(client: UiClient, path: Path) -> None:
     assert "no backup to restore" in client.get("/settings/restore").text
     change(client, "reading", vision="1", ocr="1")
@@ -2018,7 +2042,33 @@ def test_the_save_bar_is_one_primary_save_and_a_quiet_discard(client: UiClient) 
     assert '<button type="submit" class="primary">Save changes</button>' in bar
     assert '<button type="reset" class="small quiet">Discard</button>' in bar
     assert bar_words(text) == ""
-    assert "“Save changes” writes every change together, or none" in text
+    assert "“Save changes” saves every change together, or none." in text
     assert "Used only when flib runs every day." in text  # the time says when it counts
     script = (Path(settings.__file__).parent / "static" / "settings.js").read_text("utf-8")
     assert "IntersectionObserver" in script and '"aria-current", "location"' in script
+
+
+def test_the_save_bar_announces_in_a_region_that_is_never_hidden(client: UiClient) -> None:
+    """The bar hides while nothing changed (with the script); what it says is also in a
+    live region outside it, so a screen reader hears "1 unsaved change" when it appears."""
+    text = client.get("/settings").text
+    assert '<p class="sr-only" id="save-said" aria-live="polite"></p>' in text
+    state = re.search(r'<p class="meta" id="save-state"[^>]*>', text)
+    assert state is not None and "aria-live" not in state.group(0)
+    assert 'data-dirty-one="1 unsaved change"' in text
+    assert 'data-dirty-other="{count} unsaved changes"' in text
+    # outside the bar (hidden while clean), right after it
+    assert re.search(r'</div></div><p class="sr-only" id="save-said"', text)
+    with i18n.using("pt-BR"):
+        words = i18n.t("settings.unsaved_many", count="{count}")
+        assert words.text() == "{count} alterações não salvas"
+
+
+def test_a_refused_save_keeps_its_bar_unless_the_files_values_were_read() -> None:
+    """settings.js: a bar served dirty is hidden only when the file's values parsed; a
+    page shown again from the history is compared again."""
+    script = (Path(settings.__file__).parent / "static" / "settings.js").read_text("utf-8")
+    assert 'const trusted = !bar.classList.contains("is-dirty") || file !== null;' in script
+    assert "if (!dirty && !trusted) {" in script
+    show = script[script.index('addEventListener("pageshow"') :].split("});", 1)[0]
+    assert "update();" in show

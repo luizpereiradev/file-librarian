@@ -28,7 +28,7 @@
   --ink: #1b1a18;           /* body text, numbers: 15.4:1 on --bg */
   --ink-2: #4f4a43;         /* help, captions, metadata: 7.8:1 on --bg, 7.1:1 on --sunken */
   --on-bar: #f6f1e6;        /* 16.6:1 on --bar */
-  --bar-muted: #9a9387;     /* 6.2:1 on --bar */
+  --bar-muted: #b5ad9f;     /* 8.4:1 on --bar: an inactive page, read at a glance */
 
   /* lines */
   --line: #ded6c6;          /* decoration only: card edges, rules */
@@ -40,7 +40,7 @@
   --on-accent: #121212;     /* 6.0:1 on --accent */
   --accent-tint: #fde4d2;   /* a chosen filter chip */
   --accent-line: #b33f00;   /* its border: 5.7:1 on --surface */
-  --link: #9a3a00;          /* 6.3:1 on --bg, 6.9:1 on --surface */
+  --link: #a83d00;          /* the button's orange, darker: 5.6:1 on --bg, 5.1:1 on --sunken */
   --focus: #b33f00;         /* 5.1:1 on --bg */
 
   /* status */
@@ -101,7 +101,7 @@
     --accent-hover: #f07b40; /* 6.8:1 with --on-accent */
     --accent-tint: #3d2616;
     --accent-line: #ff8a47;
-    --link: #ff9a5c;        /* 8.0:1 on --surface */
+    --link: #ffa36b;        /* the button's orange, lighter: 8.0:1 on --surface */
     --focus: #ff8a47;       /* 8.0:1 on --bg */
     --danger: #f97066;      /* 6.1:1 on --surface */
     --danger-bg: #3a1e1c;   /* 5.5:1 with --danger */
@@ -258,9 +258,9 @@ nav.pages a[aria-current="page"] { border-bottom-color: var(--accent); color: va
 .local {
   flex: none;
   padding: 0.1rem 0.55rem;
-  border: 1px solid #3a3833;
+  border: 1px solid #5a554d;
   border-radius: 999px;
-  color: #c4bcae;
+  color: var(--on-bar);  /* 16.6:1: small text on the bar, at full strength */
   font-size: var(--text-xs);
   white-space: nowrap;
 }
@@ -728,7 +728,7 @@ input[type="checkbox"], input[type="radio"] {
   height: 1rem;
   margin: 0;
   padding: 0;
-  accent-color: var(--accent-line);
+  accent-color: var(--ink);  /* radios and boxes in the text colour, not the accent */
 }
 
 input::placeholder { color: var(--ink-2); opacity: 0.85; }
@@ -763,7 +763,10 @@ input[type="date"] { min-width: 0; }
 
 .check > input { margin-top: 0.2rem; }
 
-.check > span { grid-column: 2; }
+.check > span, .check > code { grid-column: 2; }
+
+/* a model's id under its name: what the configuration file says, small */
+.check > code.model-id { justify-self: start; color: var(--ink-2); font-size: var(--text-xs); }
 
 .check .help { display: block; }
 
@@ -823,7 +826,7 @@ tfoot th, tfoot td { border-bottom: 0; }
 
 .empty-body { display: grid; justify-items: start; gap: var(--s2); }
 
-.empty .empty-line { color: var(--ink); font-weight: 500; }
+.empty .empty-line { color: var(--ink); font-weight: 400; }
 
 @media (max-width: 480px) {
   .empty { grid-template-columns: minmax(0, 1fr); }
@@ -881,9 +884,31 @@ tfoot th, tfoot td { border-bottom: 0; }
 
 .card h2 { color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; }
 
-.number { margin: var(--s1) 0 var(--s1); color: var(--ink); font-size: 1.75rem; font-weight: 700; line-height: 1.15; }
+.number { margin: 0; color: var(--ink); font-size: 2.25rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
-.lead-card .number { font-size: 1.75rem; }  /* one size: every count reads the same */
+.lead-card .number { font-size: 2.25rem; }  /* one size: every count reads the same */
+
+/* One pattern for every card, at every width: the label on the left, the number on
+   the right, what it means under them. */
+.card, .card.lead-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--s3);
+  align-content: start;
+}
+
+.card h2 { grid-column: 1; }
+
+.card .number { grid-column: 2; grid-row: 1; }
+
+.card > :not(h2):not(.number) { grid-column: 1 / -1; }
+
+.card .foot { align-self: end; }
+
+#summary { font-size: 1.0625rem; color: var(--ink); }
+
+#summary a { white-space: nowrap; }  /* never "1" at a line's end and "failed" on the next */
 
 .number.zero { color: var(--ink-2); font-weight: 600; }
 
@@ -893,9 +918,7 @@ tfoot th, tfoot td { border-bottom: 0; }
 
 /* Information that asks for nothing (left in place, duplicates): quieter than the
    cards that need you, on the page's own colour, the number smaller and in grey. */
-.card.minor { background: transparent; }
-
-.card.minor .number { color: var(--ink-2); font-weight: 600; }
+.card.minor .number { color: var(--ink-2); font-size: 1.5rem; font-weight: 600; }
 
 #set-schedule::before { content: "·"; display: inline-block; margin: 0 0.45rem 0 0.1rem; color: var(--ink-2); text-decoration: none; }
 
@@ -924,17 +947,7 @@ tfoot th, tfoot td { border-bottom: 0; }
    number on the right, what it means under them. */
 @media (max-width: 600px) {
   .cards { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
-  .card, .card.lead-card {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    column-gap: var(--s3);
-    grid-column: 1 / -1;
-    padding: var(--s3) var(--s4);
-  }
-  .card h2 { grid-column: 1; }
-  .card .number, .lead-card .number { grid-column: 2; grid-row: 1; margin: 0; font-size: 1.5rem; }
-  .card > :not(h2):not(.number) { grid-column: 1 / -1; }
+  .card, .card.lead-card { grid-column: 1 / -1; padding: var(--s3) var(--s4); }
   .card .foot { padding-top: var(--s2); }
 }
 
@@ -1006,7 +1019,14 @@ details.more > summary::after {
   background: var(--chevron) center / 0.7rem no-repeat;
 }
 
-details.more[open] { flex-basis: 100%; }
+/* In a card the menu's button stays on its row, beside Accept, open or not; the panel
+   opens under the row at the card's full width (the <details> lends its two parts to
+   the row: display: contents). */
+.file-acts > details.more { display: contents; }
+
+.file-acts > details.more > .more-panel { flex: 1 1 100%; order: 1; margin-top: 0; }
+
+.file-acts > details.more:not([open]) > .more-panel { display: none; }  /* closed: as <details> hides it */
 
 details.more[open] > summary::after { transform: rotate(180deg); }
 
@@ -1162,6 +1182,12 @@ details.filters > summary { margin-bottom: var(--s2); }
 
 .run-head h3 .meta { margin-left: var(--s1); font-weight: 400; }
 
+.run-end { display: flex; align-items: baseline; gap: var(--s3); margin-left: auto; }
+
+.run-end .cost { color: var(--ink-2); font-size: var(--text-sm); }
+
+.run-end .button.quiet { min-height: 0; padding: 0 0.2rem; }
+
 .run p { margin: var(--s1) 0 0; }
 
 .summary { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); color: var(--ink-2); font-size: var(--text-sm); }
@@ -1215,17 +1241,20 @@ table.due { width: 100%; }
 
 table.due .date, table.due time { white-space: nowrap; }
 
-table.due td.issuer { min-width: 12rem; }
+@media (min-width: 901px) {
+  table.due { table-layout: fixed; }
+  table.due th:nth-child(1) { width: 8.5rem; }
+  table.due th:nth-child(2) { width: 8.5rem; }
+  table.due th:nth-child(3) { width: 12rem; }
+  table.due th:nth-child(5) { width: 15rem; }
+}
 
-table.due td.file { width: 100%; min-width: 10rem; }
-
-/* a long name wraps on up to two lines; the whole name is in its title */
+/* a name on one line, cut with an ellipsis; the whole name is in its title */
 table.due .file .name {
-  display: -webkit-box;
+  display: block;
   overflow: hidden;
-  overflow-wrap: break-word;  /* at its own separators (<wbr>), not mid-word */
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 table.due td.buttons { white-space: nowrap; }
@@ -1271,16 +1300,29 @@ table.due tfoot tr:first-child > * { border-top: 2px solid var(--line); }
 
 .filters-row .segmented { margin: 0; }
 
+/* Due's two filters read as checkboxes: a box, ticked when on, and its label (they are
+   links: each is an address) */
 a.toggle {
-  padding: 0.3rem 0.85rem;
-  border: 1px solid var(--control);
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.2rem;
   color: var(--ink);
   font-size: var(--text-help);
   text-decoration: none;
 }
 
-a.toggle { display: inline-flex; align-items: center; gap: 0.35rem; }
+a.toggle::before {
+  content: "";
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--control);
+  border-radius: 3px;
+  background: var(--surface) center / 0.7rem no-repeat;
+}
+
+a.toggle:hover { text-decoration: underline; }
 
 .filters-row .label { color: var(--ink-2); font-size: var(--text-help); }
 
@@ -1360,7 +1402,7 @@ nav.toc a[aria-current="location"] {
    row fades at its right edge, so a chip cut there reads as "more this way". */
 @media (max-width: 959px) {
   nav.toc { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); border-bottom: 1px solid var(--line); }
-  nav.toc ol { flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+  nav.toc ol { flex-wrap: nowrap; gap: var(--s2); padding: 0 var(--s4); margin: 0 calc(-1 * var(--s4)); overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent); }
   nav.toc ol::after { content: ""; flex: none; width: 2rem; }  /* the last chip clears the fade */
   nav.toc a { display: inline-flex; padding: 0.35rem 0.8rem; border: 1px solid var(--control); border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
 }
@@ -1454,13 +1496,17 @@ html { scroll-padding-bottom: 6rem; }
 .save-bar .acts { margin: 0 0 0 auto; }
 
 /* the page ends clear of the bar */
-main:has(.save-bar) { padding-bottom: 5rem; }
+main:has(.save-bar) { padding-bottom: calc(4.5rem + 16px); }
 
 /* With settings.js: while nothing has changed, the bar is slim and muted (Save stays
    the primary); it grows when something has. Without the script it is a normal bar. */
-.save-bar.is-clean { padding: 0.3rem var(--s3); background: var(--sunken); border-color: var(--line); box-shadow: none; }
+.save-bar { transition: transform 0.2s ease, opacity 0.2s ease; }
 
-.save-bar.is-clean button { min-height: var(--control-h-sm); }
+.save-bar.is-clean { transform: translateY(calc(100% + 1rem)); opacity: 0; visibility: hidden; transition: transform 0.2s ease, opacity 0.2s ease, visibility 0s 0.2s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .save-bar, .save-bar.is-clean { transition: none; }
+}
 
 .save-bar.is-dirty { border-color: var(--accent-line); }
 
@@ -1515,4 +1561,81 @@ dl.commands dd { margin: 0; color: var(--ink-2); }
 /* Due's two toggles share one row on a phone */
 @media (max-width: 480px) {
   .filters-row a.toggle { padding: 0.25rem 0.65rem; font-size: var(--text-sm); }
+}
+
+/* a ticked filter */
+a.toggle[aria-current="true"] { background: none; border: 0; color: var(--ink); font-weight: 600; }
+
+a.toggle[aria-current="true"]::before {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  transform: none;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background-position: center;
+  background-size: 0.7rem;
+  background-repeat: no-repeat;
+  border-color: var(--ink);
+  background-color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6l4.6-5.2' fill='none' stroke='%23f6f1e6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  a.toggle[aria-current="true"]::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6l4.6-5.2' fill='none' stroke='%23121212' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+
+/* a category's exact name as a neutral chip, in the body font */
+.chip-name { display: inline-block; padding: 0.05rem 0.55rem; border: 1px solid var(--line); border-radius: 999px; background: var(--sunken); font-weight: 600; white-space: pre; }
+
+/* a confirmation over the page it came from. That page, underneath, is a
+   picture: dimmed, inert (no focus, no click), out of the accessibility tree. */
+.behind { opacity: 0.35; filter: saturate(0.5); pointer-events: none; user-select: none; }
+
+.layer {
+  position: fixed;
+  inset: var(--bar-h) 0 0;
+  z-index: 15;  /* over the page; under the phone menu (20), which still opens over it */
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  overflow-y: auto;
+  padding: min(10vh, 5rem) var(--s4) var(--s6);
+  background: rgb(0 0 0 / 0.16);
+}
+
+.layer .dialog { width: 100%; max-width: 40rem; outline: none; }
+
+.layer .confirm-card { margin: 0; box-shadow: var(--shadow); }
+
+body:has(.layer) { overflow: hidden; }  /* the page underneath does not scroll */
+
+/* the menu's panel: one button style, Put back apart, a rule, then the form */
+.more-panel .acts { margin: 0; }
+
+.other { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+
+.other .more-head { margin-top: 0; }
+
+/* how sure flib was, as a small tag; the group's shared facts */
+.badge.sure { margin-left: var(--s1); background: var(--badge-bg); color: var(--badge-ink); font-weight: 600; }
+
+.badge.sure.unsure { background: var(--accent-tint); color: var(--ink); }
+
+.meta.shared { margin: 0 0 var(--s2); }
+
+.meta .when { white-space: normal; }
+
+/* on a phone, the group's action as wide as the column; Accept flexible, More
+   its own size, on one row */
+@media (max-width: 640px) {
+  .group-head > a.button.primary { width: 100%; }
+  .file-acts { flex-wrap: wrap; }
+  .file-acts > .accept { flex: 1 1 0; }
+  .file-acts > form.accept button { width: 100%; }
+  .file-acts > details.more > summary { flex: none; }
+  .meta .badge.sure { display: inline-block; margin: var(--s1) 0 0; }
+  .meta .when { display: block; }  /* where from and how long; how sure on its own line */
 }

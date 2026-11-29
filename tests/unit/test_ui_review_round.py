@@ -25,7 +25,7 @@ from file_librarian.models import FileStatus, OperationStatus, ReviewReason
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.ui.server import Ui
 from file_librarian.undo import undo_file, undo_run
-from tests._helpers import UiClient, answer, put, set_tags, write_config
+from tests._helpers import UiClient, answer, dialog_of, put, set_tags, write_config
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -488,7 +488,7 @@ def test_accept_all_leaves_out_files_missing_on_disk(client: UiClient, cfg: Conf
     group = group_of(client, "Images")
     page = client.get(f"/review/accept?g={group}").text
     assert "Move 2 files to Images" in page and "1 file of this group is missing" in page
-    assert "shot-2.png" not in page.split("<ol")[1]
+    assert "shot-2.png" not in dialog_of(page).split("<ol")[1]
     done = act(client, "/review/accept", **accept_all_form(client))
     assert "<strong>Moved 2 files to Images.</strong>" in done.text
 

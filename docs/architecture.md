@@ -595,6 +595,39 @@ and suggestion, never the model's words) lists the oldest
 ids. Review lists at most 500 files, by reason and suggestion, the biggest
 group first; a missing file is shown with no buttons.
 
+**A confirmation over the page it came from** (`markup.over`). The
+confirmation pages (accept a group, undo a run or a file, add the suggested
+category, restore the previous settings, stop organizing a folder) are drawn
+as a dialog over the page they belong to, so the person keeps their place.
+There is no script and no new route: the server builds that page again for
+the same GET and puts its `<main>` content underneath the card. Which page is
+fixed per route: Review for accepting a group and adding a category, Settings
+for its two confirmations, and for Undo the one the undo's redirect already
+picks, Review when the referrer's path is `/review` and Activity otherwise
+(`_Handler._origin`; nothing else of the address is used, and no request
+parameter chooses it). What is underneath is a picture, not a page to act on:
+
+- it is built with an **empty CSRF token**, so every form in it carries
+  `csrf=""` and a post from it is refused (403) like any forged one, even in a
+  browser that ignores the next two;
+- it sits in `<div class="behind" inert aria-hidden="true">`: no focus, no
+  click, no text selection, out of the accessibility tree;
+- the dialog's layer covers it (`pointer-events: none` on it as well), and the
+  page underneath does not scroll.
+
+The card is `role="dialog" aria-modal="true"`, labelled by its heading, and
+takes the focus (`autofocus`); Cancel is a plain link back. A confirmation with
+nothing to confirm (no form: the group is gone, the library is empty) is shown
+alone, and so is one whose page underneath cannot be read (it says all it
+needs to). The page underneath holds what that page shows anyway, to the same
+session, so nothing new is disclosed; it is built per request and never
+stored. Tested by `test_a_confirmation_is_drawn_over_the_page_it_came_from`,
+`test_a_form_from_the_page_underneath_is_refused`,
+`test_undo_is_drawn_over_review_or_activity_only`,
+`test_restore_is_drawn_over_the_settings_page`, and in a real browser
+(`test_review_and_undo_in_a_real_browser`: the focus on the dialog, Tab never
+reaching the page underneath, a click there landing on the layer).
+
 **Thumbnails** (#155, `ui/thumbnails.py`). Each Review card shows a picture at
 its left: for an image (`png`, `jpg`, `jpeg`, `gif`, `webp`, `heic`, `heif`,
 `tif`, `tiff`, `bmp`) or a PDF, an `<img>` (`alt=""`: the name and description
