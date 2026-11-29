@@ -260,7 +260,7 @@ def test_the_page_shows_every_section_and_the_menu_links_it(client: UiClient) ->
     assert "~/.config/file-librarian/config.yaml" in text
     assert "<code>flib doctor</code>" in text
     for path in ("/status", "/review", "/search", "/activity", "/due"):
-        assert '<a href="/settings">Settings</a>' in client.get(path).text, path
+        assert '<a href="/settings" data-text="Settings">Settings</a>' in client.get(path).text
 
 
 def test_flib_ui_can_open_on_settings() -> None:
@@ -401,7 +401,7 @@ def test_the_provider_is_a_fixed_choice(client: UiClient, path: Path) -> None:
         r'<input type="radio" name="choice" value="(\d+)"[^>]*><span>([^<]+)</span>', text
     )
     offered = dict(labels)
-    assert offered["0"] == "The test provider (nothing is sent): x"
+    assert offered["0"] == "Testing, without an AI: x"
     anthropic = next(k for k, v in offered.items() if v.startswith("Anthropic API"))
     assert "Ollama, on this Mac: gemma4:e4b" in offered.values()
     assert not any("OpenAI" in v for v in offered.values())  # the file names no server
@@ -1982,3 +1982,14 @@ def test_restore_refuses_a_backup_naming_another_database(
     reply = post(client, "/settings/restore", {"csrf": csrf} | found)
     assert "another database" in client.get(reply.headers["Location"]).text
     assert path.read_bytes() == current
+
+
+def test_settings_confirmations_are_cards_with_the_main_button_last(
+    client: UiClient, path: Path
+) -> None:
+    """Restore: the centred card every confirmation uses, Cancel first and the main
+    button on the right, as on every confirmation and result page."""
+    save_with(client, {"duplicates": {"duplicates": "leave"}})  # a backup to restore
+    text = client.get("/settings/restore").text
+    card = text[text.index('<section class="confirm-card">') :].split("</section>", 1)[0]
+    assert card.index(">Cancel</a>") < card.index('class="primary"')

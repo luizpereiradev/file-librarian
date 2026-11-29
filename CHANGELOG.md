@@ -608,6 +608,31 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The interface, polished a third time** (`flib ui`, after a third round of
+  reviews):
+  - The main button is on the right on every confirmation and result page.
+    Confirmations and refusal pages ("That link didn't work", "Page not found")
+    are a centred card with one sentence of what to do and the way back.
+  - Undo says what you did and what happens: "You did this on …", "Put these 4
+    files back in review", "4 files are back in review."; Accept all no longer
+    says "as one run".
+  - Review: a file whose category is not set up starts on "Choose a category…";
+    on a phone each fact keeps its words, the buttons fit on two rows, a group's
+    count never drops to a line of its own, and "Go to:" lists one link per line.
+  - Due: names as Finder shows them, "Mark paid" for bills and invoices, the
+    totals under the Amount column, actions on one row, "Due within:" before the
+    ranges, and "Include done and other kinds" as a toggle like "Only overdue".
+  - Status: "Waiting for you: 5 to review, 1 failed"; "Left in place" and
+    "Duplicates set aside" are quieter; costs of a run or a day to the cent
+    ("< USD 0.01"), this month's sum exact. Activity the same, with "(name kept)",
+    a quieter Undo, a line above the failed files and why each failed in words.
+  - Every empty page has the same empty state, with a line of its own and no lede.
+  - The phone menu has "Local only"; the page in view turns bold without moving
+    the others; dark cards stand apart from the page; no text below 13 px.
+  - Search: kinds capitalised like categories, a plainer totals note, a chosen
+    filter chip with a stronger edge. Settings: a wider section list, the time
+    dimmed while no daily run uses it, plainer provider and folder notes.
+
 - **One Save for the Settings page** (`flib ui`). Every setting is in one form
   with one "Save changes", in a bar that stays at the bottom of the window. One
   Save writes every changed field of every section together, or nothing: a

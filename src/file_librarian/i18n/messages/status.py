@@ -11,7 +11,6 @@ from __future__ import annotations
 from file_librarian.i18n import Entry, Lang, Plural, entry
 
 EN: dict[str, Entry] = {
-    "js.waiting": Plural(one="{count} file needs you.", other="{count} files need you."),
     "js.nothing_waits": "Nothing needs you right now.",
     "js.nothing_to_review": "Nothing to review.",
     "js.oldest_today": "The oldest arrived today.",
@@ -26,7 +25,12 @@ EN: dict[str, Entry] = {
         one="{count} file: {error}. Not tried again.",
         other="{count} files: {error}. Not tried again.",
     ),
-    "js.due_note": "{upcoming} in the next {days}.",
+    "js.due_note": Plural(
+        zero="Nothing is due in the next {days}.",
+        one="{upcoming} is due in the next {days}.",
+        other="{upcoming} are due in the next {days}.",
+        by="upcoming",
+    ),
     "js.days": Plural(one="{count} day", other="{count} days"),
     "js.due_after_run": "After the first run.",
     "js.sensitive_note": Plural(
@@ -69,16 +73,13 @@ EN: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, suggested {suggested}",
     "js.nothing_failed": "Nothing failed.",
-    "js.fresh": "Nothing filed yet.",
     "js.overdue_badge": Plural(one="{count} overdue", other="{count} overdue"),
+    "js.waiting_parts": "Waiting for you: {parts}.",
+    "js.part_review": Plural(one="{count} to review", other="{count} to review"),
+    "js.part_failed": Plural(one="{count} failed", other="{count} failed"),
 }
 
 PT_BR: dict[str, Entry] = {
-    "js.waiting": Plural(
-        zero="Nenhum arquivo espera por você.",
-        one="{count} arquivo espera por você.",
-        other="{count} arquivos esperam por você.",
-    ),
     "js.nothing_waits": "Nada espera por você agora.",
     "js.nothing_to_review": "Nada para revisar.",
     "js.oldest_today": "O mais antigo chegou hoje.",
@@ -97,7 +98,12 @@ PT_BR: dict[str, Entry] = {
         one="{count} arquivo: {error}. Sem nova tentativa.",
         other="{count} arquivos: {error}. Sem nova tentativa.",
     ),
-    "js.due_note": "A vencer nos próximos {days}: {upcoming}.",
+    "js.due_note": Plural(
+        zero="Nada vence nos próximos {days}.",
+        one="{upcoming} vence nos próximos {days}.",
+        other="{upcoming} vencem nos próximos {days}.",
+        by="upcoming",
+    ),
     "js.days": Plural(zero="nenhum dia", one="{count} dia", other="{count} dias"),
     "js.due_after_run": "Depois da primeira execução.",
     "js.sensitive_note": Plural(
@@ -151,9 +157,15 @@ PT_BR: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, sugestão: {suggested}",
     "js.nothing_failed": "Nenhuma falha.",
-    "js.fresh": "Nada organizado ainda.",
     "js.overdue_badge": Plural(
         zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"
+    ),
+    "js.waiting_parts": "Esperando por você: {parts}.",
+    "js.part_review": Plural(
+        zero="nenhum para revisar", one="{count} para revisar", other="{count} para revisar"
+    ),
+    "js.part_failed": Plural(
+        zero="nenhum com falha", one="{count} com falha", other="{count} com falha"
     ),
 }
 

@@ -661,11 +661,12 @@ def test_the_status_script_gets_the_formats_and_its_messages() -> None:
     messages = bundle["m"]
     assert isinstance(messages, dict)
     assert messages["js.nothing_waits"] == "Nada espera por você agora."
-    assert messages["js.waiting"] == {
-        "zero": "Nenhum arquivo espera por você.",
-        "one": "{count} arquivo espera por você.",
-        "other": "{count} arquivos esperam por você.",
-        "by": "count",
+    assert messages["js.waiting_parts"] == "Esperando por você: {parts}."
+    assert messages["js.due_note"] == {
+        "zero": "Nada vence nos próximos {days}.",
+        "one": "{upcoming} vence nos próximos {days}.",
+        "other": "{upcoming} vencem nos próximos {days}.",
+        "by": "upcoming",
     }
     assert messages["js.trigger.manual"] == "manual"
     assert set(messages) == set(status_messages.SCRIPT_IDS)
@@ -703,7 +704,7 @@ def test_every_page_says_its_language(pt_ui: Ui) -> None:
     assert bundle["m"]["js.nothing_waits"] == "Nada espera por você agora."
     missing = client.get("/no-such-page", headers={"Accept": "text/html"})
     assert missing.status == 404 and "Página não encontrada" in missing.text
-    assert "Não há nenhuma página neste endereço." in missing.text
+    assert "Não há nenhuma página neste endereço: comece de novo pelo Status." in missing.text
 
 
 def test_the_ended_page_is_in_the_language_too(pt_ui: Ui) -> None:
@@ -863,7 +864,7 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             (
                 # "1 organized", "2 to review", "3 would stay", "4 in iCloud only"
                 "activity.organized", "activity.to_review", "activity.failed",
-                "js.overdue_badge",
+                "js.overdue_badge", "js.part_review", "js.part_failed",
                 "undo.restored", "undo.skipped_count",
                 "menu.failed", "menu.overdue", "menu.due_soon",
                 "term.left_in_place", "term.run.sensitive",
@@ -887,6 +888,7 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
         (
             # "1 para revisar", "2 com falha", "3 só no iCloud": no noun, nothing agrees
             "activity.to_review", "activity.failed", "menu.failed",
+            "js.part_review", "js.part_failed",
             "term.skipped.cloud_only", "term.reconcile.icloud_count",
             "term.reprocess.to_ask", "term.reprocess.in_place", "term.init.to_review",
         ),

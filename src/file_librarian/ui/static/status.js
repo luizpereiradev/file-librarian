@@ -30,9 +30,12 @@
     return (FORMATS.usd || "US$") + " " + value.toFixed(places).replace(".", FORMATS.decimal);
   }
 
-  function money(value) {
+  // A sum (this month): exact. A run's or a day's: to the cent, "< USD 0.01" below it.
+  function money(value, exact) {
     if (value === null || value === undefined) return tr("common.no_cost_recorded");
-    return value === 0 ? tr("common.no_cost") : usd(value, 4);
+    if (value === 0) return tr("common.no_cost");
+    if (exact) return usd(value, 4);
+    return value < 0.01 ? "< " + usd(0.01, 2) : usd(value, 2);
   }
 
   function two(n) {
@@ -111,13 +114,16 @@
     const fresh = !data.database_exists;
     $("empty").hidden = !fresh;
     $("cards").hidden = fresh;
-    if (fresh) {
-      $("summary").textContent = tr("js.fresh");
-      return;
-    }
+    $("summary").hidden = fresh; // the empty state says it: no lede repeating it
+    if (fresh) return;
 
-    const waiting = data.review.total + data.failed.total;
-    $("summary").textContent = waiting ? tr("js.waiting", { count: waiting }) : tr("js.nothing_waits");
+    // What needs you, by its parts as the cards below show them: "5 to review, 1 failed".
+    const parts = [];
+    if (data.review.total) parts.push(tr("js.part_review", { count: data.review.total }));
+    if (data.failed.total) parts.push(tr("js.part_failed", { count: data.failed.total }));
+    $("summary").textContent = parts.length
+      ? tr("js.waiting_parts", { parts: parts.join(", ") })
+      : tr("js.nothing_waits");
 
     count($("review-total"), data.review.total); // in ink: red is for overdue and failed
     const oldest = data.review.oldest_days;
@@ -160,7 +166,7 @@
           organized: tr("activity.organized", { count: run.organized }),
           review: tr("activity.to_review", { count: run.review }),
           failed: tr("activity.failed", { count: run.failed }),
-          cost: money(run.cost_usd),
+          cost: money(run.cost_usd, false),
         })
       : tr("js.none_yet");
 
@@ -183,17 +189,17 @@
     $("set-schedule").hidden = !fix;
 
     const t = data.today;
-    const cost = money(t.automatic_cost_usd);
+    const cost = money(t.automatic_cost_usd, false);
     $("today").textContent =
       t.cap_usd === null
         ? tr("js.today", { cost })
         : tr(t.cap_reached ? "js.today_cap_reached" : "js.today_cap", { cost, cap: usd(t.cap_usd, 2) });
     $("month").textContent = data.month.runs_without_cost
       ? tr("js.month_unpriced", {
-          cost: money(data.month.cost_usd),
+          cost: money(data.month.cost_usd, true),
           runs: tr("js.runs", { count: data.month.runs_without_cost }),
         })
-      : money(data.month.cost_usd);
+      : money(data.month.cost_usd, true);
   }
 
   async function load() {
