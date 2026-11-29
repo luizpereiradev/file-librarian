@@ -23,7 +23,7 @@ work by what the AI read in it.
 - **Costs,** on the default hosted model, about US$0.07 for 150 sample downloads
   ([measured](https://luizpereiradev.github.io/file-librarian/quality/#baselines),
   text only); each run is capped at US$1 by default.
-- **Status:** pre-release, built by one person, no outside users yet. Feedback
+- **Status:** pre-release, built by one person so far. Feedback
   is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues).
 
 **Documentation: [luizpereiradev.github.io/file-librarian](https://luizpereiradev.github.io/file-librarian/)**
