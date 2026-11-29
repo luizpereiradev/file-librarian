@@ -87,7 +87,7 @@ chave nem conta a pagar.
 provider:
   name: ollama
   model: gemma4:e4b          # qualquer modelo que você tenha baixado: `ollama pull gemma4:e4b`
-  # base_url: http://localhost:11434/v1   # o padrão
+  # base_url: http://127.0.0.1:11434/v1   # o padrão
   # timeout_seconds: 300     # o padrão para ollama: o primeiro arquivo também carrega o modelo
 ```
 

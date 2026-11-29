@@ -46,7 +46,9 @@ NAMING_PLACEHOLDERS = frozenset({"date", "subject"})
 # providers/, so config does not depend on provider code; a test keeps the two in step.
 PROVIDER_NAMES = frozenset({"anthropic", "fake", "claude-code", "ollama", "openai-compat"})
 
-OLLAMA_BASE_URL = "http://localhost:11434/v1"
+OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1"
+"""Ollama on this Mac, by its IPv4 address: ``localhost`` can resolve to ``::1`` first,
+where Ollama does not listen by default and another account could."""
 """Ollama's OpenAI-compatible endpoint on this Mac, the ``ollama`` provider's default."""
 DEFAULT_EMBEDDING_MODEL = "embeddinggemma"
 """Semantic search's default model: small (about 600 MB), multilingual, 768 dimensions."""

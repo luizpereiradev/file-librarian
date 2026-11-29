@@ -433,7 +433,8 @@ def test_ollama_preset(fake_openai: FakeOpenAI, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_ollama_defaults_to_this_mac() -> None:
-    assert ProviderConfig(name="ollama", model="m").base_url == "http://localhost:11434/v1"
+    # 127.0.0.1, not localhost: that can resolve to ::1, where Ollama does not listen
+    assert ProviderConfig(name="ollama", model="m").base_url == "http://127.0.0.1:11434/v1"
 
 
 def test_ollama_missing_model_says_how_to_pull_it(fake_openai: FakeOpenAI) -> None:

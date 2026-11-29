@@ -83,7 +83,7 @@ a model on your own machine: nothing leaves it, and there is no key and no bill.
 provider:
   name: ollama
   model: gemma4:e4b          # any model you have pulled: `ollama pull gemma4:e4b`
-  # base_url: http://localhost:11434/v1   # the default
+  # base_url: http://127.0.0.1:11434/v1   # the default
   # timeout_seconds: 300     # the default for ollama: the first file also loads the model
 ```
 

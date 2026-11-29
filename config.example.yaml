@@ -82,7 +82,7 @@ provider:
   #
   # openai-compat and ollama only:
   # base_url: https://api.openai.com/v1   # the part before /chat/completions; required for
-  #                                       # openai-compat; ollama: http://localhost:11434/v1
+  #                                       # openai-compat; ollama: http://127.0.0.1:11434/v1
   # api_key_env: FLIB_OPENAI_COMPAT_API_KEY   # openai-compat: the variable holding the key
   #                                       # (optional; `flib key set --provider openai-compat`
   #                                       # stores it in the Keychain instead). ollama takes none.
@@ -204,7 +204,7 @@ search:
   semantic:                  # RF-15: also find files by meaning ("invoice" finds a "bill")
     enabled: false           # off by default; when on, each run embeds new and changed rows
     default: false           # true: `flib search` (and the MCP tool) search by meaning without --semantic
-    base_url: http://localhost:11434/v1  # any OpenAI-compatible /embeddings server; Ollama on this Mac
+    base_url: http://127.0.0.1:11434/v1  # any OpenAI-compatible /embeddings server; Ollama on this Mac
     model: embeddinggemma    # `ollama pull embeddinggemma`; changing it re-embeds the library
     # api_key_env: MY_EMBEDDINGS_KEY  # unset: FLIB_EMBEDDINGS_API_KEY, then the Keychain
     #                          # (`flib key set --provider embeddings`); never the provider's key

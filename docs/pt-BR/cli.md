@@ -33,7 +33,7 @@ Todo comando aceita `--config PATH` (`-c`); sem ele, o flib lê `$FLIB_CONFIG` o
 
 Configura o flib passo a passo e depois o testa em cópias dos seus arquivos recentes.
 
-Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando (nunca o instala), oferece baixar os modelos recomendados e diz que qualidade esperar.
+Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar.
 
 ```text
 flib init [OPTIONS]

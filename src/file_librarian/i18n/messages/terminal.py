@@ -944,6 +944,14 @@ EN: dict[str, Entry] = {
     "term.ollama.down": (
         "{error}; is Ollama running? Start it with `ollama serve` or the Ollama app"
     ),
+    "term.ollama.down_local": (
+        "{error}; is Ollama running? Start it with `ollama serve` or the Ollama app, or run "
+        "`flib init --local`, which offers to install and start it with Homebrew if you say yes"
+    ),
+    "term.check.localhost": (
+        "{setting} names localhost, which can reach [::1] first, where Ollama does not "
+        "listen by default and another account on this Mac could; write {suggested} instead"
+    ),
     "term.ollama.no_model": "Ollama has no model {model}; {hint}",
     "term.ollama.pull": "run `ollama pull {model}`",
     "term.ollama.ready": "Ollama at {url} has {model}",
@@ -1214,9 +1222,77 @@ EN: dict[str, Entry] = {
     "term.init.vision_question": "Send images and scanned PDFs to the model?",
     "term.init.no_vision": "Images and scanned PDFs are classified from their name and metadata.",
     "term.init.no_ollama": (
-        "Ollama is not installed: it runs the local model. flib does not install it "
-        "for you; {hint}. Then run `flib init --local` again."
+        "Ollama is not installed: it runs the local model. flib installs it only with "
+        "Homebrew, and only if you say yes, and Homebrew is not on this Mac "
+        "(/opt/homebrew or /usr/local); {hint}. Then run `flib init --local` again."
     ),
+    "term.init.no_ollama_unasked": (
+        "Ollama is not installed: it runs the local model. flib installs it only if you say "
+        "yes, so never with --yes or without a terminal to ask in: run `flib init --local` "
+        "in a terminal to be asked, or {hint}. Then run `flib init --local` again."
+    ),
+    "term.init.no_ollama_declined": (
+        "Ollama was not installed. To set up later, {hint}, then run `flib init --local` again."
+    ),
+    "term.init.install_note": (
+        "Ollama is not installed: it runs the local model. flib can install it now with "
+        "Homebrew, if you say yes. It would run exactly `{command}` (with {brew}), nothing "
+        "else. Ollama is a separate program, not made by this project, and comes from "
+        "Homebrew (its formula `ollama`); Homebrew may first update its list of packages and "
+        "install what Ollama needs, and shows each download's size as it goes. Its checks "
+        "are Homebrew's: flib's 7-day quarantine and locked hashes cover only flib's own "
+        "Python packages. The models (about 10 GB) are a separate question. To remove Ollama "
+        "later: `{uninstall}`."
+    ),
+    "term.init.install_question": "Install Ollama now with `{command}`?",
+    "term.init.start_note": (
+        "Ollama has to be running for flib to use it. flib can start it with `{command}`: a "
+        "Homebrew service, so Ollama keeps running in the background and starts again at "
+        "every login, until you stop it with `{stop}`. (flib does not start it just for now: "
+        "the daily run needs it later, after this terminal is closed.)"
+    ),
+    "term.init.start_question": "Start Ollama as a background service now (`{command}`)?",
+    "term.init.start_declined": (
+        "Ollama was not started. {state} Start it with `{command}` (or `ollama serve` in a "
+        "terminal of its own, or the Ollama app), then run `flib init --local` again."
+    ),
+    "term.init.brew_running": "Running `{command}` ({brew}):",
+    "term.init.brew_failed": (
+        "`{command}` failed (exit status {status}); Homebrew's messages are above. {state}"
+    ),
+    "term.init.brew_not_run": "could not run `{command}`: {error}. {state}",
+    "term.init.brew_interrupted": "Stopped while `{command}` was running. {state}",
+    "term.init.waiting": "Waiting for Ollama to answer (up to {seconds} seconds)...",
+    "term.init.not_answering": (
+        "Ollama did not answer at {url} within {seconds} seconds. It may still be starting: "
+        "`brew services info ollama` shows how it is; then run `flib init --local` again. "
+        "{state}"
+    ),
+    "term.init.interrupted_wait": "Stopped while waiting for Ollama. {state}",
+    "term.init.left_nothing": (
+        "Nothing was changed, and no configuration was written for the local setup."
+    ),
+    "term.init.left_partial": (
+        "Ollama may be partly installed: `brew list ollama` says whether it is, and "
+        "`brew uninstall ollama` removes it. No configuration was written for the local setup."
+    ),
+    "term.init.left_installed": (
+        "Ollama is installed (`brew uninstall ollama` removes it) but not running. No "
+        "configuration was written for the local setup."
+    ),
+    "term.init.left_start": (
+        "{before} If the service was set up anyway, `brew services list` shows it and "
+        "`{stop}` removes it."
+    ),
+    "term.init.left_service": (
+        "Ollama is installed and set up as a service: it runs in the background and at every "
+        "login until `{stop}`. No configuration was written for the local setup."
+    ),
+    "term.init.left_service_configured": (
+        "Ollama is installed and set up as a service: it runs in the background and at every "
+        "login until `{stop}`; the configuration written uses it."
+    ),
+    "term.init.interrupted_after": "Stopped. {state}",
     "term.init.ollama_stopped": (
         "Ollama is installed ({command}) but not running. Start it with "
         "`ollama serve`, `brew services start ollama` or the Ollama app, then run "
@@ -1292,8 +1368,18 @@ EN: dict[str, Entry] = {
     ),
     "term.init.option.local": (
         "  local          nothing leaves this Mac: {model} in Ollama, local "
-        "search; slower and less accurate (needs Ollama, ~10 GB, 16 GB of memory)"
+        "search; slower and less accurate (~10 GB, 16 GB of memory; {state})"
     ),
+    "term.init.local.ready": Plural(
+        one="Ollama ready, {count} model downloaded",
+        other="Ollama ready, {count} models downloaded",
+    ),
+    "term.init.local.stopped": "Ollama installed but not running",
+    "term.init.local.stoppable": (
+        "Ollama installed but not running; flib can start it with Homebrew"
+    ),
+    "term.init.local.brew": "needs Ollama, which flib can install with Homebrew",
+    "term.init.local.missing": "needs Ollama (install it first)",
     "term.init.which_ai": "Which AI classifies your files?",
     "term.init.provider": "Provider",
     "term.init.ollama_model": "Ollama model",
@@ -2451,6 +2537,15 @@ PT_BR: dict[str, Entry] = {
     "term.ollama.down": (
         "{error}; o Ollama está rodando? Inicie com `ollama serve` ou com o app do Ollama"
     ),
+    "term.ollama.down_local": (
+        "{error}; o Ollama está rodando? Inicie com `ollama serve` ou com o app do Ollama, ou "
+        "rode `flib init --local`, que oferece instalá-lo e iniciá-lo com o Homebrew se você "
+        "disser que sim"
+    ),
+    "term.check.localhost": (
+        "{setting} diz localhost, que pode chegar primeiro a [::1], onde o Ollama não escuta "
+        "por padrão e outra conta deste Mac poderia escutar; escreva {suggested}"
+    ),
     "term.ollama.no_model": "o Ollama não tem o modelo {model}; {hint}",
     "term.ollama.pull": "rode `ollama pull {model}`",
     "term.ollama.ready": "o Ollama em {url} tem {model}",
@@ -2777,9 +2872,80 @@ PT_BR: dict[str, Entry] = {
         "Imagens e PDFs escaneados são classificados pelo nome e pelos metadados."
     ),
     "term.init.no_ollama": (
-        "O Ollama não está instalado: é ele que roda o modelo local. O flib não o instala para "
-        "você; {hint}. Depois rode `flib init --local` de novo."
+        "O Ollama não está instalado: é ele que roda o modelo local. O flib só o instala com o "
+        "Homebrew, e só se você disser que sim, e o Homebrew não está neste Mac "
+        "(/opt/homebrew ou /usr/local); {hint}. Depois rode `flib init --local` de novo."
     ),
+    "term.init.no_ollama_unasked": (
+        "O Ollama não está instalado: é ele que roda o modelo local. O flib só o instala se "
+        "você disser que sim, então nunca com --yes nem sem um terminal onde perguntar: rode "
+        "`flib init --local` num terminal para ser perguntado, ou {hint}. Depois rode "
+        "`flib init --local` de novo."
+    ),
+    "term.init.no_ollama_declined": (
+        "O Ollama não foi instalado. Para configurar depois, {hint}, e rode "
+        "`flib init --local` de novo."
+    ),
+    "term.init.install_note": (
+        "O Ollama não está instalado: é ele que roda o modelo local. O flib pode instalá-lo "
+        "agora com o Homebrew, se você disser que sim. Ele rodaria exatamente `{command}` (com "
+        "{brew}), e nada mais. O Ollama é um programa à parte, não feito por este projeto, e "
+        "vem do Homebrew (a fórmula `ollama`); o Homebrew pode antes atualizar sua lista de "
+        "pacotes e instalar o que o Ollama precisa, e mostra o tamanho de cada download "
+        "enquanto baixa. As verificações são as do Homebrew: a quarentena de 7 dias e os "
+        "hashes travados do flib cobrem só os pacotes Python do próprio flib. Os modelos "
+        "(cerca de 10 GB) são outra pergunta. Para remover o Ollama depois: `{uninstall}`."
+    ),
+    "term.init.install_question": "Instalar o Ollama agora com `{command}`?",
+    "term.init.start_note": (
+        "O Ollama precisa estar rodando para o flib usá-lo. O flib pode iniciá-lo com "
+        "`{command}`: um serviço do Homebrew, então o Ollama continua rodando em segundo plano "
+        "e inicia de novo a cada login, até você pará-lo com `{stop}`. (O flib não o inicia só "
+        "por agora: a execução diária precisa dele depois, com este terminal já fechado.)"
+    ),
+    "term.init.start_question": (
+        "Iniciar o Ollama como serviço em segundo plano agora (`{command}`)?"
+    ),
+    "term.init.start_declined": (
+        "O Ollama não foi iniciado. {state} Inicie com `{command}` (ou `ollama serve` num "
+        "terminal só para ele, ou o app do Ollama), e rode `flib init --local` de novo."
+    ),
+    "term.init.brew_running": "Rodando `{command}` ({brew}):",
+    "term.init.brew_failed": (
+        "`{command}` falhou (código de saída {status}); as mensagens do Homebrew estão acima. "
+        "{state}"
+    ),
+    "term.init.brew_not_run": "não foi possível rodar `{command}`: {error}. {state}",
+    "term.init.brew_interrupted": "Interrompido enquanto `{command}` rodava. {state}",
+    "term.init.waiting": "Esperando o Ollama responder (até {seconds} segundos)...",
+    "term.init.not_answering": (
+        "O Ollama não respondeu em {url} em {seconds} segundos. Talvez ainda esteja "
+        "iniciando: `brew services info ollama` mostra como ele está; depois rode "
+        "`flib init --local` de novo. {state}"
+    ),
+    "term.init.interrupted_wait": "Interrompido enquanto esperava o Ollama. {state}",
+    "term.init.left_nothing": "Nada foi alterado, e o flib não gravou a configuração local.",
+    "term.init.left_partial": (
+        "O Ollama pode ter ficado instalado em parte: `brew list ollama` diz se está, e "
+        "`brew uninstall ollama` o remove. O flib não gravou a configuração local."
+    ),
+    "term.init.left_installed": (
+        "O Ollama está instalado (`brew uninstall ollama` o remove), mas não está rodando. O "
+        "flib não gravou a configuração local."
+    ),
+    "term.init.left_start": (
+        "{before} Se o serviço chegou a ser configurado, `brew services list` o mostra e "
+        "`{stop}` o remove."
+    ),
+    "term.init.left_service": (
+        "O Ollama está instalado e configurado como serviço: roda em segundo plano e a cada "
+        "login até `{stop}`. O flib não gravou a configuração local."
+    ),
+    "term.init.left_service_configured": (
+        "O Ollama está instalado e configurado como serviço: roda em segundo plano e a cada "
+        "login até `{stop}`; a configuração gravada o usa."
+    ),
+    "term.init.interrupted_after": "Interrompido. {state}",
     "term.init.ollama_stopped": (
         "O Ollama está instalado ({command}), mas não está rodando. Inicie com `ollama serve`, "
         "`brew services start ollama` ou o app do Ollama, e rode `flib init --local` de novo."
@@ -2855,8 +3021,19 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.init.option.local": (
         "  local          nada sai deste Mac: {model} no Ollama, busca local; mais lento e "
-        "menos preciso (precisa do Ollama, ~10 GB, 16 GB de memória)"
+        "menos preciso (~10 GB, 16 GB de memória; {state})"
     ),
+    "term.init.local.ready": Plural(
+        zero="Ollama pronto, nenhum modelo baixado",
+        one="Ollama pronto, {count} modelo baixado",
+        other="Ollama pronto, {count} modelos baixados",
+    ),
+    "term.init.local.stopped": "Ollama instalado, mas parado",
+    "term.init.local.stoppable": (
+        "Ollama instalado, mas parado; o flib pode iniciá-lo com o Homebrew"
+    ),
+    "term.init.local.brew": "precisa do Ollama, que o flib pode instalar com o Homebrew",
+    "term.init.local.missing": "precisa do Ollama (instale-o antes)",
     "term.init.which_ai": "Qual IA classifica seus arquivos?",
     "term.init.provider": "Provedor",
     "term.init.ollama_model": "Modelo do Ollama",
