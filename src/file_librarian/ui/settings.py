@@ -70,6 +70,7 @@ from xml.parsers.expat import ExpatError
 
 from file_librarian import config_edit, credentials, i18n, menubar, notifier, scheduler
 from file_librarian.config import (
+    OLLAMA_BASE_URL,
     Category,
     Config,
     ConfigError,
@@ -660,7 +661,7 @@ def leaves(config: Config, name: str | None = None) -> Msg:
     if name == "claude-code":
         return t("settings.leaves.claude_code", chars=chars)
     if name in ("ollama", "openai-compat"):
-        url = p.base_url or ("http://localhost:11434/v1" if name == "ollama" else "")
+        url = p.base_url or (OLLAMA_BASE_URL if name == "ollama" else "")
         if is_loopback_url(url):
             return t("settings.leaves.local")
         return t("settings.leaves.remote", chars=chars, host=host_of(url))

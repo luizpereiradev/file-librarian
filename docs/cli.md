@@ -33,7 +33,7 @@ Every command takes `--config PATH` (`-c`); without it, flib reads `$FLIB_CONFIG
 
 Set flib up step by step, then try it on copies of your recent files.
 
-Nothing in your folders moves: the trial runs on copies in a temporary folder, with a throwaway index. With --local, nothing leaves this Mac: it checks that Ollama is installed and running (it never installs it), offers to download the recommended models, and says what quality to expect.
+Nothing in your folders moves: the trial runs on copies in a temporary folder, with a throwaway index. With --local, nothing leaves this Mac: it checks that Ollama is installed and running; if it is not, it offers to install or start it with Homebrew, and does so only if you say yes (never with --yes or without a terminal). It then offers to download the recommended models, and says what quality to expect.
 
 ```text
 flib init [OPTIONS]

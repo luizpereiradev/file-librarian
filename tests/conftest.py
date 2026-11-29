@@ -5,7 +5,8 @@ connections and DNS lookups disabled, and with a throwaway keychain in place of
 the user's login Keychain and fakes of launchctl, sips, osascript, defaults, the OCR helper,
 the tools that build and launch the notifier app, the ``open`` that ``flib ui`` uses to open a
 browser, the ``qlmanage`` that draws its thumbnails, and claude (and of the screen lock and
-Data Protection classes), so code that uses
+Data Protection classes), with no Homebrew to be found (``fake_brew.py`` where a test
+needs one), so code that uses
 ``Path.home()`` or ``~`` stays in a temporary folder and nothing reaches a real API. A test that
 hard-codes an absolute path could still escape; reviewers must reject those.
 
@@ -102,6 +103,9 @@ _REAL_CONNECT = socket.socket.connect
 _REAL_GETADDRINFO = socket.getaddrinfo
 _REAL_CREATE_CONNECTION = socket.create_connection
 LOOPBACK = "127.0.0.1"
+REAL_OLLAMA_PORT = 11434
+"""Ollama's default port: ``OLLAMA_BASE_URL`` names ``127.0.0.1`` itself, so a test that
+allows loopback connections would otherwise reach a real Ollama running on the Mac."""
 
 
 @pytest.fixture(autouse=True)
@@ -138,6 +142,9 @@ def loopback_network(_no_network: None, monkeypatch: pytest.MonkeyPatch) -> None
         # ``::1`` too: ``flib ui`` holds it on its port, and a test connects to it.
         if not (isinstance(address, tuple) and address[0] in (LOOPBACK, "::1")):
             raise NetworkBlockedError(f"only {LOOPBACK} is allowed in this test, not {address!r}")
+        if address[1] == REAL_OLLAMA_PORT:
+            # A real Ollama on this Mac may listen there: behave as if nothing did.
+            raise ConnectionRefusedError(f"the real Ollama's port {REAL_OLLAMA_PORT} is closed")
         _REAL_CONNECT(sock, address)
 
     monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
@@ -156,8 +163,11 @@ def _english_by_default() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def no_local_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``flib init`` finds no Ollama unless a test says otherwise; nothing is probed."""
+    """``flib init`` finds no Ollama and no Homebrew unless a test says otherwise; nothing
+    is probed, and the real ``brew`` can never run (tests that need one use
+    ``fake_brew.py``)."""
     monkeypatch.setattr("file_librarian.onboarding.probe_ollama", lambda: None)
+    monkeypatch.setattr("file_librarian.homebrew.BREW_LOCATIONS", ())
 
 
 @pytest.fixture(autouse=True)

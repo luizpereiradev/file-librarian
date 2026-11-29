@@ -1,7 +1,8 @@
 """``flib init --local`` and the "local" answer in ``flib init`` (#92).
 
 Ollama is the in-process fake on 127.0.0.1 (``fake_openai``) or absent; no test
-reaches a real Ollama, installs anything or downloads a model.
+reaches a real Ollama, installs anything or downloads a model. Installing and
+starting Ollama with Homebrew is ``test_init_ollama_install.py``.
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ def test_ollama_missing_explains_how_to_install_it(tmp_path: Path, downloads: Pa
     assert result.exit_code == 1
     assert "Ollama is not installed" in result.stderr
     assert "brew install ollama" in result.stderr and "ollama.com/download" in result.stderr
-    assert "does not install it" in result.stderr
+    assert "installs it only with Homebrew, and only if you say yes" in result.stderr
     assert not path.exists()
 
 
@@ -114,14 +115,26 @@ def test_running_without_models_downloads_them_when_asked(
             {"status": "success"},
         )
     )
-    # language, folder, output, review, then: download? yes; trial skipped; no schedule
-    answers = "\n\n\n\ny\n" + "n\n" * 6
+    # download? yes; then language, folder, output, review; trial skipped; no schedule
+    answers = "y\n\n\n\n\n" + "n\n" * 6
     result = runner.invoke(app, ["init", "--local", "-c", str(tmp_path / "c.yaml")], input=answers)
     assert result.exit_code == 0, result.output
-    assert f"Download them now ({onboarding.LOCAL_MODELS[MODEL]:.1f} GB)?" in result.stdout
+    assert f"Download them now ({onboarding.LOCAL_MODELS[MODEL]:.1f} GB)? [y/N]" in result.stdout
     assert pulls(ollama) == [MODEL]
     for line in ("pulling manifest", "downloading 40%", "downloading 100%", "done"):
         assert f"  {MODEL}: {line}" in result.stdout
+
+
+def test_enter_at_the_download_question_downloads_nothing(
+    tmp_path: Path, downloads: Path, ollama: FakeOpenAI
+) -> None:
+    ollama.models = []
+    answers = "\n" * 5 + "n\n" * 6
+    result = runner.invoke(app, ["init", "--local", "-c", str(tmp_path / "c.yaml")], input=answers)
+    assert result.exit_code == 0, result.output
+    assert "Download them now (10.1 GB)? [y/N]" in result.stdout
+    assert pulls(ollama) == []
+    assert f"ollama pull {MODEL}; ollama pull {EMBEDDER}" in result.stdout
 
 
 def test_a_failed_download_is_a_warning(
@@ -129,7 +142,7 @@ def test_a_failed_download_is_a_warning(
 ) -> None:
     ollama.models = []
     ollama.script(progress({"error": "pull model manifest: file does not exist"}))
-    answers = "\n\n\n\ny\n" + "n\n" * 6
+    answers = "y\n\n\n\n\n" + "n\n" * 6
     result = runner.invoke(app, ["init", "--local", "-c", str(tmp_path / "c.yaml")], input=answers)
     assert result.exit_code == 0, result.output
     assert "Ollama could not pull" in result.stderr and "file does not exist" in result.stderr
@@ -177,6 +190,44 @@ def test_local_without_ollama_asks_again(tmp_path: Path, downloads: Path) -> Non
     assert load_config(path).provider.name == "anthropic"
 
 
+def test_the_down_hint_names_init_local_only_for_ollama_on_this_mac(
+    loopback_network: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the default address, made a closed port: no real Ollama is ever asked
+    monkeypatch.setattr(ollama_module, "OLLAMA_BASE_URL", "http://127.0.0.1:9/v1")
+    here, ok = ollama_module.check(onboarding_config("http://127.0.0.1:9/v1"))
+    assert not here
+    assert "flib init --local" in ok
+    for url in ("http://127.0.0.1:8/v1", "http://127.0.0.1:9/other/v1"):
+        ready, line = ollama_module.check(onboarding_config(url))
+        assert not ready and "is Ollama running?" in line
+        assert "flib init --local" not in line
+
+
+def test_check_config_suggests_127_0_0_1_for_localhost(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ollama_module, "check", lambda _p: (False, "not asked"))
+    path = tmp_path / "c.yaml"
+    path.write_text(
+        f"inputs: [{str(downloads)!r}]\noutput_root: {str(downloads / 'Organized')!r}\n"
+        "provider:\n  name: ollama\n  model: m\n  base_url: http://localhost:11434/v1\n"
+        "search:\n  semantic:\n    enabled: true\n    base_url: http://LOCALHOST:11434/v1\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["check-config", "-c", str(path)])
+    assert "provider.base_url names localhost" in result.stderr
+    assert "search.semantic.base_url names localhost" in result.stderr
+    assert "write http://127.0.0.1:11434/v1 instead" in result.stderr
+    assert "base_url: http://localhost:11434/v1" in path.read_text()  # never rewritten
+    fresh = runner.invoke(app, ["check-config", "-c", str(tmp_path / "none.yaml")])
+    assert "names localhost" not in fresh.stderr
+
+
+def onboarding_config(url: str) -> config_module.ProviderConfig:
+    return config_module.ProviderConfig(name="ollama", model="m", base_url=url)
+
+
 def test_pull_model_reports_http_and_connection_errors(
     ollama: FakeOpenAI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -196,3 +247,12 @@ def test_local_state_lists_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> N
     state = onboarding.local_state()
     assert state.command is None and state.missing == [MODEL]
     assert onboarding.LocalState(None, None).missing == [MODEL, EMBEDDER]
+
+
+def test_no_test_reaches_a_real_ollama(loopback_network: None) -> None:
+    """``OLLAMA_BASE_URL`` is ``127.0.0.1`` itself, which a loopback test may reach: its
+    port stays closed, as if no Ollama ran on this Mac."""
+    import socket
+
+    with socket.socket() as sock, pytest.raises(ConnectionRefusedError):
+        sock.connect(("127.0.0.1", 11434))

@@ -8,6 +8,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`flib init` offers to install Ollama with Homebrew.** The local setup
+  (`flib init --local`, or the `local` answer, whose line now says whether
+  Ollama is ready, installed but not running, or not installed) no longer
+  stops when Ollama is missing or stopped: with Homebrew on the Mac it offers
+  `brew install --formula ollama` and then `brew services start ollama`, each
+  after its own question (default no) that says exactly what runs and what a
+  service means (running in the background and at login until `brew services
+  stop ollama`). It waits for Ollama to answer and goes on to the model
+  download. A no, a failure or Ctrl-C says what is left and writes no
+  configuration for the local setup; `--yes` and runs without a terminal
+  never install or start anything, as before. `flib check-config` points to
+  `flib init --local` when the Ollama on this Mac does not answer. With an
+  existing configuration, the replace question now comes first. The model
+  download question defaults to no.
+- **Ollama's default address is `http://127.0.0.1:11434/v1`**, not
+  `localhost`, which can resolve to `::1` first, where Ollama does not listen
+  by default and another account on the Mac could. Configurations that name
+  `localhost` are left as they are; `flib check-config` suggests the change.
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
   Recipes") can be filed there from `flib ui`: "Add Recipes as a category and

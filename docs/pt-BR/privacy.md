@@ -204,14 +204,40 @@ configura o flib para que nenhum arquivo, nome ou busca saia do seu Mac:
 | Busca por significado | `embeddinggemma` no Ollama, neste Mac |
 | O índice, os logs, o histórico de desfazer | a pasta do flib, como sempre |
 
-`flib init --local` confere se o Ollama está instalado e rodando e, se não
-estiver, diz como obtê-lo (`brew install ollama` e
-`brew services start ollama`, ou o app em
-[ollama.com](https://ollama.com/download)); o flib nunca o instala por você.
+`flib init --local` confere se o Ollama está instalado e rodando. Se não
+estiver, e o Homebrew estiver neste Mac, ele oferece instalá-lo e depois
+iniciá-lo, cada coisa com sua própria pergunta, cuja resposta padrão é não,
+dizendo antes exatamente o que rodaria:
+
+- `brew install --formula ollama`: o Ollama, um programa à parte, não feito
+  por este projeto, vindo do Homebrew (remova com `brew uninstall ollama`);
+- `brew services start ollama`: um serviço do Homebrew, então o Ollama
+  continua rodando em segundo plano e inicia a cada login até
+  `brew services stop ollama`. O flib não o inicia só para a sessão: a
+  execução diária precisa dele depois, com o terminal já fechado.
+
+Ele só roda o `brew` do próprio Homebrew (`/opt/homebrew/bin/brew` ou
+`/usr/local/bin/brew`), deixa que ele escreva direto no terminal (assim o
+Homebrew mostra os downloads e o progresso como quando você digita o comando)
+e depois espera até um minuto o Ollama responder antes de seguir. Se você
+disser não, se um passo falhar, ou se você interromper o `init` nessa hora ou
+em qualquer pergunta seguinte, ele diz o que ficou instalado ou rodando e como
+desfazer, e não grava a configuração local, a não ser que já a tenha gravado.
+Com uma configuração existente, ele pergunta antes de tudo se deve
+substituí-la, então nada é instalado para uma configuração que você mantém.
+Com `--yes`, ou sem um terminal onde
+perguntar, ele nunca instala nem inicia nada: diz o que rodar
+(`brew install ollama` e `brew services start ollama`, ou o app em
+[ollama.com](https://ollama.com/download)) e para. Sem o Homebrew, só diz
+isso. O Ollama e os modelos que ele baixa são verificados pelo Homebrew e pelo
+Ollama, não pelo flib: a [quarentena e os hashes travados](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
+cobrem só os pacotes Python do próprio flib.
+
 Depois ele oferece baixar os dois modelos (cerca de 10 GB; mostra os tamanhos
-e pergunta antes), grava a configuração, faz o teste de sempre em cópias dos
+e pergunta antes, com não como padrão), grava a configuração, faz o teste de sempre em cópias dos
 seus arquivos recentes e diz que qualidade esperar. O `flib init` sem opções
-oferece a mesma configuração como o provedor `local`.
+oferece a mesma configuração como o provedor `local`, e a linha dele na lista
+diz como está o Ollama: pronto, instalado mas parado, ou não instalado.
 
 **Que qualidade esperar.** Medido no corpus de teste sintético do flib
 ([qualidade](https://luizpereiradev.github.io/file-librarian/quality/#local-models-92) (em inglês)),

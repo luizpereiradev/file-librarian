@@ -27,6 +27,8 @@ within 7 days.
 - Content sent to a provider despite `never_send` or secret detection
 - API keys written to logs, the database or the configuration file
 - A dependency, GitHub Action or workflow that could run untrusted code or leak a token
+- `flib init` running anything other than the command its question named, or
+  installing or starting anything without a yes
 
 ## Supply chain
 
@@ -42,6 +44,15 @@ so they are treated as part of the attack surface:
   vulnerable package.
 - **Pinned actions.** Workflows reference actions by full commit SHA, run with
   read-only permissions, and are linted by zizmor.
+
+These cover flib's own Python packages and CI. They do not cover Ollama or the
+models it downloads: flib does not ship or pin them. `flib init --local` can
+install Ollama only when you answer yes to a question that names the command,
+and only through Homebrew (`brew install --formula ollama`, then, after a
+second yes, `brew services start ollama`), run as a fixed command with no
+shell; Homebrew's own checks apply to what it installs. With `--yes` or
+without a terminal it never installs or starts anything. The models are
+downloaded by Ollama, again only after a yes.
 
 ## Urgent security fixes
 
