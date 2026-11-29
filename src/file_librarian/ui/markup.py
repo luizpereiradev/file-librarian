@@ -187,6 +187,8 @@ def header(current: str, csrf: str | None) -> Markup:
             "a",
             el("img", src="/static/icon.png", alt="", width="28", height="28"),
             el("span", "file-librarian"),
+            # The product's short name, once, where it first shows: the pages say "flib".
+            el("code", "flib", class_="alias", title=t("frame.alias_title")),
             class_="brand",
             href="/status",
         ),
@@ -308,15 +310,25 @@ def first_clause(text: Markup, marks: str = ",:;.") -> Markup:
     return Markup(f"<strong>{text}</strong>")
 
 
-def banner(text: Markup, *, error: bool = False, actions: Markup | None = None) -> Markup:
-    """What an action did, at the top of the page it led to: green with a check mark, or
-    in the danger colour when it was refused; what happened in bold (the first clause of
-    a result, the first sentence of a refusal); its buttons (Undo) inside it."""
+BANNERS = ("success", "error", "note")
+
+
+def banner(
+    text: Markup, *, error: bool = False, actions: Markup | None = None, kind: str | None = None
+) -> Markup:
+    """The one message component of every page, in three variants: ``success`` (green,
+    a check mark: what an action did), ``error`` (red, an exclamation mark: refused or
+    failed), ``note`` (neutral, an "i": something to know). What happened is in bold
+    (the first clause of a result, the first sentence of anything else); its buttons
+    (Undo) are inside it."""
+    kind = kind or ("error" if error else "success")
+    if kind not in BANNERS:
+        raise ValueError(f"no banner {kind!r}")
     return el(
         "div",
-        el("p", first_clause(text, "." if error else ",:;."), class_="banner-text"),
+        el("p", first_clause(text, ",:;." if kind == "success" else "."), class_="banner-text"),
         el("div", actions, class_="acts") if actions else None,
-        class_="banner error" if error else "banner success",
+        class_=f"banner {kind}",
         role="status",
     )
 
@@ -331,23 +343,29 @@ def terminal(text: object) -> Markup:
     )
 
 
-def empty_state(title: Msg, text: Msg, command: Msg | None = None) -> Markup:
-    """The one empty state of every page: a title, a sentence, the command to run, and a
-    link to the schedule setting."""
+def empty_state(line: Msg, command: Msg | None = None) -> Markup:
+    """The one empty state of every page: the mark, "Nothing filed yet", what this page
+    will show once there is something (``line``), the command to run, and a link to the
+    schedule setting. As wide as the page's column."""
     return el(
         "section",
         el("img", src="/static/icon.png", alt="", width="48", height="48"),
-        el("h2", title),
-        el("p", text),
-        el("pre", el("code", command), class_="cmd") if command else None,
-        el("p", el("a", t("empty.schedule"), href="/settings#s-schedule")),
+        el(
+            "div",
+            el("h2", t("empty.title")),
+            el("p", line, class_="empty-line"),
+            el("p", t("empty.text")),
+            el("pre", el("code", command), class_="cmd") if command else None,
+            el("p", el("a", t("empty.schedule"), href="/settings#s-schedule")),
+            class_="empty-body",
+        ),
         class_="empty",
     )
 
 
-def no_run_yet() -> Markup:
-    """The empty state of a library no run has filled yet."""
-    return empty_state(t("empty.title"), t("empty.text"), t("empty.command"))
+def no_run_yet(page: str) -> Markup:
+    """The empty state of a library no run has filled yet, with ``page``'s own line."""
+    return empty_state(t(f"empty.line.{page}"), t("empty.command"))
 
 
 def segmented(links: Iterable[tuple[object, str, bool]], label: object) -> Markup:

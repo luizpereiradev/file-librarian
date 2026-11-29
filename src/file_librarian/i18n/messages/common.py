@@ -83,6 +83,12 @@ EN: dict[str, Entry] = {
     "empty.schedule": "Or choose when flib runs on its own",
     "problem.to_status": "Go to Status",
     "empty.command": "flib run",
+    "frame.alias_title": "flib is file-librarian's short name: the command you type in Terminal",
+    "empty.line.status": "This page will show what needs you.",
+    "empty.line.review": "Files flib is unsure about will wait here for you.",
+    "empty.line.search": "After the first run, every filed file can be found here.",
+    "empty.line.activity": "Each run will be listed here, with what it moved.",
+    "empty.line.due": "Bills and other documents with a due date will appear here.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -164,4 +170,16 @@ PT_BR: dict[str, Entry] = {
     "empty.schedule": "Ou escolha quando o flib roda sozinho",
     "problem.to_status": "Ir para o Status",
     "empty.command": "flib run",
+    "frame.alias_title": (
+        "flib é o nome curto do file-librarian: o comando que você digita no Terminal"
+    ),
+    "empty.line.status": "Esta página vai mostrar o que precisa de você.",
+    "empty.line.review": (
+        "Os arquivos sobre os quais o flib ficar em dúvida vão esperar aqui por você."
+    ),
+    "empty.line.search": (
+        "Depois da primeira execução, todo arquivo organizado pode ser encontrado aqui."
+    ),
+    "empty.line.activity": "Cada execução vai aparecer aqui, com o que ela moveu.",
+    "empty.line.due": "Contas e outros documentos com vencimento vão aparecer aqui.",
 }
