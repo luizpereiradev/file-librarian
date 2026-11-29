@@ -25,10 +25,13 @@ import dataclasses
 import json
 import os
 import shlex
+import shutil
 import sqlite3
 import sys
 import urllib.parse
+from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal, NoReturn, cast
@@ -54,11 +57,14 @@ from file_librarian import (
 )
 from file_librarian import reprocess as reprocess_mod
 from file_librarian import status as status_mod
+from file_librarian.classifier import OUTAGE_STREAK, Estimate, prices_known
 from file_librarian.config import (
+    OLLAMA_CLOUD_HOST,
     Config,
     ConfigError,
     ProviderConfig,
     ScheduleConfig,
+    canonical,
     default_config_path,
     inactive_options_set,
     is_cloud_model,
@@ -81,7 +87,7 @@ from file_librarian.i18n import Msg, counted, english, formats, t
 from file_librarian.i18n.core import detail, refusal
 from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, Language
 from file_librarian.lock import AlreadyRunningError, holder, instance_lock, reprocess_lock
-from file_librarian.models import FileStatus, RunTrigger, explain_review
+from file_librarian.models import FileContext, FileStatus, RunTrigger, explain_review
 from file_librarian.planner import Plan
 from file_librarian.providers import PLANNED, ProviderError, get_provider, is_implemented
 from file_librarian.providers.base import Provider
@@ -228,6 +234,7 @@ def check_config(config: ConfigOption = None) -> None:
     _echo(f"  output_root: {cfg.output_root}")
     _echo(f"  review_folder: {cfg.review_folder}")
     _echo(f"  categories: {', '.join(c.name for c in cfg.categories)}")
+    _report_own_categories(cfg)
     _echo(f"  provider: {cfg.provider.name} ({cfg.provider.model})")
     spec = credentials.key_spec(cfg.provider)
     if spec is not None:
@@ -293,6 +300,14 @@ def check_config(config: ConfigOption = None) -> None:
         _warn(t("term.check.inactive_option", option=option, when=milestone))
     for option in cfg.retired_options:
         _warn(t("term.check.retired_option", option=option))
+
+
+def _report_own_categories(cfg: Config) -> None:
+    """A ``categories:`` list replaces the language's defaults: say which are gone."""
+    names = {c.name.casefold() for c in cfg.categories}
+    missing = [c.name for c in LOCALES[cfg.language].categories if c.name.casefold() not in names]
+    if missing:
+        _echo(t("term.check.categories_replaced", count=len(missing), missing=", ".join(missing)))
 
 
 def _report_watch(cfg: Config, path: Path) -> None:
@@ -768,9 +783,24 @@ def run(
 
 
 @app.command()
-def simulate(config: ConfigOption = None) -> None:
-    """Print the full plan without changing anything."""
-    _pipeline(config, simulate=True)
+def simulate(
+    config: ConfigOption = None,
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Do not ask before sending files to the AI provider."),
+    ] = False,
+) -> None:
+    """Print the full plan without moving anything.
+
+    To plan, it sends each new file (its name, details and up to
+    provider.max_chars_per_file characters of its text) to the AI provider,
+    which costs what classifying costs; `flib run` then reuses the answers.
+    Before sending, it says what goes where and the estimated cost, and on a
+    terminal asks first (the default is no). With a local provider nothing
+    leaves the Mac and it does not ask. --yes, or output that is not a
+    terminal, sends without asking.
+    """
+    _pipeline(config, simulate=True, yes=yes)
 
 
 def _fatal(message: str) -> NoReturn:
@@ -813,6 +843,7 @@ def _pipeline(
     catch_up: bool = False,
     wait: bool = True,
     memory: ScanMemory | None = None,
+    yes: bool = False,
 ) -> pipeline.Outcome | None:
     """One run (or simulation). ``catch_up``: the second pass of an automatic run that
     waited for the Mac to be unlocked; it never waits again. ``wait=False``: the caller
@@ -825,11 +856,22 @@ def _pipeline(
     cfg = _load(config_path, speak=not (trigger.automatic and not simulate))
     scheduled = trigger.automatic and not simulate
     lock_wait = LOCK_WAIT_SECONDS if scheduled and not catch_up else 0.0
+    progress = _progress() if not trigger.automatic else None
+    provider: Provider | None = None
     try:
+        problem = pipeline.library_problem(cfg)  # before the provider's own checks
+        if problem is not None:
+            raise pipeline.LibraryUnavailableError(problem)
         provider = get_provider(cfg.provider)
-        outcome = pipeline.run(
-            cfg, provider, simulate=simulate, trigger=trigger, lock_wait=lock_wait, memory=memory
-        )
+        before = _before_send(cfg, provider, yes=yes) if simulate else None
+        try:
+            outcome = pipeline.run(
+                cfg, provider, simulate=simulate, trigger=trigger, lock_wait=lock_wait,
+                memory=memory, progress=progress, before_send=before,
+            )  # fmt: skip
+        finally:
+            if progress is not None:
+                progress.clear()
     except AlreadyRunningError as exc:
         if catch_up:
             _say(t("term.run.not_again", error=exc.args[0]))
@@ -841,7 +883,14 @@ def _pipeline(
     except (ProviderError, ScanError) as exc:
         if not simulate:
             menubar_state.note_problem(cfg.database, "run_failed")
-        _fatal(str(exc))
+        untouched = getattr(exc, "untouched", None)
+        if untouched:
+            _echo(t("term.error", text=_said(exc)), err=True)
+            _fatal_tail(t("term.run.untouched", count=untouched))
+        _fatal(_said(exc))
+    if outcome.declined:
+        _echo(t("term.reprocess.nothing_sent"))
+        return outcome
     if outcome.recovered:
         _echo(t("term.recovered", count=outcome.recovered))
     skipped = _skipped_lines(outcome.scan, cfg)
@@ -852,12 +901,22 @@ def _pipeline(
     will_wait = scheduled and not catch_up and bool(locked) and hours > 0
     left_to = _unlock_left_to(cfg) if will_wait and trigger is RunTrigger.WATCH else None
     will_wait = will_wait and left_to is None
+    old = _old_library_notes(outcome.scan, cfg)
     if simulate:
-        _print_plan(outcome.plan, outcome.deferred, cfg, skipped)
-        if cost:
-            _echo(cost)
+        waiting = outcome.deferred if outcome.outage is None else 0
+        _print_plan(outcome.plan, waiting, cfg, skipped, quiet=outcome.outage is not None)
+        for line in old:
+            _echo(line)
+        if outcome.outage is not None:
+            _echo(_outage_line(cfg, outcome))
+        if cost and provider is not None and provider.local:
+            _echo(cost)  # a local server with prices set: the remote ones say it below
+        _echo(_sent_line(cfg, provider, outcome))
     elif outcome.report is not None:
-        menubar_state.note_problem(cfg.database, "no_access" if hint else None)
+        trouble = "no_access" if hint else None
+        if outcome.outage is not None:
+            trouble = "provider_unreachable"  # until a run reaches the provider again
+        menubar_state.note_problem(cfg.database, trouble)
         # The periodic summary stays with the daily run: watch runs are many and
         # short, and a summary after a download would be noise.
         summary = _periodic_summary(cfg, outcome.scan) if trigger is RunTrigger.SCHEDULE else []
@@ -878,8 +937,18 @@ def _pipeline(
             summary.append(t("term.run.left_to", count=len(locked), who=left_to))
         if will_wait:
             summary.append(catchup.waiting_line(hours, len(locked)))
+        summary.extend(old)
+        if outcome.outage is not None:
+            summary.append(_outage_line(cfg, outcome))
         _print_report(
-            outcome.report, cfg, skipped, cost, hint, summary, watch=trigger is RunTrigger.WATCH
+            outcome.report,
+            cfg,
+            skipped,
+            cost,
+            hint,
+            summary,
+            watch=trigger is RunTrigger.WATCH,
+            outage=outcome.outage is not None,
         )
     if outcome.cached:
         _echo(t("term.cached", count=outcome.cached))
@@ -888,6 +957,158 @@ def _pipeline(
     if will_wait and wait and outcome.report is not None:
         _wait_and_catch_up(config_path, cfg, outcome.report.run_id, locked, trigger)
     return outcome
+
+
+def _said(exc: Exception) -> str:
+    """An error's message, as a catalogue message when it is one (``Msg``)."""
+    said = exc.args[0] if exc.args else ""
+    return said if isinstance(said, Msg) else str(exc)
+
+
+def _fatal_tail(message: str) -> NoReturn:
+    """The last line of an error already printed, then the exit."""
+    _echo(message, err=True)
+    raise typer.Exit(EXIT_ERROR)
+
+
+class _Progress:
+    """One line on the terminal (stderr), rewritten in place for each file classified,
+    and cleared before anything else is printed."""
+
+    def __init__(self) -> None:
+        self.shown = False
+
+    def __call__(self, done: int, total: int, ctx: FileContext) -> None:
+        name = formats.printable(ctx.path.name)
+        line = t("term.progress", done=str(done + 1), total=str(total), name=name).text()
+        width = max(shutil.get_terminal_size((80, 24)).columns - 1, 20)
+        sys.stderr.write("\r\033[K" + line[:width])
+        sys.stderr.flush()
+        self.shown = True
+
+    def clear(self) -> None:
+        if self.shown:
+            sys.stderr.write("\r\033[K")
+            sys.stderr.flush()
+            self.shown = False
+
+
+def _progress() -> _Progress | None:
+    """Progress for a person at a terminal; ``None`` for a log, a pipe or a script."""
+    return _Progress() if sys.stderr.isatty() else None
+
+
+def _at_terminal() -> bool:
+    """A person can answer a question: input and output are a terminal."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _provider_label(cfg: Config) -> str:
+    """The AI provider, by its name, for a sentence about it."""
+    name = cfg.provider.name
+    if name in ("anthropic", "claude-code", "ollama", "fake"):
+        return t(f"term.provider.{name.replace('-', '_')}")
+    return t("term.provider.server", host=locality.host(cfg.provider.base_url or "") or name)
+
+
+def _destination(cfg: Config) -> Msg:
+    """Where a classification request goes: the company or the host."""
+    name = cfg.provider.name
+    if name == "anthropic":
+        url = os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
+        return t("term.simulate.where.anthropic", host=locality.host(url))
+    if name == "claude-code":
+        return t("term.simulate.where.claude_code")
+    host = locality.host(cfg.provider.base_url or "")
+    if is_cloud_model(cfg.provider.model):
+        host = OLLAMA_CLOUD_HOST  # the daemon on this Mac sends it on
+    if name == "ollama":
+        return t("term.simulate.where.ollama", host=host)
+    return t("term.simulate.where.server", host=host)
+
+
+def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Estimate], bool]:
+    """For ``flib simulate``: say what would go where and what it may cost, and on a
+    terminal ask first (default no, as ``flib reprocess`` does); a local provider sends
+    nothing off this Mac and is not asked about."""
+
+    def before(estimate: Estimate) -> bool:
+        if provider.local:
+            return True  # nothing leaves this Mac: the last line says so
+        parts = _estimate_parts(estimate, provider.name)
+        if not prices_known(provider):
+            parts["cost"] = t("term.simulate.cost_unknown")
+        else:
+            parts["cost"] = t(
+                "term.simulate.cost_range",
+                about=formats.later(formats.usd, estimate.cost_usd, 4),
+                most=formats.later(formats.usd, estimate.cost_max, 4),
+            )
+        cap = cfg.limits.max_cost_usd_per_run
+        if cap is not None:
+            limit = formats.later(formats.usd, cap, 2)
+            _echo(t("term.simulate.estimate_cap", count=estimate.files, cap=limit, **parts))
+        else:
+            _echo(t("term.simulate.estimate", count=estimate.files, **parts))
+        if not estimate.to_ask:
+            return True
+        _echo(
+            t(
+                "term.simulate.what",
+                where=_destination(cfg),
+                chars=formats.later(formats.grouped, Decimal(cfg.provider.max_chars_per_file), 0),
+                extra=_what_else(cfg, provider),
+            )
+        )
+        if yes or not _at_terminal():
+            return True
+        return _confirm(_send_question(estimate.to_ask, provider.name), default=False)
+
+    return before
+
+
+def _what_else(cfg: Config, provider: Provider) -> str:
+    """What goes along with the text when vision is on and the provider reads it."""
+    if not cfg.vision.enabled or not provider.attachments:
+        return ""
+    if "application/pdf" in provider.attachments:
+        return t("term.simulate.what_pages")
+    return t("term.simulate.what_images")
+
+
+def _sent_line(cfg: Config, provider: Provider | None, outcome: pipeline.Outcome) -> Msg:
+    """The simulation's last line: nothing moved, and what was sent where."""
+    if provider is not None and provider.local:
+        return t("term.simulate.sent_local")
+    if not outcome.sent:
+        return t("term.simulate.sent_none")
+    if outcome.cost_known:
+        cost = t("term.simulate.cost", cost=formats.later(formats.usd, outcome.cost_usd, 4))
+    else:
+        cost = t("term.simulate.cost_unknown")
+    return t("term.simulate.sent", count=outcome.sent, where=_destination(cfg), cost=cost)
+
+
+def _outage_line(cfg: Config, outcome: pipeline.Outcome) -> Msg:
+    """One line for a provider outage that stopped the sending."""
+    kind, error = outcome.outage or ("failing", "")
+    detail = error.removeprefix("temporary API error: ").removeprefix("temporary error: ")
+    return t(
+        f"term.run.outage.{kind}",
+        provider=_provider_label(cfg),
+        detail=detail,
+        count=outcome.deferred,
+        streak=str(OUTAGE_STREAK),
+    )
+
+
+def _old_library_notes(scan: ScanResult, cfg: Config) -> list[str]:
+    """What to do about an earlier library found in an input."""
+    return [
+        t("term.note", text=t("term.run.old_library", folder=str(path), root=str(cfg.output_root)))
+        for path, reason in scan.skipped
+        if reason is SkipReason.OLD_LIBRARY
+    ]
 
 
 def _locked(outcome: pipeline.Outcome) -> list[Path]:
@@ -1077,7 +1298,7 @@ def _short(path: Path, cfg: Config) -> str:
 
 
 # Skips that are noise on every run: system files and flib's own folders.
-_QUIET_SKIPS = {SkipReason.HIDDEN, SkipReason.MANAGED}
+_QUIET_SKIPS = {SkipReason.HIDDEN, SkipReason.MANAGED, SkipReason.BACKOFF}
 
 
 def skip_reason(reason: SkipReason) -> Msg:
@@ -1126,8 +1347,12 @@ def _access_hint(scan: ScanResult) -> Msg | None:
     return t(ACCESS_HINT) if any(d.denied for d in scan.details.values()) else None
 
 
-def _print_plan(plan: Plan, deferred: int, cfg: Config, skipped: list[str]) -> None:
-    if not plan.items:
+def _print_plan(
+    plan: Plan, deferred: int, cfg: Config, skipped: list[str], *, quiet: bool = False
+) -> None:
+    """``quiet``: the files wait for another reason, said after (an outage), so an
+    empty plan is not "no new files"."""
+    if not plan.items and not quiet:
         _echo(t("term.simulate.nothing"))
     for item in plan.items:
         source = _short(item.context.path, cfg)
@@ -1198,7 +1423,10 @@ def _print_report(
     summary: list[str] | None = None,
     *,
     watch: bool = False,
+    outage: bool = False,
 ) -> None:
+    """``outage``: the summary says why files wait (a provider outage), so the
+    count of files left for the next run is not said twice."""
     lines: list[str] = []
     for item in report.items:
         source = _short(item.source, cfg)
@@ -1223,7 +1451,7 @@ def _print_report(
             skipped=t("undo.skipped_count", count=report.count(FileStatus.SKIPPED)),
         )
     )
-    if report.deferred:
+    if report.deferred and not outage:
         lines.append(t("term.run.deferred", count=report.deferred))
     if cost:
         lines.append(cost)
@@ -1588,6 +1816,122 @@ def undo(
                      reverted=reverted))  # fmt: skip
     else:
         _echo(t("term.undo.summary", restored=restored, skipped=skipped))
+    back = sum(1 for _, src in report.restored if _in_an_input(src, cfg))
+    if back:
+        _echo(t("term.undo.left_alone", count=back))
+
+
+def _in_an_input(path: Path, cfg: Config) -> bool:
+    """In one of the input folders and not in the library: where runs look for items."""
+    return not is_within(path, cfg.output_root) and any(
+        is_within(path, folder) for folder in cfg.input_paths
+    )
+
+
+@app.command()
+def retry(
+    paths: Annotated[
+        list[Path] | None,
+        typer.Argument(help="Only these files (default: every file flib leaves alone)."),
+    ] = None,
+    simulate: Annotated[
+        bool, typer.Option("--simulate", help="List what it would let go; change nothing.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask.")] = False,
+    config: ConfigOption = None,
+) -> None:
+    """Let the next run take again files flib now leaves alone.
+
+    Those are files `flib undo` (or you) put back in an input folder, and files
+    that failed limits.max_attempts times. Nothing moves now: the next
+    `flib run` takes them like new files (a failed one gets its attempts
+    back), and `flib undo` reverts that run as usual. Lists them and asks
+    first; --simulate only lists them.
+    """
+    cfg = _load(config)
+    try:
+        with Store.open(cfg.database) as store:
+            rows = store.left_alone(cfg.limits.max_attempts)
+            originals = {
+                r.id: store.file_by_id(r.duplicate_of) for r in rows if r.duplicate_of is not None
+            }
+    except (sqlite3.Error, MigrationError, OSError) as exc:
+        _fatal(str(exc))
+    rows = [r for r in rows if _in_an_input(r.current_path, cfg) and r.current_path.exists()]
+    if paths:
+        wanted = {canonical(p.expanduser().absolute()) for p in paths}
+        chosen = [r for r in rows if canonical(r.current_path) in wanted]
+        found = {canonical(r.current_path) for r in chosen}
+        for path in paths:
+            if canonical(path.expanduser().absolute()) not in found:
+                _warn(t("term.retry.not_left_alone", path=str(path)))
+        rows = chosen
+    rows, why_of = _retry_reasons(rows, originals, cfg)
+    if not rows:
+        _echo(t("term.retry.none"))
+        return
+    for row in rows:
+        _echo(t("term.retry.item", path=_short(row.current_path, cfg), why=why_of[row.id]))
+    _echo(t("term.retry.summary", count=len(rows)))
+    if simulate:
+        _echo(t("term.retry.simulation"))
+        return
+    if not yes:
+        if not _at_terminal():
+            _fatal(t("term.retry.needs_yes"))
+        if not _confirm(t("term.retry.question", count=len(rows)), default=False):
+            _echo(t("term.retry.nothing_changed"))
+            return
+    try:
+        with instance_lock(cfg.database), Store.open(cfg.database) as store, store.transaction():
+            marked = store.request_retry([r.id for r in rows], cfg.limits.max_attempts)
+    except (AlreadyRunningError, sqlite3.Error, OSError) as exc:
+        _fatal(str(exc))
+    if marked < len(rows):  # changed while the question waited: never marked
+        _warn(t("term.retry.changed", count=len(rows) - marked))
+    if marked:
+        _echo(t("term.retry.done", count=marked))
+    else:
+        _echo(t("term.retry.nothing_changed"))
+
+
+def _retry_reasons(
+    rows: list[FileRow], originals: dict[int, FileRow], cfg: Config
+) -> tuple[list[FileRow], dict[int, str]]:
+    """The rows ``flib retry`` can let go, each with why flib left it alone. A copy put
+    back (a duplicate's row) is filed as a duplicate of its original, so it can go only
+    while that original is filed, or is let go with it (then it follows a run later);
+    otherwise it is left out, and said so."""
+    chosen = {r.id for r in rows}
+    kept: list[FileRow] = []
+    why_of: dict[int, str] = {}
+    for row in rows:
+        original = originals.get(row.id)
+        if row.status is FileStatus.FAILED:
+            why_of[row.id] = t(
+                "term.retry.why.failed",
+                attempts=row.attempts,
+                error=detail(row.last_error or "unknown error"),
+            )
+        elif original is None or original.status in (FileStatus.ORGANIZED, FileStatus.REVIEW):
+            why_of[row.id] = t("term.retry.why.undone")
+        elif original.id in chosen:
+            where = _short(original.current_path, cfg)
+            why_of[row.id] = t("term.retry.why.copy_later", original=where)
+        else:
+            _warn(
+                t(
+                    "term.retry.copy_alone",
+                    path=_short(row.current_path, cfg),
+                    original=_short(original.current_path, cfg),
+                    command=shlex.join(
+                        ["flib", "retry", str(original.current_path), str(row.current_path)]
+                    ),
+                )
+            )
+            continue
+        kept.append(row)
+    return kept, why_of
 
 
 @app.command()
@@ -2127,7 +2471,8 @@ def _init_steps(
         _echo(t("term.init.wrote", path=str(path)))
     cfg = _load(path)
     _echo("")
-    if _provider_ready(cfg, ask) and sample:
+    ready = _provider_ready(cfg, ask)
+    if ready and sample:
         _trial(cfg, sample, ask)
     else:
         _echo(t("term.init.no_trial"))
@@ -2137,7 +2482,16 @@ def _init_steps(
     _offer_schedule(path, cfg, ask)
     _offer_menu(path, cfg, ask)
     _echo("")
-    _echo(t("term.init.next"))
+    if ready:
+        _echo(t("term.init.next"))
+    elif cfg.provider.name == "anthropic":
+        from file_librarian.providers.anthropic import CONSOLE_KEYS
+
+        _echo(t("term.init.first_key", keys=CONSOLE_KEYS))
+        _echo(t("term.init.then"))
+    else:
+        _echo(t("term.init.first_fix"))
+        _echo(t("term.init.then"))
 
 
 def _ask_answers(
@@ -2555,11 +2909,16 @@ def _trial(cfg: Config, size: int, ask: _Asker) -> None:
     if not ask.confirm(question, default=True):
         return
     _echo(t("term.init.classifying", count=len(picked)))
+    progress = _progress()
     try:
-        result = onboarding.run_trial(cfg, get_provider(cfg.provider), picked)
+        result = onboarding.run_trial(cfg, get_provider(cfg.provider), picked, progress=progress)
     except (ProviderError, ScanError) as exc:
-        _warn(t("term.init.trial_stopped", error=str(exc)))
+        if progress is not None:
+            progress.clear()
+        _warn(t("term.init.trial_stopped", error=_said(exc)))
         return
+    if progress is not None:
+        progress.clear()
     _print_trial(result, cfg)
 
 
@@ -3364,7 +3723,7 @@ def _leave_row(path: Path, reason: str, cfg: Config) -> Msg:
     return t("term.row.leave", path=_short(path, cfg), why=detail(reason))
 
 
-def _estimate_parts(estimate: reprocess_mod.Estimate, provider: str) -> dict[str, object]:
+def _estimate_parts(estimate: Estimate, provider: str) -> dict[str, object]:
     """What an estimate says before ``flib reprocess`` asks: the cache, the provider, the cost."""
     return {
         "cached": t("term.reprocess.cached", count=estimate.cached),

@@ -101,9 +101,10 @@
 
   function failedLines(groups) {
     return groups.map((g) =>
-      tr(g.retried ? "js.failed_retried" : "js.failed_given_up", {
+      tr(g.retried ? "js.failed_retried" : g.next_try ? "js.failed_backoff" : "js.failed_given_up", {
         count: g.count,
         error: FAILURES[g.error] || g.error,
+        when: g.next_try ? when(g.next_try) : "",
       })
     );
   }
@@ -137,6 +138,13 @@
       });
       summary.append(document.createTextNode(after || ""));
     }
+
+    // The provider could not be used in the last runs: they filed nothing new.
+    const outage = data.provider_outage;
+    $("outage").hidden = !outage;
+    $("outage").textContent = outage
+      ? tr("js.outage", { count: outage.runs, since: when(outage.since) })
+      : "";
 
     count($("review-total"), data.review.total);
     const oldest = data.review.oldest_days;

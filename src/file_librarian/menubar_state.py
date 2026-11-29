@@ -54,6 +54,7 @@ log = logging.getLogger(__name__)
 PROBLEMS = {
     "run_failed": t("menu.problem.run_failed"),
     "no_access": t("menu.problem.no_access"),
+    "provider_unreachable": t("menu.problem.provider_unreachable"),
 }
 """What ``note_problem`` records, in words for the menu's first line."""
 

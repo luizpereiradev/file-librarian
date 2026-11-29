@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from file_librarian import context, executor, fsops, pipeline
 from file_librarian import reprocess as rp
+from file_librarian.classifier import attachment_tokens
 from file_librarian.cli import app
 from file_librarian.config import Config
 from file_librarian.db.store import Store
@@ -839,9 +840,9 @@ def test_the_estimate_prices_images_by_their_size(downloads: Path) -> None:
     cfg = config(downloads, vision={"enabled": True})
     ctx = context_for(make_image(downloads / "p.jpg", 4000, 3000), cfg)
     assert ctx.visual == "image"
-    assert rp.attachment_tokens(ctx, cfg) == 1568 * 1568 // 750
+    assert attachment_tokens(ctx, cfg) == 1568 * 1568 // 750
     pdf = replace(ctx, visual="pdf")
-    assert rp.attachment_tokens(pdf, cfg) == 1568 * 1568 // 750 * 3
+    assert attachment_tokens(pdf, cfg) == 1568 * 1568 // 750 * 3
 
 
 def test_only_files_inside_category_folders_are_selected(downloads: Path, tmp_path: Path) -> None:

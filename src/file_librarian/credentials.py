@@ -21,7 +21,7 @@ tools must not reach another server by accident.
 3. the ``.env`` file named by ``provider.env_file``, if set (same variable name).
 
 For ``anthropic``, when none has a key, the SDK's own resolution still applies
-(for example an ``ant auth login`` profile). For ``openai-compat`` the key is
+(``ANTHROPIC_AUTH_TOKEN``, a credentials profile). For ``openai-compat`` the key is
 optional: a local server usually needs none. Keys are never logged or printed.
 """
 

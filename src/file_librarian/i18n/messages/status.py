@@ -26,6 +26,12 @@ EN: dict[str, Entry] = {
         one="{count} file: {error}. Not tried again.",
         other="{count} files: {error}. Not tried again.",
     ),
+    "js.failed_backoff": Plural(
+        one="{count} file could not be classified: {error}. Next try on {when}; "
+        "`flib retry` tries now.",
+        other="{count} files could not be classified: {error}. Next try on {when}; "
+        "`flib retry` tries now.",
+    ),
     "js.days": Plural(one="{count} day", other="{count} days"),
     "js.sensitive_note": Plural(
         one="Sensitive file, never moved or sent anywhere.",
@@ -68,6 +74,11 @@ EN: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, suggested {suggested}",
     "js.nothing_failed": "Nothing failed.",
+    "js.outage": Plural(
+        one="The AI provider could not be used in the last run ({since}): new files wait for it.",
+        other="The AI provider could not be used in the last {count} runs, since {since}: "
+        "new files wait for it.",
+    ),
     "js.waiting_parts": "Waiting for you: {parts}.",
     "js.part_review": Plural(one="{count} to review", other="{count} to review"),
     "js.part_failed": Plural(one="{count} failed", other="{count} failed"),
@@ -88,6 +99,13 @@ PT_BR: dict[str, Entry] = {
         zero="Nenhum arquivo com falha.",
         one=("{count} arquivo: {error}. O flib vai tentar de novo na próxima execução."),
         other=("{count} arquivos: {error}. O flib vai tentar de novo na próxima execução."),
+    ),
+    "js.failed_backoff": Plural(
+        zero="Nenhum arquivo com falha.",
+        one="{count} arquivo não pôde ser classificado: {error}. Próxima tentativa em "
+        "{when}; o `flib retry` tenta agora.",
+        other="{count} arquivos não puderam ser classificados: {error}. Próxima tentativa "
+        "em {when}; o `flib retry` tenta agora.",
     ),
     "js.failed_given_up": Plural(
         zero="Nenhum arquivo com falha.",
@@ -147,6 +165,13 @@ PT_BR: dict[str, Entry] = {
     ),
     "js.suggested": "{line}, sugestão: {suggested}",
     "js.nothing_failed": "Nenhuma falha.",
+    "js.outage": Plural(
+        zero="O provedor de IA voltou a responder.",
+        one="Não foi possível usar o provedor de IA na última execução ({since}): os "
+        "arquivos novos esperam por ele.",
+        other="Não foi possível usar o provedor de IA nas últimas {count} execuções, desde "
+        "{since}: os arquivos novos esperam por ele.",
+    ),
     "js.waiting_parts": "Esperando por você: {parts}.",
     "js.part_review": Plural(
         zero="nenhum para revisar", one="{count} para revisar", other="{count} para revisar"

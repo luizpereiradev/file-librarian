@@ -127,9 +127,16 @@ EN: dict[str, Entry] = {
     "term.explain.unknown": "unknown (filed before flib recorded review reasons)",
     "term.status.failed": "Failed: {files}",
     "term.status.retried": "{attempts} of {limit} attempts; the next run tries again",
+    "term.status.next_try": Plural(
+        one="could not be classified after {attempts} attempt; next try on {when}, "
+        "`flib retry` tries now",
+        other="could not be classified after {attempts} attempts; next try on {when}, "
+        "`flib retry` tries now",
+        by="attempts",
+    ),
     "term.status.given_up": Plural(
-        one="gave up after {attempts} attempt",
-        other="gave up after {attempts} attempts",
+        one="gave up after {attempts} attempt; `flib retry` tries again",
+        other="gave up after {attempts} attempts; `flib retry` tries again",
         by="attempts",
     ),
     "term.status.failed_group": "  {count}  {error} ({note}; for {age})",
@@ -221,6 +228,11 @@ EN: dict[str, Entry] = {
         "Automatic runs reached today's cost cap ({cap}, limits.max_cost_usd_per_day): "
         "until midnight they send no file to the provider; the rest wait for tomorrow, "
         "or run `flib run` now."
+    ),
+    "term.status.outage": Plural(
+        one="the AI provider could not be used in the last run ({since}): new files wait for it",
+        other="the AI provider could not be used in the last {count} runs, since {since}: "
+        "new files wait for it",
     ),
     "term.status.backlog": Plural(
         one="Watch: {count} file waits in the inputs; a new arrival or the daily run "
@@ -1585,6 +1597,213 @@ EN: dict[str, Entry] = {
         "with Ctrl-C in its terminal, then run `flib ui` again; it also ends on its "
         "own after {minutes} without use."
     ),
+    # The provider not ready, and its outages
+    "term.anthropic.no_key": (
+        "No Anthropic API key yet, so flib cannot classify anything. Nothing was sent or "
+        "moved.\n"
+        "  Add one:          flib key set   (it is kept in the macOS Keychain)\n"
+        "  Get a key:        {keys} (the Claude Console; API use is billed separately "
+        "from a Claude subscription)\n"
+        "  Or stay local:    flib init --local   (a model on this Mac; nothing leaves it)"
+    ),
+    "term.anthropic.rejected": (
+        "Anthropic rejected the API key from {source} ({hint}). Replace it with "
+        "`flib key set` (keys: {keys})."
+    ),
+    "term.anthropic.rejected_env": (
+        "Anthropic rejected the API key in ANTHROPIC_API_KEY ({hint}). Fix or unset that "
+        "variable: flib uses it before the key `flib key set` stores."
+    ),
+    "term.anthropic.rejected_sdk": (
+        "Anthropic rejected the credentials its SDK found (ANTHROPIC_AUTH_TOKEN or a "
+        "profile). Store an API key with `flib key set` (keys: {keys})."
+    ),
+    "term.anthropic.source.keychain": "the Keychain",
+    "term.anthropic.source.env_file": "provider.env_file",
+    "term.anthropic.no_credit": (
+        "Your Anthropic account has no credit for this request (Anthropic says: {detail}). "
+        "Add credit at {billing}; API use is billed separately from a Claude subscription."
+    ),
+    "term.run.untouched": Plural(
+        one="Nothing was moved: the {count} item of this run stays where it is, with no "
+        "attempt counted, and the next run tries it again.",
+        other="Nothing was moved: the {count} items of this run stay where they are, with no "
+        "attempt counted, and the next run tries them again.",
+    ),
+    "term.run.outage.throttled": Plural(
+        one="The AI provider ({provider}) is limiting how fast flib may send, or is "
+        "overloaded: {detail}. {count} file was left as it is, with no attempt counted, and "
+        "the next run tries it again; if this keeps happening, lower "
+        "provider.requests_per_minute.",
+        other="The AI provider ({provider}) is limiting how fast flib may send, or is "
+        "overloaded: {detail}. {count} files were left as they are, with no attempt counted, "
+        "and the next run tries them again; if this keeps happening, lower "
+        "provider.requests_per_minute.",
+    ),
+    "term.run.outage.unreachable": Plural(
+        one="Could not reach the AI provider ({provider}): {detail}. Check the connection "
+        "(is it running?); {count} file was left as it is, with no attempt counted, and the "
+        "next run tries it again.",
+        other="Could not reach the AI provider ({provider}): {detail}. Check the connection "
+        "(is it running?); {count} files were left as they are, with no attempt counted, "
+        "and the next run tries them again.",
+    ),
+    "term.run.outage.failing_down": Plural(
+        one="The AI provider ({provider}) failed for {streak} files in a row and no longer "
+        "answers: {detail}. The run stopped there: those files count one attempt each, and "
+        "{count} more was left as it is for the next run.",
+        other="The AI provider ({provider}) failed for {streak} files in a row and no longer "
+        "answers: {detail}. The run stopped there: those files count one attempt each, and "
+        "{count} more were left as they are for the next run.",
+    ),
+    "term.run.outage.failing": Plural(
+        one="The AI provider ({provider}) failed for {streak} files in a row: {detail}. The "
+        "run stopped there: those files count one attempt each, and {count} more was left "
+        "as it is for the next run.",
+        other="The AI provider ({provider}) failed for {streak} files in a row: {detail}. The "
+        "run stopped there: those files count one attempt each, and {count} more were left "
+        "as they are for the next run.",
+    ),
+    "term.provider.anthropic": "Anthropic",
+    "term.provider.claude_code": "Claude Code",
+    "term.provider.ollama": "Ollama",
+    "term.provider.server": "the server at {host}",
+    "term.provider.fake": "the fake provider",
+    "term.library.disk": (
+        "The library folder {root} is not available: {missing} does not exist (is the disk "
+        "connected?). Nothing was looked at or moved, and no attempt was counted."
+    ),
+    "term.library.missing": (
+        "The library folder {root} cannot be made: flib cannot create {missing} there. "
+        "Create it, or set output_root in the configuration. Nothing was looked at or "
+        "moved, and no attempt was counted."
+    ),
+    "term.library.not_folder": (
+        "The library {root} is not a folder. Set output_root to a folder. Nothing was looked "
+        "at or moved, and no attempt was counted."
+    ),
+    "term.skip.old_library": "an earlier library folder: it holds files flib filed",
+    "term.skip.backoff": "failed before; tried again later",
+    "term.run.old_library": (
+        "{folder} was flib's library before output_root changed, so flib leaves it alone. "
+        "To move the library, move what is in it into {root} (keep the category folders) "
+        "and run `flib reconcile`; or set output_root back to it."
+    ),
+    "term.progress": "Classifying {done} of {total}: {name}",
+    # flib simulate: what it sends, before and after
+    "term.simulate.estimate": Plural(
+        one="{count} new file to classify: {cached}, {to_ask} ({cost}).",
+        other="{count} new files to classify: {cached}, {to_ask} ({cost}).",
+    ),
+    "term.simulate.estimate_cap": Plural(
+        one="{count} new file to classify: {cached}, {to_ask} ({cost}; the "
+        "limit per run is {cap}).",
+        other="{count} new files to classify: {cached}, {to_ask} ({cost}; "
+        "the limit per run is {cap}).",
+    ),
+    "term.simulate.cost_unknown": "cost unknown",
+    "term.simulate.cost": "estimated {cost}",
+    "term.simulate.cost_range": "about {about}, at most {most}",
+    "term.simulate.what": (
+        "To plan them, a simulation sends each one to {where}: its name, size and download "
+        "date, the address it came from (without what follows `?` or `#`, anything that "
+        "looks like a token replaced), and up to {chars} characters of its text (for a "
+        "folder, the names inside it){extra}. Your earlier category corrections go along "
+        "as examples (a file's kind and extension, the categories before and after). A "
+        "file matching `never_send` goes without its text and with only the site it came "
+        "from; sensitive files are never sent."
+    ),
+    "term.simulate.what_pages": ", and its image or first scanned pages",
+    "term.simulate.what_images": ", and the image itself",
+    "term.simulate.where.anthropic": "Anthropic ({host})",
+    "term.simulate.where.ollama": "Ollama ({host})",
+    "term.simulate.where.server": "the server at {host}",
+    "term.simulate.where.claude_code": "Anthropic, through Claude Code",
+    "term.simulate.sent": Plural(
+        one="Nothing was moved. {count} file was sent to {where} for this plan ({cost}); "
+        "`flib run` reuses the answer it got at no cost.",
+        other="Nothing was moved. {count} files were sent to {where} for this plan ({cost}); "
+        "`flib run` reuses the answers it got at no cost.",
+    ),
+    "term.simulate.sent_none": "Nothing was moved, and nothing was sent.",
+    "term.simulate.sent_local": "Nothing was moved, and nothing left this Mac.",
+    # flib init: the closing lines when the provider is not ready
+    "term.init.first_key": (
+        "First, flib needs an Anthropic API key; nothing can run without one:\n"
+        "  flib key set        store it in the macOS Keychain (create one at {keys}; API use "
+        "is billed separately from a Claude subscription)\n"
+        "  flib init --local   or keep everything on this Mac, with a local model"
+    ),
+    "term.init.first_fix": (
+        "First, flib's AI provider must be ready (see the warning above); nothing can run "
+        "until it is. `flib check-config` shows what it still needs."
+    ),
+    "term.init.then": (
+        "Then:\n"
+        "  flib simulate   the plan for your real folders; nothing moves\n"
+        "  flib run        organize now; `flib undo` reverts it\n"
+        "  flib status     what waits for you in review or failed, and the last and next run"
+    ),
+    # flib undo and flib retry
+    "term.undo.left_alone": Plural(
+        one="That file is back where it was, and later runs leave it alone. To let flib file "
+        "it again: `flib retry` (`flib retry --simulate` lists what it would take).",
+        other="Those {count} files are back where they were, and later runs leave them alone. "
+        "To let flib file them again: `flib retry` (`flib retry --simulate` lists what it "
+        "would take).",
+    ),
+    "term.retry.none": (
+        "Nothing to retry: no file that flib leaves alone is still in an input folder."
+    ),
+    "term.retry.item": "  {path}  ({why})",
+    "term.retry.why.undone": "put back by `flib undo` or by hand",
+    "term.retry.why.failed": Plural(
+        one="failed {attempts} time: {error}",
+        other="failed {attempts} times: {error}",
+        by="attempts",
+    ),
+    "term.retry.not_left_alone": "{path} is not a file flib leaves alone",
+    "term.retry.why.copy_later": (
+        "a copy of {original}: once that is filed, the run after sets it aside as a duplicate"
+    ),
+    "term.retry.copy_alone": (
+        "{path} is a copy of {original}, which flib leaves alone too: a copy is filed as a "
+        "duplicate of its original, so let the original go as well (`{command}`); left out"
+    ),
+    "term.retry.changed": Plural(
+        one="{count} file changed while you were asked: left as it is",
+        other="{count} files changed while you were asked: left as they are",
+    ),
+    "term.retry.summary": Plural(
+        one="{count} file that flib leaves alone can be taken again by the next run.",
+        other="{count} files that flib leaves alone can be taken again by the next run.",
+    ),
+    "term.retry.question": Plural(
+        one="Let the next run take this file again?",
+        other="Let the next run take these {count} files again?",
+    ),
+    "term.retry.needs_yes": (
+        "`flib retry` asks before it changes anything; add --yes to do it without asking."
+    ),
+    "term.retry.nothing_changed": "Nothing changed.",
+    "term.retry.simulation": (
+        "Simulation: nothing changed. `flib retry` without --simulate lets them go."
+    ),
+    "term.retry.done": Plural(
+        one="Done: the next run takes it like a new file (`flib simulate` shows where it "
+        "would go). Nothing has moved yet, and once it has, `flib undo` puts it back.",
+        other="Done: the next run takes them like new files (`flib simulate` shows where they "
+        "would go). Nothing has moved yet, and once they have, `flib undo` puts them back.",
+    ),
+    # flib check-config: a `categories:` list of your own
+    "term.check.categories_replaced": Plural(
+        one="  note: a `categories:` list replaces flib's default categories entirely, and "
+        "{count} of them is not in yours: {missing}. To keep it, add it to the list "
+        "(config.example.yaml shows the defaults with their hints).",
+        other="  note: a `categories:` list replaces flib's default categories entirely, and "
+        "{count} of them are not in yours: {missing}. To keep them, add them to the list "
+        "(config.example.yaml shows the defaults with their hints).",
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -1673,10 +1892,18 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.status.failed": "Com falha: {files}",
     "term.status.retried": "{attempts} de {limit} tentativas; a próxima execução tenta de novo",
+    "term.status.next_try": Plural(
+        zero="não pôde ser classificado; próxima tentativa em {when}, o `flib retry` tenta agora",
+        one="não pôde ser classificado depois de {attempts} tentativa; próxima tentativa em "
+        "{when}, o `flib retry` tenta agora",
+        other="não pôde ser classificado depois de {attempts} tentativas; próxima tentativa "
+        "em {when}, o `flib retry` tenta agora",
+        by="attempts",
+    ),
     "term.status.given_up": Plural(
-        zero="desistiu sem nenhuma tentativa",
-        one="desistiu depois de {attempts} tentativa",
-        other="desistiu depois de {attempts} tentativas",
+        zero="desistiu sem nenhuma tentativa; `flib retry` tenta de novo",
+        one="desistiu depois de {attempts} tentativa; `flib retry` tenta de novo",
+        other="desistiu depois de {attempts} tentativas; `flib retry` tenta de novo",
         by="attempts",
     ),
     "term.status.failed_group": "  {count}  {error} ({note}; há {age})",
@@ -1791,6 +2018,13 @@ PT_BR: dict[str, Entry] = {
         "As execuções automáticas atingiram o limite de custo de hoje ({cap}, "
         "limits.max_cost_usd_per_day): até a meia-noite, elas não enviam nenhum arquivo ao "
         "provedor; o resto espera até amanhã, ou rode `flib run` agora."
+    ),
+    "term.status.outage": Plural(
+        zero="o provedor de IA voltou a responder",
+        one="não foi possível usar o provedor de IA na última execução ({since}): os arquivos "
+        "novos esperam por ele",
+        other="não foi possível usar o provedor de IA nas últimas {count} execuções, desde "
+        "{since}: os arquivos novos esperam por ele",
     ),
     "term.status.backlog": Plural(
         zero="Observação: nenhum arquivo espera nas entradas.",
@@ -3347,5 +3581,243 @@ PT_BR: dict[str, Entry] = {
         "({end}) ou com Ctrl-C no "
         "terminal dele, e rode `flib ui` de novo; ele também termina sozinho depois de "
         "{minutes} sem uso."
+    ),
+    # O provedor ainda não está pronto, e as falhas dele
+    "term.anthropic.no_key": (
+        "Ainda não há chave de API da Anthropic, então o flib não consegue classificar nada. "
+        "Nada foi enviado nem movido.\n"
+        "  Adicione uma:       flib key set   (ela fica no Keychain do macOS)\n"
+        "  Onde obter a chave: {keys} (o Claude Console; o uso da API é cobrado à "
+        "parte da assinatura do Claude)\n"
+        "  Ou fique no local:  flib init --local   (um modelo neste Mac; nada sai dele)"
+    ),
+    "term.anthropic.rejected": (
+        "A Anthropic recusou a chave de API de {source} ({hint}). Troque-a com "
+        "`flib key set` (chaves: {keys})."
+    ),
+    "term.anthropic.rejected_env": (
+        "A Anthropic recusou a chave de API em ANTHROPIC_API_KEY ({hint}). Corrija ou remova "
+        "essa variável: o flib a usa antes da chave que o `flib key set` guarda."
+    ),
+    "term.anthropic.rejected_sdk": (
+        "A Anthropic recusou as credenciais que o SDK dela encontrou (ANTHROPIC_AUTH_TOKEN ou "
+        "um perfil). Guarde uma chave de API com `flib key set` (chaves: {keys})."
+    ),
+    "term.anthropic.source.keychain": "o Keychain",
+    "term.anthropic.source.env_file": "provider.env_file",
+    "term.anthropic.no_credit": (
+        "A sua conta da Anthropic não tem crédito para este pedido (a Anthropic diz: "
+        "{detail}). Adicione crédito em {billing}; o uso da API é cobrado à parte da "
+        "assinatura do Claude."
+    ),
+    "term.run.untouched": Plural(
+        zero="Nada foi movido.",
+        one="Nada foi movido: o único item desta execução fica onde está, sem contar "
+        "tentativa, e a próxima execução tenta de novo.",
+        other="Nada foi movido: os {count} itens desta execução ficam onde estão, sem contar "
+        "tentativa, e a próxima execução tenta de novo.",
+    ),
+    "term.run.outage.throttled": Plural(
+        zero="O provedor de IA ({provider}) está limitando a velocidade de envio do flib, ou "
+        "está sobrecarregado: {detail}.",
+        one="O provedor de IA ({provider}) está limitando a velocidade de envio do flib, ou "
+        "está sobrecarregado: {detail}. {count} arquivo ficou como estava, sem contar "
+        "tentativa, e a próxima execução tenta de novo; se isso continuar, diminua "
+        "provider.requests_per_minute.",
+        other="O provedor de IA ({provider}) está limitando a velocidade de envio do flib, ou "
+        "está sobrecarregado: {detail}. {count} arquivos ficaram como estavam, sem contar "
+        "tentativa, e a próxima execução tenta de novo; se isso continuar, diminua "
+        "provider.requests_per_minute.",
+    ),
+    "term.run.outage.unreachable": Plural(
+        zero="Não foi possível falar com o provedor de IA ({provider}): {detail}. Confira a "
+        "conexão (ele está rodando?).",
+        one="Não foi possível falar com o provedor de IA ({provider}): {detail}. Confira a "
+        "conexão (ele está rodando?); {count} arquivo ficou como estava, sem contar "
+        "tentativa, e a próxima execução tenta de novo.",
+        other="Não foi possível falar com o provedor de IA ({provider}): {detail}. Confira a "
+        "conexão (ele está rodando?); {count} arquivos ficaram como estavam, sem contar "
+        "tentativa, e a próxima execução tenta de novo.",
+    ),
+    "term.run.outage.failing_down": Plural(
+        zero="O provedor de IA ({provider}) falhou em {streak} arquivos seguidos e não "
+        "responde mais: {detail}. A execução parou ali: esses arquivos contam uma tentativa "
+        "cada.",
+        one="O provedor de IA ({provider}) falhou em {streak} arquivos seguidos e não "
+        "responde mais: {detail}. A execução parou ali: esses arquivos contam uma tentativa "
+        "cada, e mais {count} ficou como estava para a próxima execução.",
+        other="O provedor de IA ({provider}) falhou em {streak} arquivos seguidos e não "
+        "responde mais: {detail}. A execução parou ali: esses arquivos contam uma tentativa "
+        "cada, e mais {count} ficaram como estavam para a próxima execução.",
+    ),
+    "term.run.outage.failing": Plural(
+        zero="O provedor de IA ({provider}) falhou em {streak} arquivos seguidos: {detail}. A "
+        "execução parou ali: esses arquivos contam uma tentativa cada.",
+        one="O provedor de IA ({provider}) falhou em {streak} arquivos seguidos: {detail}. A "
+        "execução parou ali: esses arquivos contam uma tentativa cada, e mais {count} ficou "
+        "como estava para a próxima execução.",
+        other="O provedor de IA ({provider}) falhou em {streak} arquivos seguidos: {detail}. A "
+        "execução parou ali: esses arquivos contam uma tentativa cada, e mais {count} "
+        "ficaram como estavam para a próxima execução.",
+    ),
+    "term.provider.anthropic": "Anthropic",
+    "term.provider.claude_code": "Claude Code",
+    "term.provider.ollama": "Ollama",
+    "term.provider.server": "servidor em {host}",
+    "term.provider.fake": "o provedor de teste",
+    "term.library.disk": (
+        "A pasta da biblioteca {root} não está disponível: {missing} não existe (o disco está "
+        "conectado?). Nada foi examinado nem movido, e nenhuma tentativa foi contada."
+    ),
+    "term.library.missing": (
+        "A pasta da biblioteca {root} não pode ser criada: o flib não consegue criar "
+        "{missing} ali. Crie essa pasta ou ajuste output_root na configuração. Nada foi "
+        "examinado nem movido, e nenhuma tentativa foi contada."
+    ),
+    "term.library.not_folder": (
+        "A biblioteca {root} não é uma pasta. Aponte output_root para uma pasta. Nada foi "
+        "examinado nem movido, e nenhuma tentativa foi contada."
+    ),
+    "term.skip.backoff": "falhou antes; tentado de novo mais tarde",
+    "term.skip.old_library": (
+        "uma pasta de biblioteca anterior: guarda arquivos que o flib organizou"
+    ),
+    "term.run.old_library": (
+        "{folder} era a biblioteca do flib antes de output_root mudar, então o flib não mexe "
+        "nela. Para mudar a biblioteca de lugar, mova o que está nela para {root} (mantendo as "
+        "pastas de categoria) e rode `flib reconcile`; ou volte output_root para ela."
+    ),
+    "term.progress": "Classificando {done} de {total}: {name}",
+    # flib simulate: o que ele envia, antes e depois
+    "term.simulate.estimate": Plural(
+        zero="Nenhum arquivo novo para classificar.",
+        one="{count} arquivo novo para classificar: {cached}, {to_ask} ({cost}).",
+        other="{count} arquivos novos para classificar: {cached}, {to_ask} ({cost}).",
+    ),
+    "term.simulate.estimate_cap": Plural(
+        zero="Nenhum arquivo novo para classificar (o limite por execução é {cap}).",
+        one="{count} arquivo novo para classificar: {cached}, {to_ask} ({cost}; o limite por "
+        "execução é {cap}).",
+        other="{count} arquivos novos para classificar: {cached}, {to_ask} ({cost}; o limite por "
+        "execução é {cap}).",
+    ),
+    "term.simulate.cost_unknown": "custo desconhecido",
+    "term.simulate.cost": "estimativa: {cost}",
+    "term.simulate.cost_range": "cerca de {about}, no máximo {most}",
+    "term.simulate.what": (
+        "Para planejar, a simulação envia cada um para {where}: o nome, o tamanho e a data do "
+        "download, o endereço de onde veio (sem o que vem depois de `?` ou `#`, com o que "
+        "parece um token substituído), e até {chars} caracteres do texto (para uma pasta, os "
+        "nomes que estão nela){extra}. As suas correções de categoria anteriores vão junto "
+        "como exemplos (o tipo e a extensão do arquivo, as categorias antes e depois). Um "
+        "arquivo que casa com `never_send` vai sem o texto e só com o site de onde veio; "
+        "arquivos sensíveis nunca são enviados."
+    ),
+    "term.simulate.what_pages": ", e a imagem ou as primeiras páginas escaneadas",
+    "term.simulate.what_images": ", e a própria imagem",
+    "term.simulate.where.anthropic": "a Anthropic ({host})",
+    "term.simulate.where.ollama": "o Ollama ({host})",
+    "term.simulate.where.server": "o servidor em {host}",
+    "term.simulate.where.claude_code": "a Anthropic, pelo Claude Code",
+    "term.simulate.sent": Plural(
+        zero="Nada foi movido, e nada foi enviado.",
+        one="Nada foi movido. {count} arquivo foi enviado para {where} para este plano "
+        "({cost}); o `flib run` reaproveita a resposta recebida sem custo.",
+        other="Nada foi movido. {count} arquivos foram enviados para {where} para este plano "
+        "({cost}); o `flib run` reaproveita as respostas recebidas sem custo.",
+    ),
+    "term.simulate.sent_none": "Nada foi movido, e nada foi enviado.",
+    "term.simulate.sent_local": "Nada foi movido, e nada saiu deste Mac.",
+    # flib init: as últimas linhas quando o provedor não está pronto
+    "term.init.first_key": (
+        "Primeiro, o flib precisa de uma chave de API da Anthropic; nada roda sem ela:\n"
+        "  flib key set        guarda a chave no Keychain do macOS (crie uma em {keys}; o uso "
+        "da API é cobrado à parte da assinatura do Claude)\n"
+        "  flib init --local   ou mantenha tudo neste Mac, com um modelo local"
+    ),
+    "term.init.first_fix": (
+        "Primeiro, o provedor de IA do flib precisa estar pronto (veja o aviso acima); nada "
+        "roda até lá. O `flib check-config` mostra o que ainda falta."
+    ),
+    "term.init.then": (
+        "Depois:\n"
+        "  flib simulate   o plano para as suas pastas de verdade; nada é movido\n"
+        "  flib run        organiza agora; `flib undo` desfaz\n"
+        "  flib status     o que espera por você em revisão ou com falha, e a última e a "
+        "próxima execução"
+    ),
+    # flib undo e flib retry
+    "term.undo.left_alone": Plural(
+        zero="Nenhum arquivo voltou para uma pasta de entrada.",
+        one="Esse arquivo voltou para onde estava, e as próximas execuções não mexem nele. "
+        "Para o flib organizá-lo de novo: `flib retry` (`flib retry --simulate` lista o que "
+        "ele pegaria).",
+        other="Esses {count} arquivos voltaram para onde estavam, e as próximas execuções não "
+        "mexem neles. Para o flib organizá-los de novo: `flib retry` (`flib retry "
+        "--simulate` lista o que ele pegaria).",
+    ),
+    "term.retry.none": (
+        "Nada para tentar de novo: nenhum arquivo que o flib deixa de lado está numa pasta de "
+        "entrada."
+    ),
+    "term.retry.item": "  {path}  ({why})",
+    "term.retry.why.undone": "devolvido pelo `flib undo` ou à mão",
+    "term.retry.why.failed": Plural(
+        zero="falhou sem nenhuma tentativa: {error}",
+        one="falhou {attempts} vez: {error}",
+        other="falhou {attempts} vezes: {error}",
+        by="attempts",
+    ),
+    "term.retry.not_left_alone": "{path} não é um arquivo que o flib deixa de lado",
+    "term.retry.why.copy_later": (
+        "uma cópia de {original}: quando ele for organizado, a execução seguinte separa esta "
+        "como duplicado"
+    ),
+    "term.retry.copy_alone": (
+        "{path} é uma cópia de {original}, que o flib também deixa de lado: uma cópia é "
+        "separada como duplicado do original, então libere o original também (`{command}`); "
+        "ficou de fora"
+    ),
+    "term.retry.changed": Plural(
+        zero="nenhum arquivo mudou enquanto você respondia",
+        one="{count} arquivo mudou enquanto você respondia: ficou como está",
+        other="{count} arquivos mudaram enquanto você respondia: ficaram como estão",
+    ),
+    "term.retry.summary": Plural(
+        zero="Nenhum arquivo para tentar de novo.",
+        one="{count} arquivo que o flib deixa de lado pode ser pego de novo pela próxima execução.",
+        other="{count} arquivos que o flib deixa de lado podem ser pegos de novo pela próxima "
+        "execução.",
+    ),
+    "term.retry.question": Plural(
+        zero="Nada para tentar de novo",
+        one="Deixar a próxima execução pegar este arquivo de novo?",
+        other="Deixar a próxima execução pegar estes {count} arquivos de novo?",
+    ),
+    "term.retry.needs_yes": (
+        "o `flib retry` pergunta antes de mudar qualquer coisa; acrescente --yes para fazer "
+        "sem perguntar."
+    ),
+    "term.retry.nothing_changed": "Nada mudou.",
+    "term.retry.simulation": (
+        "Simulação: nada mudou. O `flib retry` sem --simulate libera esses arquivos."
+    ),
+    "term.retry.done": Plural(
+        zero="Nada mudou.",
+        one="Pronto: a próxima execução pega o arquivo como se fosse novo (o `flib simulate` "
+        "mostra para onde ele iria). Nada foi movido ainda, e depois o `flib undo` devolve.",
+        other="Pronto: a próxima execução pega os arquivos como se fossem novos (o `flib "
+        "simulate` mostra para onde eles iriam). Nada foi movido ainda, e depois o `flib "
+        "undo` devolve.",
+    ),
+    # flib check-config: uma lista `categories:` própria
+    "term.check.categories_replaced": Plural(
+        zero="  nota: uma lista `categories:` substitui por completo as categorias padrão do flib.",
+        one="  nota: uma lista `categories:` substitui por completo as categorias padrão do "
+        "flib, e {count} delas não está na sua: {missing}. Para mantê-la, acrescente-a à "
+        "lista (o config.example.yaml mostra as padrão com as dicas).",
+        other="  nota: uma lista `categories:` substitui por completo as categorias padrão do "
+        "flib, e {count} delas não estão na sua: {missing}. Para mantê-las, acrescente-as à "
+        "lista (o config.example.yaml mostra as padrão com as dicas).",
     ),
 }

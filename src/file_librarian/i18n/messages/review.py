@@ -240,6 +240,12 @@ EN: dict[str, Entry] = {
     "undo.inputs_note": (
         "A file put back in an input folder stays there: the next runs leave it where you put it."
     ),
+    "undo.with_retry": Plural(
+        one="{text} Later runs leave it where it is; to have flib file it again, run "
+        "`flib retry` in Terminal.",
+        other="{text} Later runs leave them where they are; to have flib file them again, "
+        "run `flib retry` in Terminal.",
+    ),
     "undo.file_blocked": "This file's last move cannot be undone now:",
     "undo.file_lead": "Undoing this file's last move puts it back:",
     # flib's core (i18n.core): fix and undo, with "This file" in place of the path
@@ -713,6 +719,13 @@ PT_BR: dict[str, Entry] = {
     "undo.inputs_note": (
         "Um arquivo devolvido para uma pasta de entrada fica lá: as próximas execuções o "
         "deixam onde você colocou."
+    ),
+    "undo.with_retry": Plural(
+        zero="{text}",
+        one="{text} As próximas execuções o deixam onde está; para o flib organizá-lo de "
+        "novo, rode `flib retry` no Terminal.",
+        other="{text} As próximas execuções os deixam onde estão; para o flib organizá-los de "
+        "novo, rode `flib retry` no Terminal.",
     ),
     "undo.file_blocked": "A última movimentação deste arquivo não pode ser desfeita agora:",
     "undo.file_lead": "Desfazer a última movimentação deste arquivo o devolve:",

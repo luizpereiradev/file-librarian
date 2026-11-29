@@ -176,7 +176,7 @@ flib check-config         # validates the configuration and finds the key
 Then the first run, by hand:
 
 ```sh
-flib simulate             # the plan for your real folder; nothing moves
+flib simulate             # the plan for your real folder; nothing moves, files go to the AI to plan
 flib run                  # organize now
 flib undo                 # changed your mind? revert the whole run
 ```
