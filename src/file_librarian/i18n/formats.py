@@ -136,6 +136,15 @@ def page_usd(value: float, places: int = 4, lang: Lang | None = None) -> str:
     return f"{code} {decimal(value, places, lang)}"
 
 
+def page_cost(value: float, lang: Lang | None = None) -> str:
+    """A run's or a day's cost, on a page: to the cent (``USD 0.42``), and a cost below
+    one cent as such (``< USD 0.01``; ``< US$ 0,01``), not as four decimals of noise.
+    A sum over many runs keeps ``page_usd``."""
+    if 0 < value < 0.01:
+        return f"< {page_usd(0.01, 2, lang)}"
+    return page_usd(value, 2, lang)
+
+
 def amount(minor: int, currency: str, lang: Lang | None = None) -> str:
     """An amount read in a document: ``BRL 1,234.56`` in English (as ``flib`` prints it),
     ``R$ 1.234,56`` in pt-BR."""

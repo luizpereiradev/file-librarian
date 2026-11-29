@@ -98,7 +98,7 @@ def test_due_in_portuguese(downloads: Path, cfg: Config) -> None:
     assert "<h1>Vencimentos</h1>" in text
     assert f'datetime="{first.isoformat()}" class="date">{first:%d/%m/%Y}</time>' in text
     assert "amanhã" in text and "em 3 dias" in text
-    assert 'data-label="Vencimento"' in text and "Marcar como concluído" in text
+    assert 'data-label="Vencimento"' in text and "Marcar como pago" in text  # a bill
     assert "R$ 1.234,56" in text and "US$ 12,34" in text
     assert "Total em aberto" in text and "1 documento" in text
 
@@ -148,9 +148,9 @@ def test_the_undo_confirmation_in_portuguese(downloads: Path, cfg: Config) -> No
     with i18n.using(PT):
         text = page(review.undo_page(cfg, "tok", f"run={run_id}", None, gone=False))
     assert "<h1>Desfazer esta execução?</h1>" in text  # the files went to two folders
-    assert "Desfazer esta execução devolve 3 arquivos para onde eles estavam" in text
-    assert "Desfazer esta execução</button>" in text and "Cancelar" in text
-    assert f" · nº {run_id}</p>" in text  # the run by what and when, its number aside
+    assert "Isto devolve 3 arquivos para onde eles estavam" in text
+    assert "Devolver estes 3 arquivos para Downloads</button>" in text and "Cancelar" in text
+    assert "fez isto em" in text  # who did it, and when, as a sentence
 
 
 def test_an_undo_of_one_file_in_portuguese(downloads: Path, cfg: Config) -> None:
@@ -176,7 +176,7 @@ def test_problem_pages_in_portuguese(code: int, title: str) -> None:
         status, body = views.problem_page(code, t("problem.not_found"), None)
     text = body.decode()
     assert status == code and f"<h1>{title}</h1>" in text
-    assert "Não há nenhuma página neste endereço." in text
+    assert "Não há nenhuma página neste endereço: comece de novo pelo Status." in text
     assert '<a href="/status" class="button primary">Ir para o Status</a>' in text
 
 

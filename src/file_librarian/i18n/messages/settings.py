@@ -107,11 +107,11 @@ EN: dict[str, Entry] = {
     "settings.provider.claude_code": "Your Claude subscription (Claude Code)",
     "settings.provider.ollama": "Ollama, on this Mac",
     "settings.provider.openai_compat": "OpenAI-compatible API at {host}",
-    "settings.provider.fake": "The test provider (nothing is sent)",
+    "settings.provider.fake": "Testing, without an AI",
     "settings.provider.choice": "{provider}: {model}",
     "settings.provider.field": "Provider and model",
     "settings.provider.help": (
-        "Another server or model, a key or the provider's other options are set in the "
+        "For another server or model, a key, or the provider's other options, edit the "
         "configuration file."
     ),
     "settings.leaves.anthropic": (
@@ -172,8 +172,8 @@ EN: dict[str, Entry] = {
     "settings.inputs.help": "flib reads the top level of each input folder only.",
     "settings.inputs.library": "Library",
     "settings.inputs.help_file": (
-        "Another folder, the rules of a folder or the library's place are changed in the "
-        "file; files already filed stay where they are."
+        "To add another folder, change a folder's rules or move the library, edit the "
+        "configuration file. Files already filed stay where they are."
     ),
     "settings.inputs.dup_legend": "Files with the same content as one already filed",
     "settings.inputs.last": "Not saved: flib needs at least one input folder.",
@@ -626,12 +626,12 @@ PT_BR: dict[str, Entry] = {
     "settings.provider.claude_code": "Sua assinatura do Claude (Claude Code)",
     "settings.provider.ollama": "Ollama, neste Mac",
     "settings.provider.openai_compat": "API compatível com OpenAI em {host}",
-    "settings.provider.fake": "O provedor de teste (nada é enviado)",
+    "settings.provider.fake": "Teste, sem IA",
     "settings.provider.choice": "{provider}: {model}",
     "settings.provider.field": "Provedor e modelo",
     "settings.provider.help": (
-        "Outro servidor ou modelo, uma chave ou as outras opções do provedor ficam no "
-        "arquivo de configuração."
+        "Para outro servidor ou modelo, uma chave ou as outras opções do provedor, "
+        "edite o arquivo de configuração."
     ),
     "settings.leaves.anthropic": (
         "O nome, os detalhes e até {chars} caracteres do texto de cada arquivo vão para a API "
@@ -692,8 +692,9 @@ PT_BR: dict[str, Entry] = {
     "settings.inputs.help": "O flib lê só o primeiro nível de cada pasta de entrada.",
     "settings.inputs.library": "Biblioteca",
     "settings.inputs.help_file": (
-        "Outra pasta, as regras de uma pasta ou o lugar da biblioteca se alteram no arquivo; "
-        "os arquivos já organizados ficam onde estão."
+        "Para acrescentar outra pasta, mudar as regras de uma pasta ou mover a "
+        "biblioteca, edite o arquivo de configuração. Os arquivos já organizados ficam "
+        "onde estão."
     ),
     "settings.inputs.dup_legend": "Arquivos com o mesmo conteúdo de um já organizado",
     "settings.inputs.last": "Não salvo: o flib precisa de pelo menos uma pasta de entrada.",

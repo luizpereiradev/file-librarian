@@ -140,7 +140,15 @@ NAV = (
 
 def nav(current: str, class_: str = "pages") -> Markup:
     items = [
-        el("a", label, href=f"/{name}", aria_current="page" if name == current else None)
+        # data-text: the label again, for a hidden bold copy that reserves its width
+        # (app.css): the page in view turns bold without moving its neighbours.
+        el(
+            "a",
+            label,
+            href=f"/{name}",
+            aria_current="page" if name == current else None,
+            data_text=label,
+        )
         for name, label in NAV
     ]
     return el("nav", *items, class_=class_, aria_label=t("nav.label"))
@@ -158,7 +166,15 @@ def menu(current: str, csrf: str | None) -> Markup:
             el("span", t("nav.menu"), " ", class_="sr-only") if here is not None else None,
             here if here is not None else t("nav.menu"),
         ),
-        el("div", nav(current, "pages-menu"), end_form(csrf), class_="menu-panel"),
+        el(
+            "div",
+            nav(current, "pages-menu"),
+            el("p", t("frame.local"), class_="local", title=t("frame.local_title"))
+            if csrf is not None
+            else None,
+            end_form(csrf),
+            class_="menu-panel",
+        ),
         class_="menu",
     )
 
@@ -356,8 +372,9 @@ def terminal(text: object) -> Markup:
 
 def empty_state(line: Msg, command: Msg | None = None) -> Markup:
     """The one empty state of every page: the mark, "Nothing filed yet", what this page
-    will show once there is something (``line``), the command to run, and a link to the
-    schedule setting. As wide as the page's column."""
+    will show once there is something (``line``, its own), the command to run, and a
+    link to the schedule setting. As wide as the page's column; the Status page's
+    (``pages/status.html``) is the same markup."""
     return el(
         "section",
         el("img", src="/static/icon.png", alt="", width="48", height="48"),
@@ -365,7 +382,7 @@ def empty_state(line: Msg, command: Msg | None = None) -> Markup:
             "div",
             el("h2", t("empty.title")),
             el("p", line, class_="empty-line"),
-            el("p", t("empty.text")),
+            el("p", t("empty.run")),
             el("pre", el("code", command), class_="cmd") if command else None,
             el("p", el("a", t("empty.schedule"), href="/settings#s-schedule")),
             class_="empty-body",

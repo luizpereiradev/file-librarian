@@ -57,7 +57,7 @@
   /* type */
   --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --text-xs: 0.75rem;       /* badges */
+  --text-xs: 0.8125rem;     /* badges, chips, labels: 13 px, the smallest text */
   --text-sm: 0.875rem;      /* metadata: 14 px */
   --text-help: 0.9375rem;   /* help, captions: 15 px */
   --text-md: 1rem;          /* body */
@@ -86,7 +86,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #121212;
-    --surface: #1e1d1b;     /* a card lifts off the page */
+    --surface: #25231f;     /* a card lifts off the page */
     --sunken: #171614;
     --bar: #262421;         /* the bar a step lighter than the page, a line under it */
     --bar-line: #46413a;
@@ -94,7 +94,7 @@
     --ink: #f6f1e6;         /* 16.6:1 on --bg, 15.0:1 on --surface */
     --ink-2: #b5ad9f;       /* 8.4:1 on --bg, 7.6:1 on --surface */
     --bar-muted: #b0a89a;   /* 6.6:1 on --bar */
-    --line: #34312d;
+    --line: #48433b;        /* a card's edge, seen against the page */
     --control: #8a8376;     /* 4.5:1 on --surface, 5.0:1 on --bg */
     --accent-hover: #f07b40; /* 6.8:1 with --on-accent */
     --accent-tint: #3d2616;
@@ -237,11 +237,26 @@ main { max-width: 64rem; margin: 0 auto; padding: var(--s5) 1.25rem 3rem; }
 nav.pages { display: flex; flex: 1; gap: var(--s1) 1.25rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 
 nav.pages a {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
   padding: 1rem 0 calc(1rem - 3px);
   border-bottom: 3px solid transparent;
   color: var(--bar-muted);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* A hidden bold copy of the label reserves the width it takes when it is the page in
+   view: moving to another page never shifts the menu by a few pixels. */
+nav.pages a::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
 }
 
 nav.pages a:hover { color: var(--on-bar); }
@@ -330,12 +345,15 @@ nav.pages-menu a[aria-current="page"] { border-left-color: var(--accent); font-w
 
 .menu-panel .end { padding: var(--s2) var(--s4) var(--s1); border-top: 1px solid var(--line); margin-top: var(--s2); }
 
+/* In the phone menu: "Local only" above End session, in the panel's colours. */
+.menu-panel .local { display: inline-block; margin: var(--s2) var(--s4) 0; border-color: var(--line); color: var(--ink-2); }
+
 .menu-panel .end button { width: 100%; }
 
 /* Below 960 px the whole menu no longer fits beside the name in every language: it
    folds into the disclosure, with End session, and the bar stays one row. */
 @media (max-width: 1120px) {
-  .local { display: none; }
+  .top > .local { display: none; }
 }
 
 @media (max-width: 960px) {
@@ -610,6 +628,7 @@ form.inline { display: inline-flex; margin: 0; }
 .chip:has(input:checked) {
   background: var(--accent-tint);
   border-color: var(--accent-line);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
   font-weight: 600;
 }
 
@@ -967,23 +986,27 @@ form.move:has(select option:checked:not([value=""])) .when-renaming { display: n
 @media (max-width: 640px) {
   form.move button { width: 100%; }
   .review-files .hit { padding: var(--s3) var(--s4); }
-  .meta .long { display: none; }
-  .meta .short { display: inline; }
   .file-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
   .file-acts > .accept, .file-acts > .accept button { width: 100%; }
-  .file-acts .acts.group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
-  .file-acts .acts.group > form, .file-acts .acts.group button, .file-acts .acts.group a.button { width: 100%; }
-  .file-acts .acts.group button, .file-acts .acts.group a.button { height: 100%; padding: 0.2rem 0.3rem; font-size: var(--text-sm); white-space: normal; }
-  .file-acts .button .long { display: none; }
-  .file-acts .button .short { display: inline; }
+  /* Open and Show in Finder side by side, Put back on a row of its own: no label
+     wraps, each button whole (not joined: a joined group cannot turn a corner). */
+  .file-acts .acts.group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); align-items: stretch; }
+  .file-acts .acts.group > :last-child { grid-column: 1 / -1; }
+  .file-acts .acts.group > form, .file-acts .acts.group button, .file-acts .acts.group a.button { width: 100%; margin: 0; border-radius: var(--r); }
+  .jump { flex-direction: column; gap: var(--s2); }
 }
+
+/* A group's heading and its count: the count never drops to a line of its own. */
+.group-head h2 { display: flex; align-items: baseline; gap: var(--s2); }
+
+.group-head h2 .badge { flex: none; margin-left: 0; }
 
 /* the confirmations: what will happen, the button, Cancel */
 .confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s3); margin: var(--s4) 0 0; }
 
 .confirm-card, .session-card {
   max-width: 40rem;
-  margin: var(--s4) auto 0;
+  margin: min(12vh, 6rem) auto var(--s6);  /* placed like the session-ended card */
   padding: var(--s5) var(--s5) var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -998,7 +1021,9 @@ form.move:has(select option:checked:not([value=""])) .when-renaming { display: n
 
 .confirm-card .banner { margin-bottom: var(--s3); }
 
-.session-card { margin-top: 12vh; text-align: center; }
+.session-card { text-align: center; }
+
+.session-card .acts.center { justify-content: center; }
 
 .session-card img { border-radius: var(--r-lg); margin-bottom: var(--s3); }
 
@@ -1069,7 +1094,7 @@ details.filters > summary { margin-bottom: var(--s2); }
 
 .summary .num { margin-left: auto; }
 
-.moves.failed { margin-top: var(--s2); scroll-margin-top: var(--s5); }
+.moves.failed { margin-top: var(--s2); padding-top: var(--s1); border-top: 1px solid var(--line); scroll-margin-top: var(--s5); }
 
 .moves.failed .why { color: var(--ink-2); }
 
@@ -1080,7 +1105,7 @@ details.filters > summary { margin-bottom: var(--s2); }
 /* a move: name, then where it went (lighter), then its badges and its Undo, aligned */
 .run .moves li {
   display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;  /* the name wraps less */
   align-items: baseline;
   gap: var(--s3);
 }
@@ -1112,9 +1137,9 @@ table.due { width: 100%; }
 
 table.due .date, table.due time { white-space: nowrap; }
 
-table.due td.issuer { min-width: 9rem; }
+table.due td.issuer { min-width: 12rem; }
 
-table.due td.file { width: 100%; min-width: 17.5rem; }
+table.due td.file { width: 100%; min-width: 12rem; }
 
 /* a long name wraps on up to two lines; the whole name is in its title */
 table.due .file .name {
@@ -1131,8 +1156,8 @@ table.due .buttons .acts { flex-wrap: nowrap; justify-content: flex-end; margin:
 
 table.due th, table.due td { padding-left: 0.5rem; padding-right: 0.5rem; }
 
-/* Mark done above its file's other actions, both as wide as the wider: no ragged wrap */
-table.due .buttons .value > .acts { flex-direction: column; align-items: stretch; gap: var(--s2); }
+/* Mark done (or paid) and the file's other actions in one row */
+table.due .buttons .value > .acts { flex-direction: row; align-items: center; gap: var(--s2); }
 
 table.due .buttons .acts.group { flex-direction: row; }
 
@@ -1150,12 +1175,8 @@ table.due tfoot th { padding-bottom: 0; color: var(--ink-2); font-size: var(--te
 
 table.due tfoot td { padding-top: var(--s1); padding-bottom: var(--s1); }
 
-/* each total and its count on one baseline */
-table.due tfoot td.num { display: table-cell; text-align: left; }
-
-table.due tfoot .amount { display: inline-block; min-width: 6.5rem; font-weight: 600; text-align: right; }
-
-table.due tfoot .meta { margin-left: var(--s3); }
+/* each total in the Amount column, right-aligned under the amounts; its count beside */
+table.due tfoot td.amount { font-weight: 600; }
 
 table.due tfoot tr:first-child > * { border-top: 2px solid var(--line); }
 
@@ -1173,7 +1194,11 @@ a.toggle {
   text-decoration: none;
 }
 
-a.toggle[aria-current="true"] { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); font-weight: 600; }
+a.toggle[aria-current="true"] { background: var(--accent-tint); border-color: var(--accent-line); font-weight: 600; }
+
+a.toggle.danger[aria-current="true"] { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+
+.filters-row .label { color: var(--ink-2); font-size: var(--text-help); }
 
 .window-note { margin: 0 0 var(--s3); color: var(--ink-2); font-size: var(--text-help); }
 
@@ -1205,10 +1230,9 @@ a.toggle[aria-current="true"] { background: var(--danger-bg); border-color: var(
   table.due .buttons .acts { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--s2); }
   table.due .buttons .acts.group { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
   table.due .buttons .acts form, table.due .buttons .acts button { width: 100%; }
-  table.due tfoot tr { display: block; padding: var(--s1) 0; }
+  table.due tfoot tr { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s1) 0; }
   table.due tfoot th, table.due tfoot td { display: block; padding: 0; border: 0; }
   table.due tfoot td:empty { display: none; }
-  table.due tfoot .amount { min-width: 0; }
   table.due tfoot tr:first-child > * { border-top: 0; }
 }
 
@@ -1253,7 +1277,7 @@ nav.toc a:hover { color: var(--link); text-decoration: underline; }
 }
 
 @media (min-width: 960px) {
-  .settings-layout { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: var(--s6); align-items: start; }
+  .settings-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--s5); align-items: start; }
   nav.toc { position: sticky; top: var(--s4); margin: 0; }
   nav.toc ol { flex-direction: column; gap: 0; }
   nav.toc a { padding: 0.35rem var(--s3); border-left: 2px solid var(--line); }
@@ -1371,4 +1395,10 @@ html { scroll-padding-bottom: 6rem; }
   .save-bar .meta { flex-basis: 100%; font-size: 0.8125rem; line-height: 1.3; }
   .save-bar .acts { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s2); width: 100%; }
   .save-bar .acts > * { width: 100%; min-height: var(--control-h-sm); }
+}
+
+/* The daily run's time looks inactive while no daily run uses it (Off, or only as
+   files arrive): CSS reads the choice, no script. It stays a field: still sent. */
+#s-schedule:has(input[name="mode"][value="off"]:checked, input[name="mode"][value="watch"]:checked) label:has(input[name="time"]) {
+  opacity: 0.55;
 }

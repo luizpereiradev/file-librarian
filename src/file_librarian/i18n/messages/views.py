@@ -163,14 +163,15 @@ EN: dict[str, Entry] = {
     "search.tags_label": "Tags",
     "search.totals": "Totals",
     "search.totals_note": (
-        "Totals cover all matches by words, including any not listed; duplicates are left out."
+        "These add up every file that matches the words, also those not listed here, "
+        "but not duplicates."
     ),
     "search.totals_note_filters": (
-        "Totals cover all matches, including any not listed; duplicates are left out."
+        "These add up every matching file, also those not listed here, but not duplicates."
     ),
     "search.totals_note_semantic": (
-        "Totals cover all matches by words (not by meaning), including any not listed; "
-        "duplicates are left out."
+        "These add up every file that matches the words (not the meaning), also those "
+        "not listed here, but not duplicates."
     ),
     "search.no_amounts": "No amounts among the matches.",
     "search.no_group": "(none)",
@@ -188,15 +189,14 @@ EN: dict[str, Entry] = {
     "due.within.1m": "1 month",
     "due.within.3m": "3 months",
     "due.overdue_chip": "Only overdue",
-    "due.hide_done": "Hide those marked done",
-    "due.show_all": "Also show those marked done, and other kinds of document",
+    "due.show_all": "Include done and other kinds",
     "due.lead": (
         "Bills and other documents with a due date the AI read in them; nothing is guessed."
     ),
     "due.span_overdue": "Everything overdue, however long ago.",
     "due.span": Plural(
-        one="What fell due in the last {count} day, and what falls due by {end}.",
-        other="What fell due in the last {count} days, and what falls due by {end}.",
+        one="Due by {end}, and anything overdue from the last {count} day.",
+        other="Due by {end}, and anything overdue from the last {count} days.",
     ),
     "due.nothing": "Nothing is due in this window.",
     "due.totals": "Total open",
@@ -280,6 +280,16 @@ EN: dict[str, Entry] = {
     "activity.no_files": "no files",
     "activity.failed_label": "Files it failed on",
     "due.today_is": "Today: {today}.",
+    "due.within_label": "Due within:",
+    "due.mark_paid": "Mark paid",
+    "due.mark_paid_named": "Mark paid: {name}",
+    "activity.name_kept": "(name kept)",
+    "activity.why.cannot_plan": "flib could not work out where it goes",
+    "activity.why.classification": "the AI could not classify it",
+    "activity.why.invalid_answer": "the AI's answer could not be used",
+    "activity.why.move": "it could not be moved",
+    "activity.why.space": "not enough space where it goes",
+    "activity.why.unknown": "something unexpected went wrong",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -484,15 +494,15 @@ PT_BR: dict[str, Entry] = {
     "search.tags_label": "Tags",
     "search.totals": "Totais",
     "search.totals_note": (
-        "Os totais cobrem todos os resultados por palavras, inclusive os não listados; "
-        "duplicados ficam de fora."
+        "Somam todos os arquivos que batem com as palavras, também os não listados "
+        "aqui, mas não os duplicados."
     ),
     "search.totals_note_filters": (
-        "Os totais cobrem todos os resultados, inclusive os não listados; duplicados ficam de fora."
+        "Somam todos os arquivos encontrados, também os não listados aqui, mas não os duplicados."
     ),
     "search.totals_note_semantic": (
-        "Os totais cobrem todos os resultados por palavras (não por significado), "
-        "inclusive os não listados; duplicados ficam de fora."
+        "Somam todos os arquivos que batem com as palavras (não com o significado), "
+        "também os não listados aqui, mas não os duplicados."
     ),
     "search.no_amounts": "Nenhum valor entre os resultados.",
     "search.no_group": "(nenhum)",
@@ -511,8 +521,7 @@ PT_BR: dict[str, Entry] = {
     "due.within.1m": "1 mês",
     "due.within.3m": "3 meses",
     "due.overdue_chip": "Só os vencidos",
-    "due.hide_done": "Esconder os concluídos",
-    "due.show_all": "Mostrar também os concluídos e outros tipos de documento",
+    "due.show_all": "Incluir concluídos e outros tipos",
     "due.lead": (
         "Contas e outros documentos com uma data de vencimento que a IA leu neles; nada é "
         "adivinhado."
@@ -520,8 +529,8 @@ PT_BR: dict[str, Entry] = {
     "due.span_overdue": "Tudo o que está vencido, há quanto tempo for.",
     "due.span": Plural(
         zero="O que vence até {end}.",
-        one="O que venceu no último dia e o que vence até {end}.",
-        other="O que venceu nos últimos {count} dias e o que vence até {end}.",
+        one="O que vence até {end}, e o que está vencido desde ontem.",
+        other="O que vence até {end}, e o que está vencido dos últimos {count} dias.",
     ),
     "due.nothing": "Nada vence neste período.",
     "due.totals": "Total em aberto",
@@ -621,4 +630,14 @@ PT_BR: dict[str, Entry] = {
     "activity.no_files": "nenhum arquivo",
     "activity.failed_label": "Arquivos com falha",
     "due.today_is": "Hoje: {today}.",
+    "due.within_label": "Vence em:",
+    "due.mark_paid": "Marcar como pago",
+    "due.mark_paid_named": "Marcar como pago: {name}",
+    "activity.name_kept": "(nome mantido)",
+    "activity.why.cannot_plan": "o flib não conseguiu definir para onde ele vai",
+    "activity.why.classification": "a IA não conseguiu classificá-lo",
+    "activity.why.invalid_answer": "a resposta da IA não pôde ser usada",
+    "activity.why.move": "não foi possível movê-lo",
+    "activity.why.space": "falta espaço onde ele vai",
+    "activity.why.unknown": "algo inesperado deu errado",
 }

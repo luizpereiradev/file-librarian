@@ -23,9 +23,9 @@ EN: dict[str, Entry] = {
     "problem.title.503": "Not available right now",
     "problem.title.other": "Error {code}",
     "problem.bad_request": (
-        "This address asks for something no page here offers. Start again from Status or the menu."
+        "This address asks for something no page here offers: start again from Status."
     ),
-    "problem.not_found": "There is no page at this address.",
+    "problem.not_found": "There is no page at this address: start again from Status.",
     "problem.stale_form": (
         "This form is from an earlier page or an earlier flib ui session. Reload the page and "
         "try again."
@@ -76,10 +76,6 @@ EN: dict[str, Entry] = {
         "and are shown as text only."
     ),
     "empty.title": "Nothing filed yet",
-    "empty.text": (
-        "flib has not organized your downloads yet. Run it once in Terminal: the "
-        "library starts with that run."
-    ),
     "empty.schedule": "Or choose when flib runs on its own",
     "problem.to_status": "Go to Status",
     "empty.command": "flib run",
@@ -89,6 +85,7 @@ EN: dict[str, Entry] = {
     "empty.line.search": "After the first run, every filed file can be found here.",
     "empty.line.activity": "Each run will be listed here, with what it moved.",
     "empty.line.due": "Bills and other documents with a due date will appear here.",
+    "empty.run": "To start, run flib once in Terminal:",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -108,10 +105,9 @@ PT_BR: dict[str, Entry] = {
     "problem.title.503": "Indisponível no momento",
     "problem.title.other": "Erro {code}",
     "problem.bad_request": (
-        "Este endereço pede algo que nenhuma página daqui oferece. Comece de novo pelo "
-        "Status ou pelo menu."
+        "Este endereço pede algo que nenhuma página daqui oferece: comece de novo pelo Status."
     ),
-    "problem.not_found": "Não há nenhuma página neste endereço.",
+    "problem.not_found": "Não há nenhuma página neste endereço: comece de novo pelo Status.",
     "problem.stale_form": (
         "Este formulário é de uma página anterior ou de uma sessão anterior do flib ui. "
         "Recarregue a página e tente de novo."
@@ -163,10 +159,6 @@ PT_BR: dict[str, Entry] = {
         "arquivos e da IA, e aparecem aqui só como texto."
     ),
     "empty.title": "Nada organizado ainda",
-    "empty.text": (
-        "O flib ainda não organizou seus downloads. Rode uma vez no Terminal: a "
-        "biblioteca começa nessa execução."
-    ),
     "empty.schedule": "Ou escolha quando o flib roda sozinho",
     "problem.to_status": "Ir para o Status",
     "empty.command": "flib run",
@@ -182,4 +174,5 @@ PT_BR: dict[str, Entry] = {
     ),
     "empty.line.activity": "Cada execução vai aparecer aqui, com o que ela moveu.",
     "empty.line.due": "Contas e outros documentos com vencimento vão aparecer aqui.",
+    "empty.run": "Para começar, rode o flib uma vez no Terminal:",
 }

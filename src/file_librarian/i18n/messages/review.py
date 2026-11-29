@@ -66,12 +66,11 @@ EN: dict[str, Entry] = {
     ),
     "review.nothing_moved": "Nothing was moved.",
     "review.accept_moved": Plural(
-        one="Moved {count} file to {target}, as one run.",
-        other="Moved {count} files to {target}, as one run.",
+        one="Moved {count} file to {target}.", other="Moved {count} files to {target}."
     ),
     "review.accept_moved_left": Plural(
-        one="Moved {count} file to {target}, as one run. {left}",
-        other="Moved {count} files to {target}, as one run. {left}",
+        one="Moved {count} file to {target}. {left}",
+        other="Moved {count} files to {target}. {left}",
     ),
     "review.accept_left": Plural(
         one="{count} file could not be moved and stays in review.",
@@ -91,7 +90,6 @@ EN: dict[str, Entry] = {
     "undo.back_in": "is back in {folder}.",
     "undo.skipped": "skipped: {why}.",
     "undo.warning": "warning: {why}.",
-    "undo.restored": Plural(one="{count} restored", other="{count} restored"),
     "undo.skipped_count": Plural(one="{count} skipped", other="{count} skipped"),
     "undo.reverted": Plural(
         one="{count} index change reverted", other="{count} index changes reverted"
@@ -155,12 +153,12 @@ EN: dict[str, Entry] = {
     "review.group_gone": "That group is not in review any more.",
     "review.accept_lead": Plural(
         one=(
-            "{count} file goes to {target}, as one run: one Undo puts it back in review. A taken "
-            "name gets the next free number; nothing is overwritten."
+            "This file goes to {target}; one Undo puts it back in review. A taken name gets "
+            "the next free number; nothing is overwritten."
         ),
         other=(
-            "These {count} files go to {target}, as one run: one Undo puts them all back in "
-            "review. A taken name gets the next free number; nothing is overwritten."
+            "These {count} files go to {target}; one Undo puts them all back in review. A "
+            "taken name gets the next free number; nothing is overwritten."
         ),
     ),
     "review.accept_missing": Plural(
@@ -186,53 +184,48 @@ EN: dict[str, Entry] = {
         ),
     ),
     "undo.run_lead": Plural(
-        one=(
-            "Undoing this run puts {count} file back where it was. Nothing is ever forced or "
-            "overwritten."
-        ),
+        one=("This puts {count} file back where it was. Nothing is ever forced or overwritten."),
         other=(
-            "Undoing this run puts {count} files back where they were. Nothing is ever forced "
-            "or overwritten."
+            "This puts {count} files back where they were. Nothing is ever forced or overwritten."
         ),
     ),
     "undo.run_lead_changes": Plural(
         one=(
-            "Undoing this run puts {count} file back where it was, and flib's records back "
+            "This puts {count} file back where it was, and flib's records back "
             "as they were. Nothing is ever forced or overwritten."
         ),
         other=(
-            "Undoing this run puts {count} files back where they were, and flib's records "
+            "This puts {count} files back where they were, and flib's records "
             "back as they were. Nothing is ever forced or overwritten."
         ),
     ),
     "undo.run_lead_skipped": Plural(
         one=(
-            "Undoing this run puts {count} file back where it was; {skipped} skipped (see "
+            "This puts {count} file back where it was; {skipped} skipped (see "
             "below). Nothing is ever forced or overwritten."
         ),
         other=(
-            "Undoing this run puts {count} files back where they were; {skipped} skipped (see "
+            "This puts {count} files back where they were; {skipped} skipped (see "
             "below). Nothing is ever forced or overwritten."
         ),
     ),
     "undo.run_lead_skipped_changes": Plural(
         one=(
-            "Undoing this run puts {count} file back where it was ({skipped} skipped, see "
+            "This puts {count} file back where it was ({skipped} skipped, see "
             "below), and flib's records back as they were. Nothing is ever forced or "
             "overwritten."
         ),
         other=(
-            "Undoing this run puts {count} files back where they were ({skipped} skipped, "
+            "This puts {count} files back where they were ({skipped} skipped, "
             "see below), and flib's records back as they were. Nothing is ever forced or "
             "overwritten."
         ),
     ),
     "undo.run_skipped": Plural(one="{count} is", other="{count} are"),
     "undo.run_index_only": (
-        "Undoing this run puts flib's records back as they were (no file moves). "
-        "Nothing is ever forced or overwritten."
+        "This puts flib's records back as they were (no file moves). Nothing is ever "
+        "forced or overwritten."
     ),
-    "undo.run_button": "Undo this run",
     "undo.is_open": "is open again.",
     "undo.settle_lead": "Undoing this puts the Due list back as it was:",
     "undo.open_it_again": "Open it again",
@@ -242,7 +235,6 @@ EN: dict[str, Entry] = {
     ),
     "undo.file_blocked": "This file's last move cannot be undone now:",
     "undo.file_lead": "Undoing this file's last move puts it back:",
-    "undo.file_button": "Undo this move",
     # flib's core (i18n.core): fix, undo and due, with "This file" in place of the path
     "core.fix.not_organized": "This file is not a file flib organized (see `flib search`).",
     "core.fix.status": "This file is {status}; only organized or review files can be fixed.",
@@ -278,21 +270,47 @@ EN: dict[str, Entry] = {
         "“Keep in review” only renames the file. Choose a category to move it there; "
         "the new name is optional."
     ),
-    "undo.which_run": "{what} · {when} · {run}",
     "undo.to_activity": "See Activity",
-    "undo.done": "Undone: {restored}, {skipped}.",
-    "undo.done_records": "Undone: flib's records are back as they were.",
+    "undo.done": "{back}; {skipped}.",
+    "undo.done_records": "flib's records are back as they were.",
     "undo.title_run": "Undo this run?",
     "undo.title_file": "Undo this move?",
     "undo.now_and_back": "now in {now}, goes back to {back}",
-    "undo.done_all": "Undone: {restored}.",
+    "undo.done_all": "{back}.",
     "review.accept_title": Plural(
         one="Move {count} file to {target}?", other="Move {count} files to {target}?"
     ),
     "undo.title_moving": Plural(
         one="Undo moving {count} file to {folder}?", other="Undo moving {count} files to {folder}?"
     ),
-    "review.put_back_short": "Put back…",
+    "review.choose": "Choose a category…",
+    "review.move_help_choose": "Choose a category to move it there; the new name is optional.",
+    "undo.by.schedule": "The daily run did this on {when}.",
+    "undo.by.manual": "You did this on {when}.",
+    "undo.by.mcp": "An assistant did this on {when}.",
+    "undo.by.watch": "flib did this as files arrived, on {when}.",
+    "undo.by.reprocess": "A reprocess did this on {when}.",
+    "undo.records_button": "Put flib's records back",
+    "undo.back_review": Plural(
+        one="{count} file is back in review", other="{count} files are back in review"
+    ),
+    "undo.back_folder": Plural(
+        one="{count} file is back in {folder}", other="{count} files are back in {folder}"
+    ),
+    "undo.back_where": Plural(
+        one="{count} file is back where it was", other="{count} files are back where they were"
+    ),
+    "undo.put_back_review": Plural(
+        one="Put this file back in review", other="Put these {count} files back in review"
+    ),
+    "undo.put_back_in": Plural(
+        one="Put this file back in {folder}", other="Put these {count} files back in {folder}"
+    ),
+    "undo.put_back_where": Plural(
+        one="Put this file back where it was", other="Put these {count} files back where they were"
+    ),
+    "undo.restored": Plural(one="{count} restored", other="{count} restored"),
+    "due.marked_paid": "is marked paid: it leaves the Due list.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -358,13 +376,13 @@ PT_BR: dict[str, Entry] = {
     "review.nothing_moved": "Nada foi movido.",
     "review.accept_moved": Plural(
         zero="Nenhum arquivo foi movido para {target}.",
-        one="{count} arquivo movido para {target}, numa só execução.",
-        other="{count} arquivos movidos para {target}, numa só execução.",
+        one="{count} arquivo movido para {target}.",
+        other="{count} arquivos movidos para {target}.",
     ),
     "review.accept_moved_left": Plural(
         zero="Nenhum arquivo foi movido para {target}. {left}",
-        one="{count} arquivo movido para {target}, numa só execução. {left}",
-        other="{count} arquivos movidos para {target}, numa só execução. {left}",
+        one="{count} arquivo movido para {target}. {left}",
+        other="{count} arquivos movidos para {target}. {left}",
     ),
     "review.accept_left": Plural(
         zero="Nenhum arquivo ficou para trás.",
@@ -385,9 +403,6 @@ PT_BR: dict[str, Entry] = {
     "undo.back_in": "está de volta em {folder}.",
     "undo.skipped": "ignorado: {why}.",
     "undo.warning": "aviso: {why}.",
-    "undo.restored": Plural(
-        zero="nenhum devolvido", one="{count} devolvido", other="{count} devolvidos"
-    ),
     "undo.skipped_count": Plural(
         zero="nenhum ignorado", one="{count} ignorado", other="{count} ignorados"
     ),
@@ -470,14 +485,13 @@ PT_BR: dict[str, Entry] = {
     "review.accept_lead": Plural(
         zero="Nenhum arquivo vai para {target}.",
         one=(
-            "{count} arquivo vai para {target}, numa só execução: um Desfazer o devolve para a "
-            "revisão. Se o nome já existir, ele ganha o próximo número livre; nada é "
-            "sobrescrito."
+            "Este arquivo vai para {target}; um Desfazer o devolve para a revisão. Se o "
+            "nome já existir, ele ganha o próximo número livre; nada é sobrescrito."
         ),
         other=(
-            "Estes {count} arquivos vão para {target}, numa só execução: um Desfazer devolve "
-            "todos para a revisão. Se um nome já existir, ele ganha o próximo número livre; "
-            "nada é sobrescrito."
+            "Estes {count} arquivos vão para {target}; um Desfazer devolve todos para a "
+            "revisão. Se um nome já existir, ele ganha o próximo número livre; nada é "
+            "sobrescrito."
         ),
     ),
     "review.accept_missing": Plural(
@@ -508,56 +522,52 @@ PT_BR: dict[str, Entry] = {
         ),
     ),
     "undo.run_lead": Plural(
-        zero=("Desfazer esta execução não devolve nenhum arquivo. Nada é forçado nem sobrescrito."),
-        one=(
-            "Desfazer esta execução devolve {count} arquivo para onde ele estava. Nada é "
-            "forçado nem sobrescrito."
-        ),
+        zero=("Isto não devolve nenhum arquivo. Nada é forçado nem sobrescrito."),
+        one=("Isto devolve {count} arquivo para onde ele estava. Nada é forçado nem sobrescrito."),
         other=(
-            "Desfazer esta execução devolve {count} arquivos para onde eles estavam. Nada é "
-            "forçado nem sobrescrito."
+            "Isto devolve {count} arquivos para onde eles estavam. Nada é forçado nem sobrescrito."
         ),
     ),
     "undo.run_lead_changes": Plural(
         zero=(
-            "Desfazer esta execução não devolve nenhum arquivo, mas devolve os registros do "
+            "Isto não devolve nenhum arquivo, mas devolve os registros do "
             "flib ao que eram. Nada é forçado nem sobrescrito."
         ),
         one=(
-            "Desfazer esta execução devolve {count} arquivo para onde ele estava e os "
+            "Isto devolve {count} arquivo para onde ele estava e os "
             "registros do flib ao que eram. Nada é forçado nem sobrescrito."
         ),
         other=(
-            "Desfazer esta execução devolve {count} arquivos para onde eles estavam e os "
+            "Isto devolve {count} arquivos para onde eles estavam e os "
             "registros do flib ao que eram. Nada é forçado nem sobrescrito."
         ),
     ),
     "undo.run_lead_skipped": Plural(
         zero=(
-            "Desfazer esta execução não devolve nenhum arquivo; {skipped} (veja abaixo). Nada é "
+            "Isto não devolve nenhum arquivo; {skipped} (veja abaixo). Nada é "
             "forçado nem sobrescrito."
         ),
         one=(
-            "Desfazer esta execução devolve {count} arquivo para onde ele estava; {skipped} "
+            "Isto devolve {count} arquivo para onde ele estava; {skipped} "
             "(veja abaixo). Nada é forçado nem sobrescrito."
         ),
         other=(
-            "Desfazer esta execução devolve {count} arquivos para onde eles estavam; "
+            "Isto devolve {count} arquivos para onde eles estavam; "
             "{skipped} (veja abaixo). Nada é forçado nem sobrescrito."
         ),
     ),
     "undo.run_lead_skipped_changes": Plural(
         zero=(
-            "Desfazer esta execução não devolve nenhum arquivo ({skipped}, veja abaixo), "
+            "Isto não devolve nenhum arquivo ({skipped}, veja abaixo), "
             "mas devolve os registros do flib ao que eram. Nada é forçado nem sobrescrito."
         ),
         one=(
-            "Desfazer esta execução devolve {count} arquivo para onde ele estava "
+            "Isto devolve {count} arquivo para onde ele estava "
             "({skipped}, veja abaixo) e os registros do flib ao que eram. Nada é forçado "
             "nem sobrescrito."
         ),
         other=(
-            "Desfazer esta execução devolve {count} arquivos para onde eles estavam "
+            "Isto devolve {count} arquivos para onde eles estavam "
             "({skipped}, veja abaixo) e os registros do flib ao que eram. Nada é forçado "
             "nem sobrescrito."
         ),
@@ -566,10 +576,9 @@ PT_BR: dict[str, Entry] = {
         zero="nenhum fica de fora", one="{count} fica de fora", other="{count} ficam de fora"
     ),
     "undo.run_index_only": (
-        "Desfazer esta execução devolve os registros do flib ao que eram (nenhum "
-        "arquivo se move). Nada é forçado nem sobrescrito."
+        "Isto devolve os registros do flib ao que eram (nenhum arquivo se move). Nada é "
+        "forçado nem sobrescrito."
     ),
-    "undo.run_button": "Desfazer esta execução",
     "undo.is_open": "está reaberto.",
     "undo.settle_lead": "Desfazer isto deixa a lista de Vencimentos como estava:",
     "undo.open_it_again": "Reabrir",
@@ -580,7 +589,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "undo.file_blocked": "A última movimentação deste arquivo não pode ser desfeita agora:",
     "undo.file_lead": "Desfazer a última movimentação deste arquivo o devolve:",
-    "undo.file_button": "Desfazer esta movimentação",
     "core.fix.not_organized": ("Este arquivo não foi organizado pelo flib (veja `flib search`)."),
     "core.fix.status": (
         "Este arquivo está como {status}; só arquivos organizados ou em revisão podem ser "
@@ -625,14 +633,13 @@ PT_BR: dict[str, Entry] = {
         "“Manter em revisão” só renomeia o arquivo. Escolha uma categoria para movê-lo "
         "para lá; o novo nome é opcional."
     ),
-    "undo.which_run": "{what} · {when} · {run}",
     "undo.to_activity": "Ver a Atividade",
-    "undo.done": "Desfeito: {restored}, {skipped}.",
-    "undo.done_records": "Desfeito: os registros do flib voltaram a ser como eram.",
+    "undo.done": "{back}; {skipped}.",
+    "undo.done_records": "Os registros do flib voltaram a ser como eram.",
     "undo.title_run": "Desfazer esta execução?",
     "undo.title_file": "Desfazer esta movimentação?",
     "undo.now_and_back": "agora em {now}, volta para {back}",
-    "undo.done_all": "Desfeito: {restored}.",
+    "undo.done_all": "{back}.",
     "review.accept_title": Plural(
         zero="Nenhum arquivo para mover para {target}",
         one="Mover {count} arquivo para {target}?",
@@ -643,5 +650,48 @@ PT_BR: dict[str, Entry] = {
         one="Desfazer a movimentação de {count} arquivo para {folder}?",
         other="Desfazer a movimentação de {count} arquivos para {folder}?",
     ),
-    "review.put_back_short": "Devolver…",
+    "review.choose": "Escolha uma categoria…",
+    "review.move_help_choose": (
+        "Escolha uma categoria para movê-lo para lá; o novo nome é opcional."
+    ),
+    "undo.by.schedule": "A execução diária fez isto em {when}.",
+    "undo.by.manual": "Você fez isto em {when}.",
+    "undo.by.mcp": "Um assistente fez isto em {when}.",
+    "undo.by.watch": "O flib fez isto na chegada dos arquivos, em {when}.",
+    "undo.by.reprocess": "Uma reclassificação fez isto em {when}.",
+    "undo.records_button": "Devolver os registros do flib",
+    "undo.back_review": Plural(
+        zero="Nenhum arquivo voltou para a revisão",
+        one="{count} arquivo está de volta na revisão",
+        other="{count} arquivos estão de volta na revisão",
+    ),
+    "undo.back_folder": Plural(
+        zero="Nenhum arquivo voltou para {folder}",
+        one="{count} arquivo está de volta em {folder}",
+        other="{count} arquivos estão de volta em {folder}",
+    ),
+    "undo.back_where": Plural(
+        zero="Nenhum arquivo voltou",
+        one="{count} arquivo voltou para onde estava",
+        other="{count} arquivos voltaram para onde estavam",
+    ),
+    "undo.put_back_review": Plural(
+        zero="Nada para devolver",
+        one="Devolver este arquivo para a revisão",
+        other="Devolver estes {count} arquivos para a revisão",
+    ),
+    "undo.put_back_in": Plural(
+        zero="Nada para devolver",
+        one="Devolver este arquivo para {folder}",
+        other="Devolver estes {count} arquivos para {folder}",
+    ),
+    "undo.put_back_where": Plural(
+        zero="Nada para devolver",
+        one="Devolver este arquivo para onde estava",
+        other="Devolver estes {count} arquivos para onde estavam",
+    ),
+    "undo.restored": Plural(
+        zero="nenhum devolvido", one="{count} devolvido", other="{count} devolvidos"
+    ),
+    "due.marked_paid": "foi marcado como pago: sai da lista de Vencimentos.",
 }
