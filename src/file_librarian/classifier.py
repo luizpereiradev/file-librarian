@@ -385,11 +385,14 @@ def classify_all(
             return answer
         return error  # pragma: no cover - the loop always returns
 
-    total = sum(1 for ctx in contexts if not ctx.sensitive)
+    total = sum(1 for ctx in contexts if not (ctx.sensitive or ctx.metadata.too_slow))
     done = 0
     for ctx in contexts:
         if ctx.sensitive:
             result.decisions.append(Decision(ctx))
+            continue
+        if ctx.metadata.too_slow:
+            result.decisions.append(slow_decision(ctx))
             continue
         if progress is not None:
             progress(done, total, ctx)
@@ -461,6 +464,14 @@ def classify_all(
     return result
 
 
+def slow_decision(ctx: FileContext) -> Decision:
+    """A file whose reading took longer than allowed, with attempts left: never sent (its
+    secret scan did not run), it fails with an attempt counted and is tried again, often
+    on a Mac less busy. Its last attempt sends it to review instead (``planner.unread``)."""
+    error = f"{ctx.metadata.extraction_error or 'reading it took too long'}; tried again later"
+    return Decision(ctx, error=error[:500], backoff=True)
+
+
 def _stopped(provider: Provider, last: ProviderError) -> Outage:
     """How a stop after ``OUTAGE_STREAK`` failures is worded: the provider's probe, when
     it has one (``reachable``: a server's model list), says whether it still answers.
@@ -498,7 +509,7 @@ def estimate_contexts(
     cost = most = 0.0
     for ctx in contexts:
         files += 1
-        if ctx.sensitive:
+        if ctx.sensitive or ctx.metadata.too_slow:
             continue  # never sent
         vision = wants_attachment(ctx, provider, config)
         key = answer_key(ctx, text_key, config, vision=vision)
@@ -572,6 +583,9 @@ def rule_decisions(
             continue
         if ctx.sensitive:
             decided.append(Decision(ctx))  # stays where it is, like any sensitive file
+            continue
+        if ctx.metadata.too_slow:
+            decided.append(slow_decision(ctx))
             continue
         stem = ctx.path.stem if not ctx.is_unit else ctx.path.name
         answer = Classification(

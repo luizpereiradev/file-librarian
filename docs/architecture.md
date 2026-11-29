@@ -242,10 +242,13 @@ Found in safety reviews (the first one of M1) and accepted for now:
   names of an archive's list (a compressed tarball up to 512 MB,
   `MAX_TAR_BYTES`, as far as 64 MB inflated reach). A secret past those
   limits is not seen and the file is filed as usual. A file not read at all
-  (`TooSlowError` after `READ_SECONDS`, an unreadable file, or a reader that
-  failed on a file that is not plain text either: `FileMetadata.unscanned`)
-  goes to review with the reason `unread` (`files.review_note`, migration 0023) instead of being
-  filed (second security audit, M6; issue #175).
+  (`TooSlowError` after `READ_SECONDS` on the last of `limits.max_attempts`,
+  earlier ones failing with an attempt counted, `FileMetadata.too_slow`; an
+  unreadable file; or a reader that failed on a file that is not plain text
+  either: `FileMetadata.unscanned`) goes to review with the reason `unread` (`files.review_note`, migration 0023) instead of being
+  filed (second security audit, M6; issue #175). A password-protected PDF
+  or Office file (`ProtectedError`) is expected, not damage: filed from its
+  name as before.
 - **Same-user races.** Between checking a category folder and renaming into
   it, another process running as you could swap the folder for a symlink.
   Closing that needs `renameatx_np` relative to a directory opened with

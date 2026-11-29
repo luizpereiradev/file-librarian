@@ -67,7 +67,7 @@ from file_librarian._entry import incomplete
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
 from file_librarian.extractors.archive import ArchiveListing, Listing
-from file_librarian.extractors.base import TooSlowError, read_deadline
+from file_librarian.extractors.base import ProtectedError, TooSlowError, read_deadline
 from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
@@ -82,6 +82,8 @@ from file_librarian.sensitive import (
     withheld_by_config,
 )
 
+PROTECTED = "protected by a password: filed from its name; flib could not look inside"
+"""What a password-protected PDF or Office file's metadata says (and the model reads)."""
 SCAN_WINDOW = 256_000
 SNIFF_LIMIT = 1024 * 1024
 UNIT_LISTING = 100
@@ -166,7 +168,7 @@ def build_context(
     text: str | None = None
     inner: list[str] = []
     sendable = True
-    unscanned = False
+    unscanned = slow = protected = False
     try:
         if isinstance(extractor, ArchiveListing):
             listing: Listing | None = extractor.listing(path)
@@ -180,7 +182,17 @@ def build_context(
             text = _sniff_text(path)
             sendable = False
     except TooSlowError as exc:
-        error, unscanned = str(exc)[:200], True  # the time is up: nothing more is read
+        # The time is up: nothing more is read. Often a busy Mac, so it fails and is
+        # tried again; only once out of attempts does it wait in review (audit 2, M6).
+        error = str(exc)[:200]
+        if candidate.attempts + 1 >= config.limits.max_attempts:
+            unscanned = True
+        else:
+            slow = True
+    except ProtectedError as exc:
+        # Expected, not damage: nothing inside can be read, so nothing inside is sent
+        # or could hold a secret flib would send. Filed from its name, as before.
+        error, protected = str(exc)[:200], True
     except ExtractionError as exc:
         error = str(exc)[:200]
     except OSError as exc:
@@ -190,7 +202,7 @@ def build_context(
         # (RF-27); an installation missing a dependency stops the run instead.
         incomplete(exc)
         error = f"{type(exc).__name__}: {exc}"[:200]
-    if error is not None and not unscanned:
+    if error is not None and not (unscanned or slow or protected):
         # Its reader failed (damaged, not what its extension says, password-protected):
         # the secret scan still reads it as raw text when it is text-like and small
         # enough. Never sent. Otherwise nothing scanned it (audit 2, M6).
@@ -231,6 +243,8 @@ def build_context(
     content: str | None = None
     if from_ocr:
         pass  # the recognised text is the content
+    elif protected:
+        content = PROTECTED
     elif extractor is None:
         content = "no extractor for this format"
     elif sent is None and error is None:
@@ -239,6 +253,7 @@ def build_context(
         content=content,
         extraction_error=error,
         unscanned=unscanned,
+        too_slow=slow,
         text_source="ocr" if from_ocr else None,
         ocr_error=ocr_error,
         picture=picture,

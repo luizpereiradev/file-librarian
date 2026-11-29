@@ -217,6 +217,9 @@ class FileMetadata:
     """Its content could not be read within the limits, not even as raw text, so the
     secret scan never saw it: it goes to review, never filed automatically (audit 2,
     M6; ``planner.unread``)."""
+    too_slow: bool = False
+    """Reading it took longer than allowed, with attempts left: it is not sent, fails
+    with an attempt counted and is tried again (``classifier.slow_decision``)."""
     sensitive: str | None = None
     """What made the file sensitive, in words (``name looks like a credential file:
     password``, ``content: looks like private key``)."""

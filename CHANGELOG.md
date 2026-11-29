@@ -1189,12 +1189,16 @@ All notable changes to this project are documented here. The format follows
   exception a provider raises fails that one file as an invalid answer (its
   type logged), with the backoff, and the run goes on.
 - **The scan for secrets says what it covers, and a file it could not read
-  is not filed unchecked** (M6, #175). A file whose content flib could not
-  read (longer than 15 seconds, or its reader failed and it is not plain
-  text either) goes to the review folder with the reason "flib could not
+  is not filed unchecked** (M6, #175). A file whose reader failed on it (a
+  damaged document that is not plain text either), or whose reading took
+  longer than 15 seconds on every attempt (a slow read fails and is tried
+  again first, since it is often a busy Mac), goes to the review folder with the reason "flib could not
   read this file, so it could not check it for secrets" (`unread`, kept in a
   new `review_note` column, migration 0023); a file whose reader failed
-  but that is plain text is scanned as raw text. A file read only in part
+  but that is plain text is scanned as raw text. A PDF or Office document
+  protected by a password is filed from its name as before, noted "protected
+  by a password: filed from its name; flib could not look inside". A file
+  read only in part
   (past 256,000 characters, a PDF's first 20 pages, larger than 1 MB with no
   reader, a tarball over 512 MB) is filed as before, and the privacy page,
   the README, the home page and the architecture's known limits say exactly

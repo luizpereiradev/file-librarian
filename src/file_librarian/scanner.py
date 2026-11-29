@@ -309,6 +309,9 @@ class Candidate:
     returning: bool = False
     """Back from a wait after failing (``FileState.retry_after`` came): it goes after
     the files that never failed, and never counts toward stopping a run."""
+    attempts: int = 0
+    """Failed attempts its index row has counted so far (a ``failed`` or ``missing``
+    row): a read that times out goes to review only on the last one."""
 
 
 DAY = 86400.0
@@ -908,6 +911,8 @@ def scan(
         )
         if state is not None and _due(state, now) and not _retry_here(candidate, state):
             candidate = replace(candidate, returning=True)
+        if state is not None and state.status in _BACKOFF and state.attempts:
+            candidate = replace(candidate, attempts=state.attempts)
         if state is not None and not retry:
             known = _known(candidate, state, config, rules)
             if known is not None:

@@ -186,12 +186,17 @@ the names in an archive's list (a compressed tarball when it is 512 MB or
 smaller, and the names its first 64 MB inflated reach). A secret further in,
 or in a file larger than those limits, is not seen: that file is filed like
 any other (its content is still not sent beyond the provider's excerpt). A
-file flib could not read at all (reading took longer than 15 seconds, or
-its reader failed on it and it is not plain text either: a damaged or
-password-protected document) was never checked, so it goes to the review
-folder with the reason "flib could not read this file, so it could not check
-it for secrets", and nothing of its content is sent. A file whose reader
-failed but that is plain text is scanned as raw text.
+PDF or an Office document protected by a password is filed from its name and
+metadata, as before, noted "protected by a password: filed from its name;
+flib could not look inside": nothing inside it can be read, so nothing inside
+it is sent. A read that takes longer than 15 seconds (often a busy Mac) fails
+and is tried again on the next runs; if it is still too slow on its last
+attempt, the file goes to the review folder. So does a file whose reader
+failed on it (a damaged document) and that is not plain text either: it was
+never checked, so it waits in review with the reason "flib could not read
+this file, so it could not check it for secrets", and nothing of its content
+is sent. A file whose reader failed but that is plain text is scanned as raw
+text.
 
 A screenshot of a password or an API key counts too: the text
 [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises in an

@@ -198,13 +198,18 @@ nomes da lista de um arquivo compactado (um tarball compactado quando tem
 até 512 MB, e os nomes que os primeiros 64 MB descompactados alcançam). Um
 segredo mais adiante, ou num arquivo maior que esses limites, não é visto:
 esse arquivo é organizado como qualquer outro (o conteúdo continua sem ser
-enviado além do trecho do provedor). Um arquivo que o flib não conseguiu
-ler (a leitura passou de 15 segundos, ou o leitor falhou e ele também não é
-texto simples: um documento danificado ou protegido por senha) nunca foi
-verificado, então vai para a pasta de revisão com o motivo "o flib não
-conseguiu ler este arquivo, então não pôde verificar se ele tem segredos", e
-nada do conteúdo é enviado. Um arquivo cujo leitor falhou mas que é texto
-simples é verificado como texto bruto.
+enviado além do trecho do provedor). Um PDF ou um documento do Office
+protegido por senha é organizado pelo nome e pelos metadados, como antes,
+com a nota "protegido por senha: organizado pelo nome; o flib não conseguiu
+olhar dentro": nada dentro dele pode ser lido, então nada dentro dele é
+enviado. Uma leitura que passa de 15 segundos (muitas vezes um Mac ocupado)
+falha e é tentada de novo nas próximas execuções; se ainda for lenta demais
+na última tentativa, o arquivo vai para a pasta de revisão. O mesmo vale para
+um arquivo em que o leitor falhou (um documento danificado) e que também não
+é texto simples: ele nunca foi verificado, então espera na revisão com o
+motivo "o flib não conseguiu ler este arquivo, então não pôde verificar se ele
+tem segredos", e nada do conteúdo é enviado. Um arquivo cujo leitor falhou mas
+que é texto simples é verificado como texto bruto.
 
 Uma captura de tela de uma senha ou de uma chave de API também conta: o texto
 que o [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) reconhece
