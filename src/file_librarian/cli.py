@@ -89,7 +89,7 @@ from file_librarian.providers.base import Provider
 from file_librarian.providers.http import plain_remote
 from file_librarian.reconcile import in_cloud_only
 from file_librarian.reconcile import reconcile as run_reconcile
-from file_librarian.runlog import append_log, logs_dir, trim, write_log
+from file_librarian.runlog import append_log, logs_dir, trim, write_log, write_undo_log
 from file_librarian.scanner import (
     Candidate,
     ScanError,
@@ -1799,7 +1799,9 @@ def undo(
     every: Annotated[
         bool,
         typer.Option(
-            "--all", help=f"List every file (by default the first {LISTED_ROWS} of each list)."
+            "--all",
+            help=f"List every file put back (by default the first {LISTED_ROWS}; every one "
+            "is in the undo's log).",
         ),
     ] = False,
     config: ConfigOption = None,
@@ -1829,25 +1831,40 @@ def undo(
         )
         for dst, src in report.restored
     ]
-    _echo_rows(restored_rows, every=every)
+    # What was left as it was, and why, is always shown in full: only the files put
+    # back are counted past the first rows, and then every one is in the undo's log.
+    shown = restored_rows if every else restored_rows[:LISTED_ROWS]
+    for row in shown:
+        _echo(row)
+    if len(restored_rows) > len(shown):
+        _echo(t("term.rows.more_in_log", count=len(restored_rows) - len(shown)))
     skipped_rows = [
         t("term.undo.row.skipped", path=_short(path, cfg), why=detail(reason))
         for path, reason in report.skipped
     ]
-    _echo_rows(skipped_rows, every=every)
     warning_rows = [
         t("term.undo.row.warning", path=_short(path, cfg), why=detail(warning))
         for path, warning in report.warnings
     ]
-    _echo_rows(warning_rows, every=every)
+    for row in (*skipped_rows, *warning_rows):
+        _echo(row)
     restored = t("undo.restored", count=len(report.restored))
     skipped = t("undo.skipped_count", count=len(report.skipped))
     if report.reverted:
         reverted = t("undo.reverted", count=report.reverted)
-        _echo(t("term.undo.summary_reverted", restored=restored, skipped=skipped,
-                     reverted=reverted))  # fmt: skip
+        summary = t("term.undo.summary_reverted", restored=restored, skipped=skipped,
+                    reverted=reverted)  # fmt: skip
     else:
-        _echo(t("term.undo.summary", restored=restored, skipped=skipped))
+        summary = t("term.undo.summary", restored=restored, skipped=skipped)
+    _echo(summary)
+    if len(restored_rows) > len(shown):  # the terminal showed only the first rows
+        try:
+            log = write_undo_log(
+                cfg.database, [*restored_rows, *skipped_rows, *warning_rows, summary]
+            )
+            _echo(t("term.log", path=str(log)))
+        except OSError as exc:
+            _warn(t("term.log_failed", error=str(exc)))
     back = sum(1 for _, src in report.restored if _in_an_input(src, cfg))
     if back:
         _echo(t("term.undo.left_alone", count=back))

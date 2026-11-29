@@ -147,7 +147,7 @@ flib undo [OPTIONS]
 | --- | --- | --- | --- |
 | `--file` | caminho |  | Desfaz a última operação neste arquivo. |
 | `--run` | inteiro |  | Desfaz esta execução. |
-| `--all` | flag |  | Lista todos os arquivos (por padrão, os 50 primeiros de cada lista). |
+| `--all` | flag |  | Lista todos os arquivos devolvidos (por padrão, os 50 primeiros; todos estão no log do desfazer). |
 
 Mais: [Uso diário](daily-use.md#activity-and-undo).
 

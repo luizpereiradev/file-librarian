@@ -239,8 +239,11 @@ def test_reprocess_and_undo_print_the_first_rows_and_count_the_rest(
 
     undone = runner.invoke(app, ["undo", "-c", str(path)])
     assert undone.exit_code == 0, undone.output
-    assert undone.stdout.count("->") == 3 and "... and 6 more" in undone.stdout
-    assert "9 restored" in undone.stdout or "9 files" in undone.stdout
+    out = undone.stdout
+    assert out.count("->") == 3 and "... and 6 more (every one is in the log below)" in out
+    assert "--all" not in out  # nothing to follow after the undo: the log has it all
+    undo_log = Path(out.split("Log: ", 1)[1].splitlines()[0])
+    assert undo_log.name.startswith("undo-") and undo_log.read_text().count("->") == 9
 
     again = runner.invoke(
         app,
@@ -249,3 +252,20 @@ def test_reprocess_and_undo_print_the_first_rows_and_count_the_rest(
     assert again.stdout.count("->") == 18 and "more" not in again.stdout
     every = runner.invoke(app, ["undo", "-c", str(path), "--all"])
     assert every.stdout.count("->") == 9 and "more" not in every.stdout
+
+
+def test_undo_always_says_every_file_it_left_and_why(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the files put back are counted past the first rows: a file left as it was
+    is one the person has to look at, so each is named with its reason."""
+    monkeypatch.setattr(cli, "LISTED_ROWS", 2)
+    cfg = fake_config(downloads, categories=[{"name": "Docs"}, {"name": "Other"}])
+    organize(downloads, cfg, {f"s{n}.txt": (f"s {n}".encode(), "Docs") for n in range(6)})
+    for n in range(5):
+        (downloads / f"s{n}.txt").write_bytes(b"someone else's")  # the old place is taken
+    path = write_config(tmp_path, downloads, extra="categories: [{name: Docs}, {name: Other}]\n")
+    undone = runner.invoke(app, ["undo", "-c", str(path)])
+    assert undone.exit_code == 0, undone.output
+    assert undone.stdout.count("original path is taken") == 5
+    assert "more" not in undone.stdout

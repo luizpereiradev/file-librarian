@@ -147,7 +147,7 @@ flib undo [OPTIONS]
 | --- | --- | --- | --- |
 | `--file` | path |  | Undo the last operation on this file. |
 | `--run` | integer |  | Undo this run. |
-| `--all` | flag |  | List every file (by default the first 50 of each list). |
+| `--all` | flag |  | List every file put back (by default the first 50; every one is in the undo's log). |
 
 More: [Daily use](daily-use.md#activity-and-undo).
 

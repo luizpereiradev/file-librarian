@@ -88,8 +88,8 @@
     "pt": "Não pergunta."
   },
   "undo --all": {
-    "en": "List every file (by default the first 50 of each list).",
-    "pt": "Lista todos os arquivos (por padrão, os 50 primeiros de cada lista)."
+    "en": "List every file put back (by default the first 50; every one is in the undo's log).",
+    "pt": "Lista todos os arquivos devolvidos (por padrão, os 50 primeiros; todos estão no log do desfazer)."
   },
   "status": {
     "en": "Show what waits for you: files in review and why, failures, the last and next run.\n\nAlso files left in place as sensitive and this month's provider cost. It\nonly reads: no lock, nothing created, and it works before the first run.\n``--sensitive`` lists those files by path, here only: never in `flib doctor`,\na notification or the MCP server.",

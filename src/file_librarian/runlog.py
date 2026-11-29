@@ -24,6 +24,7 @@ KEEP = 100
 KEEP_WATCH = 100
 _PREFIX = "run-"
 _WATCH_PREFIX = "watch-run-"
+_UNDO_PREFIX = "undo-"
 OUTPUT_LOG_MAX_BYTES = 1_000_000
 """``trim`` keeps a launchd output log (``watch.out.log``...) under about this size."""
 
@@ -50,6 +51,26 @@ def write_log(database: Path, run_id: int, lines: list[str], *, watch: bool = Fa
         fh.write(f"# flib run {run_id} finished {stamp}\n")
         fh.writelines(english(line) + "\n" for line in lines)  # a log is English (#141)
     _prune(folder, prefix, KEEP_WATCH if watch else KEEP)
+    return path
+
+
+def write_undo_log(database: Path, lines: list[str], *, now: datetime | None = None) -> Path:
+    """The whole result of one ``flib undo``: the terminal shows the first rows only.
+    Named by when it ran (``undo-<UTC time>.log``); the newest ``KEEP`` are kept."""
+    folder = logs_dir(database)
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    base = f"{_UNDO_PREFIX}{moment:%Y%m%dT%H%M%S}"
+    path = folder / f"{base}.log"
+    n = 1
+    while os.path.lexists(path):  # two undos in one second: never one over the other
+        n += 1
+        path = folder / f"{base}-{n}.log"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(f"# flib undo {moment.isoformat(timespec='seconds')}\n")
+        fh.writelines(english(line) + "\n" for line in lines)  # a log is English (#141)
+    _prune(folder, _UNDO_PREFIX, KEEP)
     return path
 
 
