@@ -10,25 +10,29 @@
   before anything leaves.
 - Answers are read up to ``MAX_RESPONSE_BYTES`` and must be a JSON object.
 - An HTTP status error is raised as the ``urllib.error.HTTPError`` itself, for
-  the caller to word; transport failures (timeouts, refused connections) become
-  a retryable ``ProviderError`` naming ``label``. TLS certificate failures are
-  fatal.
+  the caller to word (``status_error`` sorts the usual ones); transport
+  failures become a retryable ``ProviderError`` naming ``label`` (``unreachable``
+  when the connection could not be made). TLS certificate failures are fatal.
 
 Only the standard library (``urllib``) is used, so this adds no dependency.
 """
 
 from __future__ import annotations
 
+import errno
+import http.client
 import json
+import socket
 import ssl
 import urllib.error
 import urllib.request
+from functools import partial
 from http.client import HTTPException
 from typing import Any
 
 from file_librarian import __version__
 from file_librarian.config import is_loopback_url
-from file_librarian.providers.base import FatalProviderError, ProviderError
+from file_librarian.providers.base import FatalProviderError, ProviderError, retry_after
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
@@ -41,9 +45,54 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+CONNECTED = "flib_connected"
+"""Set on a ``Request`` once its connection is made (TLS handshake included): an error
+``urllib`` wraps in ``URLError`` after that came while sending, not connecting."""
+
+
+class _TrackedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args: Any, flib_request: object = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._flib_request = flib_request
+
+    def connect(self) -> None:
+        super().connect()
+        if self._flib_request is not None:
+            setattr(self._flib_request, CONNECTED, True)
+
+
+class _TrackedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args: Any, flib_request: object = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._flib_request = flib_request
+
+    def connect(self) -> None:
+        super().connect()  # the TLS handshake too
+        if self._flib_request is not None:
+            setattr(self._flib_request, CONNECTED, True)
+
+
+class _TrackedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(partial(_TrackedHTTPConnection, flib_request=req), req)
+
+
+class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> Any:
+        kwargs: dict[str, Any] = {"context": getattr(self, "_context", None)}
+        if hasattr(self, "_check_hostname"):  # Python 3.11
+            kwargs["check_hostname"] = self._check_hostname
+        return self.do_open(partial(_TrackedHTTPSConnection, flib_request=req), req, **kwargs)
+
+
 def build_opener(base_url: str) -> urllib.request.OpenerDirector:
-    """An opener that never follows redirects and never proxies loopback traffic."""
-    handlers: list[urllib.request.BaseHandler] = [_NoRedirect()]
+    """An opener that never follows redirects and never proxies loopback traffic, and
+    marks each request once its connection is made (``CONNECTED``)."""
+    handlers: list[urllib.request.BaseHandler] = [
+        _NoRedirect(),
+        _TrackedHTTPHandler(),
+        _TrackedHTTPSHandler(),
+    ]
     if is_loopback_url(base_url):
         handlers.append(urllib.request.ProxyHandler({}))
     return urllib.request.build_opener(*handlers)
@@ -75,6 +124,7 @@ class JsonClient:
         self.label = label
         self._key = key
         self._timeout = timeout
+        self._custom = opener is not None
         self._opener = opener or build_opener(base_url)
         self._key_over_http = allow_key_over_http
         self._option = option
@@ -107,10 +157,12 @@ class JsonClient:
         except urllib.error.HTTPError:
             raise
         except urllib.error.URLError as exc:
-            raise self._connection_error(exc.reason) from None
+            connected = getattr(request, CONNECTED, None if self._custom else False)
+            raise self._connection_error(exc.reason, connected=connected) from None
         except TimeoutError as exc:
             raise ProviderError(f"{self.label} timed out", retryable=True, timed_out=True) from exc
         except (HTTPException, OSError) as exc:
+            # The connection was made, then dropped or broke mid-request.
             raise ProviderError(
                 f"connection to {self.label} failed: {type(exc).__name__}", retryable=True
             ) from exc
@@ -124,19 +176,57 @@ class JsonClient:
             raise ProviderError(f"{self.label} did not answer with a JSON object")
         return payload
 
-    def _connection_error(self, reason: object) -> ProviderError:
+    def _connection_error(self, reason: object, *, connected: bool | None = None) -> ProviderError:
+        """``connected``: whether the connection had been made (``CONNECTED``); ``None``
+        when not known (an opener flib did not build), judged from the error itself."""
         if isinstance(reason, ssl.SSLCertVerificationError):
             return FatalProviderError(
                 f"{self.label}'s TLS certificate could not be verified: {reason.verify_message}"
             )
-        if isinstance(reason, TimeoutError):
-            return ProviderError(f"{self.label} timed out", retryable=True, timed_out=True)
-        return ProviderError(
+        message = (
             f"cannot reach {self.label} at {self.base_url}: {type(reason).__name__}"
             if isinstance(reason, BaseException)
-            else f"cannot reach {self.label} at {self.base_url}",
-            retryable=True,
+            else f"cannot reach {self.label} at {self.base_url}"
         )
+        made = not never_connected(reason) if connected is None else connected
+        if not made:
+            return ProviderError(message, unreachable=True)
+        # Made, then reset, broken or timed out while the request was being sent.
+        return ProviderError(message, retryable=True, timed_out=isinstance(reason, TimeoutError))
+
+
+NO_CONNECTION_ERRNOS = frozenset(
+    {
+        errno.ECONNREFUSED, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN,
+        errno.EHOSTDOWN, errno.EADDRNOTAVAIL,
+    }
+)  # fmt: skip
+
+
+def never_connected(reason: object) -> bool:
+    """``urllib``'s reason for a ``URLError``: the connection was never made (refused, a
+    name that does not resolve, no route, a TLS handshake that failed, a connect
+    timeout). A reset or a broken pipe means it was made and then lost."""
+    if isinstance(reason, str):
+        return True  # urllib's own words, before any connection
+    if isinstance(reason, ConnectionResetError | BrokenPipeError | ConnectionAbortedError):
+        return False
+    if isinstance(reason, ConnectionRefusedError | socket.gaierror | TimeoutError | ssl.SSLError):
+        return True
+    return isinstance(reason, OSError) and reason.errno in NO_CONNECTION_ERRNOS
+
+
+def temporary(label: str, exc: urllib.error.HTTPError) -> ProviderError:
+    """The error for a status in ``RETRYABLE_STATUS``: 429, 529 and a 503 that says when
+    to come back (``Retry-After``, Ollama's "server busy") are ``throttled`` (load, never
+    the file's fault), the others (408, 409, 5xx) retryable, and then the file's
+    failure (``ProviderError``)."""
+    status = exc.code
+    message = f"temporary error from {label}: HTTP {status}"
+    wait = retry_after(exc.headers.get("Retry-After") if exc.headers else None)
+    if status in (429, 529) or (status == 503 and wait is not None):
+        return ProviderError(message, throttled=True, retry_after=wait)
+    return ProviderError(message, retryable=True)
 
 
 def error_detail(exc: urllib.error.HTTPError) -> str:

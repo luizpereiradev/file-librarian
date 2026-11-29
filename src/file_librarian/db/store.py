@@ -14,6 +14,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import secrets
 import sqlite3
 import unicodedata
 from collections.abc import Iterator, Sequence
@@ -133,6 +134,12 @@ class FileRow:
     """For a sensitive file: ``name`` or ``content``; ``None`` on older rows."""
     sensitive_reason: str | None = None
     """For a sensitive file: why, in words."""
+    retry_requested_at: str | None = None
+    """When ``flib retry`` let the next run take it again; ``None`` otherwise."""
+    retry_after: str | None = None
+    """For a file in backoff (``Store.set_backoff``): when it may be tried again."""
+    last_error: str | None = None
+    """Why it failed last, for a failed file."""
 
     @property
     def review(self) -> tuple[ReviewReason | None, str | None]:
@@ -179,6 +186,9 @@ class FileRow:
             filed_by_rule=bool(row["filed_by_rule"]),
             sensitive_by=row["sensitive_by"],
             sensitive_reason=row["sensitive_reason"],
+            retry_requested_at=row["retry_requested_at"],
+            retry_after=row["retry_after"],
+            last_error=row["last_error"],
         )
 
 
@@ -335,6 +345,8 @@ class WaitingRow:
     attempts: int
     last_error: str | None
     processed_at: str
+    retry_after: str | None = None
+    """For a failed file in backoff: when it is tried again (``set_backoff``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -589,15 +601,18 @@ class Store:
         ``flib undo`` put back are listed (``FileState.kept``).
         """
         row = self.conn.execute(
-            "SELECT status, attempts, current_path, sensitive_by FROM files "
+            "SELECT status, attempts, current_path, sensitive_by, retry_requested_at, retry_after "
+            "FROM files "
             "WHERE sha256 = ? AND duplicate_of IS NULL",
             (sha256,),
         ).fetchone()
         if row is None:
             return None
+        # A copy `flib retry` let go is no longer kept where it is.
         kept = self.conn.execute(
             """SELECT current_path FROM files
-               WHERE sha256 = ? AND duplicate_of IS NOT NULL AND status = 'skipped'""",
+               WHERE sha256 = ? AND duplicate_of IS NOT NULL AND status = 'skipped'
+                 AND retry_requested_at IS NULL""",
             (sha256,),
         )
         return FileState(
@@ -606,6 +621,8 @@ class Store:
             Path(row["current_path"]),
             frozenset(str(r[0]) for r in kept),
             sensitive_by=row["sensitive_by"],
+            retry=row["retry_requested_at"] is not None,
+            retry_after=row["retry_after"],
         )
 
     @contextmanager
@@ -720,7 +737,8 @@ class Store:
                    source_input = COALESCE(files.source_input, excluded.source_input),
                    filed_by_rule = excluded.filed_by_rule,
                    sensitive_by = excluded.sensitive_by,
-                   sensitive_reason = excluded.sensitive_reason""",
+                   sensitive_reason = excluded.sensitive_reason,
+                   retry_requested_at = NULL, retry_after = NULL""",
             (
                 r.sha256, normalize(r.original_path.name), normalize(str(r.original_path)),
                 normalize(r.current_path.name), normalize(str(r.current_path)), r.extension,
@@ -748,7 +766,8 @@ class Store:
         if found is not None:
             self.conn.execute(
                 """UPDATE files SET status = ?, duplicate_of = ?, run_id = ?, processed_at = ?,
-                                  source_input = COALESCE(source_input, ?)
+                                  source_input = COALESCE(source_input, ?),
+                                  retry_requested_at = NULL
                    WHERE id = ?""",
                 (
                     r.status.value,
@@ -1108,10 +1127,78 @@ class Store:
         """``attempt=False`` for a cause outside the file (a full disk): retried every run."""
         self.conn.execute(
             """UPDATE files SET status = 'failed', attempts = attempts + ?, last_error = ?,
-                                review_reason = NULL, review_category = NULL
+                                review_reason = NULL, review_category = NULL,
+                                retry_requested_at = NULL
                WHERE id = ?""",
             (int(attempt), error[:500], file_id),
         )
+
+    def left_alone(self, max_attempts: int) -> list[FileRow]:
+        """Rows every run leaves alone although the item may still be in an input: put
+        back by ``flib undo`` or by hand (``skipped``, duplicates too), or failed
+        ``max_attempts`` times. Oldest first."""
+        rows = self.conn.execute(
+            """SELECT * FROM files
+               WHERE status = 'skipped' OR (status = 'failed' AND attempts >= ?)
+               ORDER BY processed_at, id""",
+            (max_attempts,),
+        )
+        return [FileRow.from_row(r) for r in rows]
+
+    def filed_places(self) -> tuple[list[Path], list[Path]]:
+        """Where the index has files filed (organized, in review, set aside as duplicates,
+        or last seen there), and the folders flib made in a library: for telling an
+        earlier library in an input (``scanner.earlier_libraries``)."""
+        filed = [
+            Path(r[0])
+            for r in self.conn.execute(
+                """SELECT current_path FROM files
+                   WHERE status IN ('organized', 'review', 'duplicate', 'missing')"""
+            )
+        ]
+        return filed, sorted(self.flib_folders())
+
+    def set_backoff(
+        self, file_id: int, max_attempts: int, *, pause: bool = False, now: datetime | None = None
+    ) -> None:
+        """A file that failed on an error that may be the server's: once out of attempts,
+        when it may be tried again (``BACKOFF_DAYS``, by how far past them it is). With
+        ``pause`` (one of the files whose failures in a row stopped the run), a day later
+        even with attempts left."""
+        row = self.conn.execute("SELECT attempts FROM files WHERE id = ?", (file_id,)).fetchone()
+        if row is None or (int(row[0]) < max_attempts and not pause):
+            return
+        past = max(int(row[0]) - max_attempts, 0)
+        if past >= len(BACKOFF_DAYS):
+            # It came back after every wait and failed each time: left alone now, as
+            # an unusable answer is, until ``flib retry``.
+            self.conn.execute("UPDATE files SET retry_after = NULL WHERE id = ?", (file_id,))
+            return
+        # A few hours either way, so files that failed together do not come back together.
+        spread = timedelta(seconds=secrets.randbelow(BACKOFF_JITTER_SECONDS))
+        when = (now or datetime.now(UTC)) + timedelta(days=BACKOFF_DAYS[past]) + spread
+        self.conn.execute(
+            "UPDATE files SET retry_after = ? WHERE id = ?",
+            (when.isoformat(timespec="seconds"), file_id),
+        )
+
+    def request_retry(self, file_ids: Sequence[int], max_attempts: int) -> int:
+        """``flib retry``: the next run takes these files like new ones; a failed one gets
+        its ``limits.max_attempts`` again. Nothing else changes. Only a row that is still
+        left alone (``left_alone``) is marked: the list was shown before the question,
+        and a run may have changed a row since. Returns how many were marked."""
+        now = _now()
+        marked = 0
+        for file_id in file_ids:
+            cur = self.conn.execute(
+                """UPDATE files SET retry_requested_at = ?, retry_after = NULL,
+                       attempts = CASE WHEN status = 'failed' THEN 0 ELSE attempts END
+                   WHERE id = ?
+                     AND (status = 'skipped' OR (status = 'failed' AND attempts >= ?))""",
+                (now, file_id, max_attempts),
+            )
+            marked += cur.rowcount
+        return marked
 
     def file_by_id(self, file_id: int) -> FileRow:
         row = self.conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
@@ -1477,12 +1564,16 @@ class Store:
         A ``missing`` row with an error is a copy that failed to take it over: it
         counts as failed.
         """
+        columns = {r[1] for r in self.conn.execute("PRAGMA table_info(files)")}
+        # ``flib status`` reads an index it never migrates: one from before 0022 too.
+        backoff = "retry_after" if "retry_after" in columns else "NULL AS retry_after"
         rows = self.conn.execute(
-            """SELECT status, review_reason, review_category, attempts, last_error, processed_at
+            f"""SELECT status, review_reason, review_category, attempts, last_error,
+                      processed_at, {backoff}
                FROM files
                WHERE status IN ('review', 'failed')
                   OR (status = 'missing' AND last_error IS NOT NULL)
-               ORDER BY processed_at, id"""
+               ORDER BY processed_at, id"""  # noqa: S608 - a fixed fragment
         )
         return [
             WaitingRow(
@@ -1492,6 +1583,7 @@ class Store:
                 attempts=int(r["attempts"]),
                 last_error=r["last_error"],
                 processed_at=str(r["processed_at"]),
+                retry_after=r["retry_after"],
             )
             for r in rows
         ]
@@ -1935,6 +2027,14 @@ def _rowid(cur: sqlite3.Cursor) -> int:
     if cur.lastrowid is None:
         raise RuntimeError("insert did not return a row id")
     return cur.lastrowid
+
+
+BACKOFF_DAYS = (1, 3, 7)
+"""Days a file out of attempts on an error that may be the server's waits before its
+next try: 1, then 3, then 7. Failing after the last, it is left alone until ``flib
+retry`` (``set_backoff``)."""
+BACKOFF_JITTER_SECONDS = 4 * 3600
+"""Up to this much is added to each wait, so files that failed together come back apart."""
 
 
 def _now() -> str:

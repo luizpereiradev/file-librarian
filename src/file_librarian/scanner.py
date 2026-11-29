@@ -20,10 +20,19 @@
   marks it with the type ``brok`` and creator ``MACS`` and the creation date
   24 January 1984 until the copy ends.
 - Skips anything already in the database by content hash, except files that
-  failed fewer than ``max_attempts`` times (RF-01, RF-30) and files left in
+  failed fewer than ``max_attempts`` times (RF-01, RF-30), the file ``flib
+  retry`` let go again at the very path it marked (``FileState.retry``), and
+  files left in
   place as sensitive because of their name alone whose current name no
   longer is (renamed, allowed by ``sensitive.allow_names``, or the rules
   changed): those are looked at again like a new file.
+- Skips, without a word (``backoff``), a file out of attempts on an error that
+  may be the server's until its ``retry_after``; then it is tried again, after
+  every file that never failed (``Candidate.returning``).
+- Skips as ``an earlier library`` a folder at the top of an input that an
+  earlier ``output_root`` was in (``old_libraries``: the index has filed
+  files inside it, or flib made it): after ``output_root`` changed, the old
+  library is never taken as a new item.
 - Finds duplicates (RF-21), with ``duplicates: move``: an item with the same
   content as a file filed in the library (organized or in review) that is
   still there with that content, or as another item going ahead in this run.
@@ -83,15 +92,16 @@ import os
 import re
 import stat
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, TypeVar
 from unicodedata import normalize
 
 from file_librarian import hashing, protection
-from file_librarian.config import Config, InputConfig, is_within
+from file_librarian.config import Config, InputConfig, canonical, folder_key, is_within
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.fsops import trusted_path, volume_uuid
 from file_librarian.globs import matches_any
@@ -247,6 +257,10 @@ class SkipReason(StrEnum):
     NOT_WHERE_LEFT = (
         "same content as a filed item that is not where flib left it; run `flib reconcile`"
     )
+    OLD_LIBRARY = "an earlier library folder: it holds files flib filed"
+    BACKOFF = "failed before; tried again later"
+    """Out of attempts on an error that may be the server's: skipped, without a word,
+    until its ``FileState.retry_after``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,6 +278,9 @@ class Candidate:
     """Checked again before moving, so a replaced file is never moved under the old hash."""
     input: Path | None = None
     """The input folder it was found in (``None`` for a file already in the library)."""
+    returning: bool = False
+    """Back from a wait after failing (``FileState.retry_after`` came): it goes after
+    the files that never failed, and never counts toward stopping a run."""
 
 
 DAY = 86400.0
@@ -425,6 +442,40 @@ def _known(
     return SkipReason.NOT_WHERE_LEFT
 
 
+def _due(state: FileState, now: float) -> bool:
+    """A failed file in backoff whose time to be tried again has come."""
+    return (
+        state.status is FileStatus.FAILED
+        and state.retry_after is not None
+        and state.retry_after <= _iso(now)
+    )
+
+
+def _waiting(state: FileState, now: float) -> bool:
+    """A failed file in backoff (out of attempts, or paused after it stopped a run) whose
+    time has not come yet: skipped without a word, so it never holds a place in the
+    queue (``SkipReason.BACKOFF``)."""
+    return (
+        state.status is FileStatus.FAILED
+        and state.retry_after is not None
+        and not state.retry
+        and state.retry_after > _iso(now)
+    )
+
+
+def _iso(now: float) -> str:
+    return datetime.fromtimestamp(now, UTC).isoformat(timespec="seconds")
+
+
+def _retry_here(candidate: Candidate, state: FileState) -> bool:
+    """``flib retry`` let this very item go: the mark is on the index row of the file at
+    this path. A copy elsewhere with the same content follows its own row (a
+    duplicate's mark takes it out of ``FileState.kept``), never this one's."""
+    if not state.retry or state.path is None or state.status is FileStatus.MISSING:
+        return False
+    return normalize("NFC", str(candidate.path)) == normalize("NFC", str(state.path))
+
+
 def _name_cleared(candidate: Candidate, state: FileState, config: Config) -> bool:
     """A file left in place as sensitive because of its name alone, whose current name
     no longer is (renamed, ``sensitive.allow_names``, changed rules): it goes ahead
@@ -441,6 +492,42 @@ def _name_cleared(candidate: Candidate, state: FileState, config: Config) -> boo
     if state.path is None or state.path == candidate.path:
         return True
     return content_at(state.path, candidate.sha256) is False  # renamed, not copied
+
+
+def earlier_libraries(config: Config, filed: Iterable[Path], made: Iterable[Path]) -> set[Path]:
+    """The folders at the top of an input that an earlier ``output_root`` was: they hold
+    files the index has filed (``filed``) or are or hold folders flib made in a library
+    (``made``), and are not in the current ``output_root``. Compared as ``canonical``.
+
+    A filed path that is a top-level item itself is a file back in its input, not
+    a library; a folder flib made counts even at the top (the old ``output_root``
+    itself, empty or not).
+
+    Paths are compared as text, case and Unicode form folded, against both the
+    configured spelling and the ``canonical`` one of the library and each input: the
+    disk is read only for those few folders, never for each of the index's paths
+    (this runs before every run, and watch mode runs often)."""
+    found: set[Path] = set()
+    library = _spellings(config.output_root)
+    inputs = [(canonical(entry.path), _spellings(entry.path)) for entry in config.inputs]
+    places = [(p, 2) for p in filed] + [(p, 1) for p in made]
+    for place, depth in places:
+        text = folder_key(str(place))
+        if any(text == root or text.startswith(root + "/") for root in library):
+            continue
+        for key, spellings in inputs:
+            prefix = next((s for s in spellings if text.startswith(s + "/")), None)
+            if prefix is None:
+                continue
+            parts = text[len(prefix) + 1 :].split("/")
+            if len(parts) >= depth:
+                found.add(key / parts[0])
+    return found
+
+
+def _spellings(path: Path) -> tuple[str, ...]:
+    """``path`` as written and as macOS sees it, folded, for comparing paths as text."""
+    return tuple({folder_key(str(path)).rstrip("/"), str(canonical(path)).rstrip("/")})
 
 
 def _protected_ids(config: Config) -> set[tuple[int, int]]:
@@ -695,12 +782,15 @@ def scan(
     hashes: HashCache | None = None,
     settling: Settling | None = None,
     links: LinkPins | None = None,
+    old_libraries: Collection[Path] = (),
 ) -> ScanResult:
     """``links``: what each input that is a followed link led to (``LinkPins``), kept
-    between runs by the caller; checked, and new ones recorded."""
+    between runs by the caller; checked, and new ones recorded. ``old_libraries``:
+    folders an earlier ``output_root`` was (``earlier_libraries``)."""
     now = time.time() if now is None else now
     if links is not None:
         links.keep({str(entry.path) for entry in config.inputs})
+    earlier = {canonical(path) for path in old_libraries}
     limits = config.limits
     result = ScanResult()
     ready: list[Candidate] = []
@@ -781,6 +871,9 @@ def scan(
                 continue
             if (ident.st_dev, ident.st_ino) in protected or is_within(path, config.output_root):
                 skip(SkipReason.MANAGED)
+                continue
+            if earlier and stat.S_ISDIR(ident.st_mode) and canonical(path) in earlier:
+                skip(SkipReason.OLD_LIBRARY)
                 continue
             if matches_any(entry.name, IN_PROGRESS_PATTERNS) or any(
                 f"{entry.name}{suffix}".casefold() in names for suffix in PARTIAL_SIBLINGS
@@ -884,10 +977,17 @@ def scan(
                 continue
 
             state = lookup(candidate.sha256)
+            if state is not None and _waiting(state, now):
+                skip(SkipReason.BACKOFF)
+                continue
             retry = state is not None and (
                 (state.status is FileStatus.FAILED and state.attempts < limits.max_attempts)
+                or _due(state, now)
+                or _retry_here(candidate, state)
                 or _name_cleared(candidate, state, config)
             )
+            if state is not None and _due(state, now) and not _retry_here(candidate, state):
+                candidate = replace(candidate, returning=True)
             if state is not None and not retry:
                 known = _known(candidate, state, config, rules)
                 if isinstance(known, Duplicate):
@@ -902,10 +1002,11 @@ def scan(
         raise ScanError("; ".join(failures))
     # The index is keyed by content: of several copies, only the original goes ahead.
     ready, copies = _keep_originals(ready)
+    # Files back from a wait go last: a few that keep failing never hold up new ones.
     if prefer is not None:
-        ready.sort(key=lambda c: (not prefer(c), c.mtime, str(c.path)))
+        ready.sort(key=lambda c: (c.returning, not prefer(c), c.mtime, str(c.path)))
     else:
-        ready.sort(key=lambda c: (c.mtime, str(c.path)))
+        ready.sort(key=lambda c: (c.returning, c.mtime, str(c.path)))
     result.candidates = ready[: limits.max_files_per_run]
     result.left_over = ready[limits.max_files_per_run :]
     result.deferred = len(result.left_over)

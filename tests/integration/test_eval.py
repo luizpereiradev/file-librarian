@@ -255,6 +255,7 @@ def test_the_real_anthropic_provider_is_asked_about_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """With the real provider (no network here), declining sends nothing at all."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-0000")
     result = runner.invoke(cli.app, ["eval", "--limit", "10"], input="n\n")
     assert result.exit_code == 0, result.output
     assert "to send to anthropic (claude-haiku-5-5)" in result.stderr

@@ -1245,6 +1245,23 @@ def _code_before_0019(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Store, "drop_corrections", lambda self, operation_id: 0)
 
 
+def _retry_column(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Today's code reads ``files.retry_requested_at`` and ``retry_after`` (0022): an index
+    kept at an older schema gets those columns too, added as 0022 adds them, so the runs
+    can write them."""
+    migrate = Store.migrate
+
+    def with_column(self: Store) -> int:
+        version = migrate(self)
+        columns = {r[1] for r in self.conn.execute("PRAGMA table_info(files)")}
+        for name in ("retry_requested_at", "retry_after"):
+            if name not in columns:
+                self.conn.execute(f"ALTER TABLE files ADD COLUMN {name} TEXT")
+        return version
+
+    monkeypatch.setattr(Store, "migrate", with_column)
+
+
 def test_migration_0018_keeps_a_lived_in_index_unchanged(
     downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1256,6 +1273,7 @@ def test_migration_0018_keeps_a_lived_in_index_unchanged(
     before = [m for m in store_mod.load_migrations() if m.version < 18]
     upto = [m for m in store_mod.load_migrations() if m.version <= 18]
     _code_before_0019(monkeypatch)  # the code this index was written with
+    _retry_column(monkeypatch)
     with monkeypatch.context() as patch:
         patch.setattr("file_librarian.db.store.load_migrations", lambda: before)
         put(downloads, "a.txt", b"aaa")

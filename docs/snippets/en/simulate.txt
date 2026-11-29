@@ -4,4 +4,5 @@
   move    untitled.docx  ->  Contracts/2026-11-29_northbeam-statement-of-work.docx  (category Contracts)
   (2 items already processed earlier were left alone)
 Simulation: 4 would move, 0 would stay. Nothing changed.
+Nothing was moved, and nothing left this Mac.
 3 classifications reused from the cache at no cost.

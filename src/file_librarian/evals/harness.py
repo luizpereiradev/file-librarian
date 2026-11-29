@@ -30,7 +30,12 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from file_librarian import __version__, pipeline
-from file_librarian.classifier import PROMPT_VERSION, prices_known, wants_attachment
+from file_librarian.classifier import (
+    PROMPT_VERSION,
+    estimated_usage,
+    prices_known,
+    wants_attachment,
+)
 from file_librarian.config import Config, ConfigError, parse_config
 from file_librarian.context import build_context_safely
 from file_librarian.db.store import Store
@@ -41,7 +46,6 @@ from file_librarian.locales import Language
 from file_librarian.models import Classification, FileContext, FileStatus, Rules
 from file_librarian.providers.base import Provider
 from file_librarian.providers.base import Usage as CallUsage
-from file_librarian.reprocess import estimated_usage
 from file_librarian.scanner import scan
 
 DEFAULT_MODELS = {

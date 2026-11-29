@@ -11,6 +11,19 @@ Wraps any ``Provider`` with what the provider itself should not decide:
   ``flib run`` right after ``flib simulate`` reuses them instead of paying again;
   the rules include the correction examples, so a new correction means fresh
   answers;
+- provider errors fall in three groups (``ProviderError``): account errors
+  stop the run (above); throttling (429, 529, ``Retry-After``) is retried after
+  the wait asked for, at most ``MAX_WAIT``, and if it persists the sending stops
+  for this run with no attempt counted (``Classified.outage``, ``throttled``);
+  an error that can be the server's or the file's (5xx, a dropped connection, a
+  timeout) is retried, then fails that file with an attempt counted
+  (``Decision.backoff``: once out of attempts it waits days, not forever) and
+  the run goes on. Only ``OUTAGE_STREAK`` such files in a row, with no answer
+  between them, stop the sending (``unreachable`` or ``failing``), leaving the
+  files not sent yet untouched. One or two files the provider cannot handle
+  never hold up the others;
+- ``progress``, when given, hears of each file before it is looked at (the
+  command line's progress line on a terminal);
 - the estimated cost of what was actually billed is tracked, and once it
   reaches ``limits.max_cost_usd_per_run`` the remaining files are deferred to
   the next run (not counted as failures). The cap is checked before every
@@ -37,6 +50,10 @@ Wraps any ``Provider`` with what the provider itself should not decide:
 
 The provider's answer is only data; the planner decides what it means.
 
+``estimate_contexts`` says, before anything is sent, how many files the cache
+answers and roughly what asking for the rest costs (``flib simulate`` and
+``flib reprocess`` show it before they ask).
+
 ``rule_decisions`` sets apart the files of inputs with a fixed ``category``
 (#89): they get that category with no provider call at all, so no cost, no
 cache entry and no content sent anywhere. Their answer carries no
@@ -57,7 +74,7 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 from urllib.parse import urlsplit, urlunsplit
@@ -80,6 +97,7 @@ from file_librarian.privacy import scrubber
 from file_librarian.providers.base import (
     MAX_OUTPUT_TOKENS,
     FatalProviderError,
+    Outage,
     Provider,
     ProviderError,
     Usage,
@@ -89,6 +107,18 @@ from file_librarian.sensitive import sensitive_name, withheld_by_config
 
 CACHE_DAYS = 7
 PROMPT_VERSION = "9"  # bump when the prompt or answer schema changes, to invalidate the cache
+
+# A rough price of one request: about four characters per token, and the
+# answer with its thinking. An image costs about (pixels / 750) tokens at its
+# largest size (``vision.max_image_px`` on both sides, the worst case), and a
+# scanned PDF that many per page sent.
+CHARS_PER_TOKEN = 4
+ANSWER_TOKENS = 600
+PIXELS_PER_TOKEN = 750
+
+Progress = Callable[[int, int, FileContext], None]
+"""Told ``(done, total, context)`` before each file the provider may be asked about:
+``done`` files of ``total`` were looked at already."""
 
 
 class AnswerCache(Protocol):
@@ -222,11 +252,26 @@ class Classified:
     ``cost_usd`` then leaves those calls out."""
     cached: int = 0
     """Answers reused from the cache, at no cost."""
+    outage: tuple[Outage, str] | None = None
+    """Why the sending stopped (``Outage``), and the last error; the files it left are in
+    ``deferred``."""
+    answered: int = 0
+    """Files the provider classified in this run (not from the cache)."""
+    sent: int = 0
+    """Files sent to the provider (at least one call each)."""
 
     @property
     def run_cost(self) -> float | None:
         """What the run records in ``runs.cost_usd``: ``None`` when the cost is unknown."""
         return self.cost_usd if self.cost_known else None
+
+
+OUTAGE_STREAK = 3
+"""Files in a row whose last try failed in a way that may be the server's (a 5xx, a
+dropped connection, a timeout), with no answer in between, after which a run stops
+sending: one file's trouble is never enough to stop it (``classify_all``)."""
+MAX_WAIT = 60.0
+"""The longest a run waits before a retry, even when the provider asks for more."""
 
 
 def classify_all(
@@ -239,7 +284,11 @@ def classify_all(
     clock: Callable[[], float] = time.monotonic,
     cache: AnswerCache | None = None,
     prepare: Callable[[FileContext, VisionConfig], Attachment] = visual.prepare,
+    progress: Progress | None = None,
+    returning: Collection[str] = (),
 ) -> Classified:
+    """``returning``: content hashes of files back from a wait (``Candidate.returning``);
+    their failures never count toward ``OUTAGE_STREAK``."""
     settings = config.provider
     cap = config.limits.max_cost_usd_per_run
     # Local providers (no API behind them) need no rate limit.
@@ -248,39 +297,17 @@ def classify_all(
     last_call: float | None = None
     text_key = rules_key(provider, rules, config) if cache is not None else ""
     clean = scrubber(config.privacy.descriptions)
+    streak = 0  # files in a row that failed the way a server can, no answer between
 
-    for ctx in contexts:
-        if ctx.sensitive:
-            result.decisions.append(Decision(ctx))
-            continue
-        vision = wants_attachment(ctx, provider, config)
-        key = answer_key(ctx, text_key, config, vision=vision) if cache is not None else ""
-        if cache is not None:
-            hit = cache.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS)
-            if hit is not None:
-                try:
-                    answer = clean(Classification.model_validate_json(hit))
-                    result.decisions.append(Decision(replace(ctx, vision_used=vision), answer))
-                    result.cached += 1
-                    continue
-                except ValidationError:
-                    pass  # stale format: ask again
-        if cap is not None and result.cost_usd >= cap:
-            result.deferred.append(ctx)
-            continue
-        sent = ctx
-        if vision:
-            try:
-                sent = replace(ctx, attachment=prepare(ctx, config.vision))
-            except Exception:
-                # Any trouble with the image or PDF: classify from metadata (RF-27).
-                vision = False
-                key = answer_key(ctx, text_key, config, vision=False) if cache is not None else ""
+    def ask(sent: FileContext) -> Classification | ProviderError | str | None:
+        """One file, with its retries: the answer, the provider's last error when it
+        was retryable (throttled, or the server's or the file's), why it failed, or
+        ``None`` when its retries reached the cost cap (it waits for the next run)."""
+        nonlocal last_call
         error = "not classified"
         for attempt in range(settings.max_retries + 1):
             if attempt and cap is not None and result.cost_usd >= cap:
-                result.deferred.append(ctx)  # the retries spent the cap: next run
-                break
+                return None  # the retries spent the cap: next run
             if last_call is not None:
                 wait = interval - (clock() - last_call)
                 if wait > 0:
@@ -298,22 +325,164 @@ def classify_all(
                     timed_out_usage(provider, sent, rules)
                 _bill(result, provider)
                 error = f"classification failed: {exc}"[:500]
-                if exc.retryable and attempt < settings.max_retries:
-                    sleep(min(2.0**attempt, 30.0))
+                if not exc.retryable:
+                    return error
+                if attempt < settings.max_retries:
+                    sleep(min(exc.retry_after or 2.0**attempt, MAX_WAIT))
                     continue
-                result.decisions.append(Decision(ctx, error=error))
-                break
+                return exc
             except ValidationError as exc:
                 _bill(result, provider)
-                result.decisions.append(Decision(ctx, error=f"invalid answer: {exc}"[:500]))
-                break
+                return f"invalid answer: {exc}"[:500]
             _bill(result, provider)
+            return answer
+        return error  # pragma: no cover - the loop always returns
+
+    total = sum(1 for ctx in contexts if not ctx.sensitive)
+    done = 0
+    for ctx in contexts:
+        if ctx.sensitive:
+            result.decisions.append(Decision(ctx))
+            continue
+        if progress is not None:
+            progress(done, total, ctx)
+        done += 1
+        vision = wants_attachment(ctx, provider, config)
+        key = answer_key(ctx, text_key, config, vision=vision) if cache is not None else ""
+        if cache is not None:
+            hit = cache.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS)
+            if hit is not None:
+                try:
+                    answer = clean(Classification.model_validate_json(hit))
+                    result.decisions.append(Decision(replace(ctx, vision_used=vision), answer))
+                    result.cached += 1
+                    continue
+                except ValidationError:
+                    pass  # stale format: ask again
+        if result.outage is not None or (cap is not None and result.cost_usd >= cap):
+            result.deferred.append(ctx)
+            continue
+        sent = ctx
+        if vision:
+            try:
+                sent = replace(ctx, attachment=prepare(ctx, config.vision))
+            except Exception:
+                # Any trouble with the image or PDF: classify from metadata (RF-27).
+                vision = False
+                key = answer_key(ctx, text_key, config, vision=False) if cache is not None else ""
+        result.sent += 1
+        got = ask(sent)
+        if got is None:
+            result.deferred.append(ctx)
+        elif isinstance(got, Classification):
+            streak = 0
+            result.answered += 1
             # The decision keeps no attachment: the bytes are needed for the call only.
-            result.decisions.append(Decision(replace(ctx, vision_used=vision), answer))
+            result.decisions.append(Decision(replace(ctx, vision_used=vision), got))
             if cache is not None:
-                cache.cache_answer(ctx.sha256, key, answer.model_dump_json())
-            break
+                cache.cache_answer(ctx.sha256, key, got.model_dump_json())
+        elif isinstance(got, str):
+            streak = 0  # the provider answered: the file's own failure
+            result.decisions.append(Decision(ctx, error=got))
+        elif got.throttled or got.unreachable:
+            # Load, or no connection at all: never this file's fault. Stop sending for
+            # this run and count nothing.
+            if got.unreachable:
+                result.sent -= 1  # it never got there
+            result.outage = ("throttled" if got.throttled else "unreachable", str(got))
+            result.deferred.append(ctx)
+        elif ctx.sha256 in returning:
+            # Back from a wait, and failed again: it fails, waits longer, and never
+            # counts toward stopping the run (it would stop every run it came back to).
+            error = f"classification failed: {got}"[:500]
+            result.decisions.append(Decision(ctx, error=error, backoff=True, pause=True))
+        else:
+            # The server's trouble or this file's: the file fails, with an attempt
+            # counted, and waits longer and longer once out of attempts (``backoff``).
+            error = f"classification failed: {got}"[:500]
+            result.decisions.append(Decision(ctx, error=error, backoff=True))
+            streak += 1
+            if streak >= OUTAGE_STREAK:
+                result.outage = (_stopped(provider, got), str(got))
+                # They step aside for a while, so the next run starts with other files.
+                last = len(result.decisions) - OUTAGE_STREAK
+                result.decisions[last:] = [replace(d, pause=True) for d in result.decisions[last:]]
     return result
+
+
+def _stopped(provider: Provider, last: ProviderError) -> Outage:
+    """How a stop after ``OUTAGE_STREAK`` failures is worded: the provider's probe, when
+    it has one (``reachable``: a server's model list), says whether it still answers.
+    It decides nothing about attempts."""
+    del last
+    probe = getattr(provider, "reachable", None)
+    answers = probe() if callable(probe) else None
+    return "failing_down" if answers is False else "failing"
+
+
+@dataclass(frozen=True, slots=True)
+class Estimate:
+    files: int
+    cached: int
+    """Answered by the classification cache, at no cost."""
+    to_ask: int
+    cost_usd: float
+    """What asking for the ``to_ask`` files typically costs (``estimated_usage``)."""
+    cost_max: float = 0.0
+    """The most it can cost (``bound_usage``): every answer as long as allowed, every
+    retry billed again."""
+
+
+def estimate_contexts(
+    contexts: Iterable[FileContext],
+    provider: Provider,
+    rules: Rules,
+    config: Config,
+    cache: AnswerCache | None,
+) -> Estimate:
+    """How many answers the cache has, and roughly what asking for the rest costs.
+    Sensitive files are never sent: they count in ``files`` only."""
+    text_key = rules_key(provider, rules, config)
+    files = cached = to_ask = 0
+    cost = most = 0.0
+    for ctx in contexts:
+        files += 1
+        if ctx.sensitive:
+            continue  # never sent
+        vision = wants_attachment(ctx, provider, config)
+        key = answer_key(ctx, text_key, config, vision=vision)
+        if cache is not None and cache.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS):
+            cached += 1
+            continue
+        to_ask += 1
+        cost += provider.cost_usd(estimated_usage(ctx, rules, config, vision))
+        most += provider.cost_usd(bound_usage(ctx, rules, config, vision))
+    return Estimate(files, cached, to_ask, cost, most)
+
+
+def estimated_usage(ctx: FileContext, rules: Rules, config: Config, vision: bool) -> Usage:
+    """Roughly what one request for ``ctx`` bills, before it is sent."""
+    chars = len(system_prompt(rules)) + len(user_message(ctx))
+    tokens = chars // CHARS_PER_TOKEN + (attachment_tokens(ctx, config) if vision else 0)
+    return Usage(input_tokens=tokens, output_tokens=ANSWER_TOKENS)
+
+
+def bound_usage(ctx: FileContext, rules: Rules, config: Config, vision: bool) -> Usage:
+    """The most one file's requests can bill: the prompt at one token per byte (a token
+    is never shorter than a byte, whatever the script or the escaping), the answer at
+    ``MAX_OUTPUT_TOKENS`` (thinking included), and that for every attempt, retries
+    being billed again."""
+    size = len(system_prompt(rules).encode()) + len(user_message(ctx).encode())
+    tokens = size + (attachment_tokens(ctx, config) if vision else 0)
+    calls = config.provider.max_retries + 1
+    return Usage(input_tokens=tokens * calls, output_tokens=MAX_OUTPUT_TOKENS * calls)
+
+
+def attachment_tokens(ctx: FileContext, config: Config) -> int:
+    """At most what an image, or a scanned PDF's first pages, adds to a request."""
+    side = config.vision.max_image_px
+    pages = config.vision.max_pdf_pages if ctx.visual == "pdf" else 1
+    return side * side // PIXELS_PER_TOKEN * pages
 
 
 RULE_DESCRIPTION = "filed by its input's fixed category"

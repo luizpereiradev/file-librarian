@@ -705,6 +705,8 @@ def test_put_back_returns_a_file_to_downloads_and_it_stays(
     assert "Downloads/" in confirm and "stays there" in confirm
     page = act(client, "/undo", **undo_form(client, f"file={r.id}"))
     assert "</bdi> is back in Downloads/." in page.text
+    assert "Later runs leave it where it is; to have flib file it again, run" in page.text
+    assert "<code>flib retry</code> in Terminal." in page.text
     back = row(cfg, "shot-1.png")
     assert back.current_path == downloads / "shot-1.png" and digest(back.current_path) == content
     assert back.status is FileStatus.SKIPPED

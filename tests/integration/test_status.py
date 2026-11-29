@@ -145,7 +145,10 @@ def test_given_up_failures_say_so(downloads: Path) -> None:
     with Store.open(cfg.database) as store:
         store.conn.execute("UPDATE files SET attempts = 3 WHERE status = 'failed'")
     lines = st.render(st.collect(cfg), cfg)
-    assert "    1  classification failed (gave up after 3 attempts; for 10 days)" in lines
+    assert (
+        "    1  classification failed (gave up after 3 attempts; `flib retry` tries again; "
+        "for 10 days)" in lines
+    )
 
 
 def test_runs_without_a_recorded_cost_are_counted_neutrally(downloads: Path) -> None:

@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from file_librarian import hashing, pipeline
+from file_librarian.classifier import Progress
 from file_librarian.config import (
     DEFAULT_EMBEDDING_MODEL,
     Config,
@@ -635,15 +636,18 @@ def trial_config(config: Config, root: Path, inbox: Path, files: int) -> Config:
     return parse_config(data)
 
 
-def run_trial(config: Config, provider: Provider, sample: list[Path]) -> Trial:
-    """Simulate a run over copies of ``sample`` in a temporary folder, then delete it."""
+def run_trial(
+    config: Config, provider: Provider, sample: list[Path], *, progress: Progress | None = None
+) -> Trial:
+    """Simulate a run over copies of ``sample`` in a temporary folder, then delete it.
+    ``progress`` hears of each copy before it is classified."""
     with tempfile.TemporaryDirectory(prefix="flib-init-") as tmp:
         root = Path(tmp)
         inbox = root / "sample"
         inbox.mkdir()
         copies = copy_sample(sample, inbox)
         cfg = trial_config(config, root, inbox, len(copies))
-        outcome = pipeline.run(cfg, provider, simulate=True)
+        outcome = pipeline.run(cfg, provider, simulate=True, progress=progress)
         items = [
             TrialItem(
                 item.context.path.name,

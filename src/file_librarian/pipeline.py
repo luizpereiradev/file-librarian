@@ -25,6 +25,25 @@ new arrivals before items an earlier watch run left behind.
 An automatic run waits up to ``lock_wait`` seconds for the instance lock. Once
 it holds it, the menu bar item is told a run started (``menubar_state``).
 
+Before anything else, the library must be reachable: an ``output_root``
+whose parent folder is missing (a disk that is not connected) stops a run or
+simulation at once (``LibraryUnavailableError``), with nothing read, sent or
+moved and no attempt counted against any file. A folder at the top of an
+input that an earlier ``output_root`` was (``scanner.earlier_libraries``) is
+never taken as an item.
+
+``before_send``, when given, hears how many files would go to the provider and
+roughly what they cost (``classifier.Estimate``) before any is sent; it says
+whether to go on (``flib simulate`` asks the user). ``progress`` hears of each
+file before it is classified (``classifier.Progress``).
+
+When the provider stops the run (``FatalProviderError``), the error carries how
+many items the run left where they were (``untouched``). When the sending
+stopped (``Outcome.outage``: throttling that persisted, or several files in a
+row failing the way a server can), the files not sent yet wait for the next run
+as ``deferred``, with no attempt counted. The run records it for ``flib
+status`` (``status.note_outage``), and the first file classified clears it.
+
 With ``search.semantic.enabled``, a real run ends by embedding the rows that
 are new or changed (``embeddings.refresh``). That step never fails the run: a
 problem is reported in ``Outcome.embedding`` and retried by the next run.
@@ -33,15 +52,20 @@ problem is reported in ``Outcome.embedding`` and retried by the next run.
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from file_librarian import menubar_state
 from file_librarian.classifier import (
     CACHE_DAYS,
+    Estimate,
+    Progress,
     classify_all,
     correction_examples,
+    estimate_contexts,
     rule_decisions,
 )
 from file_librarian.config import Config
@@ -49,22 +73,25 @@ from file_librarian.context import build_context_safely
 from file_librarian.db.store import Store
 from file_librarian.embeddings import RefreshReport, refresh
 from file_librarian.executor import RECHECK_HASH_MAX_BYTES, RunReport, execute, recover
+from file_librarian.i18n import Msg, t
 from file_librarian.lock import instance_lock
 from file_librarian.models import CategoryRule, FileStatus, Rules, RunMode, RunTrigger
 from file_librarian.planner import Plan, plan
-from file_librarian.providers.base import FatalProviderError, Provider
+from file_librarian.providers.base import FatalProviderError, Outage, Provider
 from file_librarian.scanner import (
     LINKS_KEY,
     SETTLING_KEY,
     Candidate,
     LinkPins,
+    ScanError,
     ScanMemory,
     ScanResult,
     Settling,
+    earlier_libraries,
     scan,
 )
 from file_librarian.scheduler import watch as watch_mod
-from file_librarian.status import DUPLICATES_MOVED
+from file_librarian.status import DUPLICATES_MOVED, note_outage
 
 
 @dataclass(slots=True)
@@ -86,9 +113,53 @@ class Outcome:
     """Semantic search's vectors made after the run; ``None`` when it is off or simulated."""
     day_cap_reached: bool = False
     """An automatic run that left files for later because of ``limits.max_cost_usd_per_day``."""
+    outage: tuple[Outage, str] | None = None
+    """The provider's outage that stopped the sending, and its error: the files not
+    classified are in ``deferred``, none failed."""
+    sent: int = 0
+    """Files sent to the provider."""
+    declined: bool = False
+    """``before_send`` said not to send: nothing was classified, planned or moved."""
 
 
 log = logging.getLogger(__name__)
+
+
+class LibraryUnavailableError(ScanError):
+    """The library (``output_root``) cannot be reached: nothing was read or moved."""
+
+
+def library_problem(config: Config) -> Msg | None:
+    """Why the library cannot take files now, or ``None``. ``output_root`` and the folders
+    above it may not exist yet: a real run creates them (``_make_library``). It stops
+    only when they cannot be made: the first missing one is a disk's mount point
+    (``/Volumes/<name>``: the disk is not connected), or the folder it would go in
+    cannot be written."""
+    root = config.output_root
+    if root.is_dir():
+        return None
+    if root.exists() or root.is_symlink():
+        return t("term.library.not_folder", root=str(root))
+    missing = root
+    while not missing.parent.exists() and missing.parent != missing:
+        missing = missing.parent
+    if missing.parent == Path("/Volumes"):
+        return t("term.library.disk", root=str(root), missing=str(missing))
+    above = missing.parent
+    if not above.is_dir() or not os.access(above, os.W_OK | os.X_OK):
+        return t("term.library.missing", root=str(root), missing=str(missing))
+    return None
+
+
+def _make_library(config: Config) -> None:
+    """Create the folders above ``output_root`` that are missing (``ensure_folder``
+    creates ``output_root`` itself, refusing symlinks inside it)."""
+    try:
+        config.output_root.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise LibraryUnavailableError(
+            t("term.library.missing", root=str(config.output_root), missing=str(exc.filename))
+        ) from exc
 
 
 def rules_for(config: Config, store: Store | None = None) -> Rules:
@@ -111,22 +182,37 @@ def run(
     now: float | None = None,
     lock_wait: float = 0.0,
     memory: ScanMemory | None = None,
+    progress: Progress | None = None,
+    before_send: Callable[[Estimate], bool] | None = None,
 ) -> Outcome:
-    """``memory``: digests and future-dated items a watch process already knows."""
+    """``memory``: digests and future-dated items a watch process already knows.
+    ``progress`` and ``before_send``: see the module's notes."""
     if trigger is RunTrigger.WATCH:
         config = config.for_watch()
+    problem = library_problem(config)
+    if problem is not None:
+        raise LibraryUnavailableError(problem)
+    hooks = _Hooks(progress, before_send)
     if simulate:
         with Store.open(config.database) as store:
             return _run(
-                config, provider, store, simulate=True, trigger=trigger, now=now, memory=memory
-            )
+                config, provider, store, simulate=True, trigger=trigger, now=now, memory=memory,
+                hooks=hooks,
+            )  # fmt: skip
     with instance_lock(config.database, wait=lock_wait):
         # The menu bar item turns busy; it is told again when the lock is released.
         menubar_state.changed(config.database)
         with Store.open(config.database) as store:
             return _run(
-                config, provider, store, simulate=False, trigger=trigger, now=now, memory=memory
-            )
+                config, provider, store, simulate=False, trigger=trigger, now=now, memory=memory,
+                hooks=hooks,
+            )  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class _Hooks:
+    progress: Progress | None = None
+    before_send: Callable[[Estimate], bool] | None = None
 
 
 def _run(
@@ -138,6 +224,7 @@ def _run(
     trigger: RunTrigger,
     now: float | None,
     memory: ScanMemory | None = None,
+    hooks: _Hooks = _Hooks(),
 ) -> Outcome:
     recovered = 0 if simulate else recover(store, config)
     store.prune_cache(max_age_days=CACHE_DAYS)
@@ -158,6 +245,7 @@ def _run(
             hashes=hashes,
             settling=settling,
             links=links,
+            old_libraries=earlier_libraries(config, *store.filed_places()),
         )
     finally:
         if hashes is not None:
@@ -169,9 +257,19 @@ def _run(
     # Files of inputs with a fixed category are never sent: no provider call, no cost (#89).
     ruled, contexts = rule_decisions(contexts, config)
     capped, left_today = _day_capped(config, store, trigger, simulate=simulate)
+    rules = rules_for(config, store)
+    if hooks.before_send is not None and contexts:
+        estimate = estimate_contexts(contexts, provider, rules, capped, store)
+        if not hooks.before_send(estimate):
+            return Outcome(found, Plan(), None, declined=True)
     try:
-        classified = classify_all(contexts, provider, rules_for(config, store), capped, cache=store)
+        back = {c.sha256 for c in found.candidates if c.returning}
+        classified = classify_all(
+            contexts, provider, rules, capped, cache=store, progress=hooks.progress,
+            returning=back,
+        )  # fmt: skip
     except FatalProviderError as exc:
+        exc.untouched = len(found.candidates) + len(found.duplicates)
         # What was billed counts toward the daily cap; with unknown prices (``None``) the
         # files seen count toward limits.max_files_per_day.
         spent = getattr(exc, "spent", 0.0)
@@ -181,6 +279,11 @@ def _run(
                 run_id, seen=len(found.candidates), moved=0, review=0, errors=0, cost_usd=spent
             )
         raise
+    if not simulate:
+        if classified.outage is not None:
+            note_outage(store, classified.outage[0])
+        elif classified.answered:
+            note_outage(store, None)  # the provider classified a file again
     day_cap_reached = left_today is not None and (left_today <= 0 or bool(classified.deferred))
     if files_left is not None and (files_left <= 0 or found.deferred):
         day_cap_reached = True
@@ -203,7 +306,11 @@ def _run(
             deferred=deferred,
             cached=classified.cached,
             cost_known=classified.cost_known,
+            outage=classified.outage,
+            sent=classified.sent,
         )
+    if planned.moves():
+        _make_library(config)
     report = execute(
         planned,
         config,
@@ -234,6 +341,8 @@ def _run(
         classified.cost_known,
         embed_after_run(config, store),
         day_cap_reached,
+        classified.outage,
+        classified.sent,
     )
 
 

@@ -88,7 +88,8 @@ AUTH_SIGNS = (
     "does not have access to claude",
 )
 LIMIT_SIGNS = ("hit your", "usage limit", "spend limit", "credit balance")
-TRANSIENT_SIGNS = ("overloaded", "high load", "timed out", "no response", "temporarily", "529")
+THROTTLE_SIGNS = ("overloaded", "high load", "529", "rate limit")
+TRANSIENT_SIGNS = ("timed out", "no response", "temporarily")
 
 
 def find_claude(config: ProviderConfig, search_path: str | None = None) -> Path | None:
@@ -228,6 +229,7 @@ class ClaudeCodeProvider:
                     input=user_message(replace(context, attachment=None)),
                     capture_output=True,
                     text=True,
+                    errors="replace",  # never a UnicodeDecodeError from what it prints
                     cwd=workdir,
                     env=child_env(self.executable),
                     timeout=self._config.timeout_seconds,
@@ -284,23 +286,42 @@ def _failure_without_result(done: subprocess.CompletedProcess[str]) -> ProviderE
 
 
 def _error(result: dict[str, Any]) -> ProviderError:
+    """An error result. ``api_error_status`` decides first. The words of ``result`` are
+    read only when the model wrote nothing (``usage.output_tokens`` 0): otherwise they
+    may be the model's own, steered by a file's content, and a file must never be able
+    to stop every run (an account error, throttling) by what it says. A result that
+    reports no output tokens at all counts as one in which the model spoke."""
     errors = result.get("errors")
     detail = str(result.get("result") or "; ".join(map(str, errors or [])) or result.get("subtype"))
     detail = detail.strip()[:300]
-    lowered = detail.lower()
     status = result.get("api_error_status")
-    if status in (401, 403) or any(sign in lowered for sign in AUTH_SIGNS):
+    raw = result.get("usage")
+    usage: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    # Read only when it says the model wrote nothing: no usage at all proves nothing.
+    spoke = usage.get("output_tokens") != 0
+    lowered = "" if spoke else detail.lower()  # the CLI's words only
+
+    def says(signs: tuple[str, ...]) -> bool:
+        return any(sign in lowered for sign in signs)
+
+    if status in (401, 403) or says(AUTH_SIGNS):
         return FatalProviderError(f"Claude Code is not logged in; {LOGIN_HINT} ({detail})")
-    if any(sign in lowered for sign in LIMIT_SIGNS):
+    if says(LIMIT_SIGNS):
         # A subscription limit resets in hours: retrying now only fails every file.
         return FatalProviderError(f"Claude usage limit reached: {detail}")
     if status == 404 or ("model" in lowered and "not found" in lowered):
         return FatalProviderError(f"Claude Code could not use this model: {detail}")
-    if status == 429 or (isinstance(status, int) and status >= 500):
+    if status in (429, 529) or says(THROTTLE_SIGNS):
+        return ProviderError(f"temporary API error {status}: {detail}", throttled=True)
+    if isinstance(status, int) and status >= 500:
         return ProviderError(f"temporary API error {status}: {detail}", retryable=True)
-    if any(sign in lowered for sign in TRANSIENT_SIGNS):
+    if says(TRANSIENT_SIGNS):
         return ProviderError(f"temporary error: {detail}", retryable=True)
     return ProviderError(f"claude failed: {detail}")
+
+
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
 
 
 def _usage(result: dict[str, Any]) -> Usage:

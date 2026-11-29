@@ -13,9 +13,10 @@ Every command takes `--config PATH` (`-c`); without it, flib reads `$FLIB_CONFIG
 | [`flib init`](#flib-init) | Set flib up step by step, then try it on copies of your recent files. |
 | [`flib check-config`](#flib-check-config) | Validate the configuration file without touching any file. |
 | [`flib key`](#flib-key) | Store an API key in the macOS Keychain (anthropic, openai-compat, embeddings). |
-| [`flib simulate`](#flib-simulate) | Print the full plan without changing anything. |
+| [`flib simulate`](#flib-simulate) | Print the full plan without moving anything. |
 | [`flib run`](#flib-run) | Organize the input folders now: classify, rename, move and index new files. |
 | [`flib undo`](#flib-undo) | Revert the last run, a given run, or a single file. |
+| [`flib retry`](#flib-retry) | Let the next run take again files flib now leaves alone. |
 | [`flib status`](#flib-status) | Show what waits for you: files in review and why, failures, the last and next run. |
 | [`flib search`](#flib-search) | Find organized files by name, description or tags, and by category, period or type. |
 | [`flib fix`](#flib-fix) | Correct a file's category or name; flib learns from it. `flib undo` reverts it. |
@@ -108,11 +109,17 @@ flib key delete [OPTIONS]
 
 ## flib simulate
 
-Print the full plan without changing anything.
+Print the full plan without moving anything.
+
+To plan, it sends each new file (its name, details and up to provider.max_chars_per_file characters of its text) to the AI provider, which costs what classifying costs; `flib run` then reuses the answers. Before sending, it says what goes where and the estimated cost, and on a terminal asks first (the default is no). With a local provider nothing leaves the Mac and it does not ask. --yes, or output that is not a terminal, sends without asking.
 
 ```text
 flib simulate [OPTIONS]
 ```
+
+| Option | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--yes / -y` | flag |  | Do not ask before sending files to the AI provider. |
 
 More: [Daily use](daily-use.md).
 
@@ -142,6 +149,23 @@ flib undo [OPTIONS]
 | `--run` | integer |  | Undo this run. |
 
 More: [Daily use](daily-use.md#activity-and-undo).
+
+
+## flib retry
+
+Let the next run take again files flib now leaves alone.
+
+Those are files `flib undo` (or you) put back in an input folder, and files that failed limits.max_attempts times. Nothing moves now: the next `flib run` takes them like new files (a failed one gets its attempts back), and `flib undo` reverts that run as usual. Lists them and asks first; --simulate only lists them.
+
+```text
+flib retry [OPTIONS] [PATHS...]
+```
+
+| Option | Value | Default | Description |
+| --- | --- | --- | --- |
+| `PATHS...` |  |  | Only these files (default: every file flib leaves alone). |
+| `--simulate` | flag |  | List what it would let go; change nothing. |
+| `--yes / -y` | flag |  | Do not ask. |
 
 
 ## flib status

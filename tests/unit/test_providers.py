@@ -34,7 +34,8 @@ def test_fake_provider_satisfies_interface() -> None:
         provider.classify(context("b.pdf"), RULES)
 
 
-def test_registry() -> None:
+def test_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-0000")  # without one it refuses
     assert get_provider(ProviderConfig(name="fake", model="x")).name == "fake"
     assert get_provider(ProviderConfig(name="anthropic", model="x")).name == "anthropic"
     assert get_provider(ProviderConfig(name="claude-code", model="x")).name == "claude-code"

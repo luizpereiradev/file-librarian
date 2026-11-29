@@ -72,7 +72,7 @@ from file_librarian.config import OLLAMA_BASE_URL, ProviderConfig
 from file_librarian.i18n import t
 from file_librarian.models import Classification, FileContext, Rules
 from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
-from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail
+from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail, temporary
 from file_librarian.providers.openai_compat import (
     OpenAICompatProvider,
     json_object_instructions,
@@ -302,7 +302,7 @@ class OllamaProvider(OpenAICompatProvider):
         if exc.code == 404:
             return self._not_found()
         if exc.code in RETRYABLE_STATUS:
-            return ProviderError(f"temporary error from Ollama: HTTP {exc.code}", retryable=True)
+            return temporary("Ollama", exc)
         return ProviderError(f"Ollama answered HTTP {exc.code}{detail}"[:300])
 
     def _answer_text(self, payload: dict[str, Any]) -> str:

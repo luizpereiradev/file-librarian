@@ -89,11 +89,9 @@ from datetime import date
 from pathlib import Path
 
 from file_librarian.classifier import (
-    CACHE_DAYS,
-    answer_key,
+    Estimate,
     classify_all,
-    rules_key,
-    wants_attachment,
+    estimate_contexts,
 )
 from file_librarian.config import Config, folder_key, is_within, layout_segments
 from file_librarian.context import build_context_safely
@@ -108,7 +106,6 @@ from file_librarian.models import (
     FileContext,
     FileStatus,
     ReviewReason,
-    Rules,
     RunMode,
     RunTrigger,
 )
@@ -116,8 +113,8 @@ from file_librarian.pipeline import rules_for
 from file_librarian.planner import Placement, UnsafeDestinationError, plan, same_folder
 from file_librarian.privacy import scrub, scrub_name, scrub_tags
 from file_librarian.protection import LOCKED_NOW
-from file_librarian.providers.base import Provider, Usage
-from file_librarian.providers.prompt import clean_issuer, system_prompt, user_message
+from file_librarian.providers.base import Provider
+from file_librarian.providers.prompt import clean_issuer
 from file_librarian.reconcile import in_cloud_only
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
@@ -125,14 +122,6 @@ from file_librarian.search import SearchFilters
 _REPROCESSABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 # What a reprocess may write where the index has nothing yet (``ReprocessPlan.learned``).
 _LEARNABLE = frozenset({*FIELD_COLUMNS, "layout_date"})
-
-# A rough price of one request: about four characters per token, and the
-# answer with its thinking. An image costs about (pixels / 750) tokens at its
-# largest size (``vision.max_image_px`` on both sides, the worst case), and a
-# scanned PDF that many per page sent.
-CHARS_PER_TOKEN = 4
-ANSWER_TOKENS = 600
-PIXELS_PER_TOKEN = 750
 
 
 class ReprocessError(ValueError):
@@ -159,16 +148,6 @@ class Selection:
     targets: list[Target] = field(default_factory=list)
     left: list[tuple[Path, str]] = field(default_factory=list)
     """Files of the library left out, and why."""
-
-
-@dataclass(frozen=True, slots=True)
-class Estimate:
-    files: int
-    cached: int
-    """Answered by the classification cache, at no cost."""
-    to_ask: int
-    cost_usd: float
-    """A rough upper estimate for the ``to_ask`` files."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -446,36 +425,8 @@ def _partly_in_cloud(path: Path) -> bool:
 
 def estimate(targets: list[Target], provider: Provider, config: Config, store: Store) -> Estimate:
     """How many answers the cache has, and roughly what asking for the rest costs."""
-    rules = rules_for(config, store)
-    text_key = rules_key(provider, rules, config)
-    cached = to_ask = 0
-    cost = 0.0
-    for target in targets:
-        ctx = target.context
-        if ctx.sensitive:
-            continue  # never sent
-        vision = wants_attachment(ctx, provider, config)
-        key = answer_key(ctx, text_key, config, vision=vision)
-        if store.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS) is not None:
-            cached += 1
-            continue
-        to_ask += 1
-        cost += provider.cost_usd(estimated_usage(ctx, rules, config, vision))
-    return Estimate(len(targets), cached, to_ask, cost)
-
-
-def estimated_usage(ctx: FileContext, rules: Rules, config: Config, vision: bool) -> Usage:
-    """Roughly what one request for ``ctx`` bills, before it is sent."""
-    chars = len(system_prompt(rules)) + len(user_message(ctx))
-    tokens = chars // CHARS_PER_TOKEN + (attachment_tokens(ctx, config) if vision else 0)
-    return Usage(input_tokens=tokens, output_tokens=ANSWER_TOKENS)
-
-
-def attachment_tokens(ctx: FileContext, config: Config) -> int:
-    """At most what an image, or a scanned PDF's first pages, adds to a request."""
-    side = config.vision.max_image_px
-    pages = config.vision.max_pdf_pages if ctx.visual == "pdf" else 1
-    return side * side // PIXELS_PER_TOKEN * pages
+    contexts = [target.context for target in targets]
+    return estimate_contexts(contexts, provider, rules_for(config, store), config, store)
 
 
 # --- 3. planning --------------------------------------------------------------------

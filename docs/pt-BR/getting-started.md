@@ -182,7 +182,7 @@ flib check-config         # valida a configuração e encontra a chave
 Depois, a primeira execução, à mão:
 
 ```sh
-flib simulate             # o plano para a sua pasta de verdade; nada se move
+flib simulate             # o plano para a sua pasta de verdade; nada se move, os arquivos vão para a IA para planejar
 flib run                  # organiza agora
 flib undo                 # mudou de ideia? desfaz a execução inteira
 ```

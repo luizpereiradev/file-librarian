@@ -13,9 +13,10 @@ Todo comando aceita `--config PATH` (`-c`); sem ele, o flib lê `$FLIB_CONFIG` o
 | [`flib init`](#flib-init) | Configura o flib passo a passo e depois o testa em cópias dos seus arquivos recentes. |
 | [`flib check-config`](#flib-check-config) | Valida o arquivo de configuração sem mexer em nenhum arquivo. |
 | [`flib key`](#flib-key) | Guarda uma chave de API no Keychain do macOS (anthropic, openai-compat, embeddings). |
-| [`flib simulate`](#flib-simulate) | Mostra o plano completo sem alterar nada. |
+| [`flib simulate`](#flib-simulate) | Mostra o plano completo sem mover nada. |
 | [`flib run`](#flib-run) | Organiza as pastas de entrada agora: classifica, renomeia, move e indexa os arquivos novos. |
 | [`flib undo`](#flib-undo) | Desfaz a última execução, uma execução específica ou um único arquivo. |
+| [`flib retry`](#flib-retry) | Deixa a próxima execução pegar de novo arquivos que o flib agora deixa de lado. |
 | [`flib status`](#flib-status) | Mostra o que espera por você: arquivos em revisão e o motivo, falhas, a última e a próxima execução. |
 | [`flib search`](#flib-search) | Encontra arquivos organizados por nome, descrição ou tags, e por categoria, período ou tipo. |
 | [`flib fix`](#flib-fix) | Corrige a categoria ou o nome de um arquivo; o flib aprende com isso. `flib undo` desfaz a correção. |
@@ -108,11 +109,17 @@ flib key delete [OPTIONS]
 
 ## flib simulate
 
-Mostra o plano completo sem alterar nada.
+Mostra o plano completo sem mover nada.
+
+Para planejar, ele envia cada arquivo novo (o nome, os detalhes e até provider.max_chars_per_file caracteres do texto) para o provedor de IA, o que custa o mesmo que classificar; depois o `flib run` reaproveita as respostas. Antes de enviar, ele diz o que vai para onde e o custo estimado e, num terminal, pergunta antes (o padrão é não). Com um provedor local nada sai do Mac e ele não pergunta. Com --yes, ou com uma saída que não é um terminal, ele envia sem perguntar.
 
 ```text
 flib simulate [OPTIONS]
 ```
+
+| Opção | Valor | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `--yes / -y` | flag |  | Não pergunta antes de enviar arquivos para o provedor de IA. |
 
 Mais: [Uso diário](daily-use.md).
 
@@ -142,6 +149,23 @@ flib undo [OPTIONS]
 | `--run` | inteiro |  | Desfaz esta execução. |
 
 Mais: [Uso diário](daily-use.md#activity-and-undo).
+
+
+## flib retry
+
+Deixa a próxima execução pegar de novo arquivos que o flib agora deixa de lado.
+
+São os arquivos que o `flib undo` (ou você) devolveu a uma pasta de entrada, e os que falharam limits.max_attempts vezes. Nada é movido agora: o próximo `flib run` os pega como arquivos novos (um que falhou recebe as tentativas de volta), e o `flib undo` desfaz essa execução como sempre. Lista os arquivos e pergunta antes; --simulate só os lista.
+
+```text
+flib retry [OPTIONS] [PATHS...]
+```
+
+| Opção | Valor | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `PATHS...` |  |  | Só estes arquivos (padrão: todos os que o flib deixa de lado). |
+| `--simulate` | flag |  | Lista o que ele liberaria; não muda nada. |
+| `--yes / -y` | flag |  | Não pergunta. |
 
 
 ## flib status
