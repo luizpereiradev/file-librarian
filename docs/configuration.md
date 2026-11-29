@@ -136,7 +136,7 @@ keeps its words:
 
 ```text
 Study guide - 11 tweaks for coding agents.pdf  ->  2026-11-16_study-guide-11-tweaks-for-coding-agents.pdf
-scan001.pdf                                    ->  2026-10-05_electricity-bill.pdf
+scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 ```
 
 flib, not the model, builds the final name from `naming.pattern`

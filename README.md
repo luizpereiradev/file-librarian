@@ -2,14 +2,16 @@
 
 <img src="src/file_librarian/assets/icon-1024.png" alt="file-librarian icon: an orange cat shelved between book spines" width="96">
 
-Keeps your Mac's Downloads folder organized. Once a day, `flib` reads each new
-file, gives it a descriptive name, moves it into a category folder and writes a
-searchable description to a local SQLite index. **The AI only decides;
-deterministic code moves files**, nothing is deleted or overwritten, and every
-run can be undone.
+Keeps your Mac's Downloads folder organized, whatever lands in it. Once a day,
+or as files arrive, `flib` reads each new file, gives it a descriptive name,
+moves it into a category folder and writes a searchable description to a local
+SQLite index. **The AI only decides; deterministic code moves files**, nothing
+is deleted or overwritten, and every run can be undone.
 
-`documento(3).pdf` becomes `Finance/2026-10-05_water-bill.pdf`, and
-`flib search "water bill"` finds it months later, with its amount and due date.
+`untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
+screenshots go to `Images`, disk images to `Installers`, receipts to
+`Finance`. Months later, `flib search "api migration"` finds that statement of
+work by what the AI read in it.
 
 **Documentation: [luizpereiradev.github.io/file-librarian](https://luizpereiradev.github.io/file-librarian/)**
 ([em português](https://luizpereiradev.github.io/file-librarian/pt-BR/))
@@ -21,6 +23,27 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
 > implemented and tested. The first release is tagged after two weeks of daily
 > use ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)); until
 > then, install from the repository. macOS only.
+
+## What it does
+
+- **Organizes any kind of file:** photos and screenshots, contracts, study
+  notes, installers, spreadsheets, receipts. Each one goes to a category from
+  your own list and, when its content says what it is, gets a descriptive
+  name. Files the AI is not sure about wait in a review folder for you.
+- **Runs by itself,** daily or as files arrive. A cat in the menu bar says
+  when something needs you, and `flib ui` opens a local web interface to
+  review, search and undo.
+- **Finds files again** by the words of their name and of the description
+  the AI wrote after reading them (`flib search`), or by meaning if you turn
+  that on.
+- **Works with Claude:** `flib mcp` is an MCP server, so Claude (or any MCP
+  client) can find files for you, show where one is and where it came from,
+  and, unless you make it read-only, move a file or undo. It gives the
+  assistant paths, metadata and the AI's descriptions, never file content.
+  See [Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/).
+- **Extras for bills and other documents:** when a document states an amount
+  or a due date, flib keeps it, so `flib search --sum --by issuer` adds up
+  what you paid and `flib due` lists what is coming due.
 
 ## Install
 
@@ -48,8 +71,9 @@ scripts.demo /tmp/flib-demo`.
 | | |
 | --- | --- |
 | [Getting started](https://luizpereiradev.github.io/file-librarian/getting-started/) | requirements, install, `flib init`, the daily run, the menu bar cat |
-| [Daily use](https://luizpereiradev.github.io/file-librarian/daily-use/) | review, search and `--sum`, what is due, activity and undo, watch mode, `flib ui` |
+| [Daily use](https://luizpereiradev.github.io/file-librarian/daily-use/) | review, search, activity and undo, watch mode, `flib ui`, amounts and due dates |
 | [Privacy and safety](https://luizpereiradev.github.io/file-librarian/privacy/) | what is sent where, sensitive files, fully local with Ollama, how undo protects files |
+| [Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/) | the MCP server: what an assistant can ask and do, and how to add it to Claude Code or Claude Desktop |
 | [Providers](https://luizpereiradev.github.io/file-librarian/providers/) | Anthropic, Claude Code, Ollama, any OpenAI-compatible API; costs and caps |
 | [Configuration](https://luizpereiradev.github.io/file-librarian/configuration/) and [CLI](https://luizpereiradev.github.io/file-librarian/cli/) | every option and every command |
 | [Troubleshooting](https://luizpereiradev.github.io/file-librarian/troubleshooting/) | `flib doctor`, permissions, locked-Mac runs |

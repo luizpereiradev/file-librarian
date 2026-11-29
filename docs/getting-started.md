@@ -30,10 +30,10 @@ uv run python -m scripts.demo /tmp/flib-demo          # --pt-BR for Brazilian Po
 ```
 
 It builds, in that folder only, a developer's Downloads after a few days of
-flib: about 40 invented files (bills and invoices in USD and BRL, receipts, a
-contract, screenshots, installers, study PDFs, photos waiting in review, a
-duplicate, a credential file left in place), several daily runs, one fix and
-one undo. It is offline, uses the `fake` provider, and never touches your
+flib: about 40 invented files (screenshots, installers, study PDFs, contracts,
+meeting notes, slides and spreadsheets, bills, invoices and receipts in USD and
+BRL, photos waiting in review, a duplicate, a credential file left in place),
+several daily runs, one fix and one undo. It is offline, uses the `fake` provider, and never touches your
 configuration, index, Keychain or folders. It prints the commands to explore
 it, each one confined to the demo's own `HOME`:
 

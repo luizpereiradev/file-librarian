@@ -90,7 +90,7 @@ substituído; um descritivo mantém suas palavras:
 
 ```text
 Study guide - 11 tweaks for coding agents.pdf  ->  2026-11-16_study-guide-11-tweaks-for-coding-agents.pdf
-scan001.pdf                                    ->  2026-10-05_electricity-bill.pdf
+scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 ```
 
 É o flib, e não o modelo, que monta o nome final a partir de
