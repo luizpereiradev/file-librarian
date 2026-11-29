@@ -1152,3 +1152,136 @@ def test_every_page_in_portuguese_in_a_real_browser(
     finally:
         ui.close()
         shutil.rmtree(profile, ignore_errors=True)
+
+
+NEW_CATEGORY: dict[str, dict[str, Any]] = {
+    "en": {
+        "suggested": ("Recipes", "Gardening"),
+        "link": "Add Recipes as a category and move it there…",
+        "title": "Add Recipes as a category and move 1 file there?",
+        "done": "is now in Recipes.",
+        "stays": "Recipes is now one of your categories",
+        "restored": "1 file is back in review",
+        "accept": "Accept: Recipes",
+        "group": "Add Gardening as a category and move all 2 there…",
+        "refused": "It is the name of the review folder.",
+    },
+    "pt-BR": {
+        "suggested": ("Receitas", "Jardinagem"),
+        "link": "Adicionar Receitas como categoria e mover o arquivo para lá…",
+        "title": "Adicionar Receitas como categoria e mover 1 arquivo para lá?",
+        "done": "agora está em Receitas.",
+        "stays": "Receitas agora é uma das suas categorias",
+        "restored": "1 arquivo está de volta na revisão",
+        "accept": "Aceitar: Receitas",
+        "group": "Adicionar Jardinagem como categoria e mover os 2 para lá…",
+        "refused": "É o nome da pasta de revisão.",
+    },
+}
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_add_the_suggested_category_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path, language: str
+) -> None:
+    """A suggestion that is not set up (#155), by real clicks: the card's link, the
+    confirmation, the category in the file and the file in its folder; Back and Forward
+    do nothing again; Undo puts the file back and the category stays. At 390 and 1440
+    px, light and dark, nothing scrolls sideways and no button is cut off."""
+    assert BROWSER is not None
+    words = NEW_CATEGORY[language]
+    first, second = words["suggested"]
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"language: {language}  # the interface's\n"
+        f"inputs: [{json.dumps(str(downloads))}]\n"
+        f"output_root: {json.dumps(str(tmp_path / 'Library'))}\n"
+        f"database: {json.dumps(str(tmp_path / 'index.db'))}\n"
+        "provider: {name: fake, model: x}\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(path)
+    files = {
+        "pie.txt": answer(first, confidence=0.9, description="A pie"),
+        "roses.txt": answer(second, confidence=0.9, description="Roses"),
+        "tulips.txt": answer(second, confidence=0.9, description="Tulips"),
+        # A suggestion that is never offered: the review folder's own name.
+        "notes.txt": answer(cfg.review_folder, confidence=0.9, description="Notes"),
+    }
+    for name in files:
+        put(downloads, name, name.encode())
+    pipeline.run(cfg, FakeProvider(files), simulate=False)
+    in_review = cfg.output_root / cfg.review_folder / "pie.txt"
+    with Store.open(cfg.database) as store:
+        pie = store.file_by_current_path(in_review).id  # type: ignore[union-attr]
+    ui = Ui(cfg, poll_seconds=0.05, config_path=path)
+    ui.start()
+    profile = tmp_path / "profile"
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, profile) as (tab, _):
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            light = [{"name": "prefers-color-scheme", "value": "light"}]
+            dark = [{"name": "prefers-color-scheme", "value": "dark"}]
+            pages = ("review", f"review/new-category?file={pie}")
+            for scheme in (light, dark):
+                tab.call("Emulation.setEmulatedMedia", {"features": scheme})
+                for width, height, mobile in ((390, 844, True), (1440, 900, False)):
+                    metrics = {"width": width, "height": height, "deviceScaleFactor": 1}
+                    tab.call("Emulation.setDeviceMetricsOverride", {**metrics, "mobile": mobile})
+                    for page in pages:
+                        tab.goto(f"{ui.origin}/{page}")
+                        wide = tab.evaluate(
+                            "Math.max(window.innerWidth, document.documentElement.scrollWidth)"
+                        )
+                        assert wide <= width, (page, width, wide)
+                        assert tab.evaluate(OVERFLOW.replace("WIDTH", str(width))) == []
+                        name = "dark" if scheme is dark else "light"
+                        where = page.split("?")[0].replace("/", "-")
+                        _shot(tab, f"new-category-{language}-{width}-{name}-{where}")
+            tab.call("Emulation.setEmulatedMedia", {"features": light})
+            tab.goto(f"{ui.origin}/review")
+            assert words["link"] in tab.text()
+            assert words["group"] in tab.text() and words["refused"] in tab.text()
+            # The group's confirmation, for the pictures (nothing posted).
+            tab.click("a.button.primary[href^='/review/new-category?g=']")
+            tab.wait_for(lambda: "/review/new-category?g=" in tab.url() and tab.ready())
+            _shot(tab, f"new-category-{language}-1440-light-group")
+            tab.goto(f"{ui.origin}/review")
+            # The card's link, then the confirmation's button: post, redirect, get.
+            tab.click(f"a[href='/review/new-category?file={pie}']")
+            tab.wait_for(lambda: "/review/new-category?file=" in tab.url() and tab.ready())
+            assert words["title"] in tab.text()
+            assert load_config(path).category(first) is None  # nothing yet
+            tab.click("form.confirm button")
+            tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
+            after = tab.url()
+            assert words["done"] in tab.text() and words["stays"] in tab.text()
+            _shot(tab, f"new-category-{language}-1440-light-done")
+            filed = cfg.output_root / first / "pie.txt"
+            assert filed.read_bytes() == b"pie.txt" and not in_review.exists()
+            assert load_config(path).category(first) is not None
+            assert "# the interface's" in path.read_text(encoding="utf-8")
+            assert len(config_edit.backups(path)) == 1
+            # Back and Forward: nothing is written or moved again.
+            tab.evaluate("history.back()")
+            tab.wait_for(lambda: "/review/new-category" in tab.url() and tab.ready())
+            tab.evaluate("history.forward()")
+            tab.wait_for(lambda: tab.url() == after and tab.ready())
+            assert len(config_edit.backups(path)) == 1 and filed.exists()
+            # Undo, confirmed by a click: the file is back, the category stays.
+            tab.click(".outcome a.button")
+            tab.wait_for(lambda: "/undo?run=" in tab.url() and tab.ready())
+            tab.click("form.confirm button")
+            tab.wait_for(lambda: "/undo?n=" in tab.url() and tab.ready())
+            assert words["restored"] in tab.text()
+            _shot(tab, f"new-category-{language}-1440-light-undo-result")
+            assert in_review.exists() and not filed.exists()
+            assert load_config(path).category(first) is not None
+            tab.goto(f"{ui.origin}/review")
+            assert words["accept"] in tab.text()
+            _shot(tab, f"new-category-{language}-1440-light-undone")
+    finally:
+        ui.close()
+        shutil.rmtree(profile, ignore_errors=True)

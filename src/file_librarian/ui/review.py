@@ -5,7 +5,9 @@
   Accept (its suggested category, when that is configured), another category
   and/or a new name, Put back (undo its last move), and Open / Show in
   Finder. A group of more than one with a configured suggestion has "Accept
-  all", which goes to a confirmation page first.
+  all", which goes to a confirmation page first. A suggestion that is not set up
+  is offered as a new category instead (``ui.suggested``, #155), or the group says
+  why it cannot be.
 - **Accept all** (``GET /review/accept?g=<group>``): lists the files it would
   move (at most ``actions.BULK_CAP``, never one missing on disk) and posts
   them, as one run. ``g`` is keyed with the session's secret.
@@ -26,12 +28,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from http import HTTPStatus
+from pathlib import Path
 
 from file_librarian.config import Config
 from file_librarian.db.store import FileRow, OperationRow
 from file_librarian.i18n import Msg, t
 from file_librarian.models import ReviewReason
-from file_librarian.ui import actions
+from file_librarian.ui import actions, suggested
 from file_librarian.ui.actions import Group, Outcome
 from file_librarian.ui.markup import (
     Markup,
@@ -93,10 +96,21 @@ def outcome_notice(outcome: Outcome | None, gone: bool) -> Markup | None:
         text = join(filename(outcome.name), " ", prose(outcome.text))
     else:
         text = prose(sentence(outcome.text))
+    added = None
+    if outcome.added is not None:  # a category this action added (#155): it stays
+        stays = "review.new.stays" if outcome.undo_run is not None else "review.new.stays_not_moved"
+        added = el(
+            "p",
+            t(stays, name=shown(outcome.added)),
+            " ",
+            el("a", t("review.new.to_settings"), href="/settings#s-categories"),
+            class_="note",
+        )
     return el(
         "div",
         banner(text, error=outcome.error, actions=undo),
         el("ul", *items, class_="moves") if items else None,
+        added,
         class_="outcome",
     )
 
@@ -120,11 +134,24 @@ def _confidence(value: float) -> Msg:
     return t(f"review.confidence.{level}", percent=percent)
 
 
-def _title(group: Group) -> Msg:
+def _title(group: Group, config: Config | None = None) -> Msg:
+    """``Category not set up: suggested Recipes``; ``Category set up since: ...`` once
+    the suggestion is configured (added from here, or in Settings, #155)."""
     reason = t("review.reason.none") if group.reason is None else REASONS[group.reason]
+    if _set_up_since(group, config):
+        reason = t("review.reason.set_up_since")
     if group.suggested:
         return t("review.group_suggested", reason=reason, suggested=shown(group.suggested))
     return reason
+
+
+def _set_up_since(group: Group, config: Config | None) -> bool:
+    """A category that was not set up when the file was filed, and is now."""
+    return (
+        config is not None
+        and group.reason is ReviewReason.UNKNOWN_CATEGORY
+        and group.target(config) is not None
+    )
 
 
 def _explained(reason: ReviewReason | None, suggested: str | None) -> Msg:
@@ -146,9 +173,17 @@ def _explained(reason: ReviewReason | None, suggested: str | None) -> Msg:
 
 
 def review_page(
-    config: Config, csrf: str, outcome: Outcome | None, *, gone: bool, secret: str
+    config: Config,
+    csrf: str,
+    outcome: Outcome | None,
+    *,
+    gone: bool,
+    secret: str,
+    config_path: Path | None = None,
 ) -> Page:
-    """``secret``: the session's, which keys each group's name in addresses."""
+    """``secret``: the session's, which keys each group's name in addresses.
+    ``config_path``: the configuration file, where a suggested category that is not set
+    up can be added (#155)."""
     heading = t("nav.review")
     parts: list[Markup | None] = [
         el("h1", heading),
@@ -171,7 +206,11 @@ def review_page(
     count = el("h2", t("review.count", count=total), class_="count")
     if len(groups) > 1:
         links = [
-            el("a", t("review.group_chip", title=_title(g), count=len(g.rows)), href=f"#g-{g.key}")
+            el(
+                "a",
+                t("review.group_chip", title=_title(g, config), count=len(g.rows)),
+                href=f"#g-{g.key}",
+            )
             for g in groups
         ]
         parts.append(count)
@@ -188,34 +227,51 @@ def review_page(
         parts.append(count)
     now = datetime.now(UTC)
     for group in groups:
-        parts.append(_group(group, config, csrf, now))
+        parts.append(_group(group, config, csrf, now, config_path))
     if more:
         parts.append(message(t("review.more", count=more)))
     title = t("review.title", count=total)
     return HTTPStatus.OK, layout(title, "review", join(parts), csrf)
 
 
-def _group(group: Group, config: Config, csrf: str, now: datetime) -> Markup:
+def _group(
+    group: Group, config: Config, csrf: str, now: datetime, config_path: Path | None = None
+) -> Markup:
     """A group's heading, why its files are here, and "Accept all" when it has one: the
-    one filled button of the group (each file's Accept is then secondary)."""
+    one filled button of the group (each file's Accept is then secondary). A suggestion
+    that is not set up is offered as a new category instead (#155), or the heading says
+    why it cannot be."""
     target = group.target(config)
     explained = _explained(group.reason, group.suggested and shown(group.suggested))
+    if _set_up_since(group, config):
+        explained = t("review.explain.set_up_since", suggested=shown(target or ""))
     head: list[Markup | None] = [
-        el("h2", _title(group), el("span", str(len(group.rows)), class_="badge count")),
+        el("h2", _title(group, config), el("span", str(len(group.rows)), class_="badge count")),
         el("p", explained, class_="note"),
     ]
     count, present = len(group.batch), len(group.present)
-    bulk = target is not None and count > 1
-    if bulk:
+    verdict = suggested.offer(config, config_path, group)
+    new = verdict.name if isinstance(verdict, suggested.Proposal) else None
+    if isinstance(verdict, suggested.NotOffered):
+        head.append(el("p", t("review.new.not_offered", why=verdict.why), class_="note"))
+    bulk = (target is not None or new is not None) and count > 1
+    if bulk and target is not None:
         label = t("review.accept_all_link", target=target, count=count)
         if count < present:
             label = t("review.accept_some_link", target=target, count=count, present=present)
         head.append(el("a", label, href=f"/review/accept?g={group.key}", class_="button primary"))
-    files = [_file(row, target, config, csrf, now, primary=not bulk) for row in group.rows]
+    elif bulk and new is not None:
+        name = shown(new)
+        label = t("review.new.all_link", name=name, count=count)
+        if count < present:
+            label = t("review.new.some_link", name=name, count=count, present=present)
+        href = f"{suggested.ROUTE}?g={group.key}"
+        head.append(el("a", label, href=href, class_="button primary"))
+    files = [_file(row, target, config, csrf, now, primary=not bulk, new=new) for row in group.rows]
     return el(
         "section",
         el("div", *head, class_="group-head"),
-        el("ol", *files, class_="review-files", aria_label=_title(group)),
+        el("ol", *files, class_="review-files", aria_label=_title(group, config)),
         class_="group",
         id=f"g-{group.key}",
     )
@@ -237,11 +293,13 @@ def _file(
     now: datetime,
     *,
     primary: bool = True,
+    new: str | None = None,
 ) -> Markup:
     """One file: its name, where it came from, how long it waited, how sure the AI was;
     then one row of actions (Accept, Open, Show in Finder, Put back), and another
     category or a new name folded under it. ``primary``: Accept is the filled button
-    (no "Accept all" above it)."""
+    (no "Accept all" above it). ``new``: a suggested category that is not set up and can
+    be added (#155): its link takes Accept's place."""
     name = shown(row.current_name)
     exists = row.current_path.exists() or row.current_path.is_symlink()
     # Each fact in words, on a phone too (the line wraps): a bare "55%" means nothing.
@@ -291,6 +349,15 @@ def _file(
             action="/review/file",
             class_="inline accept",
         )
+    elif new is not None:  # a confirmation follows: a link, like "Accept all"
+        label = shown(new)
+        accept = el(
+            "a",
+            t("review.new.link", name=label),
+            href=f"{suggested.ROUTE}?file={row.id}",
+            class_="button small primary accept" if primary else "button small accent accept",
+            aria_label=t("review.new.link_named", name=label, file=name),
+        )
     put_back = el(
         "a",
         t("review.put_back"),
@@ -303,19 +370,24 @@ def _file(
         row.id, name, csrf, can_open=can_open, back=(("back", "review"),), then=put_back, group=True
     )
     parts.append(el("div", accept, tools, class_="file-acts"))
-    parts.append(_move_form(row, config, csrf, name, open_=target is None))
+    # Not set up: "Choose a category…" either way; folded when adding it is offered.
+    choose = target is None
+    parts.append(_move_form(row, config, csrf, name, choose=choose, open_=choose and new is None))
     return el("li", *parts, class_="hit")
 
 
-def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: bool) -> Markup:
+def _move_form(
+    row: FileRow, config: Config, csrf: str, name: str, *, choose: bool, open_: bool
+) -> Markup:
     """Another category or a new name. It starts on "Keep in review": a new name typed
     alone only renames (#115 review), never files. The button says which it does
     (``app.css`` reads the choice), and a line under it says so too.
 
-    ``open_``: a file with no suggestion to accept (its category is not set up), for
-    which this form is the way: it starts on "Choose a category…", which must be
-    changed (``required``), since keeping it in review does nothing for it."""
-    if open_:
+    ``choose``: a file with no suggestion to accept (its category is not set up): it
+    starts on "Choose a category…", which must be changed (``required``), since keeping
+    it in review does nothing for it. ``open_``: unfolded, when this form is the way (no
+    new category is offered either, #155)."""
+    if choose:
         options = [el("option", t("review.choose"), value="", selected=True, disabled=True)]
     else:
         options = [el("option", t("review.keep"), value="", selected=True)]
@@ -335,7 +407,7 @@ def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: boo
                     "select",
                     *options,
                     name="category",
-                    required=open_,
+                    required=choose,
                     aria_label=t("review.category_named", name=name),
                 ),
                 class_="field",
@@ -366,10 +438,10 @@ def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: boo
                 ),
                 type="submit",
             ),
-            el("p", t("review.move_help_choose" if open_ else "review.move_help"), class_="help"),
+            el("p", t("review.move_help_choose" if choose else "review.move_help"), class_="help"),
             method="post",
             action="/review/file",
-            class_="move must-choose" if open_ else "move",
+            class_="move must-choose" if choose else "move",
         ),
         class_="fold other",
         open=open_,  # without a suggestion to accept, this is the way

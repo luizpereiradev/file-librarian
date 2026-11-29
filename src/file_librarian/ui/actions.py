@@ -51,7 +51,15 @@ from file_librarian.db.store import (
     load_migrations,
 )
 from file_librarian.executor import recover
-from file_librarian.fix import NOT_WRITTEN, FixError, FixItem, fix_file, fix_files
+from file_librarian.fix import (
+    NOT_WRITTEN,
+    BatchReport,
+    FixError,
+    FixItem,
+    FixReport,
+    fix_file,
+    fix_files,
+)
 from file_librarian.i18n import Msg, english, t
 from file_librarian.i18n.core import core
 from file_librarian.lock import AlreadyRunningError, instance_lock
@@ -114,6 +122,9 @@ class Outcome:
     origin: str | None = None
     """The page an undo was started from (Review or Activity): the result page keeps the
     menu there and leads back to it."""
+    added: str | None = None
+    """A category this action added to the configuration (#155): the page says it stays,
+    also after an undo of the move, and links to it in Settings."""
 
 
 class Refused(Exception):
@@ -288,7 +299,7 @@ def without_path(text: str, path: Path) -> str:
     return text.replace(shown, "it")
 
 
-def _fix_text(exc: FixError, path: Path) -> str:
+def fix_text(exc: FixError, path: Path) -> str:
     if isinstance(exc.__cause__, (OSError, ValueError)):
         return t("review.fix_failed")
     text = english(exc)
@@ -425,7 +436,19 @@ def fix_one(
                 config, store, row.current_path, category=category, name=name, file_id=row.id
             )
         except FixError as exc:
-            raise Refused(_fix_text(exc, row.current_path)) from exc
+            raise Refused(fix_text(exc, row.current_path)) from exc
+    return fixed(report, config, category=category, name=name, anchor=anchor)
+
+
+def fixed(
+    report: FixReport,
+    config: Config,
+    *,
+    category: str | None,
+    name: str | None,
+    anchor: str | None = None,
+) -> Outcome:
+    """What one fix did: where the file is now, its new name, its warnings, the undo."""
     shown = report.destination.name
     if category is not None:
         where = report.destination.parent.name
@@ -465,6 +488,12 @@ def accept_group(config: Config, secret: str, key: str, confirmed: list[int], pi
         report = fix_files(
             config, store, [FixItem(r.current_path, target, None, r.id) for r in batch]
         )
+    return batch_outcome(report, batch, target)
+
+
+def batch_outcome(report: BatchReport, batch: list[FileRow], target: str) -> Outcome:
+    """What one run of several fixes to ``target`` did: how many moved, what was skipped
+    and why, the numbered names and warnings, the undo of the run."""
     names = {r.current_path: r.current_name for r in batch}
     items = [Item(names[path], _fix_reason(text, path)) for path, text in report.skipped]
     for fixed in report.fixed:

@@ -598,6 +598,54 @@ for each run with something to revert, and for each move that is its
 file's last one (what `flib undo --file` reverts). The pages have no
 JavaScript: the Move form folds under a `<details>`.
 
+**Add the suggested category** (#155, `ui/suggested.py`). A file in review
+because the AI chose a category that is not set up (`unknown_category`) gets,
+in Accept's place, a link to a confirmation page (`GET /review/new-category?
+file=<id>`, or `?g=<group>` for the group's first `BULK_CAP`), whose button posts
+to the same path (`POST_ROUTES`: cookie, exact origin, CSRF). The category's
+name is **never taken from the request**: the server reads the suggestion from
+its own index row (`review_category`, the model's words, which a document can
+steer) and judges it (`suggested.judge`) as the Settings page judges a typed
+name, and stricter: at most 64 characters; no control, format, line or paragraph
+separator character (a bidi override included); never cleaned up into another
+name (the Settings page trims, this refuses); nothing that looks like an
+existing category or the review or duplicates folder once compatibility forms,
+accents and case are folded (`Fínance`, a full-width Finance, `_review`); the
+edit built by `settings.new_category` with the defaults that page gives (no
+hint, renamed by the pattern, no sub-folders), made in the text by `config_edit`
+(a file without `categories:` gets the language's list written out, as on that
+page) and accepted by `parse_config` (`settings.prepare`: `/`, `:`, `\`, a
+leading `.`, ends with spaces, another category on the same folder); and in the
+library, nothing of that name but a plain folder (a link or a file is refused).
+YAML syntax in a name is written as a quoted string and checked by parsing the
+new text back. A suggestion that fails is not offered; the card says why. The
+confirmation page has no name field: editing the name would make it a second
+"add a category" form, which the Settings page already is, and would put a name
+in the request. The form carries the file's pin (or the group's pin and ids) and
+the configuration file's pin. Under one hold of the instance lock (a run holding
+it: said, nothing done), both pins are checked again (either changed: refused,
+nothing written), the suggestion is judged again on the file as read then, and
+every move is planned with the new configuration (`fix.plan_fix`): if none can
+be done, nothing is written. Then **two writes, in this order**: the
+configuration file (`settings.write_file`: backup, atomic rename, the bytes read
+again right before it, as a Save), then the move (`fix.fix_file`, or
+`fix.fix_files` as one run), with the configuration just written, since `flib
+fix` moves only to a configured category. A failure after the first write never
+raises: the page says the category was added and stays, and what the move did
+(not moved and still in review, some skipped, the index error), and the server
+goes on with the file it wrote, as after a Save. Undo is the move's undo
+(`undo.undo_run`, from the result's button or Activity): it never removes the
+category. The category is a change of the configuration, which the journal does
+not hold, and removing it is Settings' one path (Remove, refused while it holds
+files; or Restore, which this write's backup feeds); the result page links to
+it. After an undo the file's suggestion is configured, so its card offers a plain
+Accept ("Category set up since"). It runs one at a time with the Settings page's
+Saves (`Ui.saving`), and the exact repeat of the request that just wrote the file
+(same session, same body, and the configuration file and the files' pins still
+as it left them) is sent to its outcome: a double click adds once and says what
+was done, never "changed since" because of its own first click; after an undo
+the same body is another request, refused as stale.
+
 **Settings** (#117, `ui/settings.py`, `config_edit.py`) is the one page that
 changes the configuration and launchd. `flib ui` passes it the path of the
 file it loaded (`Ui.config_path`); `GET /settings` reads that file, the index
@@ -919,6 +967,7 @@ browser's cookies). How each is handled:
 | Moving the wrong file, or the same one twice | actions take an index id and a pin of the state the page showed, checked again under the instance lock; a stale pin, a double submit, a second tab or a run in between is refused and nothing moves; post, redirect, get, so reload and Back never act again; categories only from the configuration, names through `fix`'s sanitiser; never overwritten; sensitive files neither listed nor acted on; a run holding the lock is said and nothing is done; only `fix`/`undo`/`due.settle` move or change anything | `tests/unit/test_ui_review.py`: `test_a_stale_row_is_refused`, `test_a_double_submit_moves_once`, `test_two_tabs_one_wins`, `test_a_run_in_progress_holds_everything`, `test_a_taken_name_gets_the_next_number_and_nothing_is_overwritten`, `test_a_sensitive_file_cannot_be_acted_on`, `test_a_form_the_page_never_sends_is_refused`, `test_a_path_in_the_form_is_ignored`, `test_reload_back_and_forward_never_act_again`, `test_getting_every_page_changes_nothing`, `test_each_action_refuses_a_forged_post_and_moves_nothing`, `test_accept_all_is_refused_when_the_group_changed`, `test_a_stale_undo_is_refused`, `tests/integration/test_ui_browser.py::test_review_and_undo_in_a_real_browser` |
 | A spreadsheet running the export | `Content-Disposition: attachment` with `nosniff`; cells that start like a formula get a leading apostrophe | `test_the_export_is_an_attachment_a_spreadsheet_cannot_run`, `test_cells_that_look_like_formulas_are_quoted` |
 | Changing the configuration behind the user's back, or wrongly | every change is a POST in the route table (cookie, exact origin, CSRF) with a pin of the file's bytes, checked again under the instance lock: a file changed since the page (by hand, another tab, a run) is never overwritten; validated by `parse_config` before writing; written in place (`config_edit`: only the keys asked for, comments kept, the result checked by parsing it), atomically (temporary file in the same folder, rename), 0600, after a 0600 backup; a link is never replaced; a run holding the lock is said and nothing is done; post, redirect, get, so reload and Back never write again; Restore only after a confirmation page | `tests/unit/test_ui_settings.py`: `test_a_file_changed_since_the_page_is_never_overwritten`, `test_two_tabs_the_second_is_refused`, `test_a_run_in_progress_holds_every_change`, `test_reload_back_and_forward_never_change_again`, `test_getting_every_page_changes_nothing`, `test_a_forged_post_changes_nothing`, `test_a_bad_amount_is_said_and_nothing_is_written`, `test_a_bad_category_name_is_said_with_its_field`, `test_a_linked_file_is_never_replaced`, `test_aliases_are_refused_not_half_done`, `test_restore_the_previous_settings`; `tests/unit/test_config_edit.py`; `tests/integration/test_ui_browser.py::test_settings_in_a_real_browser` |
+| A category named by the model, from Review (#155) | the name is read from the index, never the request (a `name` or `category` field is ignored); judged as the Settings page judges a typed name, stricter (no control, format or separator character, nothing cleaned up into another name, nothing like an existing category or flib's own folders, nothing over a link or file in the library), and accepted by `parse_config` before anything is written; not offered otherwise, with why; pins of the files and of the configuration file checked again under the instance lock; every move planned before the write; the configuration written first (backup, atomic, as a Save), the move second, and any failure after the write said with the category kept; one at a time with Saves, an exact double submit answered with its first outcome | `tests/unit/test_ui_new_category.py`: `test_a_hostile_suggestion_is_never_offered_nor_written`, `test_yaml_syntax_in_a_suggestion_is_written_as_text`, `test_a_name_in_the_request_is_ignored`, `test_forged_forms_are_refused_and_write_nothing`, `test_a_configuration_changed_since_the_page_is_never_written`, `test_a_file_handled_since_the_page_is_refused`, `test_a_run_holding_the_lock_holds_everything`, `test_a_move_that_fails_after_the_write_is_said_and_the_category_stays`, `test_two_clicks_at_once_add_once`, `test_something_in_the_library_that_is_not_a_folder_is_never_used`; `tests/integration/test_ui_browser.py::test_add_the_suggested_category_in_a_real_browser` |
 | A secret, a path or an address from the Settings page | API keys only as set / not set, never read into a page; addresses by host only; no field takes a path, an address or a command: folders, providers, layouts and modes are fixed choices checked again on the server (`folder_problem` refuses `/`, the home folder, `~/Library`, hidden folders, links, the library); a provider choice is an index into what the file allows (no new address, Ollama only on this Mac); `open -t` gets the server's own path; YAML errors never quote the file | `test_the_api_key_never_reaches_any_byte`, `test_addresses_show_their_host_only`, `test_a_provider_choice_the_page_never_offered_is_refused`, `test_ollama_is_offered_only_on_this_mac_and_a_server_only_as_the_file_has_it`, `test_a_folder_is_never_taken_from_the_form`, `test_what_may_be_an_input`, `test_a_desktop_that_is_a_link_is_refused`, `test_open_in_a_text_editor_opens_the_servers_own_path`, `test_a_yaml_error_names_the_place_and_never_quotes_the_file` |
 | Renaming or removing a category that holds files | refused, with the `flib reprocess --rename-category` / `--remove-category` command (the one path that moves its files); the language change writes its defaults into the file first, so the library never moves | `test_a_category_that_holds_files_is_renamed_only_by_reprocess`, `test_a_category_whose_folder_has_files_is_not_renamed`, `test_a_category_an_input_files_into_is_kept`, `test_the_language_never_moves_the_library` |
 | Clickjacking, cross-origin windows | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `-Resource-Policy: same-origin` | `test_every_reply_carries_the_security_headers` (all seven headers on every kind of reply, the 503 and malformed requests included), `test_the_turned_away_reply_carries_the_security_headers` |

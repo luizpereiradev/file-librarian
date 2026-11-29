@@ -311,6 +311,102 @@ EN: dict[str, Entry] = {
     ),
     "undo.restored": Plural(one="{count} restored", other="{count} restored"),
     "due.marked_paid": "is marked paid: it leaves the Due list.",
+    # Add the suggested category (#155, ui.suggested)
+    "review.reason.set_up_since": "Category set up since",
+    "review.explain.set_up_since": (
+        "The AI chose a category that was not set up then; it is now: {suggested}."
+    ),
+    "review.new.link": "Add {name} as a category and move it there…",
+    "review.new.link_named": "Add {name} as a category and move {file} there",
+    "review.new.all_link": Plural(
+        one="Add {name} as a category and move it there…",
+        other="Add {name} as a category and move all {count} there…",
+    ),
+    "review.new.some_link": "Add {name} as a category and move {count} of the {present} there…",
+    "review.new.not_offered": (
+        "This suggestion cannot be added as a category from here. {why} Choose another "
+        "category under “Another category or a new name”, or add one in Settings."
+    ),
+    "review.new.why.too_long": "A category name has at most {limit} characters.",
+    "review.new.why.invisible": (
+        "It has invisible or control characters, which a category name cannot have."
+    ),
+    "review.new.why.trimmed": (
+        "It has line breaks, or spaces at its ends, which a category name cannot have."
+    ),
+    "review.new.why.like_category": (
+        "It looks too much like your category {category}, which may be what the AI meant."
+    ),
+    "review.new.why.review_folder": "It is the name of the review folder.",
+    "review.new.why.duplicates_folder": "It is the name of the duplicates folder.",
+    "review.new.why.not_a_folder": (
+        "Something that is not a plain folder already has that name in the library."
+    ),
+    "review.new.why.unreadable_folder": "The library's folder of that name cannot be read.",
+    "review.new.why.rules": "The configuration's rules refuse it: {problem}.",
+    "review.new.why.layout": (
+        "The configuration file is laid out in a way this page cannot change safely."
+    ),
+    "review.new.why.no_path": "This flib ui does not know its configuration file.",
+    "review.new.why.file": "The configuration file cannot be changed from here: {problem}",
+    "review.new.title": Plural(
+        one="Add {name} as a category and move {count} file there?",
+        other="Add {name} as a category and move {count} files there?",
+    ),
+    "review.new.lead": Plural(
+        one=(
+            "This adds a category named {name} to your settings, then the file goes there; one "
+            "Undo puts it back in review and leaves the category. The category gets what a "
+            "category added on the Settings page gets:"
+        ),
+        other=(
+            "This adds a category named {name} to your settings, then these {count} files go "
+            "there; one Undo puts them all back in review and leaves the category. The category "
+            "gets what a category added on the Settings page gets:"
+        ),
+    ),
+    "review.new.fact.file": "Configuration file",
+    "review.new.fact.file_value": "{path} (the old version is kept as a backup)",
+    "review.new.fact.folder": "Folder",
+    "review.new.fact.folder_new": "{folder}, created when the first file goes there",
+    "review.new.fact.folder_empty": "{folder}, already there and empty",
+    "review.new.fact.folder_holds": Plural(
+        one="{folder}, already there with {count} item; the files go in beside it",
+        other="{folder}, already there with {count} items; the files go in beside them",
+    ),
+    "review.new.fact.layout": "Sub-folders",
+    "review.new.fact.names": "Names",
+    "review.new.fact.names_value": "renamed with the naming pattern",
+    "review.new.fact.hint": "Hint for the AI",
+    "review.new.fact.hint_value": "none yet; a hint helps the AI choose it",
+    "review.new.later": (
+        "You can change or remove the category in Settings. A taken name gets the next free "
+        "number; nothing is overwritten."
+    ),
+    "review.new.button": Plural(
+        one="Add {name} and move {count} file", other="Add {name} and move {count} files"
+    ),
+    "review.new.file_gone": (
+        "This file no longer waits in review for a category that is not set up."
+    ),
+    "review.new.now_set_up": "{name} is a category now: accept it on the Review page.",
+    "review.new.no_longer": (
+        "This no longer waits for a category that is not set up: it was handled, or the "
+        "category was added, since. Nothing was done; the Review page shows how it is now."
+    ),
+    "review.new.stale_settings": (
+        "The configuration file changed since this page was shown: edited by hand, in another "
+        "tab or by flib. Nothing was done; check the Review page again."
+    ),
+    "review.new.refused": "Nothing was done. {why}",
+    "review.new.stays": (
+        "{name} is now one of your categories, and stays one if you undo the move."
+    ),
+    "review.new.stays_not_moved": "{name} is now one of your categories, and stays one.",
+    "review.new.to_settings": "Change or remove it in Settings",
+    "review.new.not_moved": "was not moved: {why} It is still in review.",
+    "review.new.none_moved": "No file was moved; they are all still in review.",
+    "review.new.then": "Then this went wrong: {why}",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -694,4 +790,112 @@ PT_BR: dict[str, Entry] = {
         zero="nenhum devolvido", one="{count} devolvido", other="{count} devolvidos"
     ),
     "due.marked_paid": "foi marcado como pago: sai da lista de Vencimentos.",
+    "review.reason.set_up_since": "Categoria configurada depois",
+    "review.explain.set_up_since": (
+        "A IA escolheu uma categoria que não estava configurada na hora; agora está: {suggested}."
+    ),
+    "review.new.link": "Adicionar {name} como categoria e mover o arquivo para lá…",
+    "review.new.link_named": "Adicionar {name} como categoria e mover {file} para lá",
+    "review.new.all_link": Plural(
+        zero="Adicionar {name} como categoria…",
+        one="Adicionar {name} como categoria e mover {count} arquivo para lá…",
+        other="Adicionar {name} como categoria e mover os {count} para lá…",
+    ),
+    "review.new.some_link": (
+        "Adicionar {name} como categoria e mover {count} dos {present} para lá…"
+    ),
+    "review.new.not_offered": (
+        "Esta sugestão não pode ser adicionada como categoria por aqui. {why} Escolha outra "
+        "categoria em “Outra categoria ou um novo nome”, ou adicione uma nas Configurações."
+    ),
+    "review.new.why.too_long": "O nome de uma categoria tem no máximo {limit} caracteres.",
+    "review.new.why.invisible": (
+        "Ela tem caracteres invisíveis ou de controle, que um nome de categoria não pode ter."
+    ),
+    "review.new.why.trimmed": (
+        "Ela tem quebras de linha, ou espaços nas pontas, que um nome de categoria não pode ter."
+    ),
+    "review.new.why.like_category": (
+        "Ela se parece demais com a sua categoria {category}, que talvez seja o que a IA quis "
+        "dizer."
+    ),
+    "review.new.why.review_folder": "É o nome da pasta de revisão.",
+    "review.new.why.duplicates_folder": "É o nome da pasta de duplicados.",
+    "review.new.why.not_a_folder": (
+        "Algo que não é uma pasta comum já tem esse nome na biblioteca."
+    ),
+    "review.new.why.unreadable_folder": (
+        "Não foi possível ler a pasta da biblioteca com esse nome."
+    ),
+    "review.new.why.rules": "As regras da configuração a recusam: {problem}.",
+    "review.new.why.layout": (
+        "O arquivo de configuração está organizado de um jeito que esta página não consegue "
+        "alterar com segurança."
+    ),
+    "review.new.why.no_path": "Este flib ui não sabe qual é o seu arquivo de configuração.",
+    "review.new.why.file": ("O arquivo de configuração não pode ser alterado por aqui: {problem}"),
+    "review.new.title": Plural(
+        zero="Adicionar {name} como categoria?",
+        one="Adicionar {name} como categoria e mover {count} arquivo para lá?",
+        other="Adicionar {name} como categoria e mover {count} arquivos para lá?",
+    ),
+    "review.new.lead": Plural(
+        zero="Isto adiciona uma categoria chamada {name} às suas configurações.",
+        one=(
+            "Isto adiciona uma categoria chamada {name} às suas configurações e depois o arquivo "
+            "vai para lá; um Desfazer o devolve para a revisão e mantém a categoria. A categoria "
+            "recebe o mesmo que uma categoria adicionada na página Configurações:"
+        ),
+        other=(
+            "Isto adiciona uma categoria chamada {name} às suas configurações e depois estes "
+            "{count} arquivos vão para lá; um Desfazer devolve todos para a revisão e mantém a "
+            "categoria. A categoria recebe o mesmo que uma categoria adicionada na página "
+            "Configurações:"
+        ),
+    ),
+    "review.new.fact.file": "Arquivo de configuração",
+    "review.new.fact.file_value": "{path} (a versão anterior fica guardada como backup)",
+    "review.new.fact.folder": "Pasta",
+    "review.new.fact.folder_new": "{folder}, criada quando o primeiro arquivo for para lá",
+    "review.new.fact.folder_empty": "{folder}, já existe e está vazia",
+    "review.new.fact.folder_holds": Plural(
+        zero="{folder}, já existe e está vazia",
+        one="{folder}, já existe com {count} item; os arquivos vão para o lado dele",
+        other="{folder}, já existe com {count} itens; os arquivos vão para o lado deles",
+    ),
+    "review.new.fact.layout": "Subpastas",
+    "review.new.fact.names": "Nomes",
+    "review.new.fact.names_value": "renomeados com o padrão de nomes",
+    "review.new.fact.hint": "Dica para a IA",
+    "review.new.fact.hint_value": "nenhuma por enquanto; uma dica ajuda a IA a escolhê-la",
+    "review.new.later": (
+        "Você pode alterar ou remover a categoria nas Configurações. Se um nome já existir, ele "
+        "ganha o próximo número livre; nada é sobrescrito."
+    ),
+    "review.new.button": Plural(
+        zero="Adicionar {name}",
+        one="Adicionar {name} e mover {count} arquivo",
+        other="Adicionar {name} e mover {count} arquivos",
+    ),
+    "review.new.file_gone": (
+        "Este arquivo não espera mais na revisão por uma categoria não configurada."
+    ),
+    "review.new.now_set_up": "{name} já é uma categoria: aceite-a na página Revisão.",
+    "review.new.no_longer": (
+        "Isto não espera mais por uma categoria não configurada: foi resolvido, ou a categoria "
+        "foi adicionada, depois disso. Nada foi feito; a página Revisão mostra como está agora."
+    ),
+    "review.new.stale_settings": (
+        "O arquivo de configuração mudou desde que esta página foi aberta: foi editado à mão, "
+        "em outra aba ou pelo flib. Nada foi feito; confira a página Revisão de novo."
+    ),
+    "review.new.refused": "Nada foi feito. {why}",
+    "review.new.stays": (
+        "{name} agora é uma das suas categorias, e continua sendo se você desfizer a movimentação."
+    ),
+    "review.new.stays_not_moved": "{name} agora é uma das suas categorias, e continua sendo.",
+    "review.new.to_settings": "Alterar ou remover nas Configurações",
+    "review.new.not_moved": "não foi movido: {why} Ele continua em revisão.",
+    "review.new.none_moved": "Nenhum arquivo foi movido; todos continuam em revisão.",
+    "review.new.then": "Depois disso, algo deu errado: {why}",
 }

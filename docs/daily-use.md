@@ -136,6 +136,20 @@ category you have not configured, its category was removed
 review folder yourself. Decide in the interface, or from the terminal with
 [`flib fix`](#teaching-it).
 
+When the AI chose a category that is not set up ("Category not set up:
+suggested Recipes"), the card offers **Add Recipes as a category and move it
+there…** (and, for a group, all of them at once). A confirmation page says
+exactly what happens: the category goes in the configuration file as if you had
+added it on the Settings page (no hint, names from the naming pattern, no
+sub-folders; the old file is kept as a backup), which folder it uses, and which
+files move there. Undo puts the files back in review; the category stays, and
+you can change or remove it in Settings. The name is always the AI's
+suggestion, never typed on that page; a suggestion that would not do as a
+category name (a `/`, a leading `.`, too long, invisible characters, too close
+to one of your categories or to the review folder's name) is not offered, and
+the card says why. From the terminal, the same is: add the category under
+`categories:` in the configuration file, then `flib fix FILE --category Recipes`.
+
 ## Search
 
 ![The Search page: three invoices found for "invoice", totals per currency,

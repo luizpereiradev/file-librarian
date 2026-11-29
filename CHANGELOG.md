@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Add the suggested category from Review** (#155): a file in review because
+  the AI chose a category that is not set up ("Category not set up: suggested
+  Recipes") can be filed there from `flib ui`: "Add Recipes as a category and
+  move it there…" (and for a group, all at once) leads to a confirmation page
+  that says what is written (the category, with the Settings page's defaults,
+  in the configuration file, backed up) and which files move. The name is the
+  index's suggestion, never the request's, and a suggestion that would not do
+  as a category name is not offered, with why. Undo reverts the move; the
+  category stays, linked to Settings.
 - **A documentation site, in English and Brazilian Portuguese** (#142):
   <https://luizpereiradev.github.io/file-librarian/> (and `/pt-BR/`), built
   with MkDocs and the Material theme from `docs/` (a `docs` dependency group,

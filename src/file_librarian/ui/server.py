@@ -112,7 +112,7 @@ from file_librarian.config import Config
 from file_librarian.i18n import Msg, t
 from file_librarian.i18n.messages import status as status_messages
 from file_librarian.lock import AlreadyRunningError, ui_holder, ui_lock
-from file_librarian.ui import actions, api, markup, review, settings, views
+from file_librarian.ui import actions, api, markup, review, settings, suggested, views
 
 OPEN = "/usr/bin/open"
 """Opens the handoff file in the default browser; tests swap in a fake."""
@@ -1475,6 +1475,10 @@ class _Handler(BaseHTTPRequestHandler):
                 code, body = review.accept_page(
                     ui.config, session.csrf, query, secret=session.secret
                 )
+            elif path == suggested.ROUTE:
+                code, body = suggested.confirm_page(
+                    ui.config, ui.config_path, session.csrf, query, secret=session.secret
+                )
             else:
                 known = frozenset({"n"}) if path == "/review" else frozenset({"run", "file", "n"})
                 key = views.one_choice(views.query_params(query, known), "n")
@@ -1482,7 +1486,12 @@ class _Handler(BaseHTTPRequestHandler):
                 gone = key is not None and outcome is None
                 if path == "/review":
                     code, body = review.review_page(
-                        ui.config, session.csrf, outcome, gone=gone, secret=session.secret
+                        ui.config,
+                        session.csrf,
+                        outcome,
+                        gone=gone,
+                        secret=session.secret,
+                        config_path=ui.config_path,
                     )
                 else:
                     code, body = review.undo_page(
@@ -1671,6 +1680,44 @@ class _Handler(BaseHTTPRequestHandler):
 
         self._act(session, "/review", do)
 
+    def _review_new_category(self, session: Session) -> None:
+        """Add the suggested category and move the file(s) there (#155): two writes, the
+        configuration file first. One at a time with the Settings page's Saves
+        (``Ui.saving``), and the exact repeat of the one that just wrote the file (a
+        double click: same session, same body, the file and the files as it left them)
+        is sent to its outcome, never refused as stale by its own first click. Once the
+        file is written the server goes on with it, whatever the move then says."""
+        ui = self.server.ui
+        fields = self._fields()
+        path = ui.config_path
+        with ui.saving:
+            now = suggested.state(ui.config, path, fields)
+            again = ui.saved_again(session, self._posted, now) if now else None
+            if again is not None:
+                self._redirect(again)
+                return
+            wrote = False
+
+            def do() -> actions.Outcome:
+                nonlocal wrote
+                outcome, saved = suggested.add_and_move(
+                    ui.config, path, fields, secret=session.secret
+                )
+                if saved is not None and path is not None:
+                    wrote = True
+                    old, ui.config = ui.config, saved
+                    notes = settings.after_change(old, saved, path)
+                    if notes:
+                        outcome = dataclasses.replace(outcome, items=(*outcome.items, *notes))
+                return outcome
+
+            def kept(location: str) -> None:
+                if wrote:  # before the reply: a double click's second request may wait
+                    now = suggested.state(ui.config, path, fields)
+                    ui.note_save(session, self._posted, location, now)
+
+            self._act(session, "/review", do, kept=kept)
+
     def _undo(self, session: Session) -> None:
         fields = self._fields()
 
@@ -1849,7 +1896,7 @@ PROBLEMS: dict[int, str] = {
 STALE_FORM = t("problem.stale_form")
 STALE_SESSION = t("problem.stale_session")
 
-ACTION_PAGES = frozenset({"/review", "/review/accept", "/undo"})
+ACTION_PAGES = frozenset({"/review", "/review/accept", suggested.ROUTE, "/undo"})
 SETTINGS_PAGES: dict[str, Callable[[Path | None, str, str], views.Page]] = {
     "/settings/restore": settings.restore_page,
     "/settings/input-remove": settings.input_remove_page,
@@ -1866,6 +1913,7 @@ POST_ROUTES: dict[str, PostRoute] = {
     "/files/reveal": _Handler._reveal,
     "/review/file": _Handler._review_file,
     "/review/accept": _Handler._review_accept,
+    suggested.ROUTE: _Handler._review_new_category,
     "/undo": _Handler._undo,
     "/due/settle": _Handler._settle,
     "/settings/save": _Handler._settings_save,
