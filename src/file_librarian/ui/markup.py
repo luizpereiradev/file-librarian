@@ -138,12 +138,29 @@ NAV = (
 )
 
 
-def nav(current: str) -> Markup:
+def nav(current: str, class_: str = "pages") -> Markup:
     items = [
         el("a", label, href=f"/{name}", aria_current="page" if name == current else None)
         for name, label in NAV
     ]
-    return el("nav", *items, class_="pages", aria_label=t("nav.label"))
+    return el("nav", *items, class_=class_, aria_label=t("nav.label"))
+
+
+def menu(current: str, csrf: str | None) -> Markup:
+    """The same menu folded into a disclosure, for a phone (``app.css`` shows one of the
+    two by the screen's width), with End session in it: one row of header, no script.
+    Its button names the page in view."""
+    here = dict(NAV).get(current)
+    return el(
+        "details",
+        el(
+            "summary",
+            el("span", t("nav.menu"), " ", class_="sr-only") if here is not None else None,
+            here if here is not None else t("nav.menu"),
+        ),
+        el("div", nav(current, "pages-menu"), end_form(csrf), class_="menu-panel"),
+        class_="menu",
+    )
 
 
 def end_form(csrf: str | None) -> Markup | None:
@@ -153,14 +170,35 @@ def end_form(csrf: str | None) -> Markup | None:
     return el(
         "form",
         csrf_field(csrf),
-        el("button", t("frame.end_session"), type="submit", class_="quiet"),
+        el("button", t("frame.end_session"), type="submit", class_="bar-button"),
         class_="end",
         method="post",
         action="/session/end",
     )
 
 
-_SLOT = re.compile(r"\{\{(title|nav|main|end|lang|skip|footer)\}\}")
+def header(current: str, csrf: str | None) -> Markup:
+    """The bar at the top of every page with the session: the name, the menu (in full on a
+    wide screen, folded on a phone), "Local only", End session. Without the session
+    (``csrf`` ``None``): the name and the menu only, at the same height."""
+    return el(
+        "header",
+        el(
+            "a",
+            el("img", src="/static/icon.png", alt="", width="28", height="28"),
+            el("span", "file-librarian"),
+            class_="brand",
+            href="/status",
+        ),
+        nav(current),
+        el("span", t("frame.local"), class_="local", title=t("frame.local_title")),
+        end_form(csrf),
+        menu(current, csrf),
+        class_="top",
+    )
+
+
+_SLOT = re.compile(r"\{\{(title|header|main|lang|skip)\}\}")
 LAYOUT = """<!doctype html>
 <html lang="{{lang}}">
 <head>
@@ -172,18 +210,13 @@ LAYOUT = """<!doctype html>
 </head>
 <body>
 <a class="skip" href="#main">{{skip}}</a>
-<header class="top">
-  <a class="brand" href="/status"><img src="/static/icon.png" alt="" width="28" height="28"><span>file-librarian</span></a>
-  {{nav}}
-  {{end}}
-</header>
+{{header}}
 <main id="main" tabindex="-1">
 {{main}}
 </main>
-<footer>{{footer}}</footer>
 </body>
 </html>
-"""  # noqa: E501
+"""
 
 
 def layout(title: str, current: str, main: Markup, csrf: str | None) -> bytes:
@@ -192,30 +225,33 @@ def layout(title: str, current: str, main: Markup, csrf: str | None) -> bytes:
     In the language in use: ``<html lang>`` says which."""
     slots = {
         "title": esc(attr_text(title)),
-        "nav": nav(current),
+        "header": header(current, csrf),
         "main": esc(main),
-        "end": end_form(csrf) or Markup(""),
         "lang": esc(i18n.current()),
         "skip": render(t("frame.skip")),
-        "footer": render(t("frame.footer")),
     }
     return _SLOT.sub(lambda m: slots[m.group(1)], LAYOUT).encode("utf-8")
 
 
-_PAGE_SLOT = re.compile(r"\{\{(?:t:([a-z0-9_.]+)|(lang|csrf|messages))\}\}")
+_PAGE_SLOT = re.compile(r"\{\{(?:t:([a-z0-9_.]+)|(lang|csrf|messages|header))\}\}")
 
 
 def page(
-    template: str, csrf: str | None = None, messages: Mapping[str, object] | None = None
+    template: str,
+    csrf: str | None = None,
+    messages: Mapping[str, object] | None = None,
+    *,
+    current: str = "",
 ) -> str:
     """A packaged page (``ui/pages/``) in the language in use, filled in one pass:
     ``{{t:<id>}}`` is that message rendered, ``{{lang}}`` the language, ``{{csrf}}``
     the session's token, ``{{messages}}`` what ``status.js`` reads (JSON, escaped
-    for an attribute)."""
+    for an attribute), ``{{header}}`` the bar every page has (``current``: its page)."""
     slots: dict[str, str] = {
         "lang": esc(i18n.current()),
         "csrf": esc(csrf or ""),
         "messages": esc(json.dumps(messages or {}, ensure_ascii=False, separators=(",", ":"))),
+        "header": header(current, csrf),
     }
 
     def fill(match: re.Match[str]) -> str:
@@ -239,3 +275,90 @@ def prose(text: str) -> Markup:
     if len(parts) % 2 == 0:  # an unpaired backtick: plain text
         return esc(text)
     return join(*(el("code", part) if i % 2 else part for i, part in enumerate(parts)))
+
+
+# --- the pieces every page is built of (``app.css`` styles each one) --------------------
+
+
+def first_clause(text: Markup, marks: str = ",:;.") -> Markup:
+    """``text`` with its first clause in bold (up to the first of ``marks`` followed by a
+    space or the end, outside any element or entity): what a result says first is what
+    happened. ``marks="."``: its first sentence. Text without such a break is bold as a
+    whole."""
+    depth, i = 0, 0
+    while i < len(text):
+        char = text[i]
+        if char == "<":
+            close = text.find(">", i)
+            tag = text[i + 1 : close]
+            name = re.match(r"/?([a-z]+)", tag)
+            if tag.startswith("/"):
+                depth -= 1
+            elif name is not None and name.group(1) not in VOID:
+                depth += 1
+            i = close + 1
+            continue
+        if char == "&":
+            i = text.find(";", i) + 1
+            continue
+        if depth == 0 and char in marks and (i + 1 == len(text) or text[i + 1] == " "):
+            end = i + 1 if char == "." else i
+            return Markup(f"<strong>{text[:end]}</strong>{text[end:]}")
+        i += 1
+    return Markup(f"<strong>{text}</strong>")
+
+
+def banner(text: Markup, *, error: bool = False, actions: Markup | None = None) -> Markup:
+    """What an action did, at the top of the page it led to: green with a check mark, or
+    in the danger colour when it was refused; what happened in bold (the first clause of
+    a result, the first sentence of a refusal); its buttons (Undo) inside it."""
+    return el(
+        "div",
+        el("p", first_clause(text, "." if error else ",:;."), class_="banner-text"),
+        el("div", actions, class_="acts") if actions else None,
+        class_="banner error" if error else "banner success",
+        role="status",
+    )
+
+
+def terminal(text: object) -> Markup:
+    """A command for Terminal, out of the prose: a short line marked "In Terminal"."""
+    return el(
+        "p",
+        el("span", t("frame.in_terminal"), class_="terminal-label"),
+        esc(text),
+        class_="terminal",
+    )
+
+
+def empty_state(title: Msg, text: Msg, command: Msg | None = None) -> Markup:
+    """The one empty state of every page: a title, a sentence, the command to run, and a
+    link to the schedule setting."""
+    return el(
+        "section",
+        el("img", src="/static/icon.png", alt="", width="48", height="48"),
+        el("h2", title),
+        el("p", text),
+        el("pre", el("code", command), class_="cmd") if command else None,
+        el("p", el("a", t("empty.schedule"), href="/settings#s-schedule")),
+        class_="empty",
+    )
+
+
+def no_run_yet() -> Markup:
+    """The empty state of a library no run has filled yet."""
+    return empty_state(t("empty.title"), t("empty.text"), t("empty.command"))
+
+
+def segmented(links: Iterable[tuple[object, str, bool]], label: object) -> Markup:
+    """A choice of ranges as links, the chosen one filled (and marked for assistive
+    technology)."""
+    return el(
+        "nav",
+        *(
+            el("a", text, href=href, aria_current="true" if chosen else None)
+            for text, href, chosen in links
+        ),
+        class_="segmented",
+        aria_label=label,
+    )

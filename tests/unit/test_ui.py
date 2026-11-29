@@ -2472,11 +2472,14 @@ def test_every_page_references_only_packaged_files_and_has_no_inline_code() -> N
         assert parser.problems == [], name
         assert parser.refs, name
         for ref in parser.refs:
-            assert ref in assets or ref in routes or ref == "#main", (name, ref)
+            page = ref.split("#", 1)[0]  # a link to a part of a page: the page is served
+            assert ref in assets or page in routes or ref == "#main", (name, ref)
     for name, (body, _) in assets.items():
         text = body.decode("utf-8", "replace") if not name.endswith(".png") else ""
         for ref in re.findall(r"url\(([^)]*)\)", text):
-            assert ref.strip("'\"") in assets, (name, ref)
+            ref = ref.strip("'\"")
+            # A packaged file, or an SVG drawn inline (the CSP's img-src takes data:).
+            assert ref in assets or ref.startswith("data:image/svg+xml,"), (name, ref)
         assert "innerHTML" not in text and "eval(" not in text, name
 
 

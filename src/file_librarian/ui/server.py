@@ -1361,7 +1361,7 @@ class _Handler(BaseHTTPRequestHandler):
                 if query:
                     raise _Reject(HTTPStatus.BAD_REQUEST)  # a static page takes nothing
                 bundle = status_messages.bundle(i18n.current())
-                page = markup.page(ui.pages[path[1:]], session.csrf, bundle)
+                page = markup.page(ui.pages[path[1:]], session.csrf, bundle, current="status")
                 self._reply(HTTPStatus.OK, page.encode(), _HTML)
             return
         raise _Reject(HTTPStatus.NOT_FOUND)
