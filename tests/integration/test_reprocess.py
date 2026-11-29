@@ -733,7 +733,7 @@ def test_never_send_and_sensitive_names_apply_to_the_original_name(downloads: Pa
     assert (lib / "Finance" / "statement.txt").exists() and (lib / "Other" / "notes.txt").exists()
     cfg = config(downloads, naming={"pattern": "{subject}"}, never_send=["*bank*"])
     provider = FakeProvider(default=answer("Contracts", "statement", 0.95))
-    planned, _ = reprocess(cfg, provider)
+    _planned, _ = reprocess(cfg, provider)
     assert [(c.path.name, c.text) for c in provider.calls] == [("statement.txt", None)]
     # Sensitive by today's rules: marked so where it is, never sent, never moved.
     assert where(cfg, "id_rsa-old.txt") == (

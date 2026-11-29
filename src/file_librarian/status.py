@@ -38,6 +38,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TypeVar
 from xml.parsers.expat import ExpatError
 
 from file_librarian import notifier, scheduler
@@ -360,6 +361,9 @@ def sensitive_files(config: Config) -> list[tuple[Path, str | None]]:
             return [(Path(r[0]), None) for r in rows]
 
 
+T = TypeVar("T")
+
+
 def waiting_copies(config: Config) -> list[tuple[Path, Path]]:
     """Copies of a file left in place as sensitive that wait, unfiled, at the top of an
     input folder: ``(copy, the sensitive file)``. A run skips such a copy as already
@@ -384,9 +388,51 @@ def waiting_copies(config: Config) -> list[tuple[Path, Path]]:
     for path, sha256, size in rows:
         if isinstance(size, int) and size > 0:
             by_size.setdefault(size, {})[sha256] = Path(path)
-    found: list[tuple[Path, Path]] = []
+    return [
+        (copy, original)
+        for copy, original in copies_at_top(config, by_size)
+        if canonical(original) != canonical(copy)
+    ]
+
+
+def copies_at_top(config: Config, by_size: dict[int, dict[str, T]]) -> list[tuple[Path, T]]:
+    """The regular files at the top of an input folder whose size and content are in
+    ``by_size`` (size, then SHA-256, to what the caller keeps for it): ``(file, kept)``.
+
+    Only a file of a wanted size is hashed, with ``limits.max_hash_bytes``; hidden
+    items, links, folders and anything only in iCloud are never read. Read-only."""
+    found: list[tuple[Path, T]] = []
     if not by_size:
         return found
+    limit = config.limits.max_hash_bytes
+    for folder in config.input_paths:
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            same_size = by_size.get(st.st_size)
+            if (
+                same_size is None
+                or not stat.S_ISREG(st.st_mode)
+                or st.st_flags & stat.UF_HIDDEN
+                or is_dataless(st)
+            ):
+                continue
+            path = Path(entry.path)
+            try:
+                kept = same_size.get(file_sha256(path, limit=limit))
+            except OSError:  # unreadable, locked, grew past the limit
+                continue
+            if kept is not None:
+                found.append((path, kept))
+    return found
     limit = config.limits.max_hash_bytes
     for folder in config.input_paths:
         try:

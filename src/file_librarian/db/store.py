@@ -1157,11 +1157,14 @@ class Store:
 
     def left_alone(self, max_attempts: int) -> list[FileRow]:
         """Rows every run leaves alone although the item may still be in an input: put
-        back by ``flib undo`` or by hand (``skipped``, duplicates too), or failed
-        ``max_attempts`` times. Oldest first."""
+        back by ``flib undo`` or by hand (``skipped``, duplicates too), failed
+        ``max_attempts`` times, or ``missing`` with a copy whose takeover failed that
+        often (the row's path is the gone one: ``flib retry`` looks for the copy).
+        Oldest first."""
         rows = self.conn.execute(
             """SELECT * FROM files
-               WHERE status = 'skipped' OR (status = 'failed' AND attempts >= ?)
+               WHERE status = 'skipped'
+                  OR (status IN ('failed', 'missing') AND attempts >= ?)
                ORDER BY processed_at, id""",
             (max_attempts,),
         )
@@ -1214,9 +1217,11 @@ class Store:
         for file_id in file_ids:
             cur = self.conn.execute(
                 """UPDATE files SET retry_requested_at = ?, retry_after = NULL,
-                       attempts = CASE WHEN status = 'failed' THEN 0 ELSE attempts END
+                       attempts = CASE WHEN status IN ('failed', 'missing') THEN 0
+                                       ELSE attempts END
                    WHERE id = ?
-                     AND (status = 'skipped' OR (status = 'failed' AND attempts >= ?))""",
+                     AND (status = 'skipped'
+                          OR (status IN ('failed', 'missing') AND attempts >= ?))""",
                 (now, file_id, max_attempts),
             )
             marked += cur.rowcount

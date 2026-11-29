@@ -612,9 +612,11 @@ def test_after_the_last_wait_a_file_is_left_alone_until_flib_retry(
 # --- with #173: the cost cap before each retry, and a 400 about the answer cap ---------------
 
 
-def test_retries_that_reach_the_cost_cap_leave_the_file_for_the_next_run(
+def test_retries_that_reach_the_cost_cap_count_the_file_and_leave_the_rest(
     tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The file sent and billed fails with an attempt counted (second audit, M1): never
+    deferred to be billed first again on every run; the one never sent waits for free."""
     path = write_config(
         tmp_path, downloads, provider=ANTHROPIC, extra="limits: {max_cost_usd_per_run: 1.0}\n"
     )
@@ -628,8 +630,8 @@ def test_retries_that_reach_the_cost_cap_leave_the_file_for_the_next_run(
     use(monkeypatch, provider)
     out = run(path)
     assert provider.made == 2  # the cap stopped the retries
-    assert state(load_config(path)) == {}  # nothing failed: both wait
-    assert "2 more files wait for the next run" in out
+    assert state(load_config(path)) == {"a.txt": ("failed", 1, False)}
+    assert "1 more file waits for the next run" in out
 
 
 def test_a_400_about_the_answer_cap_is_never_the_file_s_failure(

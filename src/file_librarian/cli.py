@@ -1942,6 +1942,7 @@ def retry(
             }
     except (sqlite3.Error, MigrationError, OSError) as exc:
         _fatal(str(exc))
+    rows = _missing_copies(rows, cfg)
     rows = [r for r in rows if _in_an_input(r.current_path, cfg) and r.current_path.exists()]
     if paths:
         wanted = {canonical(p.expanduser().absolute()) for p in paths}
@@ -1980,6 +1981,26 @@ def retry(
         _echo(t("term.retry.nothing_changed"))
 
 
+def _missing_copies(rows: list[FileRow], cfg: Config) -> list[FileRow]:
+    """``rows`` with each ``missing`` one at the copy of its content waiting at the top of
+    an input (the row's own path is the gone file's), or left out when there is none."""
+    from file_librarian.status import copies_at_top
+
+    missing = [r for r in rows if r.status is FileStatus.MISSING]
+    if not missing:
+        return rows
+    by_size: dict[int, dict[str, FileRow]] = {}
+    for row in missing:
+        if not row.is_unit and row.size_bytes:
+            by_size.setdefault(row.size_bytes, {})[row.sha256] = row
+    found = {row.id: copy for copy, row in copies_at_top(cfg, by_size)}
+    return [
+        dataclasses.replace(r, current_path=found[r.id]) if r.id in found else r
+        for r in rows
+        if r.status is not FileStatus.MISSING or r.id in found
+    ]
+
+
 def _retry_reasons(
     rows: list[FileRow], originals: dict[int, FileRow], cfg: Config
 ) -> tuple[list[FileRow], dict[int, str]]:
@@ -1992,7 +2013,7 @@ def _retry_reasons(
     why_of: dict[int, str] = {}
     for row in rows:
         original = originals.get(row.id)
-        if row.status is FileStatus.FAILED:
+        if row.status in (FileStatus.FAILED, FileStatus.MISSING):
             why_of[row.id] = t(
                 "term.retry.why.failed",
                 attempts=row.attempts,

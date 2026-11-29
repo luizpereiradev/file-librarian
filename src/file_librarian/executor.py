@@ -277,10 +277,13 @@ def _apply(
     takeover = known.id if known is not None and known.status is FileStatus.MISSING else None
     if item.destination is None:
         if takeover is not None:
-            # The row stays ``missing``; a failure still counts toward max_attempts.
+            # The row stays ``missing``; a failure still counts toward max_attempts, and
+            # one that may be the server's waits and comes back, like any other file's.
             if item.status is FileStatus.FAILED:
                 with store.transaction():
                     store.count_attempt(takeover, item.reason)
+                    if item.backoff:
+                        store.set_backoff(takeover, config.limits.max_attempts, pause=item.pause)
             return ItemResult(ctx.path, item.status, None, item.reason)
         error = item.reason if item.status is FileStatus.FAILED else None
         with store.transaction():

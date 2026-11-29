@@ -457,6 +457,11 @@ def _known(
     assumed gone: the item is skipped until ``flib reconcile`` says where it is.
     """
     here = normalize("NFC", str(candidate.path))
+    if state.status is FileStatus.MISSING and state.path is not None and here not in state.kept:
+        # Reconcile found it nowhere: this copy is the one left, whatever ``duplicates``
+        # says (it duplicates nothing), unless taking the row over already failed
+        # max_attempts times (then it waits, ``_due``, or ``flib retry`` lets it go).
+        return SkipReason.KNOWN if state.attempts >= config.limits.max_attempts else None
     if (
         config.duplicates_for(rules) != "move"
         or state.status not in _FILED
@@ -465,10 +470,6 @@ def _known(
         or here == normalize("NFC", str(state.path))  # the indexed file itself
     ):
         return SkipReason.KNOWN
-    if state.status is FileStatus.MISSING:
-        # Reconcile found it nowhere: this copy is the one left, unless taking the
-        # row over already failed max_attempts times.
-        return SkipReason.KNOWN if state.attempts >= config.limits.max_attempts else None
     there = content_at(state.path, candidate.sha256)
     if there is None:
         # Only in iCloud, or cannot be read now: never guess.
@@ -489,10 +490,15 @@ def _named_sensitive(candidate: Candidate, config: Config | None) -> bool:
     return sensitive_name(candidate.path.name, config.sensitive.allow_names)
 
 
+_BACKOFF = frozenset({FileStatus.FAILED, FileStatus.MISSING})
+"""Statuses whose row can be in backoff (``retry_after``)."""
+
+
 def _due(state: FileState, now: float) -> bool:
-    """A failed file in backoff whose time to be tried again has come."""
+    """A failed file in backoff whose time to be tried again has come (or a ``missing``
+    row whose copy failed to take it over)."""
     return (
-        state.status is FileStatus.FAILED
+        state.status in _BACKOFF
         and state.retry_after is not None
         and state.retry_after <= _iso(now)
     )
@@ -503,7 +509,7 @@ def _waiting(state: FileState, now: float) -> bool:
     time has not come yet: skipped without a word, so it never holds a place in the
     queue (``SkipReason.BACKOFF``)."""
     return (
-        state.status is FileStatus.FAILED
+        state.status in _BACKOFF
         and state.retry_after is not None
         and not state.retry
         and state.retry_after > _iso(now)
