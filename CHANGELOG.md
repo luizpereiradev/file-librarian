@@ -1167,6 +1167,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- An input reached through a folder another account owns, or one in a folder
+  others can write to (unless sticky, as `/Users/Shared` is), is no longer
+  read: that account could replace it with a link to a private folder of
+  yours. The way to every input is checked on each run, and `flib
+  check-config`, `flib doctor` and the Settings page name the folder (M8).
+- A cross-volume undo copies into the original folder through a descriptor
+  of the folder it checked, so a folder swapped for a link during the undo
+  cannot receive the file (L12).
 - **One downloaded file can no longer stop every run** (second security
   audit, H1). A file whose text steered the model into a confidence of `1`
   and 400 zeros (valid JSON, but no float) ended every run with "unexpected

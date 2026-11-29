@@ -138,7 +138,10 @@ What flib does not protect against, stated plainly (second security audit):
    what flib reads: flib warns about them (`flib check-config`, `flib
    doctor`, the Settings page), and pins and re-checks the folder it lists,
    but whatever that account puts in the folder is read and sent like your
-   own files.
+   own files. flib refuses an input reached through a folder another account
+   could replace (owned by it, or in a folder others can write to without the
+   sticky bit), and an undo puts an item back only into the very folder it
+   came from, through a descriptor of it, across volumes too.
 
 ## Urgent security fixes
 
