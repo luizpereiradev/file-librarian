@@ -20,7 +20,7 @@ through Ollama's own API, with the handling small local models need).
 | `cli.py` | `flib check-config` reports; warnings about settings it ignores (step 3) | it has settings or something to check |
 | `onboarding.py`, `cli.py` | `flib init` offers it, with `DEFAULT_MODELS` | optional |
 | `tests/unit/test_<name>_provider.py`, `tests/unit/test_providers.py` | tests (step 5) | always |
-| README, `config.example.yaml`, CHANGELOG | docs (step 6) | always |
+| `docs/providers.md`, `docs/privacy.md` (both languages), `config.example.yaml`, CHANGELOG | docs (step 6) | always |
 
 ## 1. Write the module
 
@@ -283,10 +283,10 @@ Cover, in `tests/unit/test_<name>_provider.py`:
 
 ## 6. Document it
 
-- **README.md:** the Requirements list, its own section under Providers
-  (configuration, where the key comes from, trade-offs), a row in the
-  Privacy section's table (what goes where), and the vision paragraph if it
-  reads images.
+- **[Providers](providers.md)** (`docs/providers.md` and its pt-BR page): a
+  section of its own (configuration, where the key comes from, trade-offs).
+- **[Privacy](privacy.md#what-leaves-your-mac)**: where its requests go, and
+  whether it reads images.
 - **`config.example.yaml`:** the `provider.name` comment and its settings.
 - **CHANGELOG.md:** one entry under `### Added` in
   `## [Unreleased]`, in the Providers group.
@@ -298,5 +298,5 @@ Cover, in `tests/unit/test_<name>_provider.py`:
 - [ ] `last_usage` set on every call; `cost_usd`; `local` and `attachments` decided
 - [ ] key (if any): own variable and Keychain account, `spec_for`, `all_specs`, `fake_home`
 - [ ] tests from step 5, none touching the network, Keychain or real folders
-- [ ] README, `config.example.yaml`, CHANGELOG
+- [ ] `docs/providers.md`, `docs/privacy.md` (both languages), `config.example.yaml`, CHANGELOG
 - [ ] the four checks in CONTRIBUTING.md pass, coverage at or above 93%

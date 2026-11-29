@@ -15,11 +15,15 @@ copyright: MIT licence. Every file, name and amount in the screenshots is invent
 docs_dir: docs
 site_dir: site
 # The Portuguese pages build separately; the terminal samples are included into
-# pages, not published on their own.
+# pages, not published on their own. The PRD (a snapshot in Portuguese) and the
+# video notes are for maintainers, read in the repository.
 exclude_docs: |
   pt-BR/
   snippets/
   decisions/template.md
+  PRD.md
+  video-script.md
+  demo-walkthrough.md
 
 strict: true
 validation:
@@ -35,7 +39,6 @@ validation:
 
 # Pages built but deliberately left out of the navigation.
 not_in_nav: |
-  PRD.md
   acceptance.md
 
 theme:
@@ -116,8 +119,6 @@ nav:
       - Adding a provider: adding-a-provider.md
       - Requirements: requirements.md
       - Releasing: releasing.md
-      - Demo walkthrough: demo-walkthrough.md
-      - Video script: video-script.md
       - Decisions:
           - decisions/0001-record-architecture-decisions.md
           - decisions/0002-current-macos-and-user-language.md
