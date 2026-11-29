@@ -459,6 +459,8 @@ def test_an_unknown_review_reason_reads_as_none() -> None:
 
     assert _reason("something_new") is None
     assert _reason(None, "unread") is ReviewReason.UNREAD
+    # An older flib wrote a reason over a row noted unread: the reason wins.
+    assert _reason("moved_by_hand", "unread") is ReviewReason.MOVED_BY_HAND
     assert _reason("low_confidence") is ReviewReason.LOW_CONFIDENCE
 
 
@@ -506,3 +508,13 @@ def test_a_migration_waits_for_another_process_to_finish(
     finally:
         release.join()
         holder.close()
+
+
+def test_a_reason_written_by_this_flib_clears_the_unread_note(store: Store) -> None:
+    file_id = insert_file(store, "a.pdf", "d")
+    store.mark_review(file_id, ReviewReason.UNREAD)
+    store.conn.execute("UPDATE files SET review_reason = 'moved_by_hand' WHERE id = ?", (file_id,))
+    assert store.file_by_id(file_id).review_reason is ReviewReason.MOVED_BY_HAND  # older flib
+    store.mark_review(file_id, ReviewReason.LOW_CONFIDENCE)
+    row = store.conn.execute("SELECT review_reason, review_note FROM files").fetchone()
+    assert tuple(row) == ("low_confidence", None)

@@ -1086,7 +1086,7 @@ class Store:
         if change.target == "files.review_reason":
             cur = self.conn.execute(
                 """UPDATE files SET review_reason = ?, review_note = ?
-                   WHERE id = ? AND COALESCE(review_note, review_reason) IS ?""",
+                   WHERE id = ? AND COALESCE(review_reason, review_note) IS ?""",
                 (*_reason_columns(change.old_value), change.row_id, change.new_value),
             )
         else:
@@ -1967,8 +1967,10 @@ def _code(reason: ReviewReason | None) -> str | None:
 
 def _reason(code: str | None, note: str | None = None) -> ReviewReason | None:
     """The review reason a row's ``review_reason`` and ``review_note`` (migration 0023)
-    stand for. A code this flib does not know (written by a newer one) reads as none."""
-    value = note or code
+    stand for. ``review_reason`` wins when both are set (an older flib wrote a reason
+    over a row this one had noted ``unread``); a code this flib does not know (written
+    by a newer one) reads as none."""
+    value = code if code is not None else note
     if value is None:
         return None
     try:
