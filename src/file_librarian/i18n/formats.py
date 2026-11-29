@@ -5,8 +5,9 @@ type=date>``) and the configuration file keep their machine formats. Written out
 here rather than taken from the process's locale: ``locale.setlocale`` is
 process-wide and not thread-safe, and the server answers in threads.
 
-- English keeps what the pages always showed: ``2026-11-25 22:48``, ``US$ 0.0123``,
-  ``BRL 1,234.56``.
+- English: ``2026-11-25 22:48``, ``US$ 0.0123``, ``BRL 1,234.56`` on the command line;
+  the pages write a date for people (``page_day``: ``25 Nov 2026``, ``page_period``:
+  ``Nov 2026``), and keep ISO inside file names and machine formats.
 - pt-BR: ``25/11/2026 22:48``, a decimal comma and a dot for thousands,
   ``R$ 1.234,56``, ``US$ 12,34`` (other currencies by their code: ``EUR 1.234,56``).
 
@@ -92,6 +93,12 @@ MONTHS: dict[Lang, tuple[str, ...]] = {
 }
 
 
+SHORT_MONTHS: dict[Lang, tuple[str, ...]] = {
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    "pt-BR": ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"),
+}
+
+
 def _lang(lang: Lang | None) -> Lang:
     return current() if lang is None else lang
 
@@ -161,12 +168,50 @@ def moment(value: datetime, lang: Lang | None = None) -> str:
 
 def long_day(value: date, lang: Lang | None = None) -> str:
     """A day as a heading: ``Wednesday, 25 November 2026``
-    (``quarta-feira, 25 de novembro de 2026``)."""
+    (``Quarta-feira, 25 de novembro de 2026``: a heading starts with a capital)."""
     lang = _lang(lang)
     weekday, month = WEEKDAYS[lang][value.weekday()], MONTHS[lang][value.month - 1]
     if lang == "en":
-        return f"{weekday}, {value.day:02d} {month} {value.year}"
-    return f"{weekday}, {value.day} de {month} de {value.year}"
+        return f"{weekday}, {value.day} {month} {value.year}"
+    return f"{weekday[:1].upper()}{weekday[1:]}, {value.day} de {month} de {value.year}"
+
+
+def page_day(value: date, lang: Lang | None = None) -> str:
+    """A date in a page's tables and sentences: ``25 Nov 2026`` (``25/11/2026``). The
+    command line keeps ``day``."""
+    lang = _lang(lang)
+    if lang == "en":
+        return f"{value.day} {SHORT_MONTHS[lang][value.month - 1]} {value.year}"
+    return day(value, lang)
+
+
+def page_day_text(text: str, lang: Lang | None = None) -> str:
+    """A date as the index stores it, shown as ``page_day``; any other text as it is."""
+    try:
+        return page_day(date.fromisoformat(text), lang)
+    except ValueError:
+        return text
+
+
+def page_moment(value: datetime, lang: Lang | None = None) -> str:
+    """A date and time on a page: ``27 Nov 2026, 12:30`` (``27/11/2026 12:30``)."""
+    if _lang(lang) == "en":
+        return f"{page_day(value.date(), lang)}, {clock(value)}"
+    return moment(value, lang)
+
+
+_PERIOD = re.compile(r"([0-9]{4})-([0-9]{2})")
+
+
+def page_period(text: str, lang: Lang | None = None) -> str:
+    """A period a document is for (``2026-11``) on a page: ``Nov 2026`` (``nov/2026``); a
+    year, or anything else, as it is."""
+    match = _PERIOD.fullmatch(text)
+    if match is None or not 1 <= int(match.group(2)) <= 12:
+        return text
+    lang = _lang(lang)
+    month = SHORT_MONTHS[lang][int(match.group(2)) - 1]
+    return f"{month} {match.group(1)}" if lang == "en" else f"{month}/{match.group(1)}"
 
 
 def weekday_clock(value: datetime, lang: Lang | None = None) -> str:
@@ -217,6 +262,7 @@ def for_scripts(lang: Lang | None = None) -> dict[str, object]:
         "one": sorted(ONE[lang]),
         "decimal": DECIMAL[lang],
         "dateOrder": "ymd" if lang == "en" else "dmy",
+        "months": list(SHORT_MONTHS[lang]),
     }
 
 

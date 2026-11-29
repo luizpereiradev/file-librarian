@@ -13,9 +13,9 @@ EN: dict[str, Entry] = {
     # the page
     "settings.title": "Settings",
     "settings.lead": (
-        "The essentials. Each change is checked as `flib check-config` checks it before it is "
-        "saved, keeps a backup, and can be undone with Restore the previous settings. "
-        "Everything else is in the configuration file."
+        "The essentials. Every change is checked before it is saved, and a backup is "
+        "kept: “Restore the previous settings” undoes it. Everything else is in the "
+        "configuration file."
     ),
     "settings.toc": "Sections",
     "settings.unusable": "The configuration file cannot be used: {problem}",
@@ -113,8 +113,8 @@ EN: dict[str, Entry] = {
     "settings.provider.field": "Provider and model",
     "settings.provider.each": "What each choice sends",
     "settings.provider.help": (
-        "Another server or model, a key or the provider's other options are set in the file "
-        "(`flib key set` for a key). `flib reprocess` classifies filed files again."
+        "Another server or model, a key or the provider's other options are set in the "
+        "configuration file."
     ),
     "settings.leaves.anthropic": (
         "Each file's name, details and up to {chars} characters of its text go to Anthropic's API."
@@ -184,21 +184,21 @@ EN: dict[str, Entry] = {
     "settings.rules.ignore": "ignore {patterns}",
     "settings.rules.ignore_own": "ignore {patterns} ({own} of them its own)",
     "settings.rules.min_age": Plural(
-        one="min_age_days {days}", other="min_age_days {days}", by="days"
+        one="only what has not changed for {days} day",
+        other="only what has not changed for {days} days",
+        by="days",
     ),
-    "settings.rules.folders.as_unit": "folders: as_unit",
-    "settings.rules.folders.ignore": "folders: ignore",
-    "settings.rules.duplicates.move": "duplicates: move",
-    "settings.rules.duplicates.leave": "duplicates: leave",
-    "settings.rules.fixed_renamed": (
-        "fixed category {category} (no AI), renamed by naming.pattern"
-    ),
-    "settings.rules.fixed_kept": "fixed category {category} (no AI), name kept",
+    "settings.rules.folders.as_unit": "sub-folders: kept whole",
+    "settings.rules.folders.ignore": "sub-folders: left alone",
+    "settings.rules.duplicates.move": "duplicates: set aside",
+    "settings.rules.duplicates.leave": "duplicates: left in place",
+    "settings.rules.fixed_renamed": "always {category} (no AI), renamed by the naming pattern",
+    "settings.rules.fixed_kept": "always {category} (no AI), name kept",
     "settings.rules.fixed_layout_renamed": (
-        "fixed category {category} (no AI), layout {layout}, renamed by naming.pattern"
+        "always {category} (no AI), sub-folders {layout}, renamed by the naming pattern"
     ),
     "settings.rules.fixed_layout_kept": (
-        "fixed category {category} (no AI), layout {layout}, name kept"
+        "always {category} (no AI), sub-folders {layout}, name kept"
     ),
     "settings.rules.ai": "classified by the AI",
     # the schedule
@@ -221,9 +221,9 @@ EN: dict[str, Entry] = {
     "settings.schedule.time": "Daily run at (24-hour)",
     "settings.schedule.save": "Save the schedule",
     "settings.schedule.help": (
-        "A launchd agent runs flib, as `flib schedule` sets it up. If the Mac is asleep at "
-        "the time, it runs on wake. As files arrive, the reminders and the periodic summary "
-        "come only after a daily run."
+        "flib runs in the background at the time you choose. If your Mac is asleep "
+        "then, it runs when it wakes. With “As files arrive”, the reminders and the "
+        "periodic summary still come only after a daily run."
     ),
     "settings.schedule.remove_failed": (
         "The schedule could not be removed; `flib schedule --remove` in Terminal says why."
@@ -237,10 +237,8 @@ EN: dict[str, Entry] = {
         "macOS's launchd did not take the schedule (the settings were saved). {now} "
         "`flib schedule` in Terminal says why."
     ),
-    "settings.menu.shown": "Menu bar: the cat is there. `flib menu --remove` takes it away.",
-    "settings.menu.hidden": (
-        "Menu bar: not shown. `flib menu` puts the cat there, with what needs you."
-    ),
+    "settings.menu.shown": "`flib menu --remove` takes the cat out of the menu bar.",
+    "settings.menu.hidden": "`flib menu` puts the cat in the menu bar, with what needs you.",
     "settings.now.unreadable": "launchd's state cannot be read now.",
     "settings.now.none": "Nothing is scheduled now.",
     "settings.now.loaded": "Loaded and running now: {what}.",
@@ -320,8 +318,8 @@ EN: dict[str, Entry] = {
     ),
     "settings.reading.semantic": "Search by meaning",
     "settings.reading.semantic_help": (
-        "Names, tags, descriptions and categories (never file content) go to {where} to be "
-        "embedded. `flib search --reindex` embeds what is already filed."
+        "Names, tags, descriptions and categories (never what is inside your files) go "
+        "to {where}, so you can search by meaning."
     ),
     # categories
     "settings.layout.none": "All in the category's folder",
@@ -351,8 +349,8 @@ EN: dict[str, Entry] = {
     "settings.category.add_button": "Add",
     "settings.category.help": (
         "Each one is a folder in the library. A hint tells the AI what belongs there. A "
-        "category that holds files is renamed or removed with `flib reprocess`, which moves "
-        "them; the page says how."
+        "category that already holds files is renamed or removed in Terminal, because "
+        "its files have to move; the page says how."
     ),
     "settings.category.needs_name": "Not saved: a category needs a name.",
     "settings.category.last": "Not saved: flib needs at least one category.",
@@ -428,12 +426,12 @@ EN: dict[str, Entry] = {
     ),
     # everything else
     "settings.file.where": (
-        "The configuration file: {path}. `config.example.yaml` in the repository lists every "
-        "setting."
+        "The configuration file: {path}. `config.example.yaml` in the repository lists "
+        "every setting."
     ),
     "settings.file.check": (
-        "`flib check-config` checks it, and `flib doctor` checks flib as a whole (folder "
-        "access, the schedule, the key)."
+        "`flib check-config` checks the file; `flib doctor` checks flib as a whole "
+        "(folder access, the schedule, the key)."
     ),
     "settings.file.open": "Open it in a text editor",
     "settings.file.missing": "There is no configuration file there.",
@@ -486,14 +484,25 @@ EN: dict[str, Entry] = {
     ),
     "settings.restore.backup_unusable": "The backup cannot be used: {problem}",
     "settings.restore.done": "The previous settings are back.",
+    "settings.schedule.terminal": "`flib schedule` sets up the same schedule.",
+    "settings.provider.terminal": (
+        "`flib key set` saves a key in the Keychain; `flib reprocess` classifies filed files again."
+    ),
+    "settings.reading.semantic_terminal": (
+        "`flib search --reindex` does it for what is already filed."
+    ),
+    "settings.category.terminal": (
+        "`flib reprocess` moves the files of a category renamed or removed in the "
+        "configuration file."
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
     "settings.title": "Configurações",
     "settings.lead": (
-        "O essencial. Cada alteração é conferida como o `flib check-config` confere antes de "
-        "ser salva, guarda um backup e pode ser desfeita com Restaurar as configurações "
-        "anteriores. Todo o resto fica no arquivo de configuração."
+        "O essencial. Cada alteração é conferida antes de ser salva, e um backup fica "
+        "guardado: “Restaurar as configurações anteriores” desfaz a alteração. Todo o "
+        "resto fica no arquivo de configuração."
     ),
     "settings.toc": "Seções",
     "settings.unusable": "O arquivo de configuração não pode ser usado: {problem}",
@@ -587,9 +596,8 @@ PT_BR: dict[str, Entry] = {
     "settings.provider.field": "Provedor e modelo",
     "settings.provider.each": "O que cada opção envia",
     "settings.provider.help": (
-        "Outro servidor ou modelo, uma chave ou as outras opções do provedor ficam no arquivo "
-        "(`flib key set` para a chave). `flib reprocess` classifica de novo os arquivos já "
-        "organizados."
+        "Outro servidor ou modelo, uma chave ou as outras opções do provedor ficam no "
+        "arquivo de configuração."
     ),
     "settings.leaves.anthropic": (
         "O nome, os detalhes e até {chars} caracteres do texto de cada arquivo vão para a API "
@@ -702,9 +710,10 @@ PT_BR: dict[str, Entry] = {
     "settings.schedule.time": "Execução diária às (24 horas)",
     "settings.schedule.save": "Salvar o agendamento",
     "settings.schedule.help": (
-        "Um agente do launchd roda o flib, como o `flib schedule` configura. Se o Mac estiver "
-        "dormindo no horário, ele roda quando o Mac acordar. No modo “quando chegarem "
-        "arquivos”, os lembretes e o resumo periódico só vêm depois de uma execução diária."
+        "O flib roda em segundo plano no horário que você escolher. Se o Mac estiver "
+        "dormindo nessa hora, ele roda quando o Mac acordar. No modo “quando chegarem "
+        "arquivos”, os lembretes e o resumo periódico só vêm depois de uma execução "
+        "diária."
     ),
     "settings.schedule.remove_failed": (
         "Não foi possível remover o agendamento; `flib schedule --remove` no Terminal diz por quê."
@@ -721,12 +730,8 @@ PT_BR: dict[str, Entry] = {
         "O launchd do macOS não aceitou o agendamento (as configurações foram salvas). {now} "
         "`flib schedule` no Terminal diz por quê."
     ),
-    "settings.menu.shown": (
-        "Barra de menus: o gato está lá. `flib menu --remove` remove o gato de lá."
-    ),
-    "settings.menu.hidden": (
-        "Barra de menus: não aparece. `flib menu` coloca o gato lá, com o que precisa de você."
-    ),
+    "settings.menu.shown": "`flib menu --remove` tira o gato da barra de menus.",
+    "settings.menu.hidden": "`flib menu` põe o gato na barra de menus, com o que precisa de você.",
     "settings.now.unreadable": "Não foi possível ler o estado do launchd agora.",
     "settings.now.none": "Nada está agendado agora.",
     "settings.now.loaded": "Carregado e rodando agora: {what}.",
@@ -818,9 +823,8 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.reading.semantic": "Busca por significado",
     "settings.reading.semantic_help": (
-        "Nomes, tags, descrições e categorias (nunca o conteúdo dos arquivos) vão para {where} "
-        "para gerar os embeddings. `flib search --reindex` gera os embeddings do que já está "
-        "organizado."
+        "Nomes, tags, descrições e categorias (nunca o que há dentro dos arquivos) vão "
+        "para {where}, para a busca por significado funcionar."
     ),
     "settings.layout.none": "Tudo na pasta da categoria",
     "settings.layout.year": "Por ano",
@@ -848,9 +852,9 @@ PT_BR: dict[str, Entry] = {
     "settings.category.new_hint": "Dica para a IA (opcional)",
     "settings.category.add_button": "Adicionar",
     "settings.category.help": (
-        "Cada uma é uma pasta na biblioteca. A dica diz à IA o que vai ali. Uma categoria com "
-        "arquivos é renomeada ou removida com `flib reprocess`, que move os arquivos; a "
-        "página explica como."
+        "Cada uma é uma pasta na biblioteca. A dica diz à IA o que vai ali. Uma "
+        "categoria que já tem arquivos é renomeada ou removida pelo Terminal, porque os "
+        "arquivos precisam mudar de lugar; a página explica como."
     ),
     "settings.category.needs_name": "Não salvo: uma categoria precisa de um nome.",
     "settings.category.last": "Não salvo: o flib precisa de pelo menos uma categoria.",
@@ -937,8 +941,8 @@ PT_BR: dict[str, Entry] = {
         "todas as opções."
     ),
     "settings.file.check": (
-        "O `flib check-config` confere o arquivo, e o `flib doctor` confere o flib como um "
-        "todo (acesso às pastas, o agendamento, a chave)."
+        "`flib check-config` confere o arquivo; `flib doctor` confere o flib inteiro "
+        "(acesso às pastas, o agendamento, a chave)."
     ),
     "settings.file.open": "Abrir num editor de texto",
     "settings.file.missing": "Não há arquivo de configuração nesse lugar.",
@@ -995,4 +999,16 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.restore.backup_unusable": "O backup não pode ser usado: {problem}",
     "settings.restore.done": "As configurações anteriores estão de volta.",
+    "settings.schedule.terminal": "`flib schedule` faz o mesmo agendamento.",
+    "settings.provider.terminal": (
+        "`flib key set` guarda uma chave no Keychain; `flib reprocess` classifica de "
+        "novo os arquivos já organizados."
+    ),
+    "settings.reading.semantic_terminal": (
+        "`flib search --reindex` faz isso com o que já está organizado."
+    ),
+    "settings.category.terminal": (
+        "`flib reprocess` move os arquivos de uma categoria renomeada ou removida no "
+        "arquivo de configuração."
+    ),
 }

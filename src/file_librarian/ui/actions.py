@@ -42,7 +42,14 @@ from pathlib import Path
 
 from file_librarian import due as due_mod
 from file_librarian.config import Config
-from file_librarian.db.store import FileRow, IndexChange, OperationRow, Store, load_migrations
+from file_librarian.db.store import (
+    FileRow,
+    IndexChange,
+    OperationRow,
+    RunRow,
+    Store,
+    load_migrations,
+)
 from file_librarian.executor import recover
 from file_librarian.fix import NOT_WRITTEN, FixError, FixItem, fix_file, fix_files
 from file_librarian.i18n import Msg, english, t
@@ -497,6 +504,8 @@ class RunPlan:
     settled: list[tuple[str, bool]]
     """For a run that marked documents done or open (``flib fix --done``): each one's
     name, and whether undoing it opens it again."""
+    run: RunRow | None = None
+    """The run itself: the page says what it was and when, its number only as a detail."""
 
     @property
     def restorable(self) -> int:
@@ -524,7 +533,8 @@ def plan_run(store: Store, run_id: int, config: Config) -> RunPlan:
         raise Refused(SENSITIVE)
     reasons = {op.id: why for op in ops if (why := blocked(store, op, config))}
     settled = [(rows[c.row_id].current_name, c.old_value is None) for c in settle]
-    return RunPlan(run_id, ops, changes, rows, run_pin(ops, changes), reasons, settled)
+    pin = run_pin(ops, changes)
+    return RunPlan(run_id, ops, changes, rows, pin, reasons, settled, store.run_by_id(run_id))
 
 
 @dataclass(frozen=True, slots=True)
@@ -558,7 +568,7 @@ def undo_one_run(config: Config, run_id: int, pin: str) -> Outcome:
         name, opened = plan.settled[0]
         text = t("due.reopened") if opened else t("due.done_again")
         return Outcome(text, name=name)
-    return _undone(report, config, run_id)
+    return _undone(report, config)
 
 
 def undo_one_file(config: Config, file_id: int, pin: str) -> Outcome:
@@ -568,11 +578,13 @@ def undo_one_file(config: Config, file_id: int, pin: str) -> Outcome:
         if plan.pin != pin:
             raise Refused(STALE_UNDO)
         report = undo_file(store, plan.row.current_path, config=config, file_id=plan.row.id)
-    return _undone(report, config, None)
+    return _undone(report, config)
 
 
-def _undone(report: UndoReport, config: Config, run_id: int | None) -> Outcome:
-    """What an undo did: of a run (``run_id``) or of one file (``None``)."""
+def _undone(report: UndoReport, config: Config) -> Outcome:
+    """What an undo did, of a run or of one file: what came back, what was skipped;
+    a change to flib's records only is not counted on the page (the command line
+    counts it)."""
     from file_librarian.ui.views import folder  # the page's way of showing a folder
 
     items = [
@@ -584,21 +596,15 @@ def _undone(report: UndoReport, config: Config, run_id: int | None) -> Outcome:
     items += [
         Item(path.name, t("undo.warning", why=_undo_reason(w))) for path, w in report.warnings
     ]
-    counts: dict[str, object] = {
-        "restored": t("undo.restored", count=len(report.restored)),
-        "skipped": t("undo.skipped_count", count=len(report.skipped)),
-    }
-    if report.reverted:
-        counts["reverted"] = t("undo.reverted", count=report.reverted)
-    keys = {
-        (True, False): "undo.done_run",
-        (True, True): "undo.done_run_reverted",
-        (False, False): "undo.done_file",
-        (False, True): "undo.done_file_reverted",
-    }
-    if run_id is not None:
-        counts["run"] = run_id
-    text = t(keys[run_id is not None, bool(report.reverted)], **counts)
+    if report.restored or report.skipped or not report.reverted:
+        restored = t("undo.restored", count=len(report.restored))
+        text = t(
+            "undo.done",
+            restored=restored,
+            skipped=t("undo.skipped_count", count=len(report.skipped)),
+        )
+    else:  # only flib's records changed back: nothing moved
+        text = t("undo.done_records")
     return Outcome(text, error=not report.restored and not report.reverted, items=tuple(items))
 
 

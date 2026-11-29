@@ -26,7 +26,7 @@ from file_librarian.lock import instance_lock
 from file_librarian.ui import server as ui_server
 from file_librarian.ui import settings
 from file_librarian.ui.server import Ui
-from tests._helpers import UiClient, UiResponse, answer
+from tests._helpers import UiClient, UiResponse, answer, text_of
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -301,7 +301,7 @@ def test_ocr_and_search_by_meaning(client: UiClient, path: Path) -> None:
 
 def test_saving_what_is_already_there_writes_nothing(client: UiClient, path: Path) -> None:
     before = path.read_bytes()
-    assert settings.NOTHING in change(client, "reading", **READING)
+    assert str(settings.NOTHING) in text_of(change(client, "reading", **READING))
     unchanged(path, before)
 
 
@@ -770,7 +770,8 @@ def test_watch_mode_and_off(client: UiClient, path: Path, fake_launchd: Path) ->
     assert "The schedule is off" in text
     assert loaded(fake_launchd) == {} and not scheduler.status().installed
     assert path.read_bytes() == before  # off is launchd only, as `flib schedule --remove`
-    assert settings.NOTHING in change(client, "schedule", route="/settings/schedule", mode="off")
+    again = change(client, "schedule", route="/settings/schedule", mode="off")
+    assert str(settings.NOTHING) in text_of(again)
 
 
 def test_adding_an_input_refreshes_watch_mode(

@@ -556,3 +556,8 @@ def wait_for(condition: Callable[[], object], timeout: float = 5.0) -> None:
     while not condition():
         assert time.monotonic() < deadline, "timed out waiting"
         time.sleep(0.01)
+
+
+def text_of(page: str) -> str:
+    """What a page says, its tags left out: a result's first clause is in ``<strong>``."""
+    return html.unescape(re.sub(r"<[^>]+>", "", page))

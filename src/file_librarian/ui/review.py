@@ -29,24 +29,37 @@ from http import HTTPStatus
 
 from file_librarian.config import Config
 from file_librarian.db.store import FileRow, OperationRow
-from file_librarian.i18n import Msg, formats, t
+from file_librarian.i18n import Msg, t
 from file_librarian.models import ReviewReason
 from file_librarian.ui import actions
 from file_librarian.ui.actions import Group, Outcome
-from file_librarian.ui.markup import Markup, csrf_field, el, join, layout, prose
+from file_librarian.ui.markup import (
+    Markup,
+    banner,
+    csrf_field,
+    el,
+    join,
+    layout,
+    no_run_yet,
+    prose,
+)
 from file_librarian.ui.views import (
     BadRequest,
     Page,
     Unreadable,
+    capital,
     file_actions,
     filename,
     folder,
+    local_moment,
     message,
     one_choice,
     openable,
     query_params,
     read_index,
+    sentence,
     shown,
+    trigger_label,
     unreadable,
 )
 
@@ -63,7 +76,9 @@ REASONS = {
 
 
 def outcome_notice(outcome: Outcome | None, gone: bool) -> Markup | None:
-    """What the last action did, at the top of the page it led to."""
+    """What the last action did, at the top of the page it led to: a banner (green when
+    it was done, in the danger colour when refused) with its Undo inside it, and the
+    files it named under it."""
     if gone:
         return message(GONE)
     if outcome is None:
@@ -73,23 +88,17 @@ def outcome_notice(outcome: Outcome | None, gone: bool) -> Markup | None:
     ]
     undo = None
     if outcome.undo_run is not None:
-        undo = el("a", outcome.undo_label, href=f"/undo?run={outcome.undo_run}")
-    if outcome.name is not None:
-        text = el(
-            "p",
-            filename(outcome.name),
-            " ",
-            prose(outcome.text),
-            class_="notice error" if outcome.error else "notice",
-            role="status",
+        undo = el(
+            "a", outcome.undo_label, href=f"/undo?run={outcome.undo_run}", class_="button small"
         )
+    if outcome.name is not None:
+        text = join(filename(outcome.name), " ", prose(outcome.text))
     else:
-        text = message(outcome.text, error=outcome.error)
+        text = prose(sentence(outcome.text))
     return el(
         "div",
-        text,
+        banner(text, error=outcome.error, actions=undo),
         el("ul", *items, class_="moves") if items else None,
-        el("p", undo, class_="note") if undo else None,
         class_="outcome",
     )
 
@@ -104,6 +113,13 @@ def _in_review(processed_at: str, now: datetime) -> Msg:
         moment = moment.replace(tzinfo=UTC)
     days = (now - moment).days
     return t("review.in_review_today") if days <= 0 else t("review.in_review_days", count=days)
+
+
+def _confidence(value: float) -> Msg:
+    """How sure the AI was, in words, with the percentage: ``low confidence (55%)``."""
+    percent = round(value * 100)
+    level = "low" if value < 0.6 else "medium" if value < 0.8 else "high"
+    return t(f"review.confidence.{level}", percent=percent)
 
 
 def _title(group: Group) -> Msg:
@@ -142,7 +158,7 @@ def review_page(
         outcome_notice(outcome, gone),
     ]
     if not config.database.exists():
-        parts.append(message(actions.NO_INDEX))
+        parts.append(no_run_yet())
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
     try:
         with read_index(config) as store:
@@ -154,24 +170,24 @@ def review_page(
     if not groups:
         parts.append(message(t("review.nothing")))
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
-    parts.append(el("h2", t("review.count", count=total), class_="count"))
+    count = el("h2", t("review.count", count=total), class_="count")
     if len(groups) > 1:
+        links = [
+            el("a", t("review.group_chip", title=_title(g), count=len(g.rows)), href=f"#g-{g.key}")
+            for g in groups
+        ]
+        parts.append(count)
         parts.append(
             el(
                 "nav",
-                *(
-                    el(
-                        "a",
-                        t("review.group_chip", title=_title(g), count=len(g.rows)),
-                        href=f"#g-{g.key}",
-                        class_="chip",
-                    )
-                    for g in groups
-                ),
-                class_="chips",
+                el("span", t("review.jump"), class_="label"),
+                *links,
+                class_="jump",
                 aria_label=t("review.groups_label"),
             )
         )
+    else:
+        parts.append(count)
     now = datetime.now(UTC)
     for group in groups:
         parts.append(_group(group, config, csrf, now))
@@ -182,28 +198,25 @@ def review_page(
 
 
 def _group(group: Group, config: Config, csrf: str, now: datetime) -> Markup:
+    """A group's heading, why its files are here, and "Accept all" when it has one: the
+    one filled button of the group (each file's Accept is then secondary)."""
     target = group.target(config)
     explained = _explained(group.reason, group.suggested and shown(group.suggested))
     head: list[Markup | None] = [
-        el("h2", _title(group), " ", el("span", str(len(group.rows)), class_="badge")),
+        el("h2", _title(group), el("span", str(len(group.rows)), class_="badge count")),
         el("p", explained, class_="note"),
     ]
     count, present = len(group.batch), len(group.present)
-    if target is not None and count > 1:
+    bulk = target is not None and count > 1
+    if bulk:
         label = t("review.accept_all_link", target=target, count=count)
         if count < present:
             label = t("review.accept_some_link", target=target, count=count, present=present)
-        head.append(
-            el(
-                "p",
-                el("a", label, href=f"/review/accept?g={group.key}", class_="button"),
-                class_="bulk",
-            )
-        )
-    files = [_file(row, target, config, csrf, now) for row in group.rows]
+        head.append(el("a", label, href=f"/review/accept?g={group.key}", class_="button primary"))
+    files = [_file(row, target, config, csrf, now, primary=not bulk) for row in group.rows]
     return el(
         "section",
-        *head,
+        el("div", *head, class_="group-head"),
         el("ol", *files, class_="review-files", aria_label=_title(group)),
         class_="group",
         id=f"g-{group.key}",
@@ -218,7 +231,19 @@ def _hidden(row: FileRow, csrf: str) -> Markup:
     )
 
 
-def _file(row: FileRow, target: str | None, config: Config, csrf: str, now: datetime) -> Markup:
+def _file(
+    row: FileRow,
+    target: str | None,
+    config: Config,
+    csrf: str,
+    now: datetime,
+    *,
+    primary: bool = True,
+) -> Markup:
+    """One file: its name, where it came from, how long it waited, how sure the AI was;
+    then one row of actions (Accept, Open, Show in Finder, Put back), and another
+    category or a new name folded under it. ``primary``: Accept is the filled button
+    (no "Accept all" above it)."""
     name = shown(row.current_name)
     exists = row.current_path.exists() or row.current_path.is_symlink()
     facts: list[Msg] = [
@@ -226,54 +251,73 @@ def _file(row: FileRow, target: str | None, config: Config, csrf: str, now: date
         _in_review(row.processed_at, now),
     ]
     if row.confidence is not None:
-        facts.append(t("review.confidence", value=formats.decimal(row.confidence, 2)))
+        facts.append(_confidence(row.confidence))
     parts: list[Markup | None] = [
         el("div", el("strong", filename(row.current_name)), class_="hit-head"),
         el(
             "div",
-            join(*(join(", " if i else None, f) for i, f in enumerate(facts))),
-            class_="where",
+            join(*(join(" · " if i else None, f) for i, f in enumerate(facts))),
+            class_="meta",
         ),
     ]
     if row.original_name != row.current_name:
-        parts.append(el("div", t("views.was", name=filename(row.original_name)), class_="note"))
+        parts.append(el("div", t("views.was", name=filename(row.original_name)), class_="meta"))
     if row.description:
         parts.append(el("p", shown(row.description), class_="desc"))
     if not exists:
         parts.append(
             el(
                 "p",
-                el("span", t("common.missing"), class_="badge warn"),
+                el("span", t("common.missing"), class_="badge danger"),
                 " ",
                 prose(t("review.reconcile")),
                 class_="note",
             )
         )
         return el("li", *parts, class_="hit")
-    decide: list[Markup | None] = []
+    accept = None
     if target is not None:
-        decide.append(
+        accept = el(
+            "form",
+            _hidden(row, csrf),
+            el("input", type="hidden", name="category", value=target),
             el(
-                "form",
-                _hidden(row, csrf),
-                el("input", type="hidden", name="category", value=target),
-                el(
-                    "button",
-                    t("review.accept", target=target),
-                    type="submit",
-                    aria_label=t("review.accept_named", target=target, name=name),
-                ),
-                method="post",
-                action="/review/file",
-                class_="inline",
-            )
+                "button",
+                t("review.accept", target=target),
+                type="submit",
+                class_="small primary" if primary else "small",
+                aria_label=t("review.accept_named", target=target, name=name),
+            ),
+            method="post",
+            action="/review/file",
+            class_="inline accept",
         )
-    # Starts on "stay in review": a new name typed alone only renames (#115 review).
+    put_back = el("a", t("review.put_back"), href=f"/undo?file={row.id}", class_="button small")
+    can_open = openable(row.current_path)
+    parts.append(
+        file_actions(
+            row.id,
+            name,
+            csrf,
+            can_open=can_open,
+            back=(("back", "review"),),
+            first=accept,
+            then=put_back,
+        )
+    )
+    parts.append(_move_form(row, config, csrf, name, open_=target is None))
+    return el("li", *parts, class_="hit")
+
+
+def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: bool) -> Markup:
+    """Another category or a new name. It starts on "Keep in review": a new name typed
+    alone only renames (#115 review), never files. The button says which it does
+    (``app.css`` reads the choice), and a line under it says so too."""
     options = [el("option", t("review.keep"), value="", selected=True)]
     options += [
         el("option", t("review.move_to", category=c.name), value=c.name) for c in config.categories
     ]
-    move = el(
+    return el(
         "details",
         el("summary", t("review.other")),
         el(
@@ -281,49 +325,49 @@ def _file(row: FileRow, target: str | None, config: Config, csrf: str, now: date
             _hidden(row, csrf),
             el(
                 "label",
-                el("span", t("review.category"), class_="sr-only"),
+                el("span", t("review.category")),
                 el(
                     "select",
                     *options,
                     name="category",
                     aria_label=t("review.category_named", name=name),
                 ),
+                class_="field",
             ),
             el(
                 "label",
-                el("span", t("review.new_name"), class_="sr-only"),
+                el("span", t("review.new_name_optional")),
                 el(
                     "input",
                     type="text",
                     name="name",
                     value="",
-                    placeholder=t("review.new_name_optional"),
                     maxlength=255,
                     autocomplete="off",
                     spellcheck="false",
                     aria_label=t("review.new_name_named", name=name),
                 ),
+                class_="field",
             ),
             el(
                 "button",
-                t("review.move"),
+                el("span", t("review.rename_button"), class_="when-renaming"),
+                el("span", t("review.move_button"), class_="when-moving"),
+                el(
+                    "span",
+                    t("review.button_for", name=el("bdi", name, dir="ltr")),
+                    class_="sr-only",
+                ),
                 type="submit",
-                class_="quiet",
-                aria_label=t("review.move_named", name=name),
             ),
+            el("p", t("review.move_help"), class_="help"),
             method="post",
             action="/review/file",
             class_="move",
         ),
-        class_="other",
-        open=target is None,  # without a suggestion to accept, this is the way
+        class_="fold other",
+        open=open_,  # without a suggestion to accept, this is the way
     )
-    parts.append(el("div", *decide, move, class_="decide"))
-    can_open = openable(row.current_path)
-    tools = file_actions(row.id, name, csrf, can_open=can_open, back=(("back", "review"),))
-    put_back = el("a", t("review.put_back"), href=f"/undo?file={row.id}", class_="small-link")
-    parts.append(el("div", tools, put_back, class_="tools"))
-    return el("li", *parts, class_="hit")
 
 
 # --- Accept all ------------------------------------------------------------------------
@@ -346,7 +390,7 @@ def accept_page(config: Config, csrf: str, query: str, *, secret: str) -> Page:
     batch = [] if group is None else group.batch
     if group is None or target is None or not batch:
         parts.append(message(t("review.group_gone"), error=True))
-        parts.append(el("p", el("a", t("common.back_to_review"), href="/review")))
+        parts.append(_onward())
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
     parts.append(el("p", t("review.accept_lead", count=len(batch), target=target), class_="lead"))
     missing = sum(1 for r in group.rows if r not in batch and not r.current_path.exists())
@@ -361,9 +405,13 @@ def accept_page(config: Config, csrf: str, query: str, *, secret: str) -> Page:
             el("input", type="hidden", name="g", value=key),
             el("input", type="hidden", name="ids", value=",".join(str(r.id) for r in batch)),
             el("input", type="hidden", name="pin", value=actions.group_pin(batch)),
-            el("button", t("review.accept_button", count=len(batch), target=target), type="submit"),
-            " ",
-            el("a", t("common.cancel"), href=f"/review#g-{key}"),
+            el(
+                "button",
+                t("review.accept_button", count=len(batch), target=target),
+                type="submit",
+                class_="primary",
+            ),
+            el("a", t("common.cancel"), href=f"/review#g-{key}", class_="button"),
             method="post",
             action="/review/accept",
             class_="confirm",
@@ -402,10 +450,21 @@ def _read_group(config: Config, secret: str, key: str) -> Group | None:
 # --- Undo ------------------------------------------------------------------------------
 
 
+def _onward() -> Markup:
+    """Where to go from an Undo page: buttons, back to Review or on to Activity."""
+    return el(
+        "p",
+        el("a", t("common.back_to_review"), href="/review", class_="button"),
+        el("a", t("undo.to_activity"), href="/activity", class_="button"),
+        class_="confirm",
+    )
+
+
 def undo_page(
     config: Config, csrf: str, query: str, outcome: Outcome | None, *, gone: bool
 ) -> Page:
-    """The confirmation (``?run=`` or ``?file=``), or what an undo did (``?n=``)."""
+    """The confirmation (``?run=`` or ``?file=``), or what an undo did (``?n=``). Undo is
+    part of the history: the menu shows Activity."""
     params = query_params(query, frozenset({"run", "file", "n"}))
     run = one_choice(params, "run")
     file = one_choice(params, "file")
@@ -416,22 +475,15 @@ def undo_page(
     parts: list[Markup | None] = [el("h1", heading)]
     if noted is not None:
         parts.append(outcome_notice(outcome, gone))
-        parts.append(
-            el(
-                "p",
-                el("a", t("nav.review"), href="/review"),
-                " · ",
-                el("a", t("nav.activity"), href="/activity"),
-            )
-        )
-        return HTTPStatus.OK, layout(heading, "", join(parts), csrf)
+        parts.append(_onward())
+        return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
     value = run or file or ""
     if not value.isdigit() or not value.isascii() or len(value) > actions.MAX_ID_DIGITS:
         raise BadRequest
     number = int(value)
     if not config.database.exists():
-        parts.append(message(actions.NO_INDEX))
-        return HTTPStatus.OK, layout(heading, "", join(parts), csrf)
+        parts.append(no_run_yet())
+        return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
     try:
         with read_index(config) as store:
             if run is not None:
@@ -442,26 +494,44 @@ def undo_page(
                 body = _file_plan(file_plan, config, csrf)
     except actions.Refused as exc:
         parts.append(message(exc.outcome.text, error=True))
-        parts.append(el("p", el("a", t("common.back_to_review"), href="/review")))
-        return HTTPStatus.OK, layout(heading, "", join(parts), csrf)
+        parts.append(_onward())
+        return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
     except Unreadable as exc:
         parts.append(message(unreadable(exc), error=True))
-        return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "", join(parts), csrf)
+        return HTTPStatus.SERVICE_UNAVAILABLE, layout(heading, "activity", join(parts), csrf)
     parts.append(body)
-    return HTTPStatus.OK, layout(heading, "", join(parts), csrf)
+    return HTTPStatus.OK, layout(heading, "activity", join(parts), csrf)
+
+
+def _which_run(plan: actions.RunPlan) -> Markup:
+    """The run by what it was and when (``By hand · 28 Nov 2026, 14:02``), its number
+    as a detail."""
+    run = plan.run
+    if run is None:
+        return el("p", t("activity.run_number", run=plan.run_id), class_="meta")
+    return el(
+        "p",
+        t(
+            "undo.which_run",
+            what=capital(trigger_label(run.trigger)),
+            when=local_moment(run.started_at),
+            run=t("activity.run_number", run=run.id),
+        ),
+        class_="meta",
+    )
 
 
 def _back(op: OperationRow, config: Config, name: str, why: str | None = None) -> Markup:
     """One move as undo would treat it: back where, or skipped and why."""
     if why is not None:
-        return el("li", filename(name), " ", el("span", t("undo.skipped", why=why), class_="note"))
+        return el("li", filename(name), " ", el("span", t("undo.skipped", why=why), class_="meta"))
     renamed = None
     if op.src_path.name != name:
         renamed = el("span", t("undo.old_name_back", name=filename(op.src_path.name)))
     return el(
         "li",
         filename(name),
-        el("span", " → ", aria_hidden="true"),
+        el("span", " → ", aria_hidden="true", class_="muted"),
         el("span", t("undo.back_to"), class_="sr-only"),
         el("span", folder(op.src_path, config), class_="where"),
         renamed,
@@ -474,9 +544,8 @@ def _form(field: str, value: int, pin: str, label: Msg, csrf: str) -> Markup:
         csrf_field(csrf),
         el("input", type="hidden", name=field, value=value),
         el("input", type="hidden", name="pin", value=pin),
-        el("button", label, type="submit"),
-        " ",
-        el("a", t("common.cancel"), href="/review"),
+        el("button", label, type="submit", class_="primary"),
+        el("a", t("common.cancel"), href="/activity", class_="button"),
         method="post",
         action="/undo",
         class_="confirm",
@@ -496,12 +565,13 @@ def _run_plan(plan: actions.RunPlan, config: Config, csrf: str) -> Markup:
             el("li", t("views.more", count=len(plan.ops) - MAX_UNDO_LISTED), class_="note")
         )
     count, can = len(plan.ops), plan.restorable
-    run = plan.run_id
+    which = _which_run(plan)
     if count and not can:
         return join(
-            el("p", t("undo.run_none", run=run, count=count), class_="lead"),
+            which,
+            el("p", t("undo.run_none", count=count), class_="lead"),
             el("ul", *moves, class_="moves", aria_label=t("undo.moves_label")),
-            el("p", el("a", t("common.back_to_review"), href="/review")),
+            _onward(),
         )
     if count:
         key = {
@@ -511,17 +581,14 @@ def _run_plan(plan: actions.RunPlan, config: Config, csrf: str) -> Markup:
             (True, True): "undo.run_lead_skipped_changes",
         }[can < count, bool(plan.changes)]
         skipped = t("undo.run_skipped", count=count - can)
-        lead = (
-            t(key, run=run, count=can, skipped=skipped)
-            if can < count
-            else t(key, run=run, count=can)
-        )
+        lead = t(key, count=can, skipped=skipped) if can < count else t(key, count=can)
     else:
-        lead = t("undo.run_index_only", run=run)
+        lead = t("undo.run_index_only")
     return join(
+        which,
         el("p", lead, class_="lead"),
         _inputs_note(plan.ops, config),
-        _form("run", plan.run_id, plan.pin, t("undo.run_button", run=run), csrf),
+        _form("run", plan.run_id, plan.pin, t("undo.run_button"), csrf),
         el("ul", *moves, class_="moves", aria_label=t("undo.moves_label")) if moves else None,
     )
 
@@ -554,7 +621,7 @@ def _file_plan(plan: actions.FilePlan, config: Config, csrf: str) -> Markup:
         return join(
             el("p", t("undo.file_blocked"), class_="lead"),
             el("ul", _back(plan.op, config, row.current_name, plan.blocked), class_="moves"),
-            el("p", el("a", t("common.back_to_review"), href="/review")),
+            _onward(),
         )
     return join(
         el("p", t("undo.file_lead"), class_="lead"),

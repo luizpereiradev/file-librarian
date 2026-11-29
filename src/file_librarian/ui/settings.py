@@ -92,7 +92,16 @@ from file_librarian.onboarding import (
     display_path,
 )
 from file_librarian.ui.actions import BUSY, Item, Malformed, Outcome, Refused, a_pin, one, stop
-from file_librarian.ui.markup import Markup, csrf_field, el, join, layout, render
+from file_librarian.ui.markup import (
+    Markup,
+    banner,
+    csrf_field,
+    el,
+    join,
+    layout,
+    render,
+    terminal,
+)
 from file_librarian.ui.views import (
     BadRequest,
     Page,
@@ -741,13 +750,14 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         parts.append(_file_section(view))
         return HTTPStatus.OK, layout(t("settings.title"), "settings", join(parts), csrf)
     config = snap.config
-    parts += [
-        el(
-            "nav",
-            *(el("a", title, href=f"#s-{key}", class_="chip") for key, title in SECTION_TITLES),
-            class_="chips toc",
-            aria_label=t("settings.toc"),
-        ),
+    toc = el(
+        "nav",
+        el("ol", *(el("li", el("a", title, href=f"#s-{key}")) for key, title in SECTION_TITLES)),
+        class_="toc",
+        aria_label=t("settings.toc"),
+    )
+    sections = el(
+        "div",
         _schedule_section(view, config),
         _provider_section(view, config),
         _reading_section(view, config),
@@ -757,7 +767,8 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         _reminders_section(view, config),
         _language_section(view, config),
         _file_section(view),
-    ]
+    )
+    parts.append(el("div", toc, sections, class_="settings-layout"))
     return HTTPStatus.OK, layout(t("settings.title"), "settings", join(parts), csrf)
 
 
@@ -775,15 +786,13 @@ def outcome_notice(
     restore = None
     if outcome.restore:
         restore = el(
-            "p",
-            el("a", t("settings.restore_link"), href="/settings/restore"),
-            class_="note",
+            "a", t("settings.restore_link"), href="/settings/restore", class_="button small"
         )
+    text = prose(outcome.text) if isinstance(outcome.text, Msg) else prose(sentence(outcome.text))
     return el(
         "div",
-        message(outcome.text, error=outcome.error),
+        banner(text, error=outcome.error, actions=restore),
         el("ul", *items, class_="moves", aria_label=t("settings.what_changed")) if items else None,
-        restore,
         class_="outcome",
         id=None if anchor is None else f"o-{anchor}",
         tabindex=None if anchor is None else "-1",
@@ -826,7 +835,6 @@ def _check(name: str, label: str, checked: bool, help_text: str | None = None) -
     return el(
         "label",
         el("input", type="checkbox", name=name, value="1", checked=checked),
-        " ",
         el("span", label),
         el("span", prose(help_text), class_="help") if help_text else None,
         class_="check",
@@ -877,8 +885,7 @@ def _schedule_section(view: _View, config: Config) -> Markup:
         el(
             "label",
             el("input", type="radio", name="mode", value=mode, checked=mode == current),
-            " ",
-            words[mode],
+            el("span", words[mode]),
             class_="check",
         )
         for mode in SCHEDULE_MODES
@@ -901,7 +908,8 @@ def _schedule_section(view: _View, config: Config) -> Markup:
         _help(t("settings.schedule.help")),
         *notes,
         form,
-        _help(menu_bar_note()),
+        terminal(t("settings.schedule.terminal")),
+        terminal(menu_bar_note()),
     )
 
 
@@ -932,12 +940,13 @@ def _provider_section(view: _View, config: Config) -> Markup:
                     el("li", el("strong", c.label), ": ", leaves(config, c.name))
                     for c in choices[1:]
                 ),
-                class_="moves",
+                class_="provider-list",
                 aria_label=t("settings.provider.each"),
             ),
             _save(),
         ),
         _help(t("settings.provider.help")),
+        terminal(t("settings.provider.terminal")),
     )
 
 
@@ -974,6 +983,7 @@ def _reading_section(view: _View, config: Config) -> Markup:
             ),
             _save(),
         ),
+        terminal(t("settings.reading.semantic_terminal")),
     )
 
 
@@ -1026,7 +1036,7 @@ def _rules(config: Config, entry: InputConfig) -> Markup:
         "details",
         el("summary", t("settings.rules.summary")),
         el("div", text, class_="where"),
-        class_="rules",
+        class_="fold rules",
     )
 
 
@@ -1040,7 +1050,7 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 "a",
                 t("settings.inputs.stop"),
                 href=f"/settings/input-remove?index={i}",
-                class_="small-link",
+                class_="button small",
                 aria_label=t("settings.inputs.stop_named", name=name),
             )
         rows.append(
@@ -1048,7 +1058,7 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 "li",
                 el("bdi", name, class_="name", dir="ltr"),
                 _rules(config, entry),
-                remove,
+                el("div", remove, class_="acts") if remove else None,
                 class_="hit",
             )
         )
@@ -1094,8 +1104,7 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 value=value,
                 checked=config.duplicates == value,
             ),
-            " ",
-            text,
+            el("span", text),
             class_="check",
         )
         for value, text in (
@@ -1130,6 +1139,16 @@ def _inputs_section(view: _View, config: Config) -> Markup:
             _save(),
         ),
     )
+
+
+def layout_words(layout: str) -> str:
+    """A category's sub-folder layout as the page names it (``by year``), or the pattern
+    as it is in the file when the page offers no such layout."""
+    for _, value, text in LAYOUTS:
+        if value == layout:
+            words = str(text)
+            return words[:1].lower() + words[1:]
+    return shown(layout)
 
 
 def _layout_options(current: str | None, chosen: str | None = None) -> list[Markup]:
@@ -1187,7 +1206,7 @@ def _categories_section(view: _View, config: Config) -> Markup:
         typed = view.typed("categories", section="category-edit", category=category.name)
         facts: list[Msg | str] = []
         if category.layout:
-            facts.append(t("settings.category.subfolders", layout=shown(category.layout)))
+            facts.append(t("settings.category.subfolders", layout=layout_words(category.layout)))
         if not category.rename:
             facts.append(t("settings.category.names_kept"))
         edit = el(
@@ -1225,11 +1244,11 @@ def _categories_section(view: _View, config: Config) -> Markup:
                     "button",
                     t("settings.category.remove"),
                     type="submit",
-                    class_="small quiet",
+                    class_="small",
                     aria_label=t("settings.category.remove_named", name=name),
                 ),
             ),
-            class_="other",
+            class_="fold other",
             open=bool(typed),
         )
         items.append(
@@ -1268,7 +1287,7 @@ def _categories_section(view: _View, config: Config) -> Markup:
             _check("rename", t("settings.category.rename"), True),
             _save(t("settings.category.add_button")),
         ),
-        class_="other",
+        class_="fold other",
         open=bool(typed),
     )
     return _section(
@@ -1277,6 +1296,7 @@ def _categories_section(view: _View, config: Config) -> Markup:
         _help(t("settings.category.help")),
         el("ul", *items, class_="hits", aria_label=LABELS["categories"]),
         add,
+        terminal(t("settings.category.terminal")),
     )
 
 
@@ -1358,8 +1378,7 @@ def _costs_section(view: _View, config: Config) -> Markup:
                             value=value,
                             checked=value == day_mode,
                         ),
-                        " ",
-                        text,
+                        el("span", text),
                         class_="check",
                     )
                     for value, text in day_modes
@@ -1393,8 +1412,7 @@ def _reminders_section(view: _View, config: Config) -> Markup:
             el(
                 "input", type="checkbox", name="kinds", value=kind, checked=kind in config.due.kinds
             ),
-            " ",
-            kind_label(kind),
+            el("span", kind_label(kind)),
             class_="chip",
         )
         for kind in KINDS
@@ -1460,6 +1478,8 @@ def _language_section(view: _View, config: Config) -> Markup:
 
 
 def _file_section(view: _View) -> Markup:
+    """Where the file is, the button that opens it, Restore; and, once on the whole
+    interface, where it is served from."""
     backup = config_edit.backups(view.snap.path)
     return _section(
         view,
@@ -1471,22 +1491,23 @@ def _file_section(view: _View) -> Markup:
                 path=el("bdi", el("code", shown(display_path(view.snap.path))), dir="ltr"),
             ),
         ),
-        el("p", prose(t("settings.file.check"))),
         el(
             "div",
             el(
                 "form",
                 csrf_field(view.csrf),
-                el("button", t("settings.file.open"), type="submit", class_="small quiet"),
+                el("button", t("settings.file.open"), type="submit", class_="small"),
                 method="post",
                 action="/settings/open",
                 class_="inline",
             ),
-            el("a", t("settings.restore_link"), href="/settings/restore", class_="small-link")
+            el("a", t("settings.restore_link"), href="/settings/restore", class_="button small")
             if backup
             else None,
-            class_="tools",
+            class_="acts",
         ),
+        terminal(t("settings.file.check")),
+        el("p", prose(t("frame.privacy")), class_="note privacy"),
     )
 
 
@@ -1501,7 +1522,7 @@ def input_remove_page(path: Path | None, csrf: str, query: str) -> Page:
         raise BadRequest
     index = int(values[0][:6])
     parts: list[Markup | None] = [el("h1", t("settings.remove.title"))]
-    back = el("p", el("a", t("settings.back"), href="/settings#s-inputs"))
+    back = el("p", el("a", t("settings.back"), href="/settings#s-inputs", class_="button"))
     snap = read(path) if path is not None else None
     config = snap.config if snap is not None else None
     if snap is None or config is None or index >= len(config.inputs) or len(config.inputs) < 2:
@@ -1525,9 +1546,8 @@ def input_remove_page(path: Path | None, csrf: str, query: str) -> Page:
             el("input", type="hidden", name="index", value=index),
             el(
                 "div",
-                el("button", t("settings.remove.button"), type="submit"),
-                " ",
-                el("a", t("common.cancel"), href="/settings#s-inputs"),
+                el("button", t("settings.remove.button"), type="submit", class_="primary"),
+                el("a", t("common.cancel"), href="/settings#s-inputs", class_="button"),
                 class_="confirm",
             ),
         ),
@@ -2080,7 +2100,7 @@ def schedule_notes(config: Config) -> list[Msg]:
 def restore_page(path: Path | None, csrf: str, query: str) -> Page:
     query_params(query, frozenset())  # it takes nothing
     parts: list[Markup | None] = [el("h1", t("settings.restore.title"))]
-    back = el("p", el("a", t("settings.back"), href="/settings"))
+    back = el("p", el("a", t("settings.back"), href="/settings", class_="button"))
     title = t("settings.restore.short")
     if path is None:
         parts += [message(NO_PATH), back]
@@ -2112,9 +2132,8 @@ def restore_page(path: Path | None, csrf: str, query: str) -> Page:
             csrf_field(csrf),
             el("input", type="hidden", name="pin", value=now.pin),
             el("input", type="hidden", name="backup", value=config_edit.pin(then.data)),
-            el("button", t("settings.restore.button"), type="submit"),
-            " ",
-            el("a", t("common.cancel"), href="/settings"),
+            el("button", t("settings.restore.button"), type="submit", class_="primary"),
+            el("a", t("common.cancel"), href="/settings", class_="button"),
             method="post",
             action="/settings/restore",
             class_="confirm",

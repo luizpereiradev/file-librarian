@@ -15,22 +15,17 @@ EN: dict[str, Entry] = {
     "nav.settings": "Settings",
     "frame.skip": "Skip to content",
     "frame.end_session": "End session",
-    "frame.footer": (
-        "Served on this Mac only (loopback), while `flib ui` runs. Names and descriptions come "
-        "from your files and the AI: they are shown as text only."
-    ),
     # refusals as pages (ui.server, ui.views.problem_page)
-    "problem.title.400": "Bad Request",
-    "problem.title.403": "Forbidden",
-    "problem.title.404": "Not Found",
-    "problem.title.502": "Bad Gateway",
-    "problem.title.503": "Service Unavailable",
+    "problem.title.400": "That link didn't work",
+    "problem.title.403": "This page is out of date",
+    "problem.title.404": "Page not found",
+    "problem.title.502": "macOS couldn't open it",
+    "problem.title.503": "Not available right now",
     "problem.title.other": "Error {code}",
     "problem.bad_request": (
-        "This address or form asks for something the page does not offer. Go back, or open "
-        "the page from the menu."
+        "This address asks for something no page here offers. Start again from Status or the menu."
     ),
-    "problem.not_found": "There is no such page here. Use the menu above.",
+    "problem.not_found": "There is no page at this address.",
     "problem.stale_form": (
         "This form is from an earlier page or an earlier flib ui session. Reload the page and "
         "try again."
@@ -48,7 +43,7 @@ EN: dict[str, Entry] = {
     "common.back_to_review": "Back to Review",
     "common.missing": "missing: moved by hand?",
     "common.in_review": "in review",
-    "common.no_index": "No run yet: the index is created by the first `flib run`.",
+    "common.no_index": "Nothing filed yet: the first `flib run` starts the library.",
     "common.unreadable": "Cannot read the index",
     "common.no_cost": "no cost",
     "common.no_cost_recorded": "no cost recorded",
@@ -71,6 +66,23 @@ EN: dict[str, Entry] = {
     "kind.letter": "letter",
     "kind.manual": "manual",
     "kind.other": "other",
+    "nav.menu": "Menu",
+    "frame.local": "Local only",
+    "frame.local_title": "Served by this Mac only, while flib ui runs",
+    "frame.in_terminal": "In Terminal",
+    "frame.privacy": (
+        "This interface is served by this Mac only, while `flib ui` runs: no other "
+        "device can reach it. Names and descriptions come from your files and the AI, "
+        "and are shown as text only."
+    ),
+    "empty.title": "Nothing filed yet",
+    "empty.text": (
+        "flib has not organized your downloads yet. Run it once in Terminal: the "
+        "library starts with that run."
+    ),
+    "empty.schedule": "Or choose when flib runs on its own",
+    "problem.to_status": "Go to Status",
+    "empty.command": "flib run",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -83,21 +95,17 @@ PT_BR: dict[str, Entry] = {
     "nav.settings": "Configurações",
     "frame.skip": "Pular para o conteúdo",
     "frame.end_session": "Encerrar sessão",
-    "frame.footer": (
-        "Servido só por este Mac (loopback), enquanto o `flib ui` estiver rodando. Nomes e "
-        "descrições vêm dos seus arquivos e da IA: aparecem aqui só como texto."
-    ),
-    "problem.title.400": "Pedido inválido",
-    "problem.title.403": "Acesso negado",
+    "problem.title.400": "Esse link não funcionou",
+    "problem.title.403": "Esta página está desatualizada",
     "problem.title.404": "Página não encontrada",
-    "problem.title.502": "Não foi possível abrir",
+    "problem.title.502": "O macOS não conseguiu abrir",
     "problem.title.503": "Indisponível no momento",
     "problem.title.other": "Erro {code}",
     "problem.bad_request": (
-        "Este endereço ou formulário pede algo que a página não oferece. Volte, ou abra a "
-        "página pelo menu."
+        "Este endereço pede algo que nenhuma página daqui oferece. Comece de novo pelo "
+        "Status ou pelo menu."
     ),
-    "problem.not_found": "Esta página não existe. Use o menu acima.",
+    "problem.not_found": "Não há nenhuma página neste endereço.",
     "problem.stale_form": (
         "Este formulário é de uma página anterior ou de uma sessão anterior do flib ui. "
         "Recarregue a página e tente de novo."
@@ -115,7 +123,7 @@ PT_BR: dict[str, Entry] = {
     "common.missing": "sumiu: movido à mão?",
     "common.in_review": "em revisão",
     "common.no_index": (
-        "Nenhuma execução ainda: o índice é criado pela primeira execução de `flib run`."
+        "Nada organizado ainda: a primeira execução de `flib run` começa a biblioteca."
     ),
     "common.unreadable": "Não foi possível ler o índice",
     "common.no_cost": "sem custo",
@@ -139,4 +147,21 @@ PT_BR: dict[str, Entry] = {
     "kind.letter": "carta",
     "kind.manual": "manual",
     "kind.other": "outro",
+    "nav.menu": "Menu",
+    "frame.local": "Só neste Mac",
+    "frame.local_title": "Servido só por este Mac, enquanto o flib ui estiver rodando",
+    "frame.in_terminal": "No Terminal",
+    "frame.privacy": (
+        "Esta interface é servida só por este Mac, enquanto o `flib ui` estiver "
+        "rodando: nenhum outro aparelho chega até ela. Nomes e descrições vêm dos seus "
+        "arquivos e da IA, e aparecem aqui só como texto."
+    ),
+    "empty.title": "Nada organizado ainda",
+    "empty.text": (
+        "O flib ainda não organizou seus downloads. Rode uma vez no Terminal: a "
+        "biblioteca começa nessa execução."
+    ),
+    "empty.schedule": "Ou escolha quando o flib roda sozinho",
+    "problem.to_status": "Ir para o Status",
+    "empty.command": "flib run",
 }

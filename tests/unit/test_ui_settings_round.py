@@ -28,7 +28,7 @@ from file_librarian.locales import LOCALES
 from file_librarian.lock import instance_lock
 from file_librarian.ui import settings
 from file_librarian.ui.server import Ui
-from tests._helpers import UiClient
+from tests._helpers import UiClient, text_of
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -285,7 +285,7 @@ def test_an_untouched_amount_is_kept_to_its_last_digit(
     _, text = submit(c, action, replace(replace(fields, "per_day", "amount"), "day_amount", "2"))
     action, fields = find_form(page(c), section="costs")
     assert dict(fields)["day_amount"] == "2.0"
-    assert settings.NOTHING in submit(c, action, fields)[1]
+    assert str(settings.NOTHING) in text_of(submit(c, action, fields)[1])
 
 
 def test_amount_text_never_has_an_exponent() -> None:
@@ -547,7 +547,7 @@ def test_a_refusal_keeps_what_was_typed(client: UiClient, path: Path) -> None:
     action, fields = find_form(page(client), section="category-add")
     _, text = submit(client, action, replace(replace(fields, "name", ".x"), "hint", "kept hint"))
     assert "must not start with" in text
-    assert re.search(r'<details class="other" open><summary>Add a category', text)
+    assert re.search(r'<details class="fold other" open><summary>Add a category', text)
     assert dict(find_form(text, section="category-add")[1])["hint"] == "kept hint"
     assert 'value="abc"' not in page(client)  # only on the page right after it
 
@@ -579,13 +579,14 @@ def test_the_page_has_a_section_index_and_folds_long_rules(
 ) -> None:
     text = page(client)
     for key, title in settings.SECTION_TITLES:
-        assert f'<a href="#s-{key}" class="chip">{title}</a>' in text
+        assert f'<li><a href="#s-{key}">{title}</a></li>' in text  # a list, not chips
         assert f'id="s-{key}"' in text
+    assert '<nav class="toc" aria-label="Sections"><ol>' in text
     (fake_home / "Desktop").mkdir()
     submit(client, *find_form(page(client), section="input-add"))
     text = page(client)
-    assert '<details class="rules"><summary>Its rules</summary>' in text  # the Desktop's
-    assert text.count('<details class="rules">') == 1  # Downloads' rules are short
+    assert '<details class="fold rules"><summary>Its rules</summary>' in text  # the Desktop's
+    assert text.count('<details class="fold rules">') == 1  # Downloads' rules are short
 
 
 # --- B4: removing a folder: its comment goes, and a confirmation first -----------------

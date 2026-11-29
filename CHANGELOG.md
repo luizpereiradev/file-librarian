@@ -608,6 +608,54 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The interface, polished** (`flib ui`): the same pages and actions, worked
+  over after three independent design reviews.
+  - **Colour has roles.** The filled orange marks only the one primary action
+    of a view (Search, Accept all, Mark done, a confirmation's button) and the
+    page the menu is on; other buttons are neutral, links a quieter brown,
+    overdue and refusals red, results green, counts in ink (in colour only
+    when they ask for action, grey at zero). Tokens for both themes, every
+    text pair at 4.5:1 or more and control borders at 3:1 or more; the dark
+    theme layers page, bar and cards.
+  - **One look per thing.** Three button tiers used the same way on every page
+    (Open and Show in Finder are the same secondary button on Review, Search
+    and Due; "Put back where it was…" is a button). Ranges (Activity, Due) are
+    a segmented control; Search's filter chips hide their checkbox from sight
+    only (keyboard and screen readers keep it) and show a check when chosen;
+    jump links are plain text, and Settings lists its sections at the side on
+    a wide screen; badges are small and flat. Selects, the time field,
+    disclosures and checkboxes match the rest.
+  - **Status** leads with Review and Due, each card with a caption and a link
+    at its foot; counts come first ("4 unsure files, suggested Work"); a
+    failure is said in the page's language; a category the model wrote that is
+    not configured is still never shown, now in words instead of `<other>`.
+    Refresh is a small button.
+  - **Results** are a banner (a check mark, what happened in bold, Undo inside
+    it); refusals have their own style; error pages say "Page not found" or
+    "That link didn't work" and offer a way back to Status. Undo names a run by
+    what it was and when ("By hand · 28 Nov 2026, 14:02 · #6") and no longer
+    counts changes to the index on the page (the command line still does).
+  - **Plain words.** No "journaled", "loopback" or "launchd agent" on the
+    pages; commands for Terminal sit on their own "In Terminal" line; the
+    confidence is "low confidence (55%)"; a folder's rules read "sub-folders:
+    kept whole; duplicates: set aside" (also in `flib check-config`, which
+    shares them). The privacy note is said once, in Settings, with a "Local
+    only" marker in the bar. Every safety promise ("nothing is deleted",
+    "nothing is overwritten") is kept.
+  - **Empty states**: one block on every page (what to run, and a link to the
+    schedule); Search shows no filters or Export before the first run.
+  - **Tables and lists**: Due's totals sit under Amount, overdue rows are red,
+    long names are cut with the whole name in a tooltip; Search shows the count
+    with Export beside it and the totals in one line before the matches;
+    Activity aligns its moves, shows each file's Undo on hover or focus (always
+    on a touch screen) and folds long runs behind "Show all".
+  - **Phones**: the bar is one row with the name and the menu folded into a
+    disclosure (no script); Due rows become cards titled by the file, with
+    their buttons in an even row; nothing scrolls sideways.
+  - Dates on the pages read "25 Nov 2026" in English and "nov/2026" for a
+    period in Portuguese; day headings start with a capital. The command line,
+    `--json`, CSV and logs keep their formats.
+
 - **Real singular and plural forms in English, never "(s)"** (#152). Every
   English text that said "file(s)", "item(s)" and the like now says "1 file" or
   "2 files" (zero keeps "0 files"), with the rest of the sentence agreeing.
