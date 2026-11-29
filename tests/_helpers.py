@@ -233,6 +233,14 @@ def candidate(path: Path) -> Candidate:
     return Candidate(path, file_sha256(path), path.stat().st_size, 0.0, is_unit=False)
 
 
+EXCERPT_ID = re.compile(r"(</?file_excerpt)_[0-9a-f]{12}>")
+
+
+def plain_excerpt(message: str) -> str:
+    """``message`` with its random excerpt tags written plainly, ``<file_excerpt>``."""
+    return EXCERPT_ID.sub(r"\1>", message)
+
+
 def context_for(path: Path, cfg: Config | None = None) -> FileContext:
     """The context flib would build for ``path``."""
     return build_context(candidate(path), cfg or fake_config())

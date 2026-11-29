@@ -412,11 +412,19 @@ def _known(
 def _name_cleared(candidate: Candidate, state: FileState, config: Config) -> bool:
     """A file left in place as sensitive because of its name alone, whose current name
     no longer is (renamed, ``sensitive.allow_names``, changed rules): it goes ahead
-    and is looked at like any new file, its content scanned for secrets."""
+    and is looked at like any new file, its content scanned for secrets.
+
+    Only that file: a copy of it under another name, while it is still where it was
+    left, is not (it would take over the sensitive file's row, and with it the name
+    flib withheld)."""
     if state.status is not FileStatus.SENSITIVE or state.sensitive_by != "name":
         return False
     detect = config.sensitive.detect_secrets
-    return not (detect and sensitive_name(candidate.path.name, config.sensitive.allow_names))
+    if detect and sensitive_name(candidate.path.name, config.sensitive.allow_names):
+        return False
+    if state.path is None or state.path == candidate.path:
+        return True
+    return content_at(state.path, candidate.sha256) is False  # renamed, not copied
 
 
 def _protected_ids(config: Config) -> set[tuple[int, int]]:

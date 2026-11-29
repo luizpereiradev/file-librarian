@@ -30,7 +30,7 @@ for you, with the same checks.
 | `schedule.mode` | `daily` | `watch` runs as files arrive, `both` does both ([Watch mode](daily-use.md#or-as-files-arrive-watch-mode)) |
 | `summary.notify` | `true` | The periodic notification about files waiting for you ([What waits for you](daily-use.md#what-waits-for-you)) |
 | `search.semantic.enabled` | `false` | [Search by meaning](daily-use.md#search-by-meaning-optional) |
-| `mcp.read_only` | `false` | Offer only the read tools in `flib mcp` ([MCP](mcp.md)) |
+| `mcp.read_only` | `true` | The assistant only asks; `false` adds the tools that move, rename and undo, with the risks in [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` stores descriptions and tags exactly as the AI wrote them ([What the index stores](privacy.md#what-the-index-stores)) |
 
 ## Language

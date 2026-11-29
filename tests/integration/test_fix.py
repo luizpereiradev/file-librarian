@@ -189,10 +189,9 @@ def test_a_later_request_carries_the_correction(downloads: Path, cfg: Config) ->
     fix(cfg, library(downloads) / "Other" / "bill.txt", category="Finance", name="power")
     provider = classify_new(downloads, cfg)
     [rules] = provider.rules
-    assert rules.examples == (
-        Correction("name", "bill.txt", "power.txt", ".txt", False, "A other document."),
-        Correction("category", "Other", "Finance", ".txt", False, "A other document."),
-    )
+    # The category correction only: a name correction's names, like the description,
+    # came from the file or the model and never go into the instructions.
+    assert rules.examples == (Correction("Other", "Finance", ".txt", False),)
     assert "electricity" not in repr(rules.examples)  # never file content
 
 

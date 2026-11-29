@@ -115,8 +115,9 @@ def test_check_config_finds_ollama_and_its_model(
     assert f"ollama: Ollama at {fake_openai.url} has 'llama3.2'" in result.stdout
     assert "api key" not in result.stdout
     assert result.stderr == ""
-    [seen] = fake_openai.requests
-    assert (seen.method, seen.path, seen.body) == ("GET", "/v1/models", None)  # no file content
+    models, show = fake_openai.requests  # never any file content
+    assert (models.method, models.path, models.body) == ("GET", "/v1/models", None)
+    assert (show.method, show.path, show.body) == ("POST", "/api/show", {"model": "llama3.2"})
 
 
 def test_check_config_reports_a_missing_ollama_model(
@@ -149,6 +150,7 @@ def test_check_config_warns_about_a_remote_ollama(tmp_path: Path, downloads: Pat
     )
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(ollama, "check", lambda _cfg: (True, "ok"))
+        mp.setattr(ollama, "remote_host", lambda _cfg: None)
         result = runner.invoke(app, ["check-config", "-c", str(path)])
     assert "file content leaves it" in result.stderr
     assert "cannot stop" in result.stderr  # remote and unpriced

@@ -208,6 +208,22 @@ def is_loopback_url(url: str) -> bool:
         return False
 
 
+OLLAMA_CLOUD_HOST = "ollama.com"
+
+
+def is_cloud_model(model: str) -> bool:
+    """An Ollama cloud model (``gpt-oss:120b-cloud``, ``glm-4.6:cloud``): Ollama on this
+    Mac answers for it, but it runs on ollama.com, so what it is sent leaves the Mac."""
+    name = model.strip().lower()
+    return name.endswith((":cloud", "-cloud"))
+
+
+def stays_on_this_mac(url: str, model: str) -> bool:
+    """A server on this Mac running ``model`` on this Mac: a loopback ``url`` and not an
+    Ollama cloud model (which the local daemon forwards to ollama.com)."""
+    return is_loopback_url(url) and not is_cloud_model(model)
+
+
 def _check_url(value: str, option: str) -> str:
     """An http(s) URL with a host and nothing that could hide a secret or change the path."""
     value = value.strip()
@@ -276,7 +292,7 @@ class ProviderConfig(_Section):
         if self.name != "openai-compat" or self.base_url is None:
             return False
         priced = self.price_input_per_mtok > 0 or self.price_output_per_mtok > 0
-        return not priced and not is_loopback_url(self.base_url)
+        return not priced and not stays_on_this_mac(self.base_url, self.model)
 
     @model_validator(mode="before")
     @classmethod
@@ -591,7 +607,14 @@ class PrivacyConfig(_Section):
 
 
 class McpConfig(_Section):
-    read_only: bool = False
+    """The MCP server (``flib mcp``): what a connected assistant may do."""
+
+    read_only: bool = True
+    """``true`` (the default): the assistant can only ask (search, describe, count).
+    ``false`` adds the tools that change files: ``recategorize_file`` and ``undo``.
+    The text an assistant reads comes from downloaded files, and a file can be
+    written to talk an assistant into a change; each change can be undone, but
+    turn them on only with an assistant that asks before it acts."""
 
 
 class SemanticConfig(_Section):

@@ -379,3 +379,33 @@ def test_the_day_starts_at_local_midnight() -> None:
     noon = datetime(2026, 11, 20, 12, 0).astimezone()
     start = datetime.fromisoformat(day_start_utc(noon)).astimezone()
     assert (start.date(), start.hour, start.minute) == (noon.date(), 0, 0)
+
+
+def test_migration_0020_drops_the_query_of_stored_urls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A presigned download URL is a credential: the index keeps none (security audit M2)."""
+    path = tmp_path / "library.db"
+    before = [m for m in load_migrations() if m.version < 20]
+    with monkeypatch.context() as patch:
+        patch.setattr("file_librarian.db.store.load_migrations", lambda: before)
+        old = Store.open(path)
+    urls = {
+        "a.pdf": "https://bucket.example.com/a.pdf?X-Amz-Signature=abcd#frag",
+        "b.pdf": "https://x.example/b.pdf#page=2",
+        "c.pdf": "https://x.example/c.pdf",
+        "d.pdf": None,
+    }
+    with old:
+        for name, url in urls.items():
+            file_id = insert_file(old, name, "d", sha=name)
+            old.conn.execute("UPDATE files SET source_url = ? WHERE id = ?", (url, file_id))
+    with Store.open(path) as store:
+        assert store.schema_version == len(load_migrations()) >= 20
+        stored = dict(store.conn.execute("SELECT original_name, source_url FROM files"))
+    assert stored == {
+        "a.pdf": "https://bucket.example.com/a.pdf",
+        "b.pdf": "https://x.example/b.pdf",
+        "c.pdf": "https://x.example/c.pdf",
+        "d.pdf": None,
+    }

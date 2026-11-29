@@ -61,9 +61,11 @@ from file_librarian.config import (
     ScheduleConfig,
     default_config_path,
     inactive_options_set,
+    is_cloud_model,
     is_loopback_url,
     is_within,
     load_config,
+    stays_on_this_mac,
 )
 from file_librarian.context import build_context_safely
 from file_librarian.db.store import GROUPS, FileRow, MigrationError, Store
@@ -243,6 +245,12 @@ def check_config(config: ConfigOption = None) -> None:
         _warn(t("term.check.planned_provider", provider=repr(cfg.provider.name), when=milestone))
     _report_ocr(cfg)
     _report_semantic(cfg)
+    _echo(
+        t(
+            "term.check.mcp_read_only" if cfg.mcp.read_only else "term.check.mcp_writes",
+            path=str(path),
+        )
+    )
     for line in locality.summary_lines(cfg):
         _echo(f"  {line}")
     for line in status_mod.cost_cap_lines(cfg):
@@ -288,12 +296,14 @@ def _report_compat(cfg: Config) -> None:
     """Where file content goes, what the cost cap can do, and (Ollama) whether it answers."""
     p = cfg.provider
     url = p.base_url or ""
-    local = is_loopback_url(url)
+    local = stays_on_this_mac(url, p.model)
     where = t("term.check.this_mac_no_limit") if local else t("term.local.remote")
     _echo(t("term.check.base_url", url=url, where=where))
+    if is_loopback_url(url) and is_cloud_model(p.model):
+        _warn(t("term.check.ollama_cloud", option="provider.model", model=p.model))
     if not local and url.startswith("http://"):
         _warn(t("term.check.http_provider"))
-    if p.name == "ollama" and not local:
+    if p.name == "ollama" and not is_loopback_url(url):
         _warn(t("term.check.ollama_remote"))
     _warn_localhost("provider.base_url", url)
     priced = p.price_input_per_mtok > 0 or p.price_output_per_mtok > 0
@@ -307,6 +317,10 @@ def _report_compat(cfg: Config) -> None:
         ready, line = ollama.check(p)
         if ready:
             _echo(f"  ollama: {line}")
+            # The name may not say it (a renamed copy of a cloud model): Ollama does.
+            forwarded = None if is_cloud_model(p.model) else ollama.remote_host(p)
+            if forwarded is not None and not is_loopback_url(forwarded):
+                _warn(t("term.check.ollama_cloud", option="provider.model", model=p.model))
         else:
             _warn(line)
 
@@ -358,10 +372,12 @@ def _report_semantic(cfg: Config) -> None:
         _echo(t("term.check.semantic_off"))
         return
     url = semantic.base_url
-    local = is_loopback_url(url)
+    local = stays_on_this_mac(url, semantic.model)
     where = t("term.this_mac") if local else t("term.local.remote")
     _echo(t("term.check.semantic", model=semantic.model, url=url, where=where))
     _warn_localhost("search.semantic.base_url", url)
+    if is_loopback_url(url) and is_cloud_model(semantic.model):
+        _warn(t("term.check.ollama_cloud", option="search.semantic.model", model=semantic.model))
     if not local:
         _warn(t("term.check.semantic_remote"))
         if url.startswith("http://"):
@@ -2400,8 +2416,12 @@ def _ask_provider(ask: _Asker) -> _ProviderChoice:
     name = ask.choice(t("term.init.provider"), options, default)
     if name == "ollama" and local_models:
         preferred = onboarding.DEFAULT_MODELS["ollama"]
-        suggestion = next((m for m in local_models if m.split(":")[0] == preferred), None)
-        model = ask.text(t("term.init.ollama_model"), suggestion or local_models[0])
+        # A cloud model is never the suggestion: it sends every file to ollama.com.
+        on_mac = [m for m in local_models if not is_cloud_model(m)] or local_models
+        suggestion = next((m for m in on_mac if m.split(":")[0] == preferred), None)
+        model = ask.text(t("term.init.ollama_model"), suggestion or on_mac[0])
+        if is_cloud_model(model):
+            _warn(t("term.check.ollama_cloud", option="provider.model", model=model))
         return _ProviderChoice(name, model=model)
     if name == "openai-compat":
         while True:
@@ -2602,12 +2622,14 @@ def mcp(config: ConfigOption = None) -> None:
     cfg = _load(config, speak=False)  # its tool results and errors stay English
     try:
         # The SDK is an optional extra, and loads only for this command.
-        from file_librarian.mcp_server import serve
+        from file_librarian.mcp_server import mode_line, serve
     except ImportError as exc:
         _fatal(
             f"the MCP server is optional and is not installed ({exc}). Enable it with "
             "`./scripts/install.sh --with-mcp` from the file-librarian folder."
         )
+    # stdout is the protocol; the client shows stderr in its log.
+    typer.echo(mode_line(cfg, config or default_config_path()), err=True)
     serve(cfg)
 
 
