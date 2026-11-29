@@ -25,7 +25,7 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import PurePath
 
-from file_librarian.config import NamingConfig
+from file_librarian.config import NamingConfig, plain_folder_name
 
 COMPOUND_SUFFIXES = (".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst")
 _MAX_NAME_BYTES = 255
@@ -172,8 +172,10 @@ def _issuer_words(text: str) -> list[str]:
 
 def issuer_folder_name(issuer: str) -> str | None:
     """The folder a new issuer gets: its own spelling made a safe folder name (NFC,
-    no trailing dots or spaces), or ``None`` when nothing usable is left."""
+    no trailing dots or spaces, no package ending such as ``.app``), or ``None`` when
+    nothing usable is left."""
     name = safe_component(re.sub(r"\s+", " ", issuer)[:MAX_ISSUER_FOLDER]).rstrip(" .")
+    name = plain_folder_name(name)
     if not name or not issuer_key(name):
         return None
     return name

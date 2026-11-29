@@ -887,7 +887,23 @@ LINGER = 1.0
 """Seconds a refused connection is drained, so the client reads the refusal
 instead of a reset."""
 _HEAD_END = re.compile(rb"\r?\n\r?\n")
-_LENGTH_HEADER = re.compile(rb"\ncontent-length:[ \t]*([0-9]{1,5})[ \t]*\r?\n", re.IGNORECASE)
+_LENGTH_HEADER = re.compile(rb"\ncontent-length:[ \t]*([0-9]{1,5})[ \t]*(?=\r?\n)", re.IGNORECASE)
+# Any line that names the header at all, however it is spelled: one that
+# ``_LENGTH_HEADER`` does not match exactly is refused, never left for
+# ``http.client`` to read its own way.
+_ANY_LENGTH_HEADER = re.compile(rb"\n[ \t]*content-length[ \t]*:", re.IGNORECASE)
+# What some parser behind http.client takes for a line break where this one sees none:
+# a CR not followed by LF, other control characters, NEL (0x85 as Latin-1).
+_ODD_BREAK = re.compile(rb"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85]")
+
+
+def ambiguous_head(head: bytes) -> bool:
+    """The request line and headers could be read two ways: a byte some parser takes
+    for a line break, or a ``Content-Length`` line not spelled exactly. Refused (400)
+    in the accepting thread and again by the handler, never left for ``http.client``."""
+    if _ODD_BREAK.search(head):
+        return True
+    return len(_LENGTH_HEADER.findall(head)) != len(_ANY_LENGTH_HEADER.findall(head))
 
 
 @dataclass(slots=True)
@@ -902,8 +918,9 @@ class _Heads:
     """Connections whose request is still arriving, read in the accepting thread.
 
     A request goes to a request thread once its line and headers have arrived,
-    with the body when it declares one plain ``Content-Length`` (anything else
-    is left to the handler to refuse), or once the client stops sending. One that
+    with the body when it declares one plain ``Content-Length`` (several are left
+    to the handler to refuse; a length line spelled any other way is refused
+    here), or once the client stops sending. One that
     takes longer than the deadline is dropped, one too long is refused, and past
     ``MAX_PENDING`` the oldest is dropped.
     """
@@ -958,7 +975,13 @@ class _Heads:
             if len(data) > MAX_HEAD:
                 self._refuse(sock, pending, HTTPStatus.REQUEST_HEADER_FIELDS_TOO_LARGE)
             return
-        lengths = _LENGTH_HEADER.findall(bytes(data[: end.end()]))
+        head = bytes(data[: end.end()])
+        lengths = _LENGTH_HEADER.findall(head)
+        if ambiguous_head(head):
+            # A length line read one way here and another by the handler (``5\r\r\n``)
+            # would hand off a request whose body never comes, holding a thread.
+            self._refuse(sock, pending, HTTPStatus.BAD_REQUEST)
+            return
         wanted = int(lengths[0]) if len(lengths) == 1 else 0
         if wanted > MAX_BODY:
             wanted = 0  # the handler refuses it before reading
@@ -1157,13 +1180,16 @@ class _Handler(BaseHTTPRequestHandler):
     _guarded = False
     _renew: str | None = None
     """The session id of this request's cookie: the reply renews its ``Max-Age``."""
+    _head = b""
+    """The request as the accepting thread read it, before ``http.client`` parsed it."""
 
     def setup(self) -> None:
         super().setup()
         self.connection.settimeout(self.server.ui.request_timeout)
         # The accepting thread already read the request (or most of it).
         self.rfile.close()
-        raw = _Prefixed(self.server.take_head(self.connection), self.connection)
+        self._head = self.server.take_head(self.connection)
+        raw = _Prefixed(self._head, self.connection)
         self.rfile = io.BufferedReader(raw)
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -1301,8 +1327,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> bytes:
         """The body of a POST: one plain ``Content-Length`` of ASCII digits, no
-        ``Transfer-Encoding``, at most ``MAX_BODY`` bytes."""
+        ``Transfer-Encoding``, at most ``MAX_BODY`` bytes. The length line is checked
+        as it arrived, not only as ``http.client`` read it (which drops a stray
+        ``\\r``)."""
         if self.headers.get_all("Transfer-Encoding"):
+            raise _Reject(HTTPStatus.BAD_REQUEST)
+        end = _HEAD_END.search(self._head)
+        head = self._head[: end.end()] if end else self._head
+        if ambiguous_head(head):
             raise _Reject(HTTPStatus.BAD_REQUEST)
         lengths = self.headers.get_all("Content-Length") or []
         if not lengths:

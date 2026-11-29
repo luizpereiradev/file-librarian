@@ -76,6 +76,17 @@ leaves it depends on the provider and on two optional features.
 | `openai-compat` | the server at `provider.base_url` | only with `provider.vision: true` | never |
 | `ollama` | the model on this Mac (nothing leaves it), unless `base_url` points elsewhere or the model is an Ollama cloud model (`gpt-oss:120b-cloud`, `…:cloud`): Ollama sends those to ollama.com | only with `provider.vision: true` | never |
 
+**With every request**, besides the above, the software making it names
+itself in its headers. To `openai-compat`, `ollama` and the embeddings
+server, flib sends `User-Agent: file-librarian/<version>`. For `anthropic`,
+the Anthropic Python SDK sends `User-Agent: Anthropic/Python <SDK version>`
+and its own `X-Stainless-*` headers: the language (`python`), the SDK
+version, the operating system (`MacOS`), the processor architecture (such as
+`arm64`), the Python implementation and version (such as `CPython`,
+`3.12.8`), and how many times the request was retried. For `claude-code`,
+the `claude` CLI makes the request and sends what it sends; flib sets nothing
+there. None of these headers holds your name, a path or file content.
+
 Text recognition (OCR) is not in this table because it never leaves your
 Mac: macOS reads the text locally, and only that text goes on, as above.
 

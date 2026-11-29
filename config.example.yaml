@@ -90,10 +90,14 @@ provider:
   # price_output_per_mtok: 0   # cost counts as 0 and limits.max_cost_usd_per_run cannot stop a run
   # vision: false              # true when the model reads images (with vision.enabled);
   #                            # scanned PDFs are never sent to these providers
+  # allow_key_over_http: false # true sends the API key to a plain http:// base_url on another
+  #                            # machine, readable on the network; false refuses the request
 
 limits:
   max_files_per_run: 200
   stable_seconds: 60         # size and mtime unchanged for this long
+  max_hash_bytes: 34359738368  # 32 GiB: a larger file is never read (identifying it means
+                             # reading it all every run); it is left in place as "too large"
   max_attempts: 3            # after this many failures a file becomes "failed"
   confidence_threshold: 0.7  # below this, the file goes to review_folder
   max_cost_usd_per_run: 1.00 # estimated; files left over wait for the next run (null = no cap)
@@ -209,6 +213,7 @@ search:
     # api_key_env: MY_EMBEDDINGS_KEY  # unset: FLIB_EMBEDDINGS_API_KEY, then the Keychain
     #                          # (`flib key set --provider embeddings`); never the provider's key
     timeout_seconds: 30
+    # allow_key_over_http: false  # true sends the key to a plain http:// base_url elsewhere
     batch_size: 32           # texts per request (1-256)
     min_similarity: 0.25     # files found only by meaning need this cosine similarity (0-1);
     #                          # word matches always stay. 0 keeps all. Measured for

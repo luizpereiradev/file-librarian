@@ -237,10 +237,10 @@ def _deny_reading(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
     """Reading these files fails as macOS privacy settings make it fail."""
     real = hashing.file_sha256
 
-    def read(path: Path) -> str:
+    def read(path: Path, *, limit: int | None = None) -> str:
         if path.name in names:
             raise OSError(errno.EPERM, os.strerror(errno.EPERM), str(path))
-        return real(path)
+        return real(path, limit=limit)
 
     monkeypatch.setattr(scanner, "file_sha256", read)
 

@@ -18,7 +18,7 @@ import re
 import string
 import unicodedata
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from urllib.parse import urlsplit
 
 import yaml
@@ -68,6 +68,14 @@ class ConfigError(Exception):
         super().__init__(english(message))
         self.message = message
         self.problems = problems or []
+        self.public: list[str] = []
+        """For refused values: each problem's place and kind, nothing the person typed
+        (what ``flib doctor`` prints)."""
+        self.not_yaml = False
+        """The file is not valid YAML: the parser's message quotes the file, so
+        ``flib doctor`` says only where (``yaml_mark``)."""
+        self.yaml_mark: tuple[int, int] | None = None
+        """Where the YAML is broken: (line, column), counted from 1."""
 
     def text(self) -> str:
         if not self.problems:
@@ -82,8 +90,57 @@ def folder_key(name: str) -> str:
     return unicodedata.normalize("NFC", name).casefold()
 
 
+PACKAGE_SUFFIXES = frozenset(
+    {
+        ".app", ".appex", ".bundle", ".component", ".dext", ".framework", ".kext",
+        ".mdimporter", ".mpkg", ".photoslibrary", ".pkg", ".plugin", ".prefpane",
+        ".qlgenerator", ".rtfd", ".saver", ".scptd", ".sparsebundle", ".systemextension",
+        ".workflow", ".xpc",
+    }
+)  # fmt: skip
+"""Folder name endings of macOS bundle and package types Finder shows as one item (an
+application, an installer, a plug-in, a library), hiding what is filed inside it. Only
+the system's own types: an app's document packages (``.pages``, ``.key``) are left out,
+as names such as "Work.pages" are more likely meant than harmful."""
+
+
+def is_package_name(name: str) -> bool:
+    """``name`` ends like a package or bundle (``.app``, ``.pkg``...), in any case."""
+    dot = name.rfind(".")
+    return dot > 0 and unicodedata.normalize("NFC", name[dot:]).casefold() in PACKAGE_SUFFIXES
+
+
+def plain_folder_name(name: str) -> str:
+    """``name`` with a package ending (``Acme.app``) made plain (``Acme app``), so the
+    folder never shows in Finder as an application or package."""
+    while is_package_name(name):
+        dot = name.rfind(".")
+        name = f"{name[:dot].rstrip(' .')} {name[dot + 1 :]}"
+    return name
+
+
+def package_names(config: Config) -> list[tuple[str, str]]:
+    """Each folder name in ``config`` that ends like a package, as (option, name): a
+    category, the review or duplicates folder, an input's fixed category, or a layout
+    segment (filled with sample values). Warned about, never refused: the file worked
+    before; the place a name is added refuses it (``Settings``)."""
+    found: list[tuple[str, str]] = []
+    for i, category in enumerate(config.categories):
+        found.append((f"categories.{i}.name", category.name))
+        for segment in layout_segments(category.layout or ""):
+            found.append((f"categories.{i}.layout", segment.format(**_LAYOUT_SAMPLES)))
+    found += [("review_folder", config.review_folder)]
+    found += [("duplicates_folder", config.duplicates_folder)]
+    for i, entry in enumerate(config.inputs):
+        for segment in layout_segments(entry.layout or ""):
+            found.append((f"inputs.{i}.layout", segment.format(**_LAYOUT_SAMPLES)))
+    return [(where, name) for where, name in found if is_package_name(name)]
+
+
 def _safe_folder_name(value: str) -> str:
-    """A single path component that cannot escape or hide: no separators, no dot names."""
+    """A single path component that cannot escape or hide: no separators, no dot names.
+    A package ending is only warned about (``package_names``): refusing it would stop
+    a configuration that worked before; a name being added is refused where it is added."""
     value = unicodedata.normalize("NFC", value)
     if value != value.strip():
         raise ValueError(t("term.config.spaces"))
@@ -198,9 +255,15 @@ class _Section(BaseModel):
 
 
 def is_loopback_url(url: str) -> bool:
-    """``url`` points at this Mac: ``localhost`` or a loopback address."""
+    """``url`` points at this Mac: ``localhost`` itself or a loopback address.
+
+    Another ``.localhost`` name (``gpu.localhost``) is not taken for this Mac by
+    its spelling: it goes to the system resolver like any name, which may
+    answer anything. It counts as remote everywhere (proxy, rate limit, cost,
+    "fully local", plain ``http://``).
+    """
     host = (urlsplit(url).hostname or "").rstrip(".").lower()
-    if host == "localhost" or host.endswith(".localhost"):
+    if host == "localhost":
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
@@ -284,6 +347,11 @@ class ProviderConfig(_Section):
     vision: bool = False
     """``openai-compat`` and ``ollama``: the model reads images, so with ``vision.enabled``
     they are sent to it. Scanned PDFs are never sent to these providers."""
+    allow_key_over_http: bool = False
+    """Send the API key to a plain ``http://`` address on another machine (the
+    ``base_url`` of ``openai-compat`` and ``ollama``; for ``anthropic``, the
+    ``ANTHROPIC_BASE_URL`` the SDK reads), where anyone on the network can read it (and
+    the files). Off, such a request is refused before anything is sent."""
 
     @property
     def cost_unknown(self) -> bool:
@@ -331,9 +399,16 @@ DAY_FILES_RUNS = 5
 """Without ``limits.max_cost_usd_per_day``: how many per-run caps automatic runs get a day."""
 
 
+MAX_HASH_BYTES = 32 * 1024**3
+"""``limits.max_hash_bytes`` by default: 32 GiB."""
+
+
 class LimitsConfig(_Section):
     max_files_per_run: PositiveInt = 200
     stable_seconds: Annotated[int, Field(ge=0)] = 60
+    max_hash_bytes: PositiveInt = MAX_HASH_BYTES
+    """A file larger than this (in bytes) is never read: identifying it means reading
+    it all on every run, so it is left in place as ``too large``."""
     max_attempts: PositiveInt = 3
     confidence_threshold: Fraction = 0.7
     max_cost_usd_per_run: Annotated[float, Field(gt=0)] | None = 1.0
@@ -639,6 +714,9 @@ class SemanticConfig(_Section):
     The Keychain account ``embeddings-api-key`` (``flib key set --provider embeddings``)
     is tried next. Never the classification provider's key."""
     timeout_seconds: Annotated[float, Field(gt=0)] = 30.0
+    allow_key_over_http: bool = False
+    """Send the key to a plain ``http://`` ``base_url`` on another machine, where anyone
+    on the network can read it. Off, such a request is refused before anything is sent."""
     batch_size: Annotated[int, Field(ge=1, le=256)] = 32
     """Texts sent per request."""
     min_similarity: Annotated[float, Field(ge=0, le=1)] = 0.25
@@ -1045,12 +1123,51 @@ def parse_config(raw: object) -> Config:
     except ValidationError as exc:
         lines = []
         problems: list[tuple[str, object]] = []
+        public: list[str] = []
         for err in exc.errors():
             where = ".".join(str(part) for part in err["loc"]) or "(root)"
             said = refusal(err)
             lines.append(f"  {where}: {said.english}")  # English, whatever the language
             problems.append((where, said))
-        raise ConfigError("invalid configuration:\n" + "\n".join(lines), problems) from exc
+            public.append(_public_problem(err["loc"], str(err["type"]), said.said))
+        error = ConfigError("invalid configuration:\n" + "\n".join(lines), problems)
+        error.public = public
+        raise error from exc
+
+
+def _public_problem(loc: tuple[int | str, ...], kind: str, said: Msg | None) -> str:
+    """One refusal with nothing the person typed: the option's place, with a key that is
+    not one of flib's as ``<key>``, and the kind of problem (a message id, or
+    pydantic's error type), in English with each value replaced by its name, never the
+    value or the message that quotes it."""
+    known = _field_names()
+    parts = [str(p) if isinstance(p, int) or p in known else "<key>" for p in loc]
+    why = kind
+    if said is not None:
+        # The message in English for a maintainer, each value in it a placeholder.
+        shown = {k: v if isinstance(v, int) else f"<{k}>" for k, v in said.params.items()}
+        why = english(t(said.msg_id, **shown))
+    return f"{'.'.join(parts) or '(root)'}: {why}"
+
+
+@functools.cache
+def _field_names() -> frozenset[str]:
+    """Every option name the configuration has, at any depth."""
+    names: set[str] = set()
+    sections: list[type[BaseModel]] = [Config]
+    while sections:
+        section = sections.pop()
+        for name, info in section.model_fields.items():
+            names.add(name)
+            for kind in _models_in(info.annotation):
+                sections.append(kind)
+    return frozenset(names)
+
+
+def _models_in(annotation: Any) -> list[type[BaseModel]]:
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return [annotation]
+    return [m for arg in get_args(annotation) for m in _models_in(arg)]
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -1065,5 +1182,10 @@ def load_config(path: Path | None = None) -> Config:
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ConfigError(t("term.config.not_yaml", path=str(path), error=str(exc))) from exc
+        error = ConfigError(t("term.config.not_yaml", path=str(path), error=str(exc)))
+        error.not_yaml = True
+        mark = getattr(exc, "problem_mark", None)
+        if mark is not None:
+            error.yaml_mark = (mark.line + 1, mark.column + 1)
+        raise error from exc
     return parse_config(raw)

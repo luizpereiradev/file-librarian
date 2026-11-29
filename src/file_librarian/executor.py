@@ -51,7 +51,7 @@ from __future__ import annotations
 import errno
 import logging
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import chain
@@ -70,12 +70,15 @@ from file_librarian.fsops import (
     UnavailableError,
     copy_move,
     ensure_folder,
+    entry_identity,
+    folder_identity,
     has_exact_name,
     move_no_replace,
     new_copy_key,
     require_rename_excl,
     resume_copy,
     volume_of,
+    volume_uuid,
 )
 from file_librarian.hashing import check_content, unit_manifest
 from file_librarian.models import (
@@ -147,12 +150,14 @@ def execute(
     seen: int,
     deferred: int = 0,
     cost_usd: float | None = None,
+    inputs: Mapping[Path, tuple[int, int]] | None = None,
 ) -> RunReport:
-    """Apply ``plan`` as one run. ``cost_usd``: what classifying it cost (``None``: unknown)."""
+    """Apply ``plan`` as one run. ``cost_usd``: what classifying it cost (``None``: unknown).
+    ``inputs``: each input folder's identity when it was scanned (``ScanResult.inputs``)."""
     run_id = store.start_run(RunMode.RUN, trigger)
     report = RunReport(run_id, deferred=deferred)
     for item in plan.items:
-        report.items.append(_apply(item, config, store, run_id, provider, model))
+        report.items.append(_apply(item, config, store, run_id, provider, model, inputs))
     store.finish_run(
         run_id,
         seen=seen,
@@ -255,11 +260,17 @@ def _document_date(answer: Classification | None) -> str | None:
 
 
 def _apply(
-    item: PlannedItem, config: Config, store: Store, run_id: int, provider: str, model: str
+    item: PlannedItem,
+    config: Config,
+    store: Store,
+    run_id: int,
+    provider: str,
+    model: str,
+    inputs: Mapping[Path, tuple[int, int]] | None = None,
 ) -> ItemResult:
     ctx = item.context
     if item.original is not None:
-        return _apply_duplicate(item, config, store, run_id)
+        return _apply_duplicate(item, config, store, run_id, inputs)
     known = store.file_by_sha256(ctx.sha256)
     # A file found again after reconcile marked its content ``missing`` takes over
     # that row, but only once it is actually moved (RF-21).
@@ -276,10 +287,16 @@ def _apply(
         return ItemResult(ctx.path, item.status, None, item.reason)
 
     record = file_record(item, item.status, provider, model)
-    return _place(item, record, config, store, run_id, takeover=takeover)
+    return _place(item, record, config, store, run_id, takeover=takeover, inputs=inputs)
 
 
-def _apply_duplicate(item: PlannedItem, config: Config, store: Store, run_id: int) -> ItemResult:
+def _apply_duplicate(
+    item: PlannedItem,
+    config: Config,
+    store: Store,
+    run_id: int,
+    inputs: Mapping[Path, tuple[int, int]] | None = None,
+) -> ItemResult:
     """Move a duplicate to the duplicates folder, if its original is still filed (RF-21).
 
     The original is checked again right before: its row must be organized or
@@ -310,7 +327,7 @@ def _apply_duplicate(item: PlannedItem, config: Config, store: Store, run_id: in
         duplicate_of=original.id,
         source_input=ctx.input,
     )
-    result = _place(item, record, config, store, run_id)
+    result = _place(item, record, config, store, run_id, inputs=inputs)
     result.original = original.current_path
     return result
 
@@ -323,14 +340,22 @@ def _place(
     run_id: int,
     *,
     takeover: int | None = None,
+    inputs: Mapping[Path, tuple[int, int]] | None = None,
 ) -> ItemResult:
     """Index the item, journal its move, move it, then record where it went.
 
     ``takeover``: the id of a ``missing`` row this item takes over. The move is
     journaled on that row, which is left as it is until the item is in place;
-    a failed move leaves it untouched.
+    a failed move leaves it untouched. ``inputs``: the identity of each input
+    folder when it was scanned; the item's folder must still be that very
+    folder (not a symlink, not another folder put in its place).
     """
     ctx = item.context
+    parent = folder_identity(ctx.path.parent)
+    scanned = (inputs or {}).get(ctx.input) if ctx.input is not None else None
+    if parent is None or (scanned is not None and parent != scanned):
+        why = "its input folder was replaced since the scan (a symbolic link or another folder)"
+        return ItemResult(ctx.path, FileStatus.SKIPPED, None, why)
     identity = _unchanged(ctx)
     if identity is None or item.destination is None:
         return ItemResult(ctx.path, FileStatus.SKIPPED, None, "changed since the scan; next run")
@@ -345,11 +370,14 @@ def _place(
             destination,
             identity=identity,
             pending=record if takeover is not None else None,
+            parent=parent,
+            parent_volume=volume_uuid(ctx.path.parent),
         )
     try:
         _require_safe_volume(ctx.path, config.output_root)
         _made(store, run_id, ensure_folder(destination.parent, inside=config.output_root))
-        destination, kept = _move(ctx.path, destination, store, op_id, ctx.sha256)
+        cap = config.limits.max_hash_bytes if ctx.is_unit else None
+        destination, kept = _move(ctx.path, destination, store, op_id, ctx.sha256, cap)
     except (OSError, ValueError) as exc:
         environmental = isinstance(exc, OSError) and exc.errno in _ENVIRONMENTAL
         if isinstance(exc, OSError) and environmental:
@@ -471,10 +499,13 @@ def _relocate_one(
             identity=identity,
             fix=(item.status, item.category),
             previous=previous,
+            parent=folder_identity(ctx.path.parent),
+            parent_volume=volume_uuid(ctx.path.parent),
         )
     try:
         _made(store, run_id, ensure_folder(item.destination.parent, inside=config.output_root))
-        destination, kept = _move(ctx.path, item.destination, store, op_id, ctx.sha256)
+        cap = config.limits.max_hash_bytes if ctx.is_unit else None
+        destination, kept = _move(ctx.path, item.destination, store, op_id, ctx.sha256, cap)
     except (OSError, ValueError) as exc:
         # The file is still where it was, and so is its row.
         with store.transaction():
@@ -631,8 +662,18 @@ RECHECK_HASH_MAX_BYTES = 32 * 1024 * 1024
 """Right before a move, a regular file up to this size is hashed again (#90)."""
 
 
-def _move(src: Path, dst: Path, store: Store, op_id: int, expected: str) -> tuple[Path, str | None]:
-    """Move to ``dst`` or its next free name. Returns where, and a warning if any."""
+def _move(
+    src: Path,
+    dst: Path,
+    store: Store,
+    op_id: int,
+    expected: str,
+    unit_cap: int | None = None,
+) -> tuple[Path, str | None]:
+    """Move to ``dst`` or its next free name. Returns where, and a warning if any.
+
+    ``unit_cap``: for a folder unit, the most bytes it may hold to be copied to another
+    volume (``limits.max_hash_bytes``): copying and verifying reads all of it twice."""
     candidates: Iterator[Path] = (dst.with_name(name) for name in candidate_names(dst.name))
     for candidate in candidates:
         # Journal the exact name before trying it, so recovery looks in the right place.
@@ -643,6 +684,12 @@ def _move(src: Path, dst: Path, store: Store, op_id: int, expected: str) -> tupl
         except DestinationExistsError:
             continue
         except CrossVolumeError:
+            if unit_cap is not None and unit_manifest(src).size_bytes > unit_cap:
+                raise OSError(
+                    errno.EFBIG,
+                    "too large to copy to another volume (limits.max_hash_bytes)",
+                    str(src),
+                ) from None
             key = new_copy_key(op_id)
             return copy_move(
                 src,
@@ -657,14 +704,16 @@ def _move(src: Path, dst: Path, store: Store, op_id: int, expected: str) -> tupl
 def _journal(store: Store, op_id: int, key: str, src: Path) -> Journal:
     """Record each cross-volume phase on the entry, and where it aims.
 
-    When the copy starts, the volumes of its two folders are recorded too.
+    When the copy starts, the volumes of its two folders are recorded too, and
+    the identity of the item copied (the only entry recovery may delete).
     """
 
     def journal(phase: CopyPhase, dst: Path) -> None:
-        volumes = None
+        volumes = item = None
         if phase is CopyPhase.COPYING:
             volumes = (volume_of(src.parent), volume_of(dst.parent))
-        store.set_copy_phase(op_id, phase, key, dst, volumes=volumes)
+            item = entry_identity(src)
+        store.set_copy_phase(op_id, phase, key, dst, volumes=volumes, item=item)
 
     return journal
 
@@ -813,6 +862,9 @@ def _recover_copy(
         expected=row.sha256,
         journal=_journal(store, op.id, key, op.src_path),
         volumes=op.copy_volumes,
+        # Entries journaled before the copy's own identity was: the source's, from
+        # the same moment (the move is refused if the source changed since).
+        item_identity=op.copy_item or op.src_identity,
     )
     if _reprocessed(store, op):
         _settle_relocation(store, op, config, final)
@@ -844,6 +896,7 @@ def _recover_undo(store: Store, op: OperationRow, config: Config | None) -> None
         expected=row.sha256,
         journal=lambda phase, _dst: store.set_copy_phase(op.id, phase, key),
         volumes=op.copy_volumes,
+        item_identity=op.copy_item,
     )
     if restored is None:
         store.clear_copy_phase(op.id)  # rolled back: the move stands and can be undone

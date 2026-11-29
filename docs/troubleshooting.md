@@ -204,14 +204,28 @@ it is written:
 - the API key is left out entirely, not even its last characters; only the
   word for where it comes from (`environment`, `keychain`, `env_file`, `none`);
 - folders become `<home>`, `<input-1>`, `<output>` or `<data>` (flib's own
-  folder), and other folder names `<dir-N>`; category names and the review
-  folder stay, as they come from the configuration;
+  folder), and other folder names `<dir-N>`; the names flib suggests itself
+  (its default categories, `_Review`, `_Duplicates`) stay, and a category or
+  folder name you chose becomes `<category-N>`, `<review-folder>` or
+  `<duplicates-folder>`, the same everywhere in the report;
 - file names become `<file-N>` with only the extension kept (`<file-3>.pdf`),
   the same number for the same name, so one file can be followed through the
-  logs;
-- anything that looks like a secret, e-mail addresses, URLs, quoted text, your
-  account name, category hints and `ignore`/`never_send` patterns that name
-  something are replaced as well.
+  logs; a path without an extension is replaced up to the end of its line
+  (or a `: ` after it), spaces and all;
+- anything that looks like a secret, e-mail addresses, URLs, quoted text and
+  your account name are replaced as well, and every API key flib can find
+  (environment, Keychain, `env_file`) is replaced wherever it appears, even
+  when the configuration does not load;
+- a configuration file that is not valid YAML is described by its line and
+  column only, never by the parser's message (which quotes the line);
+- the configuration block is an allow-list: numbers, switches, the values of
+  options with a fixed set of choices and values left at their default stay;
+  every other text is replaced (`<model>` for a model flib does not suggest
+  itself, `<env-var>`, `<template>` for a naming pattern or layout with words
+  in it, `<hint, N characters>`, `<prefix, N characters>`, `<pattern-N>` for
+  an `ignore`/`never_send` pattern that names something, `<http, remote>`
+  for a URL), and of a retired section only its known option names are
+  listed, never a value.
 
 Read the file before you attach it: redaction is careful, not infallible.
 `--stdout` prints the report instead, `--output PATH` (`-o`) writes it

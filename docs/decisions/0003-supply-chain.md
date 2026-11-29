@@ -24,7 +24,7 @@ Layered guards, each checked automatically:
 | Known-vulnerable dependency | `uv audit` (OSV) on every PR, on `main` and weekly; dependency review blocks PRs that add a vulnerable package | `.github/workflows/security.yml` |
 | Moved or hijacked action tag | Every action pinned to a full commit SHA; Dependabot updates the pins | workflows, test |
 | Token theft from workflows | `permissions: {}` or `contents: read`, `persist-credentials: false`, no `pull_request_target`; zizmor lints workflows | workflows, test, zizmor |
-| Unreviewed change to the above | CODEOWNERS on `.github/`, `pyproject.toml`, `uv.lock` and the safety-critical core | `.github/CODEOWNERS` |
+| Unnoticed change to the above | Changes reach `main` only through pull requests whose required checks pass; CODEOWNERS on `.github/`, `pyproject.toml`, `uv.lock` and the safety-critical core asks their owner to review (no approval is required) | `main` ruleset, `.github/CODEOWNERS` |
 | New dependency without scrutiny | Written policy (CONTRIBUTING.md): justify it, prefer the standard library | review |
 
 The quarantine cannot tell a fix from an attack, so it also delays security
@@ -46,7 +46,13 @@ dedicated workflow with build attestations, never a long-lived token.
   credentials or a `pull_request_target`/`workflow_run` trigger fails the test
   suite. The tests are not tamper-proof: a pull request could weaken a test and
   the rule it checks together. That is why CODEOWNERS covers the tests, the
-  workflows and this ADR, and why `main` requires review before merging.
+  workflows and this ADR. What `main` enforces (its ruleset) is that every
+  change arrives through a squash-merged pull request whose required checks
+  pass (CI, the locked-dependency audit, dependency review and the zizmor
+  workflow lint) with every review thread resolved, on a linear history that
+  cannot be force-pushed or deleted. It does not require an approving review
+  (zero approvals, code-owner review not required): with one maintainer, the
+  owners listed in CODEOWNERS are asked to review, not able to block a merge.
 - `uv audit` is still a preview feature of uv and is enabled explicitly; if
   its interface changes, the Security workflow fails loudly rather than
   silently passing.

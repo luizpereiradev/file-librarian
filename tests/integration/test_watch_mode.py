@@ -620,9 +620,9 @@ def test_settling_only_checks_the_pending_items_and_hashes_once(
     reads: list[str] = []
     real = hashing.file_sha256
 
-    def counted(path: Path) -> str:
+    def counted(path: Path, *, limit: int | None = None) -> str:
         reads.append(path.name)
-        return real(path)
+        return real(path, limit=limit)
 
     monkeypatch.setattr(scanner, "file_sha256", counted)
     looks: list[int] = []

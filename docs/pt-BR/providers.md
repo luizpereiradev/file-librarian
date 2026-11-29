@@ -166,7 +166,12 @@ provider:
 - **Para onde os dados vão:** só para `base_url`. Redirecionamentos são
   recusados, nomes de usuário ou senhas na URL são rejeitados (use o
   Keychain), e o `flib check-config` avisa sobre `http://` para outra
-  máquina.
+  máquina. A chave de API nunca é enviada por `http://` simples para outra
+  máquina: uma requisição assim é recusada antes que qualquer coisa saia, a não
+  ser que você defina `provider.allow_key_over_http: true`
+  (`search.semantic.allow_key_over_http` para a chave dos embeddings). Só o
+  próprio `localhost` e os endereços de loopback contam como este Mac; outro
+  nome `.localhost` é tratado como um servidor remoto.
 
 ## Custos e limites { #costs-and-caps }
 

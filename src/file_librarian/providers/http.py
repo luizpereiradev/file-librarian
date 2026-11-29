@@ -2,8 +2,12 @@
 
 - Where it goes: only to the ``base_url`` the user configured. Redirects are
   refused, not followed, so a server cannot send the request on to another
-  address; a loopback ``base_url`` also bypasses any HTTP proxy, so traffic
-  meant for this Mac never leaves it.
+  address; a loopback ``base_url`` (``localhost`` itself or a loopback
+  address, never another ``.localhost`` name) also bypasses any HTTP proxy,
+  so traffic meant for this Mac never leaves it.
+- An API key is never sent over plain ``http://`` to another machine unless
+  the configuration says so (``allow_key_over_http``): the request is refused
+  before anything leaves.
 - Answers are read up to ``MAX_RESPONSE_BYTES`` and must be a JSON object.
 - An HTTP status error is raised as the ``urllib.error.HTTPError`` itself, for
   the caller to word; transport failures (timeouts, refused connections) become
@@ -45,6 +49,11 @@ def build_opener(base_url: str) -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(*handlers)
 
 
+def plain_remote(base_url: str) -> bool:
+    """``base_url`` is plain ``http://`` to another machine: nothing sent is encrypted."""
+    return base_url.lower().startswith("http://") and not is_loopback_url(base_url)
+
+
 class JsonClient:
     """JSON requests to one ``base_url``, with an optional bearer key."""
 
@@ -56,12 +65,19 @@ class JsonClient:
         key: str | None,
         timeout: float,
         opener: urllib.request.OpenerDirector | None = None,
+        allow_key_over_http: bool = False,
+        option: str = "provider.allow_key_over_http",
     ) -> None:
+        """``allow_key_over_http``: the key may go to ``base_url`` over plain ``http://``
+        on another machine (the setting ``option`` says so); otherwise a request that
+        would carry it there is refused before anything is sent."""
         self.base_url = base_url
         self.label = label
         self._key = key
         self._timeout = timeout
         self._opener = opener or build_opener(base_url)
+        self._key_over_http = allow_key_over_http
+        self._option = option
 
     def request(
         self, method: str, path: str, body: dict[str, Any] | None = None, *, timeout: float = 0
@@ -76,6 +92,12 @@ class JsonClient:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             headers["Content-Type"] = "application/json"
         if self._key:
+            if plain_remote(self.base_url) and not self._key_over_http:
+                raise FatalProviderError(
+                    f"not sending the API key to {self.label} over plain http:// on another "
+                    "machine, where anyone on the network could read it: use https://, or "
+                    f"set {self._option}: true if you trust every network on the way"
+                )
             headers["Authorization"] = f"Bearer {self._key}"
         url = self.base_url + path
         request = urllib.request.Request(url, data=data, headers=headers, method=method)  # noqa: S310 - http(s) only, checked by config

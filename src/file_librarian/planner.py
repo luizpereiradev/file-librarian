@@ -74,7 +74,13 @@ from datetime import date
 from pathlib import Path
 from typing import cast
 
-from file_librarian.config import Category, Config, folder_key, layout_segments
+from file_librarian.config import (
+    Category,
+    Config,
+    folder_key,
+    is_package_name,
+    layout_segments,
+)
 from file_librarian.hashing import is_dataless
 from file_librarian.models import (
     Classification,
@@ -159,10 +165,15 @@ def same_folder(a: Path, b: Path) -> bool:
 
 
 class _Names:
-    """Names taken per folder: on disk plus already planned, APFS-style."""
+    """Names taken per folder: on disk plus already planned, APFS-style.
+
+    ``items``: the paths items of this plan are given (``_key``), so no layout
+    folder is ever planned at one of them.
+    """
 
     def __init__(self) -> None:
         self._taken: dict[Path, set[str]] = {}
+        self.items: set[tuple[str, ...]] = set()
 
     def claim(self, folder: Path, name: str, own: Path) -> str:
         """A free name in ``folder``. ``own`` is where the item is now: its own
@@ -173,8 +184,13 @@ class _Names:
             key = folder_key(candidate)
             if key not in taken or key == mine:
                 taken.add(key)
+                self.items.add(_key(folder / candidate))
                 return candidate
         raise UnsafeDestinationError(f"no free name for {name} in {folder}")
+
+    def reserve(self, folder: Path, name: str) -> None:
+        """``name`` is a layout folder planned in ``folder``: no item gets that name."""
+        self._taken.setdefault(folder, self._on_disk(folder)).add(folder_key(name))
 
     @staticmethod
     def _on_disk(folder: Path) -> set[str]:
@@ -190,24 +206,41 @@ class _Folders:
     """Sub-folders per parent folder: real folders on disk plus those already planned.
 
     ``made_by_flib``: folders flib moved files into (from the journal), preferred
-    when two folders hold the same issuer.
+    when two folders hold the same issuer. ``units``: where the index has folder
+    units, and ``names`` the item names of this plan: a downloaded folder is an
+    item of its own, never a folder to file anything else into, and neither is a
+    folder that looks like a package (``config.is_package_name``).
     """
 
-    def __init__(self, made_by_flib: Collection[Path] = ()) -> None:
+    def __init__(
+        self,
+        made_by_flib: Collection[Path] = (),
+        units: Collection[Path] = (),
+        names: _Names | None = None,
+    ) -> None:
         self._known: dict[Path, list[str]] = {}
         self._made = {_key(path) for path in made_by_flib}
+        self._units = {_key(path) for path in units}
+        self._names = names
+
+    def _item(self, path: Path) -> bool:
+        key = _key(path)
+        claimed = self._names.items if self._names is not None else set()
+        return key in self._units or key in claimed or is_package_name(path.name)
 
     def names(self, parent: Path) -> list[str]:
         names = self._known.get(parent)
         if names is None:
             names = self._known[parent] = _real_folders(parent)
-        return names
+        return [n for n in names if not self._item(parent / n)]
 
     def add(self, parent: Path, name: str) -> None:
         """``name`` is planned under ``parent`` (a no-op if it is there already)."""
-        names = self.names(parent)
+        names = self._known.setdefault(parent, _real_folders(parent))
         if not any(folder_key(n) == folder_key(name) for n in names):
             names.append(name)
+        if self._names is not None:
+            self._names.reserve(parent, name)
 
     def level(self, top: Path, segments: Sequence[str]) -> list[Path]:
         """The folders below ``top`` that the layout ``segments`` could have made (one
@@ -264,8 +297,9 @@ class _Folders:
                 name = issuer_folder_name(self._prefer(other, spelled))
                 break
         name = name or issuer_folder_name(issuer)
-        if name is not None:
-            names.append(name)
+        if name is None or self._item(parent / name):
+            return None  # an item of its own is there, or will be: never a folder for it
+        self._known.setdefault(parent, []).append(name)
         return name
 
     def _prefer(self, parent: Path, found: list[str]) -> str:
@@ -380,9 +414,9 @@ class Placement:
     ``made_by_flib``: folders the journal shows flib moved files into.
     """
 
-    def __init__(self, made_by_flib: Collection[Path] = ()) -> None:
+    def __init__(self, made_by_flib: Collection[Path] = (), units: Collection[Path] = ()) -> None:
         self.names = _Names()
-        self.folders = _Folders(made_by_flib)
+        self.folders = _Folders(made_by_flib, units, self.names)
 
     def in_category(
         self,
@@ -420,6 +454,7 @@ def plan(
     duplicates: Collection[Duplicate] = (),
     layout_dates: Mapping[Path, date] | None = None,
     made_by_flib: Collection[Path] = (),
+    units: Collection[Path] = (),
 ) -> Plan:
     """Plan every decision, then every duplicate. ``today`` names files that carry
     no other date.
@@ -429,10 +464,12 @@ def plan(
     library the date the index keeps for their layout (``files.layout_date``);
     it is used as it is, so reprocessing never moves a file to another year or
     month because of a new answer or of file metadata. ``made_by_flib``: the
-    folders the journal shows flib moved files into (``Store.flib_folders``).
+    folders the journal shows flib moved files into (``Store.flib_folders``);
+    ``units``: where the index has folder units (``Store.unit_paths``), never
+    taken for layout folders.
     """
     result = Plan()
-    placement = Placement(made_by_flib)
+    placement = Placement(made_by_flib, units)
     names = placement.names
     today = today or date.today()
     layout_dates = layout_dates or {}

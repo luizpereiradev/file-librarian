@@ -54,8 +54,10 @@ from file_librarian.models import CategoryRule, FileStatus, Rules, RunMode, RunT
 from file_librarian.planner import Plan, plan
 from file_librarian.providers.base import FatalProviderError, Provider
 from file_librarian.scanner import (
+    LINKS_KEY,
     SETTLING_KEY,
     Candidate,
+    LinkPins,
     ScanMemory,
     ScanResult,
     Settling,
@@ -146,6 +148,7 @@ def _run(
         # The executor re-hashes only small files before moving: never trust the cache
         # for the larger ones.
         hashes.verify_above = RECHECK_HASH_MAX_BYTES
+    links = LinkPins.loads(store.meta(LINKS_KEY))
     try:
         found = scan(
             config,
@@ -154,12 +157,14 @@ def _run(
             prefer=_prefer(store, trigger),
             hashes=hashes,
             settling=settling,
+            links=links,
         )
     finally:
         if hashes is not None:
             hashes.verify_above = None
     if not simulate:
         store.set_meta(SETTLING_KEY, settling.dumps())
+        store.set_meta(LINKS_KEY, links.dumps())
     contexts = [build_context_safely(c, config) for c in found.candidates]
     # Files of inputs with a fixed category are never sent: no provider call, no cost (#89).
     ruled, contexts = rule_decisions(contexts, config)
@@ -186,6 +191,7 @@ def _run(
         today=date.fromtimestamp(now) if now is not None else None,
         duplicates=found.duplicates,
         made_by_flib=store.flib_folders(),
+        units=store.unit_paths(),
     )
     deferred = found.deferred + len(classified.deferred)
     if simulate:
@@ -208,6 +214,7 @@ def _run(
         seen=len(found.candidates) + len(found.duplicates),
         deferred=deferred,
         cost_usd=classified.run_cost,
+        inputs=found.inputs,
     )
     if hashes is not None:
         for item in report.items:

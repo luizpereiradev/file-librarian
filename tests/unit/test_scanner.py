@@ -282,13 +282,13 @@ def failing_read(monkeypatch: pytest.MonkeyPatch, name: str, codes: list[int]) -
     calls: list[Path] = []
     real = hashing.file_sha256
 
-    def read(path: Path) -> str:
+    def read(path: Path, *, limit: int | None = None) -> str:
         if path.name == name:
             calls.append(path)
             if len(calls) <= len(codes):
                 code = codes[len(calls) - 1]
                 raise OSError(code, os.strerror(code), str(path))
-        return real(path)
+        return real(path, limit=limit)
 
     monkeypatch.setattr(scanner, "file_sha256", read)
     return calls

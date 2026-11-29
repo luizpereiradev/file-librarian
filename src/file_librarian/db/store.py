@@ -41,6 +41,8 @@ from file_librarian.privacy import stored_url
 
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 BUSY_TIMEOUT_MS = 5000
+FOLDER_IDENTITY_SCHEMA = 21
+"""The first schema whose journal keeps folder and copy identities (migration 0021)."""
 
 
 class MigrationError(Exception):
@@ -180,6 +182,13 @@ class FileRow:
         )
 
 
+def _pair(row: sqlite3.Row, first: str, second: str, keys: list[str]) -> tuple[int, int] | None:
+    """Two integer columns as a pair, ``None`` when either is NULL or not there."""
+    if first not in keys or second not in keys or row[first] is None or row[second] is None:
+        return None
+    return int(row[first]), int(row[second])
+
+
 @dataclass(frozen=True, slots=True)
 class OperationRow:
     """A journal entry of ``operations`` as read back."""
@@ -209,11 +218,24 @@ class OperationRow:
     """For a move that takes over a ``missing`` row (RF-21), the record the row gets
     once the item is in place; recovery writes it if a crash cut the move off."""
     """When the move was undone (UTC, ISO 8601); ``None`` if it never was."""
+    src_parent: tuple[int, int] | None = None
+    """The (st_dev, st_ino) of the folder the item was taken from; ``None`` for rows
+    journaled before migration 0021. Undo puts the item back only into that folder."""
+    src_parent_volume: str | None = None
+    """The UUID of that folder's volume, when it has one: with the inode, it names the
+    folder across remounts (``st_dev`` changes each time a volume is mounted)."""
+    copy_item: tuple[int, int] | None = None
+    """The (st_dev, st_ino) of the item a cross-volume copy (or its undo) started
+    from: recovery deletes that source, moved aside, only while it is still that entry."""
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> OperationRow:
         dev, ino = row["src_dev"], row["src_ino"]
+        keys = row.keys()
         return cls(
+            src_parent=_pair(row, "src_parent_dev", "src_parent_ino", keys),
+            copy_item=_pair(row, "copy_item_dev", "copy_item_ino", keys),
+            src_parent_volume=row["src_parent_volume"] if "src_parent_volume" in keys else None,
             id=int(row["id"]),
             run_id=int(row["run_id"]),
             file_id=int(row["file_id"]),
@@ -1558,10 +1580,13 @@ class Store:
         fix: tuple[FileStatus, str | None] | None = None,
         previous: tuple[FileStatus, str | None] | None = None,
         pending: FileRecord | None = None,
+        parent: tuple[int, int] | None = None,
+        parent_volume: str | None = None,
     ) -> int:
-        """Journal a move. ``identity`` is the source's (st_dev, st_ino); ``fix`` is the
-        (status, category) a ``flib fix`` gives the file, so recovery can finish it;
-        ``pending`` the record a takeover writes once the item is in place."""
+        """Journal a move. ``identity`` is the source's (st_dev, st_ino), ``parent`` its
+        folder's; ``fix`` is the (status, category) a ``flib fix`` gives the file, so
+        recovery can finish it; ``pending`` the record a takeover writes once the item
+        is in place."""
         fix_status, fix_category = (None, None) if fix is None else (fix[0].value, fix[1])
         prev_status, prev_category = (
             (None, None) if previous is None else (previous[0].value, previous[1])
@@ -1577,7 +1602,14 @@ class Store:
                 None if pending is None else record_to_json(pending),
             ),
         )  # fmt: skip
-        return _rowid(cur)
+        op_id = _rowid(cur)
+        if parent is not None and self.schema_version >= FOLDER_IDENTITY_SCHEMA:
+            self.conn.execute(
+                """UPDATE operations SET src_parent_dev = ?, src_parent_ino = ?,
+                                         src_parent_volume = ? WHERE id = ?""",
+                (parent[0], parent[1], parent_volume, op_id),
+            )
+        return op_id
 
     def set_operation(self, op_id: int, status: OperationStatus, dst: Path | None = None) -> None:
         """Set the status (and destination); this ends any cross-volume copy phase.
@@ -1600,11 +1632,13 @@ class Store:
         dst: Path | None = None,
         *,
         volumes: tuple[int, int] | None = None,
+        item: tuple[int, int] | None = None,
     ) -> None:
         """Journal how far a cross-volume move (or its undo) got, and where it is going.
 
         ``volumes``, given when the copy starts, are the devices of its source
-        and destination folders.
+        and destination folders; ``item`` the (st_dev, st_ino) of the item it
+        copies, the only entry recovery may delete once moved aside.
 
         Committed with ``F_FULLFSYNC``, so the phase is on the disk itself, not
         only in the drive's cache, before the move goes on to delete a source.
@@ -1613,6 +1647,11 @@ class Store:
         self.conn.execute("PRAGMA fullfsync = ON")
         try:
             src_dev, dst_dev = volumes if volumes is not None else (None, None)
+            if item is not None and self.schema_version >= FOLDER_IDENTITY_SCHEMA:
+                self.conn.execute(
+                    "UPDATE operations SET copy_item_dev = ?, copy_item_ino = ? WHERE id = ?",
+                    (item[0], item[1], op_id),
+                )
             self.conn.execute(
                 """UPDATE operations SET copy_phase = ?, copy_key = ?,
                                          dst_path = coalesce(?, dst_path),
@@ -1675,6 +1714,12 @@ class Store:
     def flib_folders(self) -> set[Path]:
         """The folders flib created while moving a file into the library."""
         return {Path(r[0]) for r in self.conn.execute("SELECT path FROM layout_folders")}
+
+    def unit_paths(self) -> set[Path]:
+        """Where the index has folder units (a downloaded folder, a bundle): items of
+        their own, never folders to file anything else into."""
+        rows = self.conn.execute("SELECT current_path FROM files WHERE is_unit = 1")
+        return {Path(r[0]) for r in rows}
 
     def add_flib_folders(self, run_id: int, folders: Sequence[Path]) -> None:
         """Remember folders flib just created (``fsops.ensure_folder`` made them)."""
