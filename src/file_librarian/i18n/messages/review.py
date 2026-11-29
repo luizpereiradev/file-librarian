@@ -116,6 +116,7 @@ EN: dict[str, Entry] = {
     "review.reason.unknown_category": "Category not set up",
     "review.reason.category_removed": "Category removed",
     "review.reason.moved_by_hand": "Moved there by hand",
+    "review.reason.unread": "Could not be read",
     "review.reason.none": "Filed before flib kept a reason",
     "review.group_suggested": "{reason}: suggested {suggested}",
     "review.explain.low_confidence": "flib was not sure where it goes.",
@@ -127,6 +128,10 @@ EN: dict[str, Entry] = {
     ),
     "review.explain.category_removed": "Its category was removed from the configuration.",
     "review.explain.moved_by_hand": "It was moved to the Review folder outside flib.",
+    "review.explain.unread": (
+        "flib could not read this file, so it could not check it for secrets. "
+        "Look at it before you file it."
+    ),
     "review.explain.unknown": "Unknown (filed before flib recorded review reasons).",
     "review.nothing": "Nothing waits for review.",
     "review.group_chip": "{title} ({count})",
@@ -258,6 +263,7 @@ EN: dict[str, Entry] = {
     "core.fix.locked": (
         "This file is protected by macOS while the Mac is locked; unlock it and try again."
     ),
+    "core.fix.cloud_only": "This file is only in iCloud; download it in Finder and try again.",
     "core.fix.changed": (
         "This file changed or moved since it was indexed; run `flib reconcile` first."
     ),
@@ -270,6 +276,7 @@ EN: dict[str, Entry] = {
     "core.undo.gone": "no longer there (moved or deleted by hand)",
     "core.undo.moved_again": "moved again since, by run {run} (undo that first)",
     "core.undo.locked": "protected by macOS while the Mac is locked; unlock it and try again",
+    "core.undo.cloud_only": "only in iCloud; download it in Finder and try again",
     "core.tag.not_set": "Finder tag {value} not set: {why}",
     "core.tag.not_removed": "Finder tag {value} not removed: {why}",
     "review.jump": "Go to:",
@@ -572,6 +579,7 @@ PT_BR: dict[str, Entry] = {
     "review.reason.unknown_category": "Categoria não configurada",
     "review.reason.category_removed": "Categoria removida",
     "review.reason.moved_by_hand": "Movido para lá à mão",
+    "review.reason.unread": "Não pôde ser lido",
     "review.reason.none": "Arquivado antes de o flib guardar um motivo",
     "review.group_suggested": "{reason}: sugestão {suggested}",
     "review.explain.low_confidence": "O flib não teve certeza de onde ele vai.",
@@ -583,6 +591,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.explain.category_removed": "A categoria dele foi removida da configuração.",
     "review.explain.moved_by_hand": "Ele foi movido para a pasta de revisão fora do flib.",
+    "review.explain.unread": (
+        "O flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos. "
+        "Dê uma olhada nele antes de organizá-lo."
+    ),
     "review.explain.unknown": "Desconhecido (arquivado antes de o flib guardar motivos).",
     "review.nothing": "Nada esperando revisão.",
     "review.group_chip": "{title} ({count})",
@@ -746,6 +758,7 @@ PT_BR: dict[str, Entry] = {
         "Este arquivo está protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e "
         "tente de novo."
     ),
+    "core.fix.cloud_only": "Este arquivo está só no iCloud; baixe-o no Finder e tente de novo.",
     "core.fix.changed": (
         "Este arquivo mudou ou foi movido depois de indexado; rode `flib reconcile` antes."
     ),
@@ -760,6 +773,7 @@ PT_BR: dict[str, Entry] = {
     "core.undo.locked": (
         "protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e tente de novo"
     ),
+    "core.undo.cloud_only": "só no iCloud; baixe-o no Finder e tente de novo",
     "core.tag.not_set": "Tag do Finder {value} não aplicada: {why}",
     "core.tag.not_removed": "Tag do Finder {value} não removida: {why}",
     "review.jump": "Ir para:",

@@ -392,7 +392,7 @@ def test_destination_takes_sub_folders_only_in_a_category(tmp_path: Path) -> Non
     assert taken.parent.name == "Acme:Partners"
 
 
-# --- review round 2: tie-breaks and folder identity -----------------------------------
+# --- tie-breaks and folder identity -----------------------------------
 
 
 def test_same_folder_compares_names_when_a_folder_does_not_exist(tmp_path: Path) -> None:

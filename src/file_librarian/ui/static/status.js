@@ -85,7 +85,13 @@
   }
 
   const TRIGGERS = ["schedule", "manual", "mcp", "watch", "reprocess"];
-  const REASONS = ["low_confidence", "unknown_category", "category_removed", "moved_by_hand"];
+  const REASONS = [
+    "low_confidence",
+    "unknown_category",
+    "category_removed",
+    "moved_by_hand",
+    "unread",
+  ];
   const MASKED = "<other>"; // a category the model wrote that is not configured: never shown
 
   // "4 unsure, suggested Work": the count first, one line per group.

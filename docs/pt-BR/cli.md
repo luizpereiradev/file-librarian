@@ -36,13 +36,17 @@ Configura o flib passo a passo e depois o testa em cópias dos seus arquivos rec
 
 Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar.
 
+Com --yes ele nunca envia um arquivo a um provedor remoto (o teste só roda com um provedor neste Mac), nunca instala um agente do launchd e nunca adiciona o item na barra de menus: --schedule e --menu pedem isso, quando o provedor estiver pronto e fora do modo de demonstração.
+
 ```text
 flib init [OPTIONS]
 ```
 
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `--yes / -y` | flag |  | Aceita todos os padrões sem perguntar. |
+| `--yes / -y` | flag |  | Aceita todos os padrões sem perguntar, exceto que não envia nenhum arquivo a um provedor remoto (sem teste), não agenda nada e não adiciona o item na barra de menus. |
+| `--schedule` | flag |  | Agenda as execuções sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto. |
+| `--menu` | flag |  | Adiciona o item na barra de menus ao iniciar a sessão, sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto. |
 | `--force` | flag |  | Substitui uma configuração existente sem perguntar. |
 | `--sample` | inteiro | `30` | Quantos itens recentes usar no teste; 0 pula o teste. |
 | `--local` | flag |  | Mantém tudo neste Mac: um modelo local pelo Ollama, reconhecimento de texto local e busca por significado local. |
@@ -182,7 +186,7 @@ flib status [OPTIONS]
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
 | `--json` | flag |  | Imprime JSON. |
-| `--sensitive` | flag |  | Lista cada arquivo deixado no lugar por ser sensível, e o motivo (mostra nomes!). |
+| `--sensitive` | flag |  | Lista cada arquivo deixado no lugar por ser sensível, e o motivo, e as cópias deles que esperam sem ser organizadas (mostra nomes!). |
 
 Mais: [Uso diário](daily-use.md#what-waits-for-you).
 

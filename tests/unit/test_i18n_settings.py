@@ -219,7 +219,7 @@ def test_a_cost_cap_in_what_changed_has_the_page_decimal_separator() -> None:
     assert settings_mod.describe("limits.max_cost_usd_per_run", 3.0) == "3.00"
 
 
-# --- the menu bar's rebuild never fails a saved change (#135 review) --------------------
+# --- the menu bar's rebuild never fails a saved change (#135) --------------------
 
 
 @pytest.fixture

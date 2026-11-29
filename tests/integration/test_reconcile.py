@@ -12,9 +12,13 @@ from file_librarian import pipeline
 from file_librarian.cli import app
 from file_librarian.config import Config
 from file_librarian.db.store import Store
+from file_librarian.fix import FixError, plan_fix
+from file_librarian.hashing import check_content
+from file_librarian.i18n.core import detail
 from file_librarian.models import FileStatus
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.reconcile import ReconcileReport, reconcile
+from file_librarian.undo import CLOUD_ONLY_NOW, undo_run
 from tests._helpers import answer, library, make_old, mark_cloud_only, organize, row_for
 
 pytestmark = pytest.mark.integration
@@ -229,3 +233,52 @@ def test_cli_reconcile_lists_cloud_only(
     assert result.exit_code == 0, result.stderr
     assert "icloud  Finance/a.pdf  (in iCloud only, not downloaded, not checked)" in result.stdout
     assert "0 missing, 1 in iCloud only." in result.stdout
+
+
+# --- undo and fix of a filed item macOS evicted to iCloud: refused, nothing read -----
+
+
+def test_undo_leaves_a_cloud_only_library_file_unread(
+    downloads: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checking its content before moving it back would download it."""
+    organize(downloads, cfg, {"report.txt": (b"quarterly report text", "Other")})
+    filed = row_for(cfg, "report.txt").current_path
+    mark_cloud_only(monkeypatch, filed)  # any read or hash of it fails the test
+    with Store.open(cfg.database) as store:
+        report = undo_run(store, config=cfg)
+    assert report.skipped == [(filed, CLOUD_ONLY_NOW)]
+    assert detail(CLOUD_ONLY_NOW) == "only in iCloud; download it in Finder and try again"
+    assert filed.exists()
+    assert not (downloads / "report.txt").exists()
+    assert row_for(cfg, "report.txt").status is FileStatus.ORGANIZED
+
+
+def test_undo_leaves_a_unit_with_a_cloud_only_file_inside(
+    downloads: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unit = organize_unit(downloads, cfg)
+    mark_cloud_only(monkeypatch, unit / "main.py")
+    with Store.open(cfg.database) as store:
+        report = undo_run(store, config=cfg)
+    assert report.skipped == [(unit, CLOUD_ONLY_NOW)]
+    assert unit.is_dir()
+
+
+def test_fix_refuses_a_cloud_only_library_file(
+    downloads: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    organize(downloads, cfg, {"report.txt": (b"quarterly report text", "Other")})
+    filed = row_for(cfg, "report.txt").current_path
+    mark_cloud_only(monkeypatch, filed)
+    with Store.open(cfg.database) as store, pytest.raises(FixError, match="only in iCloud"):
+        plan_fix(cfg, store, filed, category="Finance")
+
+
+def test_check_content_cannot_tell_for_a_cloud_only_file(
+    downloads: Path, cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    organize(downloads, cfg, {"a.pdf": (b"a", "Other")})
+    row = row_for(cfg, "a.pdf")
+    mark_cloud_only(monkeypatch, row.current_path)
+    assert check_content(row.current_path, row.sha256) is None  # neither changed nor gone

@@ -34,12 +34,10 @@ any file is read. The key is never stored in the config file.
 from __future__ import annotations
 
 import base64
-import json
 import os
 from typing import Any
 
 import anthropic
-from pydantic import ValidationError
 
 from file_librarian import credentials
 from file_librarian.config import ProviderConfig
@@ -51,10 +49,13 @@ from file_librarian.providers.base import (
     ProviderError,
     Usage,
     retry_after,
+    tokens,
 )
 from file_librarian.providers.http import plain_remote
 from file_librarian.providers.prompt import (
-    normalize_answer,
+    InvalidAnswer,
+    load_answer,
+    parse_answer,
     response_schema,
     system_prompt,
     user_message,
@@ -214,11 +215,8 @@ class AnthropicProvider:
         if not text:
             raise ProviderError("the answer had no text")
         try:
-            data = json.loads(text)
-            if not isinstance(data, dict):
-                raise ValueError("not an object")
-            return Classification.model_validate(normalize_answer(data))
-        except (ValueError, ValidationError) as exc:
+            return parse_answer(load_answer(text))
+        except InvalidAnswer as exc:
             raise ProviderError(f"invalid answer: {exc}"[:300]) from exc
 
 
@@ -308,8 +306,8 @@ def _usage(response: Any) -> Usage:
     iterations = getattr(response.usage, "iterations", None) or []
     if iterations:
         return Usage(
-            sum(getattr(i, "input_tokens", 0) or 0 for i in iterations),
-            sum(getattr(i, "output_tokens", 0) or 0 for i in iterations),
+            sum(tokens(getattr(i, "input_tokens", 0)) for i in iterations),
+            sum(tokens(getattr(i, "output_tokens", 0)) for i in iterations),
             [str(getattr(i, "model", "") or "") for i in iterations],
         )
-    return Usage(response.usage.input_tokens or 0, response.usage.output_tokens or 0, [])
+    return Usage(tokens(response.usage.input_tokens), tokens(response.usage.output_tokens), [])

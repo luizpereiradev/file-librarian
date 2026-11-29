@@ -1,4 +1,4 @@
-"""What is withheld from the provider, and how download URLs leave (security audit M2-M4).
+"""What is withheld from the provider, and how download URLs leave.
 
 Folder units and archives answer to the sensitive names like single files do,
 ``never_send`` holds for units, download URLs lose what makes them credentials,
@@ -37,7 +37,7 @@ def downloaded_from(path: Path, *urls: str) -> Path:
     return path
 
 
-# --- Download URLs (M2) ----------------------------------------------------------------
+# --- Download URLs ----------------------------------------------------------------
 
 
 def test_a_never_send_file_sends_the_host_of_its_url_only(downloads: Path) -> None:
@@ -112,7 +112,7 @@ def test_the_index_keeps_the_url_without_its_query(downloads: Path) -> None:
     assert stored == "https://bucket.example-storage.com/statement.pdf"
 
 
-# --- Folder units and archives (M3) ----------------------------------------------------
+# --- Folder units and archives ----------------------------------------------------
 
 
 def test_a_folder_named_like_passwords_is_sensitive(downloads: Path) -> None:
@@ -193,7 +193,7 @@ def test_an_allowed_name_is_not_withheld_inside_an_archive(downloads: Path) -> N
     assert not context_for(path, cfg).sensitive
 
 
-# --- Passwords in other languages (M4) --------------------------------------------------
+# --- Passwords in other languages --------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -238,7 +238,7 @@ def test_plain_passwords_in_content_are_withheld(downloads: Path, line: str) -> 
         "Pin: 12",
         '{"passport": "AB1234567"}',
         "Bypass: route-66-highway",
-        # Measured false positives of the first version (review of #173): environment
+        # Measured false positives of the first version (#173): environment
         # variables, paths, code, counters and Portuguese prose.
         "PWD=/Users/alice/projects/app",
         "export PWD=/Users/alice/projects",

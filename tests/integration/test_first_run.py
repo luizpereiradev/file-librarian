@@ -1,4 +1,4 @@
-"""What a newcomer meets on the first runs: no key, a provider in trouble, an undo, a
+"""What someone new to flib meets on the first runs: no key, a provider in trouble, an undo, a
 simulation that sends files, a library that moved or is on a disk that is not there.
 
 Every provider here is a fake: none of these tests reaches a network."""
@@ -571,7 +571,7 @@ def test_the_index_never_lists_a_retry_for_a_row_a_run_wrote(
         assert store.left_alone(cfg.limits.max_attempts) == []
 
 
-# --- flib retry marks only what it was given (review M1, L1) ---------------------------------
+# --- flib retry marks only what it was given ---------------------------------
 
 
 def _two_copies_put_back(tmp_path: Path, downloads: Path) -> Path:
@@ -636,7 +636,7 @@ def test_retry_never_marks_a_row_that_changed_while_it_asked(
     assert rows(load_config(path), "SELECT retry_requested_at FROM files")[0][0] is None
 
 
-# --- what simulate says (review M3, M4) ---------------------------------------------------
+# --- what simulate says ---------------------------------------------------
 
 
 def test_an_ollama_cloud_model_is_not_local(tmp_path: Path, downloads: Path) -> None:

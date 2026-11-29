@@ -198,7 +198,7 @@ def colliding(edits: list[Edit], rng: random.Random) -> Edit:
 
 @pytest.mark.parametrize("seed", range(200))
 def test_two_changes_to_one_setting_are_refused_never_one_dropped(seed: int) -> None:
-    """Review of #158: two edits of one key in one Save let the later one silently undo
+    """#158: two edits of one key in one Save let the later one silently undo
     the earlier, and the check passed (it compares with the same edits applied). Any set
     where two edits reach the same setting is refused whole; nothing is written."""
     rng = random.Random(5000 + seed)

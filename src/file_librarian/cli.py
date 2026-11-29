@@ -78,6 +78,7 @@ from file_librarian.extractors import ocr
 from file_librarian.extractors.origin import download_origin
 from file_librarian.fields import KINDS, format_decimal
 from file_librarian.fix import FixError, fix_file
+from file_librarian.fsops import changeable_above
 from file_librarian.hashing import file_sha256, unit_manifest
 from file_librarian.i18n import Msg, counted, english, formats, t
 from file_librarian.i18n.core import detail, refusal
@@ -106,6 +107,7 @@ from file_librarian.scanner import (
     input_folder_risk,
 )
 from file_librarian.scheduler import watch as watch_mod
+from file_librarian.sensitive import RULES_KEY, RULES_UNCHECKED_KEY, RULES_VERSION
 from file_librarian.ui.page_names import Page
 from file_librarian.undo import NothingToUndoError, undo_file, undo_run
 
@@ -296,7 +298,8 @@ def check_config(config: ConfigOption = None) -> None:
         risk = input_folder_risk(entry.path)
         if risk is not None:
             real = os.path.realpath(entry.path)
-            _warn(t(f"term.check.input.{risk}", path=str(entry.path), real=real))
+            above = str(changeable_above(entry.path) or "")
+            _warn(t(f"term.check.input.{risk}", path=str(entry.path), real=real, above=above))
     for option, name in package_names(cfg):
         suffix = name[name.rfind(".") :]
         example = repr(plain_folder_name(name))
@@ -314,8 +317,9 @@ def check_config(config: ConfigOption = None) -> None:
         _warn(t("term.check.anthropic_base_url", url=anthropic_url))
     if cfg.provider.name == "claude-code":
         _report_claude(cfg)
+    forwarded: str | None = None  # a renamed Ollama cloud model, as Ollama tells
     if cfg.provider.name in COMPAT_PROVIDERS:
-        _report_compat(cfg)
+        forwarded = _report_compat(cfg)
     else:
         _warn_compat_only_options(cfg.provider)
     env_file = cfg.provider.env_file
@@ -332,7 +336,7 @@ def check_config(config: ConfigOption = None) -> None:
             path=str(path),
         )
     )
-    for line in locality.summary_lines(cfg):
+    for line in locality.summary_lines(cfg, forwarded=forwarded):
         _echo(f"  {line}")
     for line in status_mod.cost_cap_lines(cfg):
         if status_mod.is_warning(line):
@@ -388,9 +392,11 @@ def _warn_compat_only_options(provider: ProviderConfig) -> None:
             _warn(t("term.check.compat_only", option=option, provider=provider.name))
 
 
-def _report_compat(cfg: Config) -> None:
-    """Where file content goes, what the cost cap can do, and (Ollama) whether it answers."""
+def _report_compat(cfg: Config) -> str | None:
+    """Where file content goes, what the cost cap can do, and (Ollama) whether it answers.
+    Returns where Ollama says it really runs a model whose name does not say cloud."""
     p = cfg.provider
+    forwarded: str | None = None
     url = p.base_url or ""
     local = stays_on_this_mac(url, p.model)
     where = t("term.check.this_mac_no_limit") if local else t("term.local.remote")
@@ -414,11 +420,12 @@ def _report_compat(cfg: Config) -> None:
         if ready:
             _echo(f"  ollama: {line}")
             # The name may not say it (a renamed copy of a cloud model): Ollama does.
-            forwarded = None if is_cloud_model(p.model) else ollama.remote_host(p)
-            if forwarded is not None and not is_loopback_url(forwarded):
+            forwarded = locality.forwarded_host(cfg)
+            if forwarded is not None:
                 _warn(t("term.check.ollama_cloud", option="provider.model", model=p.model))
         else:
             _warn(line)
+    return forwarded
 
 
 def _warn_localhost(setting: str, url: str) -> None:
@@ -602,7 +609,11 @@ def status(
     sensitive: Annotated[
         bool,
         typer.Option(
-            "--sensitive", help="List each file left in place as sensitive, and why (names!)."
+            "--sensitive",
+            help=(
+                "List each file left in place as sensitive, and why, and copies of them "
+                "waiting unfiled (names!)."
+            ),
         ),
     ] = False,
     config: ConfigOption = None,
@@ -618,9 +629,10 @@ def status(
     if sensitive:
         try:
             found = status_mod.sensitive_files(cfg)
+            copies = status_mod.waiting_copies(cfg)
         except (status_mod.StatusError, sqlite3.Error) as exc:
             _fatal(t("term.index.unreadable", error=str(exc)))
-        for line in status_mod.render_sensitive(found):
+        for line in status_mod.render_sensitive(found, copies):
             _echo(line)
         return
     try:
@@ -924,13 +936,19 @@ def _pipeline(
     lock_wait = LOCK_WAIT_SECONDS if scheduled and not catch_up else 0.0
     progress = _progress() if not trigger.automatic else None
     provider: Provider | None = None
+    forwarded: str | None = None
     try:
         problem = pipeline.library_problem(cfg)  # before the provider's own checks
         if problem is not None:
             raise pipeline.LibraryUnavailableError(problem)
         provider = get_provider(cfg.provider)
         consent = _Consent()
-        before = _before_send(cfg, provider, yes=yes, consent=consent) if simulate else None
+        forwarded = _forwarded(cfg, provider) if simulate else None
+        before = (
+            _before_send(cfg, provider, yes=yes, consent=consent, forwarded=forwarded)
+            if simulate
+            else None
+        )
         try:
             outcome = pipeline.run(
                 cfg, provider, simulate=simulate, trigger=trigger, lock_wait=lock_wait,
@@ -983,7 +1001,7 @@ def _pipeline(
             _echo(_outage_line(cfg, outcome))
         if cost and provider is not None and provider.local:
             _echo(cost)  # a local server with prices set: the remote ones say it below
-        _echo(_sent_line(cfg, provider, outcome))
+        _echo(_sent_line(cfg, provider, outcome, forwarded=forwarded))
     elif outcome.report is not None:
         trouble = "no_access" if hint else None
         if outcome.outage is not None:
@@ -1023,6 +1041,7 @@ def _pipeline(
             outage=outcome.outage is not None,
             left=_shown_skips(outcome.scan),
         )
+        _log_internal_errors(cfg, outcome)
     if outcome.cached:
         _echo(t("term.cached", count=outcome.cached))
     if outcome.embedding is not None and outcome.embedding.error:
@@ -1105,8 +1124,21 @@ def _provider_label(cfg: Config) -> str:
     return t("term.provider.server", host=locality.host(cfg.provider.base_url or "") or name)
 
 
-def _destination(cfg: Config) -> Msg:
-    """Where a classification request goes: the company or the host."""
+def _forwarded(cfg: Config, provider: Provider) -> str | None:
+    """For ``flib simulate`` with Ollama on this Mac: where Ollama says it really runs a
+    model whose name does not say cloud (a renamed copy). Such a provider is then not
+    local: the simulation says where files go and asks first, as for any remote one."""
+    if not provider.local:
+        return None
+    forwarded = locality.forwarded_host(cfg)
+    if forwarded is not None:
+        provider.local = False
+    return forwarded
+
+
+def _destination(cfg: Config, forwarded: str | None = None) -> Msg:
+    """Where a classification request goes: the company or the host (``forwarded``:
+    where Ollama on this Mac sends a renamed cloud model, see ``_forwarded``)."""
     name = cfg.provider.name
     if name == "anthropic":
         url = os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
@@ -1116,6 +1148,8 @@ def _destination(cfg: Config) -> Msg:
     host = locality.host(cfg.provider.base_url or "")
     if is_cloud_model(cfg.provider.model):
         host = OLLAMA_CLOUD_HOST  # the daemon on this Mac sends it on
+    elif forwarded is not None:
+        host = forwarded
     if name == "ollama":
         return t("term.simulate.where.ollama", host=host)
     return t("term.simulate.where.server", host=host)
@@ -1136,13 +1170,15 @@ def _before_send(
     yes: bool,
     consent: _Consent | None = None,
     may_ask: bool = True,
+    forwarded: str | None = None,
 ) -> Callable[[Estimate], bool]:
     """Before anything is sent, for ``flib simulate`` and ``flib init``'s trial alike (one
     path, so the two never say different things): what would go where and what it may
     cost, then a question with no as the default (as ``flib reprocess`` asks). A local
     provider sends nothing off this Mac and is not asked about. ``yes`` sends without
     asking; with no keyboard (``_at_terminal``), or ``may_ask=False`` (``init --yes``),
-    nothing is sent and ``consent.unasked`` says why."""
+    nothing is sent and ``consent.unasked`` says why. ``forwarded``: where Ollama on this
+    Mac really runs a renamed cloud model (``_forwarded``, which makes it not local)."""
     err = _asking_err()
 
     def before(estimate: Estimate) -> bool:
@@ -1171,7 +1207,7 @@ def _before_send(
         _echo(
             t(
                 "term.simulate.what",
-                where=_destination(cfg),
+                where=_destination(cfg, forwarded),
                 chars=formats.later(formats.grouped, Decimal(cfg.provider.max_chars_per_file), 0),
                 extra=_what_else(cfg, provider),
             ),
@@ -1208,7 +1244,13 @@ def _what_else(cfg: Config, provider: Provider) -> str:
     return t("term.simulate.what_images")
 
 
-def _sent_line(cfg: Config, provider: Provider | None, outcome: pipeline.Outcome) -> Msg:
+def _sent_line(
+    cfg: Config,
+    provider: Provider | None,
+    outcome: pipeline.Outcome,
+    *,
+    forwarded: str | None = None,
+) -> Msg:
     """The simulation's last line: nothing moved, and what was sent where."""
     if provider is not None and provider.local:
         return t("term.simulate.sent_local")
@@ -1218,7 +1260,7 @@ def _sent_line(cfg: Config, provider: Provider | None, outcome: pipeline.Outcome
         cost = t("term.simulate.cost", cost=formats.later(formats.usd, outcome.cost_usd, 4))
     else:
         cost = t("term.simulate.cost_unknown")
-    where = _destination(cfg)
+    where = _destination(cfg, forwarded)
     if outcome.answered >= outcome.sent:
         return t("term.simulate.sent", count=outcome.sent, where=where, cost=cost)
     # Refused (throttled, or failing): only the answers that came back are reused.
@@ -1579,6 +1621,17 @@ def _warning_row(destination: str, warning: str) -> Msg:
 def _status_row(status: FileStatus, source: str, note: str | None) -> Msg:
     """An item left where it was, under its status (``sensitive``, ``failed``...)."""
     return t(f"term.row.{status.value}", source=source, why=detail(note or ""))
+
+
+def _log_internal_errors(cfg: Config, outcome: pipeline.Outcome) -> None:
+    """The tracebacks of a provider's unexpected exceptions, in the run's log only: such
+    a failure is flib's to fix, and its report needs them."""
+    if not outcome.internal_errors or outcome.report is None or outcome.report.run_id is None:
+        return
+    lines = ["", "Internal errors (flib could not use these answers; please report them):"]
+    lines += [f"  {line}" for trace in outcome.internal_errors for line in trace.splitlines()]
+    with contextlib.suppress(OSError):
+        append_log(cfg.database, outcome.report.run_id, lines)
 
 
 def _print_report(
@@ -2095,6 +2148,7 @@ def retry(
             }
     except (sqlite3.Error, MigrationError, OSError) as exc:
         _fatal(str(exc))
+    rows = _missing_copies(rows, cfg)
     rows = [r for r in rows if _in_an_input(r.current_path, cfg) and r.current_path.exists()]
     if paths:
         wanted = {canonical(p.expanduser().absolute()) for p in paths}
@@ -2130,6 +2184,26 @@ def retry(
         _echo(t("term.retry.nothing_changed"))
 
 
+def _missing_copies(rows: list[FileRow], cfg: Config) -> list[FileRow]:
+    """``rows`` with each ``missing`` one at the copy of its content waiting at the top of
+    an input (the row's own path is the gone file's), or left out when there is none."""
+    from file_librarian.status import copies_at_top
+
+    missing = [r for r in rows if r.status is FileStatus.MISSING]
+    if not missing:
+        return rows
+    by_size: dict[int, dict[str, FileRow]] = {}
+    for row in missing:
+        if not row.is_unit and row.size_bytes:
+            by_size.setdefault(row.size_bytes, {})[row.sha256] = row
+    found = {row.id: copy for copy, row in copies_at_top(cfg, by_size)}
+    return [
+        dataclasses.replace(r, current_path=found[r.id]) if r.id in found else r
+        for r in rows
+        if r.status is not FileStatus.MISSING or r.id in found
+    ]
+
+
 def _retry_reasons(
     rows: list[FileRow], originals: dict[int, FileRow], cfg: Config
 ) -> tuple[list[FileRow], dict[int, str]]:
@@ -2142,7 +2216,7 @@ def _retry_reasons(
     why_of: dict[int, str] = {}
     for row in rows:
         original = originals.get(row.id)
-        if row.status is FileStatus.FAILED:
+        if row.status in (FileStatus.FAILED, FileStatus.MISSING):
             why_of[row.id] = t(
                 "term.retry.why.failed",
                 attempts=row.attempts,
@@ -2325,6 +2399,9 @@ def _install_schedule(
     _ensure_key_for_schedule(cfg, save_key)
     _ensure_claude_for_schedule(cfg)
     installed = scheduler.install_for(path, cfg, when, mode)
+    exposed = scheduler.interpreter_exposure()
+    if exposed:
+        _warn(exposed)
     if mode in ("daily", "both"):
         _echo(t("term.schedule.daily", time=when, plist=str(installed[0])))
         _echo(t("term.schedule.on_wake"))
@@ -2405,6 +2482,8 @@ def _print_schedule_status() -> None:
         _warn(t("term.schedule.program_other"))
     elif not state.interpreter_current:
         _warn(t("term.schedule.interpreter_stale"))
+    if state.exposed:
+        _warn(state.exposed)
 
 
 def _stale_watch_note(state: scheduler.Status) -> str | None:
@@ -2590,8 +2669,12 @@ VISION_NOTE = t("term.init.vision_note")
 class _Asker:
     """Typer prompts or, with ``--yes``, their defaults, printed so the transcript reads alike."""
 
-    def __init__(self, yes: bool) -> None:
+    def __init__(self, yes: bool, *, schedule: bool = False, menu: bool = False) -> None:
         self.yes = yes
+        self.schedule = schedule
+        """``--schedule``: schedule the runs without asking (with ``--yes``, the only way)."""
+        self.menu = menu
+        """``--menu``: add the menu bar item without asking (with ``--yes``, the only way)."""
         self.ollama: Literal["installed", "service"] | None = None
         """What this ``init`` did to Ollama with Homebrew, said if it is stopped later."""
         self.local_written = False
@@ -2649,7 +2732,29 @@ def _init_language(path: Path) -> Language:
 def init(
     config: ConfigOption = None,
     yes: Annotated[
-        bool, typer.Option("--yes", "-y", help="Accept every default without asking.")
+        bool,
+        typer.Option(
+            "--yes",
+            "-y",
+            help="Accept every default without asking, except that it sends no file to a "
+            "remote provider (no trial), schedules nothing and adds no menu bar item.",
+        ),
+    ] = False,
+    schedule: Annotated[
+        bool,
+        typer.Option(
+            "--schedule",
+            help="Schedule the runs without asking (with --yes, the only way); not in demo "
+            "mode or before the provider is ready.",
+        ),
+    ] = False,
+    menu: Annotated[
+        bool,
+        typer.Option(
+            "--menu",
+            help="Add the menu bar item at login without asking (with --yes, the only way); "
+            "not in demo mode or before the provider is ready.",
+        ),
     ] = False,
     force: Annotated[
         bool, typer.Option("--force", help="Replace an existing configuration without asking.")
@@ -2677,8 +2782,13 @@ def init(
     install or start it with Homebrew, and does so only if you say yes (never
     with --yes or without a terminal). It then offers to download the
     recommended models, and says what quality to expect.
+
+    --yes never sends a file to a remote provider (the trial runs only with a
+    provider on this Mac), never installs a launchd agent and never adds the menu
+    bar item: --schedule and --menu ask for those, once the provider is ready and
+    not in demo mode.
     """
-    ask = _Asker(yes)
+    ask = _Asker(yes, schedule=schedule, menu=menu)
     path = config or default_config_path()
     suggested = _init_language(path)
     _echo(t("term.init.welcome"))
@@ -3210,7 +3320,12 @@ def _trial(cfg: Config, size: int, ask: _Asker) -> None:
         return
     _echo(t("term.init.trial_intro", count=len(picked), where=where))
     consent = _Consent()
-    before = _before_send(cfg, provider, yes=False, consent=consent, may_ask=not ask.yes)
+    # A renamed Ollama cloud model is not local, whatever its name says (``_forwarded``):
+    # the trial then says where files go and asks, and ``--yes`` sends nothing there.
+    forwarded = _forwarded(cfg, provider)
+    before = _before_send(
+        cfg, provider, yes=False, consent=consent, may_ask=not ask.yes, forwarded=forwarded
+    )
     progress = _progress()
     try:
         result = onboarding.run_trial(cfg, provider, picked, progress=progress, before_send=before)
@@ -3282,8 +3397,16 @@ def _offer_schedule(path: Path, cfg: Config, ask: _Asker) -> None:
         else:
             _echo(t("term.init.daily_already", time=str(state.time)))
         return
+    if ask.yes and not ask.schedule:
+        _echo(t("term.init.schedule_not_with_yes"))
+        return
+    if not ask.schedule and not _at_terminal():
+        # Enter presses piped in are nobody's yes: installing a launchd agent needs a
+        # keyboard, or the explicit flag (as the trial's sending does).
+        _echo(t("term.init.schedule_no_keyboard"))
+        return
     question = t("term.init.schedule_question", time=cfg.schedule.time)
-    if not ask.confirm(question, default=True):
+    if not ask.schedule and not ask.confirm(question, default=True):
         _echo(t("term.init.schedule_later"))
         return
     _echo(t("term.init.watch_explained"))
@@ -3311,7 +3434,13 @@ def _offer_menu(path: Path, cfg: Config, ask: _Asker) -> None:
     if menubar.installed():
         _echo(t("term.init.menu_already"))
         return
-    if not ask.confirm(t("term.init.menu_question"), default=True):
+    if ask.yes and not ask.menu:
+        _echo(t("term.init.menu_not_with_yes"))
+        return
+    if not ask.menu and not _at_terminal():
+        _echo(t("term.init.menu_no_keyboard"))
+        return
+    if not ask.menu and not ask.confirm(t("term.init.menu_question"), default=True):
         _echo(t("term.init.menu_later"))
         return
     _install_menu(path, cfg)
@@ -3956,6 +4085,7 @@ def _reprocess(
             rename=rename,
             remove=remove,
             yes=yes,
+            simulate=simulate,
         )
     if planned is None:
         return None, None
@@ -3998,6 +4128,7 @@ def _reprocess_plan(
     rename: tuple[str, str] | None,
     remove: str | None,
     yes: bool,
+    simulate: bool = False,
 ) -> reprocess_mod.ReprocessPlan | None:
     """The plan, after the cost question; ``None`` when there is nothing to do."""
     if rename is not None:
@@ -4014,6 +4145,18 @@ def _reprocess_plan(
     )
     for path, reason in selection.left:
         _echo(_leave_row(path, reason, cfg))
+    if selection.sensitive and not simulate:
+        flagged = reprocess_mod.flag_sensitive(store, selection)
+        if flagged:
+            _echo(t("term.reprocess.flagged_sensitive", count=flagged))
+    if not simulate and remove is None and filters == (None, None, None, None):
+        # The whole library was read again under today's sensitive rules, unless some
+        # files could not be: then the note in `flib status` stays, with how many.
+        store.set_meta(RULES_UNCHECKED_KEY, str(selection.unread))
+        if selection.unread:
+            _echo(t("term.reprocess.rules_unchecked", count=selection.unread))
+        else:
+            store.set_meta(RULES_KEY, RULES_VERSION)
     if not selection.targets and not selection.restore:
         _echo(t("term.reprocess.nothing"))
         return None

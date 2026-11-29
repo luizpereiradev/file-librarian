@@ -1,4 +1,4 @@
-"""What a run does when the provider fails: the table of cases (review of #174).
+"""What a run does when the provider fails: the table of cases (#174).
 
 The rules (``classifier``, ``ProviderError``):
 
@@ -188,7 +188,7 @@ def test_two_bad_files_in_a_row_fail_and_the_others_are_filed(
     provider = Scripted(on({"bad1.png", "bad2.png"}, server_error))
     use(monkeypatch, provider)
     cfg = load_config(path)
-    for _ in range(8):  # the reviewer's 8 runs
+    for _ in range(8):  # eight runs in a row
         run(path)
     found = state(cfg)
     assert all(found[n] == ("organized", 0, False) for n in ("a.txt", "b.txt", "c.txt"))
@@ -280,7 +280,7 @@ def test_a_flapping_provider_files_everything(
 def test_a_provider_that_refuses_every_connection_costs_no_attempt(
     path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The reviewer's probe: Ollama not started, a laptop offline. A connection never
+    """Ollama not started, a laptop offline. A connection never
     made is no file's fault: three runs, no attempt, nothing waits; back up, all filed."""
     names = [f"f{i}.txt" for i in range(5)]
     files(downloads, *names)
@@ -328,7 +328,7 @@ def test_a_real_outage_of_server_errors_then_recovery(
 def test_three_bad_files_coming_back_together_never_stop_a_run(
     path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The reviewer's probe: three bad files stopped a run and waited; they come due
+    """Three bad files stopped a run and waited; they come due
     together. They now go after the files that never failed and, failing again, do not
     count toward the three-in-a-row stop: new files are filed in the same run."""
     bad = {"bad1.png", "bad2.png", "bad3.png"}
@@ -615,9 +615,11 @@ def test_after_the_last_wait_a_file_is_left_alone_until_flib_retry(
 # --- with #173: the cost cap before each retry, and a 400 about the answer cap ---------------
 
 
-def test_retries_that_reach_the_cost_cap_leave_the_file_for_the_next_run(
+def test_retries_that_reach_the_cost_cap_count_the_file_and_leave_the_rest(
     tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The file sent and billed fails with an attempt counted: never
+    deferred to be billed first again on every run; the one never sent waits for free."""
     path = write_config(
         tmp_path, downloads, provider=ANTHROPIC, extra="limits: {max_cost_usd_per_run: 1.0}\n"
     )
@@ -631,8 +633,8 @@ def test_retries_that_reach_the_cost_cap_leave_the_file_for_the_next_run(
     use(monkeypatch, provider)
     out = run(path)
     assert provider.made == 2  # the cap stopped the retries
-    assert state(load_config(path)) == {}  # nothing failed: both wait
-    assert "2 more files wait for the next run" in out
+    assert state(load_config(path)) == {"a.txt": ("failed", 1, False)}
+    assert "1 more file waits for the next run" in out
 
 
 def test_a_400_about_the_answer_cap_is_never_the_file_s_failure(

@@ -55,9 +55,12 @@ desconhecidos fica sem custo registrado, em vez de um custo zero, e o
 ([Custos e limites](providers.md#costs-and-caps)).
 
 Os resultados trazem metadados, descrições e os campos que a IA leu em cada
-documento, nunca o conteúdo dos arquivos. Arquivos deixados no lugar por
-serem sensíveis nunca são listados nem descritos, só contados pelo
-`get_stats`, e os valores deles nunca entram em somas. Do lugar de onde um
+documento, nunca o conteúdo dos arquivos. Arquivos sensíveis (deixados no
+lugar, ou marcados pelo `flib reprocess` sob regras mais novas que a
+organização deles) nunca são listados nem descritos, só contados pelo
+`get_stats`, e os valores deles nunca entram em somas; toda ferramenta,
+`recategorize_file` e `undo` inclusive, responde sobre um deles como sobre um
+caminho que o flib nunca viu. Do lugar de onde um
 arquivo foi baixado, vai só o nome do site: um link de download completo pode
 ser, ele mesmo, uma chave para o arquivo.
 

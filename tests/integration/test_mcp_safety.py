@@ -1,6 +1,6 @@
 """flib mcp against a hostile file: read-only by default, untrusted text kept apart,
 sensitive files never named, and the write tools (when the user turns them on) unable
-to do what an injected instruction asks (security audit H1, M1, L5, L6).
+to do what an injected instruction asks.
 
 Every name and URL here is invented.
 """

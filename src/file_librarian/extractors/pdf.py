@@ -22,7 +22,13 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError, PyPdfError
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError, TooSlowError, check_time, time_left
+from file_librarian.extractors.base import (
+    ExtractionError,
+    ProtectedError,
+    TooSlowError,
+    check_time,
+    time_left,
+)
 
 MAX_PAGES = 20
 TIME_BUDGET = 5.0
@@ -44,7 +50,7 @@ class PdfExtractor:
         try:
             reader = PdfReader(path, strict=False)
             if reader.is_encrypted and not reader.decrypt(""):
-                raise ExtractionError("password-protected PDF")
+                raise ProtectedError("password-protected PDF")
             pieces: list[str] = []
             collected = 0
             left = time_left()
@@ -67,7 +73,7 @@ class PdfExtractor:
                 collected += len(text)
                 if collected >= max_chars:
                     break
-        except (ExtractionError, TooSlowError):
+        except (ExtractionError, TooSlowError):  # ProtectedError among them
             raise
         except (PdfReadError, PyPdfError, OSError, ValueError, KeyError, TypeError) as exc:
             raise ExtractionError(f"cannot read PDF: {exc}") from exc
