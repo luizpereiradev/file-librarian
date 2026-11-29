@@ -154,13 +154,17 @@ class Controls:
             return found[0].section
         return "categories" if name.startswith(("cat.", "new.")) else ""
 
-    def label_of(self, name: str) -> str:
+    def field_words(self, name: str) -> str:
+        """The words of the field ``name`` itself (a category's field: without which)."""
         found = self.by_name.get(name, [])
         first = found[0] if found else None
         if first is None:
-            return name
+            return ""
         words = first.group if first.kind == "radio" or len(found) > 1 else first.label
-        words = words or first.label or first.group
+        return words or first.label or first.group
+
+    def label_of(self, name: str) -> str:
+        words = self.field_words(name)
         if name.startswith("cat."):  # which category: its name as the page showed it
             index = name.split(".")[1]
             named = self.by_name.get(f"cat.{index}.category")
@@ -185,7 +189,7 @@ class Controls:
             shown.append(text)
         if not shown:
             return t("settings.value.none")
-        if found and found[0].kind in ("text", "time"):
+        if found and found[0].kind in ("text", "time", "number"):
             return "“" + shown[0] + "”"
         return ", ".join(shown)
 
@@ -195,14 +199,51 @@ class Difference:
     section: str
     label: str
     value: Msg | str
+    """What the typed page had, in the page's words."""
+    now: Msg | str | None = None
+    """What the file has now, in the page's words (``None``: nothing to compare with)."""
 
 
 def differences(controls: Controls, typed: Iterable[tuple[str, str]]) -> list[Difference]:
-    """Each field whose typed value differs from the file's, in the page's order."""
-    given: dict[str, list[str]] = {}
+    """Each field whose typed value differs from the file's, in the page's order.
+
+    A category's fields are matched by the category's name as the typed page showed it
+    (``cat.<i>.category``), never by their place: the file may list its categories in
+    another order now, or without one of them. One no longer in the file is said so,
+    with what was typed for it."""
+    raw: dict[str, list[str]] = {}
     for name, value in typed:
-        given.setdefault(name, []).append(value)
+        raw.setdefault(name, []).append(value)
     sent = controls.sent()
+    # The schedule as the typed page showed it is not the person's change when launchd
+    # has changed since (that Save was refused as stale): its fields are not compared.
+    stale_schedule = raw.get("schedule") != sent.get("schedule")
+    in_file = {
+        sent.get(c.name, [""])[0]: c.name.split(".")[1]
+        for c in controls.all
+        if c.name.startswith("cat.") and c.name.endswith(".category")
+    }
+    given: dict[str, list[str]] = {}
+    matched: set[str] = set()
+    gone: list[Difference] = []
+    for name, values in raw.items():
+        head, _, rest = name.partition(".")
+        index, _, part = rest.partition(".")
+        if head != "cat" or not part:
+            given[name] = values
+            continue
+        category = (raw.get(f"cat.{index}.category") or [""])[0]
+        there = in_file.get(category)
+        if there is not None:
+            given[f"cat.{there}.{part}"] = values
+            matched.add(there)
+        elif part == "category" or (part in ("name", "hint") and values[0] not in ("", category)):
+            # Said once for the category, then each text typed for it that is not its name.
+            label = t("settings.category.gone", name=category).text()
+            if part != "category":
+                label = f"{label}: {controls.field_words(f'cat.0.{part}') or part}"
+            value = "" if part == "category" else "“" + values[0] + "”"
+            gone.append(Difference("categories", label, value))
     # The file's fields only: a field of a category the file no longer has has no words
     # on this page (and a name is never shown as the form's code).
     names = [c.name for c in controls.all]
@@ -210,17 +251,22 @@ def differences(controls: Controls, typed: Iterable[tuple[str, str]]) -> list[Di
     for name in dict.fromkeys(names):
         if name in IGNORED or name.endswith((".category", ".hint_field")):
             continue
+        if name.startswith("cat.") and name.split(".")[1] not in matched:
+            continue  # a category the typed page did not have (added since)
+        if stale_schedule and name in ("mode", "time", "takeover"):
+            continue
         # An empty field is not sent back (the form is read without blank values): empty
         # is the same as absent, on both sides.
         mine = [v for v in given.get(name, []) if v]
         file = [v for v in sent.get(name, []) if v]
         if sorted(mine) == sorted(file):
             continue
-        if name.startswith("new.") and not given.get("new.name", [""])[0]:
-            continue  # an empty "Add a category" is not a change
         out.append(
             Difference(
-                controls.section_of(name), controls.label_of(name), controls.words(name, mine)
+                controls.section_of(name),
+                controls.label_of(name),
+                controls.words(name, mine),
+                controls.words(name, file),
             )
         )
-    return out
+    return out + gone

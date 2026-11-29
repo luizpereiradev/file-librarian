@@ -201,8 +201,8 @@ EN: dict[str, Entry] = {
     "settings.rules.ai": "classified by the AI",
     # the schedule
     "settings.schedule.unreadable": (
-        "Launchd's state cannot be read now, so the schedule cannot be changed here; "
-        "the rest can. Reload the page later to change it."
+        "The state of launchd cannot be read now, so the schedule cannot be changed "
+        "here; the rest can. Reload the page later to change it."
     ),
     "settings.schedule.not_loaded": "The schedule is written but not loaded: save it again.",
     "settings.schedule.other": (
@@ -517,12 +517,20 @@ EN: dict[str, Entry] = {
         "--remove` in Terminal says why."
     ),
     "settings.not_saved_typed": (
-        "Not saved, what your page had that differs from the file now (set again below "
-        "what you still want):"
+        "Not saved. Where this page and the file now differ: a change of yours, or a "
+        "change made elsewhere since. Set again below only what you still want."
     ),
     "settings.file.doctor": (
         "`flib doctor` checks flib as a whole: folder access, the schedule, the key."
     ),
+    "settings.schedule.changed_meanwhile": (
+        "The settings were saved, but the schedule changed while they were (by `flib "
+        "schedule` or another page), so it was left as it is now. Reload the page to "
+        "see it."
+    ),
+    "settings.category.gone": "{name} (no longer in the file)",
+    "settings.page_and_file": "this page had {page}; the file now has {file}",
+    "settings.category.needs_name_of": "Not saved: the category {name} needs a name.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -1063,10 +1071,18 @@ PT_BR: dict[str, Entry] = {
         "`flib schedule --remove` no Terminal diz por quê."
     ),
     "settings.not_saved_typed": (
-        "Não salvo, o que a sua página tinha de diferente do arquivo agora (ajuste de "
-        "novo abaixo o que ainda quiser):"
+        "Não salvo. Onde esta página e o arquivo agora diferem: uma mudança sua, ou uma "
+        "feita em outro lugar desde então. Ajuste de novo abaixo só o que ainda quiser."
     ),
     "settings.file.doctor": (
         "`flib doctor` confere o flib inteiro: acesso às pastas, o agendamento, a chave."
     ),
+    "settings.schedule.changed_meanwhile": (
+        "As configurações foram salvas, mas o agendamento mudou enquanto isso (pelo "
+        "`flib schedule` ou por outra página), então ficou como está agora. Recarregue "
+        "a página para vê-lo."
+    ),
+    "settings.category.gone": "{name} (não está mais no arquivo)",
+    "settings.page_and_file": "esta página tinha {page}; o arquivo agora tem {file}",
+    "settings.category.needs_name_of": "Não salvo: a categoria {name} precisa de um nome.",
 }

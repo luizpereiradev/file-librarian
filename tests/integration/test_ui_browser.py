@@ -619,6 +619,16 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
             words, bar, marked = _state(tab)
             assert words == "You have unsaved changes in 2 sections." and "is-dirty" in bar
             assert [m.split("|")[0] for m in marked] == ["#s-categories", "#s-costs"]
+            # Typed back to the file's value, a field is no longer unsaved (the script
+            # compares with the file's values the page gives it, not with what was typed).
+            tab.evaluate(
+                "(() => { const f = document.querySelector('input[name=per_run]');"
+                " f.value = JSON.parse(document.getElementById('settings').dataset.file)"
+                ".per_run[0]; f.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            )
+            words, _, marked = _state(tab)
+            assert words == "You have unsaved changes in one section."
+            assert [m.split("|")[0] for m in marked] == ["#s-categories"]
             # Leaving asks first: the typed work is not lost without a word.
             seen = len(tab.events)
             threading.Thread(target=tab.click, args=("nav.pages a[href='/review']",)).start()
@@ -653,6 +663,20 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
             assert shown
             tab.click("#s-reading input[name=semantic]")
             assert _state(tab)[2] == [] and tab.evaluate(wide) <= 0
+            # A section reached by its chip: its heading below the sticky strip, in view.
+            tab.click("nav.toc a[href='#s-costs']")
+            tab.wait_for(lambda: tab.url().endswith("#s-costs"))
+            clear = tab.evaluate(
+                "(() => { const strip = document.querySelector('nav.toc').getBoundingClientRect();"
+                " const h = document.getElementById('h-costs').getBoundingClientRect();"
+                " return h.top >= strip.bottom && h.bottom <= window.innerHeight; })()"
+            )
+            assert clear
+            # The bar takes little of the screen.
+            height = tab.evaluate(
+                "document.querySelector('.save-bar').getBoundingClientRect().height"
+            )
+            assert height <= 120, height
     finally:
         ui.close()
 

@@ -1434,7 +1434,9 @@ class _Handler(BaseHTTPRequestHandler):
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         outcome = None if key is None else ui.kept_outcome(session, key)
         gone = key is not None and outcome is None
-        code, body = settings.settings_page(ui.config_path, session.csrf, outcome, gone=gone)
+        code, body = settings.settings_page(
+            ui.config_path, session.csrf, outcome, gone=gone, running=ui.config
+        )
         self._reply(code, body, _HTML)
 
     def _action_page(self, session: Session, path: str, query: str) -> None:

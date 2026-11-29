@@ -20,8 +20,14 @@
   if (!form || !state) return;
   const bar = form.querySelector(".save-bar");
   // After a refused Save the fields hold what was typed, not the file's values: the
-  // server names those sections, and they count as unsaved until saved or discarded.
-  const served = new Set((form.dataset.unsaved || "").split(" ").filter(Boolean));
+  // server gives the file's values (data, as JSON in an attribute), and each field is
+  // compared with those instead, so typing one back to the file's value clears it.
+  let file = null;
+  try {
+    file = form.dataset.file ? JSON.parse(form.dataset.file) : null;
+  } catch (error) {
+    file = null;
+  }
 
   // What was served: each field's value or whether it is on.
   function fields() {
@@ -31,6 +37,11 @@
   }
 
   function changed(e) {
+    if (file) {
+      const had = file[e.name] || [];
+      if (e.type === "checkbox" || e.type === "radio") return e.checked !== had.includes(e.value);
+      return e.value !== (had[0] || "");
+    }
     if (e.type === "checkbox" || e.type === "radio") return e.checked !== e.defaultChecked;
     if (e.tagName === "SELECT") {
       return Array.from(e.options).some((o) => o.selected !== o.defaultSelected);
@@ -74,7 +85,7 @@
   let leaving = false; // by Save, or by Discard when it is a link back to the file
 
   function update() {
-    const keys = new Set(served);
+    const keys = new Set();
     for (const e of fields()) {
       if (!changed(e)) continue;
       const section = e.closest("section.settings");

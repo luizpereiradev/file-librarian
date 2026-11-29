@@ -636,6 +636,11 @@ All notable changes to this project are documented here. The format follows
   sit side by side, and marking a section never widens the page; the section
   chips sit on a solid strip that fades where it scrolls. An emptied category
   name is refused with a message instead of blocking Save without a word.
+  A Save refused as a whole (a run in progress, a failed write) keeps what was
+  typed too. The stale-page list shows both sides of each difference, names a
+  category by its name (one removed since is said to be gone), and is shown even
+  if the file became unreadable since. launchd changed while saving is left as it
+  is, and said. A broken plist in ~/Library/LaunchAgents no longer fails the page.
   A small script on this page only (the page works fully without it) says when
   something is unsaved and in how many sections, marks those sections in the
   list, makes Save the filled button only then, offers Discard, and asks before

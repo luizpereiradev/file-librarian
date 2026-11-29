@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 import logging
 import os
 import re
@@ -763,7 +764,11 @@ class _View:
     @property
     def refused(self) -> bool:
         """The last Save was refused: the fields show what was typed, not the file."""
-        return self.outcome is not None and self.outcome.error and bool(self.outcome.errors)
+        outcome = self.outcome
+        if outcome is None or not outcome.error:
+            return False
+        # A Save's refusal keeps the form and its pin (``save``); an action's has no pin.
+        return bool(outcome.errors) or (outcome.pin is not None and bool(outcome.form))
 
     def value(self, name: str, default: str) -> str:
         """A field's value: as typed when the Save was refused, else ``default``."""
@@ -804,7 +809,14 @@ FORM_ID = "settings"
 """The one form every value of the page belongs to; its Save writes them together."""
 
 
-def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone: bool) -> Page:
+def settings_page(
+    path: Path | None,
+    csrf: str,
+    outcome: Outcome | None,
+    *,
+    gone: bool,
+    running: Config | None = None,
+) -> Page:
     """Every setting in ONE form with ONE Save (in a bar that stays in view): what was
     changed in any section is written together, or nothing is. Actions that are not
     values (stop organizing a folder, organize another, remove a category, open the
@@ -839,6 +851,9 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         if outcome is not None and outcome.anchor is not None:  # no section to show it in
             parts.append(outcome_notice(outcome, False))
         parts.append(message(t("settings.unusable", problem=_value(snap.problem)), error=True))
+        if lost and running is not None:  # named by the configuration in effect
+            controls = typed.Controls(_sections(_View(snap, csrf, None), running))
+            parts.append(_not_saved_list(typed.differences(controls, lost)))
         parts.append(_file_section(view, inside=False))
         return HTTPStatus.OK, layout(t("settings.title"), "settings", join(parts), csrf)
     config = snap.config
@@ -850,6 +865,7 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
     )
     sections = _sections(view, config)
     unsaved: list[str] = []
+    file_values: str | None = None
     if lost or view.refused:  # what differs from the file, by the page's form for it
         controls = typed.Controls(_sections(_View(snap, csrf, None), config))
         found = typed.differences(controls, lost or (view.outcome.form if view.outcome else ()))
@@ -857,6 +873,11 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
             parts.append(_not_saved_list(found))
         else:
             unsaved = list(dict.fromkeys(d.section for d in found if d.section))
+            # The file's values, for settings.js to compare each field with (the fields
+            # hold what was typed). Data only, escaped as any attribute; never a secret:
+            # the form has none, and the token and the pin are left out.
+            sent = {k: v for k, v in controls.sent().items() if k not in ("csrf", "pin")}
+            file_values = json.dumps(sent, ensure_ascii=False, separators=(",", ":"))
     main_form = el(
         "form",
         csrf_field(csrf),
@@ -868,9 +889,9 @@ def settings_page(path: Path | None, csrf: str, outcome: Outcome | None, *, gone
         action="/settings/save",
         id=FORM_ID,
         class_="settings-all",
-        # A refused Save's page: these sections hold what was typed, not the file's
-        # values (settings.js counts them as unsaved; the bar already says so).
-        data_unsaved=" ".join(unsaved) or None,
+        # A refused Save's page: its fields hold what was typed, not the file's values
+        # (the bar already says which sections; settings.js compares with these).
+        data_file=file_values,
     )
     forms = el("div", main_form, *_action_forms(view, config))
     parts.append(el("div", toc, forms, class_="settings-layout"))
@@ -948,8 +969,12 @@ def _not_saved_list(found: list[typed.Difference]) -> Markup | None:
                     el("strong", titles.get(d.section, d.section) if d.section else d.label),
                     " · " if d.section else None,
                     d.label if d.section else None,
-                    ": ",
-                    d.value,
+                    ": " if d.value else None,
+                    # Both sides: what this page had may be the person's change, or the
+                    # old value another change replaced since; the file's says which.
+                    t("settings.page_and_file", page=d.value, file=d.now)
+                    if d.value and d.now is not None
+                    else d.value or None,
                 )
                 for d in found
             ),
@@ -1146,6 +1171,10 @@ def _schedule_section(view: _View, config: Config) -> Markup:
     )
 
 
+UNREADABLE_STATE = (scheduler.ScheduleError, OSError, ValueError, TypeError, AttributeError)
+"""What reading launchd's state may raise: its own error, a file it cannot read, or a
+plist in ~/Library/LaunchAgents that is not one, or not of the shape flib writes
+(``plistlib`` raises ``ValueError``). Each is "cannot be read now", never a failed page."""
 UNREADABLE = "unreadable"
 """The schedule token of a page shown while launchd's state could not be read: that page
 has no schedule fields, and its Save never touches launchd."""
@@ -1172,14 +1201,18 @@ class Shown:
         return hashlib.sha256(seen).hexdigest()[:16]
 
 
-def shown_schedule(path: Path, config: Config, notes: list[Markup | None] | None = None) -> Shown:
+def shown_schedule(
+    path: Path, config: Config, notes: list[Markup | None] | None = None, *, probe: bool = True
+) -> Shown:
     """The schedule as the page shows it (``Shown``); ``notes`` gets what the page says
     about it. The Save reads it again and compares its ``token`` with the page's: the
     same state, and the same mode and time, is no change to launchd. An unreadable state
-    is never taken for "off": the page then offers no schedule to change."""
+    is never taken for "off": the page then offers no schedule to change. ``probe``
+    ``False``: the agents' files only, no ``launchctl`` (what the Save compares: the
+    token holds the mode, time and file, never whether launchd has loaded them)."""
     try:
-        state = scheduler.status()
-    except scheduler.ScheduleError:
+        state = scheduler.status(probe=probe)
+    except UNREADABLE_STATE:
         if notes is not None:
             notes.append(message(t("settings.schedule.unreadable"), error=True))
         return Shown("off", config.schedule.time, None, readable=False)
@@ -1500,7 +1533,12 @@ def _categories_section(view: _View, config: Config) -> Markup:
         if not category.rename:
             facts.append(t("settings.category.names_kept"))
         typed_name = view.value(f"{prefix}name", category.name)
-        open_ = view.refused and any(a == "categories" for a, _ in view.outcome.errors)  # type: ignore[union-attr]
+        # After a refused Save, open the panel of a category whose fields were changed
+        # (the one at fault is among them), and only those.
+        open_ = view.refused and (
+            typed_name != category.name
+            or view.value(f"{prefix}hint", category.hint or "") != (category.hint or "")
+        )
         edit = el(
             "details",
             el("summary", t("settings.category.change"), el("span", " ", name, class_="sr-only")),
@@ -2134,7 +2172,7 @@ def _category_edit(ctx: Context, i: int, prefix: str) -> list[Edit]:
         raise Refused(STALE)
     name = field(fields, "name", MAX_NAME, t("settings.what.name"))
     if not name:  # emptied on the page (no "required": its panel may be closed)
-        raise Refused(t("settings.category.needs_name"))
+        raise Refused(t("settings.category.needs_name_of", name=shown(category.name)))
     hint: str | None = category.hint
     if flag(fields, "hint_field") and editable_hint(category.hint):
         typed = field(fields, "hint", MAX_HINT, t("settings.what.hint"))
@@ -2288,6 +2326,9 @@ class Launchd:
 
     mode: str
     time: str
+    token: str = ""
+    """launchd's state as the page showed it (``Shown.token``): checked again right
+    before launchd is asked (``flib schedule`` takes no lock)."""
 
 
 def _schedule_values(
@@ -2304,7 +2345,7 @@ def _schedule_values(
         if {"mode", "time", "takeover"} & set(fields):
             raise Malformed("mode")
         return [], None
-    now = shown_schedule(path, config)
+    now = shown_schedule(path, config, probe=False)
     if token != now.token:  # launchd changed since the page was shown, or is unreadable
         raise Refused(t("settings.schedule.stale"))
     mode = one(fields, "mode")
@@ -2326,13 +2367,13 @@ def _schedule_values(
     if other is not None and not takeover:
         raise Refused(t("settings.other_schedule", other=shown(display_path(other))))
     if mode == "off":
-        return [], Launchd("off", when)
+        return [], Launchd("off", when, now.token)
     edits: list[Edit] = []
     written = ctx.raw.get("schedule")
     if config.schedule.mode != mode or not (isinstance(written, dict) and "mode" in written):
         edits.append(Set(("schedule", "mode"), mode))
     _set(edits, ("schedule", "time"), config.schedule.time, when)
-    return edits, Launchd(mode, when)
+    return edits, Launchd(mode, when, now.token)
 
 
 def save(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config | None]:
@@ -2347,15 +2388,19 @@ def save(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config |
     with the schedule: a refusal there is said, and never undoes or hides what was
     saved. ``running``: the configuration the server uses (its database is locked)."""
     pin = a_pin(fields)
+    try:
+        return _save(running, path, fields, pin)
+    except Refused as exc:
+        # Refused as a whole (a run holds the lock, the file changed since, the write
+        # failed): what was typed goes back with the pin it was typed against. Over the
+        # same file the page shows it again, as unsaved; over a changed one it lists it
+        # (``settings_page``). Never a page of typed work lost without a word.
+        return dataclasses.replace(exc.outcome, error=True, form=_kept(fields), pin=pin), None
+
+
+def _save(running: Config, path: Path, fields: Fields, pin: str) -> tuple[Outcome, Config | None]:
     with locked(running):
-        try:
-            snap, raw, config = _current(path, pin)
-        except Refused as exc:
-            if exc.outcome.text is not STALE:
-                raise
-            # Another tab or an edit by hand since: nothing written, and what was typed
-            # is listed (never put back over the new file) so nothing is lost unseen.
-            return Outcome(STALE, error=True, form=_kept(fields), pin=pin), None
+        snap, raw, config = _current(path, pin)
         known_fields(fields, config)
         ctx = Context(raw, config, fields, path)
         edits: list[Edit] = []
@@ -2389,10 +2434,18 @@ def save(running: Config, path: Path, fields: Fields) -> tuple[Outcome, Config |
             saved = Saved(ready.config, tuple(diff(raw, ready.raw, snap.config, ready.config)))
         if saved is None and launchd is None:
             return Outcome(NOTHING), None
+        before = config
         config = saved.config if saved is not None else config
         items = list(saved.changes) if saved is not None else []
         if launchd is None:
             return Outcome(t("settings.saved"), items=tuple(items), restore=True), config
+        if shown_schedule(path, before, probe=False).token != launchd.token:
+            # launchd changed while the file was written (``flib schedule`` in Terminal):
+            # the settings stay saved; the schedule is not touched, and that is said.
+            if saved is None:
+                raise Refused(t("settings.schedule.stale"))
+            text = t("settings.schedule.changed_meanwhile")
+            return Outcome(text, error=True, items=tuple(items), restore=True), config
         return _launchd(path, config, launchd, items, saved is not None)
 
 
@@ -2503,7 +2556,7 @@ def _refresh_watch(path: Path, config: Config) -> list[Item]:
         scheduler.install_for(
             path, config, state.time or config.schedule.time, state.mode or "watch"
         )
-    except (scheduler.ScheduleError, OSError):
+    except UNREADABLE_STATE:
         return [Item(t("settings.watch.name"), t("settings.watch.failed"))]
     return [Item(t("settings.watch.name"), t("settings.watch.done"))]
 
@@ -2515,7 +2568,7 @@ def schedule_now() -> Msg:
     """What launchd has now: loaded, or only written (installed but not loaded)."""
     try:
         state = scheduler.status()
-    except scheduler.ScheduleError:
+    except UNREADABLE_STATE:
         return t("settings.now.unreadable")
     if not state.installed:
         return t("settings.now.none")

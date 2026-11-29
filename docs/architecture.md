@@ -640,10 +640,20 @@ Save refused because the file changed since (another tab, an edit by hand) puts
 nothing back in the fields either; what that page had that differs from the file
 now is listed, read only, in the page's words, so nothing is lost unseen
 (`ui/typed.py` reads the server's own form for the file to name each field and
-value). The same comparison makes a refused Save's page unsaved: its fields hold
-what was typed, so the bar says so without script, the form names those sections
-for `settings.js` (`data-unsaved`), and Discard is then a link back to the file's
-values, not a form reset.
+value; each line gives both sides, what the page had and what the file has now,
+since a value the person typed cannot be told from an old one the page showed). Any
+refusal of the whole Save (a run holding the lock, the file changed since, the
+write itself failing) keeps what was typed and the pin it was typed against, so it
+comes back on the page or in that list, never lost unseen. The same comparison makes
+a refused Save's page unsaved: its fields hold what was typed, so the bar says so
+without script, the form gives `settings.js` the file's values (`data-file`, JSON
+data in an escaped attribute: no token, no pin, no secret, which the form has none
+of) so each field is compared with those, and Discard is then a link back to the
+file's values, not a form reset. launchd's state is read again right before launchd
+is asked (`flib schedule` takes no lock): changed while the file was written, the
+settings stay saved and the schedule is left as it is, said so. Anything reading
+launchd's state raises (its error, an unreadable file, a plist in
+~/Library/LaunchAgents that is not one) is "cannot be read now", never a failed page.
 No two edits of one Save may reach the same setting (`config_edit.collide`: the
 same key twice, a key and one under it, an item deleted from a list another edit
 indexes): such a set is refused whole, never applied with one silently winning.
