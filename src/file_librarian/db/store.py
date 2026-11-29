@@ -123,10 +123,6 @@ class FileRow:
     """For a sensitive file: ``name`` or ``content``; ``None`` on older rows."""
     sensitive_reason: str | None = None
     """For a sensitive file: why, in words."""
-    settled_at: str | None = None
-    """When the user marked it paid or done (UTC, ISO 8601); ``None`` while open (#91)."""
-    due_reminded_for: str | None = None
-    """The due date a due reminder last counted it for; ``None`` until then (#91)."""
 
     @property
     def review(self) -> tuple[ReviewReason | None, str | None]:
@@ -173,8 +169,6 @@ class FileRow:
             filed_by_rule=bool(row["filed_by_rule"]),
             sensitive_by=row["sensitive_by"],
             sensitive_reason=row["sensitive_reason"],
-            settled_at=row["settled_at"],
-            due_reminded_for=row["due_reminded_for"],
         )
 
 
@@ -457,6 +451,8 @@ _INDEX_TARGETS = {
     "files.review_reason": ("files", "review_reason"),
     "files.review_category": ("files", "review_category"),
     "files.layout_date": ("files", "layout_date"),
+    # Dormant: written only by the done-marks of an earlier version (``flib fix --done``,
+    # removed). Kept so ``flib undo`` can still revert such a run from the history.
     "files.settled_at": ("files", "settled_at"),
     "corrections.old_value": ("corrections", "old_value"),
     "corrections.new_value": ("corrections", "new_value"),
@@ -490,7 +486,7 @@ class Store:
     @classmethod
     def open_read_only(cls, path: Path) -> Store:
         """The index for reading only: never created, migrated or written (``flib status``,
-        ``flib due``). Fails if the file does not exist."""
+        ``flib search``). Fails if the file does not exist."""
         conn = sqlite3.connect(
             f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_MS / 1000
         )
@@ -1182,24 +1178,6 @@ class Store:
         ]
         return totals, int(missing)
 
-    def due_files(self) -> list[FileRow]:
-        """Every filed document (organized or in review) with a due date, soonest first;
-        never a duplicate (#91)."""
-        rows = self.conn.execute(
-            """SELECT * FROM files
-               WHERE due_date IS NOT NULL AND duplicate_of IS NULL
-                 AND status IN ('organized', 'review')
-               ORDER BY due_date, current_path"""
-        )
-        return [FileRow.from_row(r) for r in rows]
-
-    def set_reminded(self, reminded: Sequence[tuple[int, str]]) -> None:
-        """Record that a due reminder counted each ``(file id, due date)`` (#91)."""
-        self.conn.executemany(
-            "UPDATE files SET due_reminded_for = ? WHERE id = ?",
-            [(due, file_id) for file_id, due in reminded],
-        )
-
     def files_by_ids(self, ids: Sequence[int]) -> dict[int, FileRow]:
         found: dict[int, FileRow] = {}
         for start in range(0, len(ids), 500):
@@ -1328,6 +1306,7 @@ class Store:
         filed = self.conn.execute(
             "SELECT COALESCE(SUM(size_bytes), 0) FROM files WHERE status IN ('organized', 'review')"
         ).fetchone()[0]
+        # A done-mark of an earlier version (``files.settled_at``, dormant) is no run.
         last = self.conn.execute(
             """SELECT * FROM runs r WHERE finished_at IS NOT NULL
                  AND (r.trigger = 'reprocess'

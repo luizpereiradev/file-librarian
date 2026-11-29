@@ -148,7 +148,7 @@ SECTION_FIELDS = {
     "reading": {"vision", "ocr", "semantic"},
     "duplicates": {"duplicates"},
     "costs": {"per_run", "per_day", "day_amount"},
-    "reminders": {"notify", "remind", "days", "kinds"},
+    "notifications": {"notify"},
     "language": {"language"},
 }
 """The page's one form, by the section each of its fields is shown in."""
@@ -258,7 +258,7 @@ def test_the_page_shows_every_section_and_the_menu_links_it(client: UiClient) ->
         "Folders",
         "Categories",
         "Cost caps",
-        "Notifications and what is due",
+        "Notifications",
         "Language",
         "Everything else",
     ):
@@ -267,7 +267,7 @@ def test_the_page_shows_every_section_and_the_menu_links_it(client: UiClient) ->
     assert "coming soon" not in text
     assert "~/.config/file-librarian/config.yaml" in text
     assert "<code>flib doctor</code>" in text
-    for path in ("/status", "/review", "/search", "/activity", "/due"):
+    for path in ("/status", "/review", "/search", "/activity"):
         assert '<a href="/settings" data-text="Settings">Settings</a>' in client.get(path).text
 
 
@@ -505,30 +505,25 @@ def test_a_bad_amount_is_said_and_nothing_is_written(
     unchanged(path, before)
 
 
-def test_reminders_and_the_due_list(client: UiClient, path: Path) -> None:
-    change(client, "reminders", remind="1", days="5", kinds=["bill", "tax"])
+def test_notifications_is_the_summary_alone(client: UiClient, path: Path) -> None:
+    change(client, "notifications")  # the box unticked
     data = on_disk(path)
-    assert data["summary"] == {"notify": False}
-    assert data["due"] == {"remind_days_before": 5, "kinds": ["bill", "tax"]}
-    text = change(client, "reminders", notify="1", days="5", kinds=[])
-    assert on_disk(path)["due"] == {"remind_days_before": 5, "kinds": [], "remind": False}
-    assert "Kinds on the Due list" in text
+    assert data["summary"] == {"notify": False} and "due" not in data
+    section = page(client)
+    section = section[section.index('id="s-notifications"') :].split("</section>", 1)[0]
+    assert "Notify me with the periodic summary" in section
+    for gone in ('name="remind"', 'name="days"', 'name="kinds"', "due"):
+        assert gone not in section, gone
 
 
-@pytest.mark.parametrize("days", ["61", "-1", "x", "100", "\u0663"])
-def test_bad_days_are_said(client: UiClient, path: Path, days: str) -> None:
-    before = path.read_bytes()
-    text = change(client, "reminders", days=days)
-    assert "from 0 to 60" in text
-    unchanged(path, before)
-
-
-def test_a_kind_the_page_never_offered_is_refused(client: UiClient, path: Path) -> None:
+def test_the_reminder_fields_of_an_earlier_page_are_refused(client: UiClient, path: Path) -> None:
+    """A Settings page an earlier flib showed (left open in a tab) had the reminder
+    fields: its form is not this page's (400), and nothing is written."""
     before = path.read_bytes()
     csrf, pin = form_values(client)
-    for kinds in (["bill", "bill"], ["password"]):
-        fields = {"csrf": csrf, "pin": pin, "section": "reminders", "days": "3", "kinds": kinds}
-        assert post(client, "/settings/save", fields).status == 400
+    for extra in ({"remind": "1"}, {"days": "3"}, {"kinds": ["bill"]}):
+        fields = {"csrf": csrf, "pin": pin, "notify": "1", **extra}
+        assert post(client, "/settings/save", fields).status == 400, extra
     unchanged(path, before)
 
 
@@ -970,18 +965,18 @@ def test_one_bad_value_among_good_ones_writes_nothing(client: UiClient, path: Pa
         {
             "reading": {"vision": "1", "ocr": "1"},
             "costs": {"per_run": "abc", "per_day": "amount", "day_amount": "2"},
-            "reminders": {"days": "99", "kinds": ["bill"]},
+            "schedule": {"mode": "daily", "time": "25:00"},
         },
     )
     unchanged(path, before)
     assert "Nothing was saved: 2 settings need a look." in text
     assert '<a href="#s-costs">Cost caps</a>' in text  # the summary links each section
-    assert '<a href="#s-reminders">Notifications and what is due</a>' in text
+    assert '<a href="#s-schedule">When to organize</a>' in text
     costs = text[text.index('id="s-costs"') :].split("</section>", 1)[0]
     assert "the cap per run must be an amount" in costs  # and says it in its section
     fields = dict(main_form(text))
     assert fields["per_run"] == "abc" and fields["day_amount"] == "2"  # as typed
-    assert fields["per_day"] == "amount" and fields["days"] == "99"
+    assert fields["per_day"] == "amount" and fields["time"] == "25:00"
     assert fields["vision"] == "1"  # the good changes are kept on the page too
     again = page(client)  # and only on the page right after it
     assert dict(main_form(again)).get("vision") is None
@@ -1074,7 +1069,7 @@ def test_a_refused_save_shown_again_over_a_changed_file_is_not_replayed(
     """A refused Save's page, reloaded after the file changed by hand: its typed values
     are not put back over the new file (the next Save would undo the hand edit
     unseen); the page says the file changed and shows it as it is."""
-    body = [(k, "99" if k == "days" else v) for k, v in main_form(page(client))]
+    body = [(k, "abc" if k == "per_run" else v) for k, v in main_form(page(client))]
     reply = post(client, "/settings/save", body)
     location = reply.headers["Location"].split("#", 1)[0]
     assert "Nothing was saved" in client.get(location).text  # refused: values kept
@@ -1083,7 +1078,7 @@ def test_a_refused_save_shown_again_over_a_changed_file_is_not_replayed(
     again = client.get(location).text
     assert str(settings.STALE).split(":", 1)[0] in text_of(again)
     fields = dict(main_form(again))
-    assert fields["per_run"] == "5.00" and fields["days"] != "99"  # the file, as it is now
+    assert fields["per_run"] == "5.00"  # the file, as it is now, not the "abc" typed
     reply = post(client, "/settings/save", [*main_form(again)])
     assert on_disk(path)["limits"] == {"max_cost_usd_per_run": 5.0}
 
@@ -1171,7 +1166,7 @@ def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
     assert values["per_run"] == ["1.00"] and "csrf" not in values and "pin" not in values
     body = main_form(page(client))
     body = [(k, "work things" if k == "cat.0.hint" else v) for k, v in body]
-    body = [(k, "x" if k == "days" else v) for k, v in body]
+    body = [(k, "x" if k == "per_run" else v) for k, v in body]
     reply = post(client, "/settings/save", body)
     text = client.get(reply.headers["Location"].split("#", 1)[0]).text
     assert bar_words(text) == "2 unsaved changes"
@@ -1248,7 +1243,7 @@ def typed_changes(c: UiClient) -> list[tuple[str, str]]:
     """The page's one form with two sections changed, as a person leaves it."""
     body = main_form(page(c))
     body = [(k, "leave" if k == "duplicates" else v) for k, v in body]
-    return [(k, "7" if k == "days" else v) for k, v in body]
+    return [(k, "2.50" if k == "per_run" else v) for k, v in body]
 
 
 def test_a_run_in_progress_keeps_what_was_typed(client: UiClient, path: Path, cfg: Config) -> None:
@@ -1260,7 +1255,7 @@ def test_a_run_in_progress_keeps_what_was_typed(client: UiClient, path: Path, cf
     shown = client.get(reply.headers["Location"].split("#", 1)[0]).text
     unchanged(path, before)
     fields = dict(main_form(shown))
-    assert fields["duplicates"] == "leave" and fields["days"] == "7"  # as typed
+    assert fields["duplicates"] == "leave" and fields["per_run"] == "2.50"  # as typed
     assert bar_words(shown) == "2 unsaved changes"  # two fields
 
 
@@ -1339,13 +1334,13 @@ def test_a_file_made_invalid_since_still_lists_what_was_typed(client: UiClient, 
     """A refused Save, then the file is broken by hand before the page is reloaded: the
     page cannot show the form, but it still lists what was typed (named by the
     configuration in effect), never dropping it unseen."""
-    body = [(k, "99" if k == "days" else v) for k, v in typed_changes(client)]
+    body = [(k, "abc" if k == "per_run" else v) for k, v in typed_changes(client)]
     reply = post(client, "/settings/save", body)
     location = reply.headers["Location"].split("#", 1)[0]
     path.write_text("inputs: [unclosed\n", encoding="utf-8")
     words = text_of(client.get(location).text)
     assert "Where this page and the file now differ" in words
-    assert "Leave them where they are" in words and "“99”" in words
+    assert "Leave them where they are" in words and "“abc”" in words
 
 
 def test_after_a_stale_schedule_the_schedule_is_not_the_persons_change(
@@ -1453,7 +1448,7 @@ def test_a_save_sent_twice_at_once_is_one_save(client: UiClient, path: Path) -> 
     assert len(config_edit.backups(path)) == 1
 
 
-@pytest.mark.parametrize("field", ["duplicates", "days", "csrf"])
+@pytest.mark.parametrize("field", ["duplicates", "per_run", "csrf"])
 def test_a_save_that_differs_in_any_field_is_not_a_repeat(
     client: UiClient, path: Path, field: str
 ) -> None:
@@ -1461,7 +1456,7 @@ def test_a_save_that_differs_in_any_field_is_not_a_repeat(
     the first one changed, it is refused as stale, never answered as the first."""
     body = typed_changes(client)
     first = post(client, "/settings/save", body)
-    other = {"duplicates": "move", "days": "8", "csrf": "x" * 43}[field]
+    other = {"duplicates": "move", "per_run": "3.00", "csrf": "x" * 43}[field]
     changed = [(k, other if k == field else v) for k, v in body]
     second = post(client, "/settings/save", changed)
     if field == "csrf":
@@ -1500,8 +1495,7 @@ def test_every_section_at_once_is_not_a_false_collision(
     body += [
         ("mode", "daily"), ("time", "07:15"), ("choice", "0"), ("vision", "1"),
         ("semantic", "1"), ("duplicates", "leave"), ("per_run", "2"), ("per_day", "amount"),
-        ("day_amount", "5"), ("notify", "1"), ("remind", "1"), ("days", "7"),
-        ("kinds", "bill"), ("kinds", "tax"), ("language", "pt-BR"),
+        ("day_amount", "5"), ("notify", "1"), ("language", "pt-BR"),
         (f"cat.{i}.name", "Misc"), (f"cat.{i}.hint", "anything"),
         (f"cat.{i}.hint_field", "1"), (f"cat.{i}.layout", "none"),
         ("new.name", "Receipts2"), ("new.hint", "shop receipts"), ("new.layout", "none"),
@@ -1607,7 +1601,7 @@ def test_the_page_works_with_no_script(client: UiClient, path: Path) -> None:
 
 
 def test_only_the_settings_page_loads_a_script_of_its_own(client: UiClient) -> None:
-    for where in ("/review", "/search", "/activity", "/due", "/settings/restore"):
+    for where in ("/review", "/search", "/activity", "/settings/restore"):
         assert "<script" not in client.get(where).text, where
 
 
@@ -1731,8 +1725,11 @@ def test_a_forged_post_changes_nothing(client: UiClient, path: Path) -> None:
         [("language", "xx")],
         [("per_day", "sometimes")],
         [("mode", "hourly")],
+        # the reminder fields of an earlier page: none is this page's now
         [("kinds", "bill"), ("kinds", "bill")],
         [("kinds", "nonsense")],
+        [("remind", "1")],
+        [("days", "3")],
         [("cat.99.name", "x")],
         [("cat.0.colour", "red")],
         [("cat.x.name", "x")],

@@ -25,14 +25,14 @@ from file_librarian.models import FileStatus, OperationStatus, ReviewReason
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.ui.server import Ui
 from file_librarian.undo import undo_file, undo_run
-from tests._helpers import UiClient, answer, dialog_of, put, set_tags, write_config
+from tests._helpers import UiClient, answer, dialog_of, put
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
     no_hang,
     nothing_left_behind,
 )
-from tests.unit.test_ui_pages import bill, fill, soon, start
+from tests.unit.test_ui_pages import fill, start
 from tests.unit.test_ui_review import (
     REVIEW,
     UNSURE,
@@ -238,14 +238,6 @@ def test_two_rows_on_one_path_the_page_acts_on_the_named_one(
     assert by_id(cfg, new.id).status is FileStatus.REVIEW
 
 
-def test_mark_done_acts_on_the_named_row(serve: list[Ui], cfg: Config, downloads: Path) -> None:
-    fill(downloads, cfg, {"power.pdf": bill(amount="10", due_date=soon(2))})
-    c = start(serve, cfg)
-    r = row(cfg, "power.pdf")
-    page = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(c.get("/due").text, r.id), done="1")
-    assert "is marked paid" in page.text and by_id(cfg, r.id).settled_at is not None
-
-
 # --- R4: the model's words, and groups in addresses -------------------------------------
 
 
@@ -290,19 +282,6 @@ def test_activity_hides_undo_for_a_run_that_touched_a_now_sensitive_file(
         store.set_file_status(r.id, FileStatus.SENSITIVE)
     page = client.get("/activity").text
     assert f'href="/undo?run={seeded}"' not in page and "shot-1.png" not in page
-
-
-def test_due_offers_no_mark_done_for_a_document_done_by_tag(
-    serve: list[Ui], tmp_path: Path, downloads: Path
-) -> None:
-    from file_librarian.config import load_config
-
-    cfg = load_config(write_config(tmp_path, downloads, extra="due: {done_tag: Paid}\n"))
-    fill(downloads, cfg, {"power.pdf": bill(amount="10", due_date=soon(2))})
-    set_tags(row(cfg, "power.pdf").current_path, ["Paid"])
-    page = start(serve, cfg).get("/due?within=7d&all=1").text
-    assert "done (Finder tag)" in page
-    assert 'action="/due/settle"' not in page
 
 
 @pytest.mark.parametrize("how", ["edited", "replaced", "folder_gone"])
@@ -516,36 +495,6 @@ def test_an_action_goes_back_to_its_group(client: UiClient, cfg: Config) -> None
     assert reply.headers["Location"].endswith(f"#g-{group}")
 
 
-def test_due_keeps_its_window_across_mark_done(
-    serve: list[Ui], cfg: Config, downloads: Path
-) -> None:
-    fill(downloads, cfg, {"power.pdf": bill(amount="10", due_date=soon(10))})
-    c = start(serve, cfg)
-    r = row(cfg, "power.pdf")
-    page = c.get("/due?within=2w&all=1").text
-    assert 'name="within" value="2w"' in page and 'name="all" value="1"' in page
-    fields = {"csrf": c.csrf(), "id": str(r.id), "pin": pin_on_page(page, r.id), "done": "1"}
-    reply = c.post_form("/due/settle", fields | {"within": "2w", "all": "1"})
-    assert re.fullmatch(r"/due\?within=2w&all=1&n=[\w-]{16}", reply.headers["Location"])
-    shown = c.get(reply.headers["Location"]).text
-    assert "is marked paid" in shown and 'aria-current="true">2 weeks' in shown.replace(
-        'href="/due?within=2w&amp;all=1" ', ""
-    )
-    for bad in ({"within": "9y"}, {"within": "2w", "overdue": "1"}, {"all": "2"}):
-        fields["pin"] = pin_on_page(c.get("/due?within=2w&all=1").text, r.id)
-        assert c.post_form("/due/settle", fields | bad).status == 400
-
-
-def test_overdue_is_kept_too(serve: list[Ui], cfg: Config, downloads: Path) -> None:
-    fill(downloads, cfg, {"late.pdf": bill(amount="10", due_date=soon(-3))})
-    c = start(serve, cfg)
-    r = row(cfg, "late.pdf")
-    page = c.get("/due?overdue=1").text
-    fields = {"csrf": c.csrf(), "id": str(r.id), "pin": pin_on_page(page, r.id), "done": "1"}
-    reply = c.post_form("/due/settle", fields | {"overdue": "1"})
-    assert reply.headers["Location"].startswith("/due?overdue=1&n=")
-
-
 # --- B8: wording ------------------------------------------------------------------------
 
 
@@ -585,14 +534,14 @@ def test_the_status_card_hides_its_link_when_nothing_waits(client: UiClient) -> 
 
 def test_flib_ui_help_lists_review() -> None:
     result = CliRunner().invoke(app, ["ui", "--help"])
-    assert "Status, Review, Search, Activity, Due and Settings" in " ".join(result.stdout.split())
+    assert "Status, Review, Search, Activity and Settings" in " ".join(result.stdout.split())
     assert "review" in result.stdout  # --open's choices
 
 
 def test_names_are_isolated_left_to_right(client: UiClient, cfg: Config) -> None:
     page = client.get("/review").text
     assert '<bdi class="name" dir="ltr">shot-1.png</bdi>' in page
-    for path in ("/activity", "/due"):
+    for path in ("/activity", "/search"):
         assert '<span class="name">' not in client.get(path).text
 
 

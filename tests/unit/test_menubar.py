@@ -204,7 +204,6 @@ GOOD = {
     "line": "3 files to review",
     "next": "Next run Thu 12:30",
     "review": 3,
-    "due": 0,
     "running": False,
 }
 
@@ -227,14 +226,22 @@ CORPUS: list[tuple[str, bytes | None, dict[str, Any]]] = [
     ("pose not text", json.dumps({"version": 1, "pose": 3}).encode(), {"pose": None}),
     (
         "counts of the wrong kind",
-        json.dumps({"version": 1, "count": "3", "review": True, "due": 2, "running": 1}).encode(),
-        {"due": 2},
+        json.dumps({"version": 1, "count": "3", "review": True, "running": 1}).encode(),
+        {},
     ),
-    ("a float is not plain", json.dumps({"version": 1, "due": 2.0}).encode(), {}),
+    ("a float is not plain", json.dumps({"version": 1, "review": 2.0}).encode(), {}),
     ("negative", json.dumps({"version": 1, "count": -1}).encode(), {}),
-    ("above the cap", json.dumps({"version": 1, "review": 10000, "due": 9999}).encode(), {}),
-    ("the cap", json.dumps({"version": 1, "due": 9999}).encode(), {"due": 9999}),
-    ("fraction", json.dumps({"version": 1, "count": 2.5, "due": 9999}).encode(), {}),
+    ("above the cap", json.dumps({"version": 1, "review": 10000, "count": 9999}).encode(), {}),
+    ("the cap", json.dumps({"version": 1, "review": 9999}).encode(), {"review": 9999}),
+    ("fraction", json.dumps({"version": 1, "count": 2.5, "review": 9999}).encode(), {}),
+    # What a flib from before the list of what is due went wrote (#91): its "due" key is
+    # still taken, and ignored; its "due" pose is no pose now, so the default is shown.
+    (
+        "an earlier flib's state",
+        json.dumps({**GOOD, "pose": "due", "count": 2, "due": 2}).encode(),
+        {**GOOD, "pose": None, "count": 2},
+    ),
+    ("an earlier flib's due count", b'{"version":1,"review":1,"due":4}', {"review": 1}),
     ("leading zero", b'{"version":1,"count":07}', {}),
     # The reviewer's cases (#132): each side used to read them differently.
     ("key given twice", b'{"version":1,"count":3,"count":5}', {}),
@@ -265,7 +272,7 @@ CORPUS: list[tuple[str, bytes | None, dict[str, Any]]] = [
         json.dumps({"version": 1, "line": "a\nb", "next": "x\u202ey"}).encode(),
         {},
     ),
-    ("a bidi override alone", b'{"version":1,"line":"a\\u202eb","due":1}', {"due": 1}),
+    ("a bidi override alone", b'{"version":1,"line":"a\\u202eb","review":1}', {"review": 1}),
     ("a zero-width joiner alone", b'{"version":1,"next":"a\\u200db"}', {}),
     ("line separator", json.dumps({"version": 1, "line": "a\u2028b"}).encode(), {}),
     ("empty line", json.dumps({"version": 1, "line": "", "next": ""}).encode(), {}),
@@ -305,7 +312,21 @@ def test_sanitize_keeps_only_what_the_contract_allows(
 def test_defaults_say_nothing_is_known() -> None:
     clean = menubar.sanitize(None)
     assert clean["pose"] == "trouble" and clean["line"] == menubar.DEFAULT_LINE
-    assert set(clean) == menubar.STATE_KEYS
+    assert set(clean) == menubar.STATE_KEYS - set(menubar.RETIRED_KEYS)
+
+
+def test_what_flib_writes_now_an_applet_built_before_still_takes() -> None:
+    """An applet built before the list of what is due went checks the keys against its
+    own list, which had "due": everything flib writes now is in it, and its Due entry
+    stays hidden (0, its default, when the key is missing)."""
+    earlier = {"version", "pose", "running", "line", "next", "count", "review", "due"}
+    assert earlier == menubar.STATE_KEYS
+    from file_librarian import menubar_state
+
+    view = menubar_state.View(poses.Pose.ATTENTION, 3, "3 files to review", "", 3, False)
+    written = json.loads(view.to_json())
+    assert set(written) <= earlier and "due" not in written
+    assert written["pose"] in {"busy", "due", "trouble", "attention", "asleep"}
 
 
 # --- the bundle ---------------------------------------------------------------------------
@@ -476,6 +497,9 @@ def test_read_seen_checks_what_the_applet_wrote(tmp_path: Path) -> None:
     assert menubar.read_seen() is None
     menubar.write_private(seen, json.dumps({**GOOD, "line": "a\nb", "pid": 7}).encode())
     assert menubar.read_seen() == {**GOOD, "line": menubar.DEFAULT_LINE, "pid": 7}
+    # What an applet built before the Due entry went writes: its "due" is left out.
+    menubar.write_private(seen, json.dumps({**GOOD, "due": 0, "pid": 8}).encode())
+    assert menubar.read_seen() == {**GOOD, "pid": 8}
 
 
 # --- for real (opt-in) ------------------------------------------------------------------
@@ -583,7 +607,7 @@ def test_the_real_applet_gets_the_fixed_paths_exactly(path: str, tmp_path: Path)
 KEYS = """on run argv
 	set s to load script (POSIX file (item 1 of argv))
 	set out to {}
-	repeat with k in {"organize", "ORGANIZE", "organize ", "openReview", "openreview", "rm", ""}
+	repeat with k in {"organize", "ORGANIZE", "organize ", "openReview", "openDue", ""}
 		set a to s's actionArguments(contents of k)
 		if a is missing value then
 			set end of out to "-"
@@ -607,8 +631,9 @@ def test_the_real_applet_runs_only_the_exact_keys_of_its_table(tmp_path: Path) -
     subprocess.run(  # noqa: S603
         [REAL_OSACOMPILE, "-o", str(compiled), str(tmp_path / "menu.applescript")], check=True
     )
+    # "openDue": the Due entry went with the list of what is due; its key runs nothing.
     assert _osascript(KEYS, str(compiled)).split("\n") == [
-        "menu --organize", "-", "-", "ui --open", "-", "-", "-",
+        "menu --organize", "-", "-", "ui --open", "-", "-",
     ]  # fmt: skip
 
 
@@ -624,8 +649,8 @@ def test_a_stale_running_is_shown_as_a_run_that_did_not_finish() -> None:
     old = menubar.sanitize(RUNNING, age=menubar.STALE_SECONDS + 1)
     assert old["running"] is False and old["pose"] == "trouble"
     assert old["line"] == menubar.STALE_LINE
-    due = RUNNING.replace(b'"busy"', b'"due"')
-    assert menubar.sanitize(due, age=menubar.STALE_SECONDS + 1)["pose"] == "due"
+    waiting = RUNNING.replace(b'"busy"', b'"attention"')
+    assert menubar.sanitize(waiting, age=menubar.STALE_SECONDS + 1)["pose"] == "attention"
 
 
 def test_the_nudge_is_rate_limited_in_the_applet() -> None:
@@ -736,7 +761,7 @@ def test_the_plain_form_refuses_what_flib_never_writes(text: str) -> None:
 def test_the_plain_form_takes_what_flib_writes() -> None:
     from file_librarian import menubar_state
 
-    view = menubar_state.View(poses.Pose.DUE, 9999, "caf\u00e9 \U0001f408", "", 0, 3, True)
+    view = menubar_state.View(poses.Pose.ATTENTION, 9999, "caf\u00e9 \U0001f408", "", 3, True)
     assert re.fullmatch(menubar.FORM, view.to_json().decode("ascii")) is not None
 
 

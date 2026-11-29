@@ -116,17 +116,9 @@
       $("summary").textContent = tr("js.fresh"); // the lede stays; the card says the rest
       return;
     }
-    // The most urgent first: Due before Review when something is overdue.
-    const dueCard = $("due-card");
-    const reviewCard = $("review-card");
-    if (data.due && data.due.overdue) dueCard.after(reviewCard);
-    else reviewCard.after(dueCard);
-
-    // What needs you, most urgent first, each part a link to where it is: "1 overdue,
-    // 5 to review, 1 failed". Made as plain elements, the words from the page.
+    // What needs you, each part a link to where it is: "5 to review, 1 failed". Made
+    // as plain elements, the words from the page.
     const parts = [];
-    const overdue = data.due ? data.due.overdue : 0;
-    if (overdue) parts.push([tr("js.part_overdue", { count: overdue }), "/due?overdue=1"]);
     if (data.review.total) parts.push([tr("js.part_review", { count: data.review.total }), "/review"]);
     if (data.failed.total) parts.push([tr("js.part_failed", { count: data.failed.total }), "/activity#failed"]);
     const summary = $("summary");
@@ -159,20 +151,6 @@
     $("failed-note").hidden = data.failed.total > 0;
     fillList($("failed-groups"), failedLines(data.failed.groups));
     $("failed-go").hidden = data.failed.total === 0;
-
-    if (data.due) {
-      const due = data.due.upcoming + data.due.overdue;
-      count($("due-total"), due); // what is overdue is said first in the note
-      const note = data.due.overdue ? "js.due_note_overdue" : "js.due_note";
-      $("due-note").textContent = tr(note, {
-        overdue: tr("js.part_overdue", { count: data.due.overdue }),
-        upcoming: data.due.upcoming,
-        days: tr("js.days", { count: data.due.within_days }),
-      });
-    } else {
-      count($("due-total"), 0);
-      $("due-note").textContent = tr("js.due_after_run");
-    }
 
     count($("sensitive"), data.sensitive);
     $("sensitive-note").textContent = tr("js.sensitive_note", { count: data.sensitive });

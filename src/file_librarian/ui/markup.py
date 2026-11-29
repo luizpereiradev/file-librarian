@@ -133,7 +133,6 @@ NAV = (
     ("review", t("nav.review")),
     ("search", t("nav.search")),
     ("activity", t("nav.activity")),
-    ("due", t("nav.due")),
     ("settings", t("nav.settings")),
 )
 
@@ -470,27 +469,6 @@ def empty_state(line: Msg, command: Msg | None = None, *, title: Msg | None = No
             class_="empty-body",
         ),
         class_="empty",
-    )
-
-
-def more_menu(label: object, *panel: Markup | None, named: object = None) -> Markup:
-    """The one "More" menu of every row and card: a ``<details>`` whose summary is a
-    small secondary button, and whose panel holds the row's other actions. No script:
-    the browser opens and closes it, by keyboard too. ``named``: which row, for a screen
-    reader ("More: invoice.pdf")."""
-    return el(
-        "details",
-        el(
-            "summary",
-            label,
-            # the row's name, isolated like every name (a right-to-left one keeps its order)
-            el("span", " ", el("bdi", named, dir="ltr"), class_="sr-only")
-            if named is not None
-            else None,
-            class_="button small",
-        ),
-        el("div", *panel, class_="more-panel"),
-        class_="more",
     )
 
 

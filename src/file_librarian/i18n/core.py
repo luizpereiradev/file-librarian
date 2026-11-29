@@ -1,7 +1,7 @@
 """Text from flib's core, in the catalogue's words when the pages show it (#126).
 
 The command line and the interface share their modules (``search``, ``fix``,
-``undo``, ``due``, ``activity``), whose errors and notices are English sentences
+``undo``, ``activity``), whose errors and notices are English sentences
 the command line prints as they are. The pages pass such a text through
 ``core``: a text it knows (by its shape, with its variable parts taken as
 parameters) comes back as a ``Msg`` in the page's words, the command line's
@@ -134,14 +134,14 @@ _known(
     r"semantic search unavailable \((?P<why>.*)\); searched by words only",
     "core.search.semantic_unavailable",
 )
-# activity / due: the index
+# activity: the index
 _known(r"cannot read the index", "common.unreadable")
 _known(r"the index is from an older flib; the next `flib run` updates it", "core.index.older")
 _known(
     r"the index \(schema (?P<schema>[0-9]+)\) is newer than this flib; upgrade file-librarian",
     "core.index.newer",
 )
-# fix (FixError), undo (NothingToUndoError) and due.settle (DueError), after
+# fix (FixError) and undo (NothingToUndoError), after
 # ``actions.without_path`` put "This file" in place of the path
 _known(r"This file is not a file flib organized \(see `flib search`\)", "core.fix.not_organized")
 _known(
@@ -166,13 +166,6 @@ _known(
     "core.undo.nothing_left",
     lambda g: {"run": int(g["run"])},
 )
-_known(
-    r"This file is (?P<status>[a-z]+); only organized or review files have a due",
-    "core.due.status",
-)
-_known(r"This file states no due date, so it is never listed as due", "core.due.no_due_date")
-_known(r"This file is already marked as done", "core.due.already_done")
-_known(r"This file is not marked as done", "core.due.not_done")
 # undo's reasons to skip a move (``undo.skip_reason``), those ``actions`` does not word
 _known(r"no longer there \(moved or deleted by hand\)", "core.undo.gone")
 _known(

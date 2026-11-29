@@ -338,7 +338,6 @@ def test_review_and_undo_in_a_real_browser(
                 "review",
                 "search",
                 "activity",
-                "due",
                 "settings",
                 f"undo?file={shot}",
             ):
@@ -358,11 +357,11 @@ def test_review_and_undo_in_a_real_browser(
                     ".map(e => e.getBoundingClientRect())"
                     ".map(r => [r.left, r.right, r.width])"
                 )
-                assert len(items) == 7, (page, items)  # six pages and End session
+                assert len(items) == 6, (page, items)  # five pages and End session
                 assert all(w > 0 and left >= 0 and right <= 390 for left, right, w in items)
             # A page from the menu (still open from the last page), by a click.
-            tab.click("nav.pages-menu a[href='/due']")
-            tab.wait_for(lambda: tab.url() == f"{ui.origin}/due" and tab.ready())
+            tab.click("nav.pages-menu a[href='/activity']")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/activity" and tab.ready())
     finally:
         ui.close()
         shutil.rmtree(profile, ignore_errors=True)
@@ -750,11 +749,11 @@ def test_a_double_clicked_save_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             if not script:
                 tab.call("Emulation.setScriptExecutionDisabled", {"value": True})
-            for days in ("4", "5", "6"):
+            for cap in ("4", "5", "6"):
                 tab.goto(f"{ui.origin}/settings")
                 tab.evaluate(
-                    "(() => { const f = document.querySelector('input[name=days]');"
-                    f" f.value = '{days}'; f.dispatchEvent(new Event('input', {{bubbles: true}}));"
+                    "(() => { const f = document.querySelector('input[name=per_run]');"
+                    f" f.value = '{cap}'; f.dispatchEvent(new Event('input', {{bubbles: true}}));"
                     " })()"
                 )
                 tab.settled()  # with the script, the bar slides in once a field changed
@@ -775,7 +774,7 @@ def test_a_double_clicked_save_in_a_real_browser(
                 words = tab.text()
                 assert "Saved." in words, words[:400]
                 assert "changed since" not in words and "Nothing changed" not in words
-                assert load_config(path).due.remind_days_before == int(days)
+                assert load_config(path).limits.max_cost_usd_per_run == float(cap)
             assert len(config_edit.backups(path)) == 3  # once per double click
             assert any(seen)  # the browser did send a second Save, answered as a repeat
     finally:
@@ -1034,7 +1033,6 @@ PAGES_PT = (
     "review",
     "search",
     "activity",
-    "due",
     "settings",
     "settings/restore",
     "settings/input-remove?index=1",
@@ -1173,7 +1171,7 @@ def test_every_page_in_portuguese_in_a_real_browser(
                 "Emulation.setEmulatedMedia",
                 {"features": [{"name": "prefers-color-scheme", "value": "dark"}]},
             )
-            for page in ("review", "due"):
+            for page in ("review", "search"):
                 tab.goto(f"{ui.origin}/{page}")
                 _shot(tab, f"1440-{page}-dark")
             tab.click("form.end button")
@@ -1320,72 +1318,6 @@ def test_add_the_suggested_category_in_a_real_browser(
 
 # --- round 5 defects ------------------------------------------------------------------
 
-# Each row's file name, its box against the row's first button: [name right, buttons
-# left, whether the name is cut, whether its title holds the whole name].
-DUE_ROWS = """[...document.querySelectorAll('table.due tbody tr')].map(tr => {
-  const name = tr.querySelector('td.file .name');
-  const acts = tr.querySelector('td.buttons .acts').getBoundingClientRect();
-  const box = name.getBoundingClientRect();
-  return [box.right, acts.left, name.scrollWidth > name.clientWidth,
-          name.getAttribute('title') === name.textContent,
-          getComputedStyle(name).textOverflow];
-})"""
-
-
-@pytest.mark.parametrize("language", ["en", "pt-BR"])
-def test_due_names_never_touch_the_buttons_in_a_real_browser(
-    loopback_network: None, downloads: Path, tmp_path: Path, fake_launchd: Path, language: str
-) -> None:
-    """Due on a computer (round 5): a long file name is cut with an ellipsis, its whole
-    name in its title, and its text box ends at least 16 px before the row's buttons, in
-    both languages and at both widths."""
-    assert BROWSER is not None
-    path = tmp_path / "config.yaml"
-    path.write_text(
-        f"language: {language}\ninputs: [{json.dumps(str(downloads))}]\n"
-        f"output_root: {json.dumps(str(tmp_path / 'Library'))}\n"
-        f"database: {json.dumps(str(tmp_path / 'index.db'))}\n"
-        "provider: {name: fake, model: x}\n",
-        encoding="utf-8",
-    )
-    cfg = load_config(path)
-    soon = (date.today() + timedelta(days=3)).isoformat()
-    late = (date.today() - timedelta(days=2)).isoformat()
-    files = {
-        "a-very-long-electricity-bill-from-the-power-company-november.pdf": answer(
-            "Finance", kind="bill", issuer="Northwind Power and Light Company",
-            amount="287.43", currency="BRL", due_date=late, description="Power",
-        ),
-        "water.pdf": answer(
-            "Finance", kind="bill", issuer="Water Co", amount="96.20", currency="BRL",
-            due_date=soon, description="Water",
-        ),
-    }  # fmt: skip
-    for name in files:
-        put(downloads, name, name.encode())
-    pipeline.run(cfg, FakeProvider(files), simulate=False)
-    ui = Ui(cfg, poll_seconds=0.05, config_path=path)
-    ui.start()
-    try:
-        handoff = ui.write_handoff()
-        with headless(BROWSER, tmp_path / "profile") as (tab, _):
-            tab.call("Page.navigate", {"url": handoff.as_uri()})
-            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
-            for width in (1440, 1280, 960):
-                tab.call(
-                    "Emulation.setDeviceMetricsOverride",
-                    {"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": False},
-                )
-                tab.goto(f"{ui.origin}/due")
-                rows = tab.evaluate(DUE_ROWS)
-                assert len(rows) == 2, rows
-                for right, buttons, _cut, titled, overflow in rows:
-                    assert buttons - right >= 16, (width, rows)
-                    assert titled and overflow == "ellipsis", (width, rows)
-                assert rows[0][2], (width, rows)  # the long one is cut, not overlapped
-    finally:
-        ui.close()
-
 
 def test_the_bar_status_cards_and_a_confirmation_in_a_real_browser(
     loopback_network: None, downloads: Path, cfg: Config, tmp_path: Path
@@ -1415,7 +1347,7 @@ def test_the_bar_status_cards_and_a_confirmation_in_a_real_browser(
                 " h.querySelector('.number').getBoundingClientRect().top,"
                 " getComputedStyle(h.querySelector('.number')).fontSize])"
             )
-            assert len(heads) == 5
+            assert len(heads) == 4  # Review, Failed, Left in place, Duplicates
             assert all(abs(label - number) <= 2 for label, number, _ in heads), heads
             assert len({size for _, _, size in heads}) == 1, heads  # one count size
             # the bar stays at the top of a long page
@@ -1430,7 +1362,7 @@ def test_the_bar_status_cards_and_a_confirmation_in_a_real_browser(
             )
             tab.goto(group)
             link = (
-                "(() => { const r = document.querySelector('nav.pages a[href=\"/due\"]')"
+                "(() => { const r = document.querySelector('nav.pages a[href=\"/activity\"]')"
                 ".getBoundingClientRect(); const e = document.elementFromPoint("
                 "r.left + r.width / 2, r.top + r.height / 2);"
                 " return e.closest('a') === null; })()"
@@ -1441,7 +1373,7 @@ def test_the_bar_status_cards_and_a_confirmation_in_a_real_browser(
             tab.goto(group)
             tab.click("details.menu > summary")
             tab.wait_for(lambda: tab.evaluate("document.querySelector('details.menu').open"))
-            tab.click("nav.pages-menu a[href='/due']")
-            tab.wait_for(lambda: tab.url() == f"{ui.origin}/due" and tab.ready())
+            tab.click("nav.pages-menu a[href='/activity']")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/activity" and tab.ready())
     finally:
         ui.close()

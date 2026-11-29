@@ -8,13 +8,13 @@
 // Each column is a pose, in priority order. On a light and a dark menu bar:
 // 18 pt at 1x (18 px), 18 pt at 2x (36 px), and the 1x pixels enlarged 6x so
 // each one can be judged. The icons are tinted as macOS tints a template
-// image: black ink on a light bar, white ink on a dark one. Below, the five
+// image: black ink on a light bar, white ink on a dark one. Below, the four
 // side by side in a simulated menu bar (24 pt high, 1x and 2x, light and
 // dark), spaced as status items are, to judge them together at real size.
 
 ObjC.import("AppKit");
 
-const POSES = ["busy", "due", "trouble", "attention", "asleep"]; // poses.PRIORITY
+const POSES = ["busy", "trouble", "attention", "asleep"]; // poses.PRIORITY
 const COL = 130;
 const LEFT = 120;
 const ZOOM = 6;
@@ -105,7 +105,7 @@ function run(argv) {
     top -= bandHeight;
   }
 
-  // The strip: the five poses as they sit in a menu bar, at real size.
+  // The strip: the four poses as they sit in a menu bar, at real size.
   text("in a menu bar, side by side", 8, top - 20, [0.2, 0.2, 0.2], 11);
   let y = top - 26;
   for (const row of STRIP_ROWS) {

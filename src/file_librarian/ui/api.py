@@ -49,13 +49,6 @@ def status(config: Config, *, now: datetime | None = None) -> dict[str, Any]:
         },
         "sensitive": state.sensitive,
         "duplicates": state.duplicates,
-        "due": None
-        if state.due is None
-        else {
-            "within_days": state.due.within_days,
-            "upcoming": state.due.upcoming,
-            "overdue": state.due.overdue,
-        },
         "last_run": None
         if run is None
         else {

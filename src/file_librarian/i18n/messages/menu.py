@@ -15,7 +15,6 @@ EN: dict[str, Entry] = {
     # the applet's fixed entries
     "menu.open_status": "Open flib",
     "menu.review": "Review",
-    "menu.due": "Due",
     "menu.organize": "Organize now",
     "menu.settings": "Settings…",
     "menu.quit": "Quit",
@@ -28,8 +27,6 @@ EN: dict[str, Entry] = {
     "menu.problem.no_access": "macOS denied a folder (`flib doctor`)",
     "menu.to_review": Plural(one="{count} file to review", other="{count} files to review"),
     "menu.failed": Plural(one="{count} failed", other="{count} failed"),
-    "menu.overdue": Plural(one="{count} overdue", other="{count} overdue"),
-    "menu.due_soon": Plural(one="{count} due soon", other="{count} due soon"),
     "menu.nothing": "Nothing pending",
     "menu.not_scheduled": "Not scheduled",
     "menu.not_active": "Schedule not active (`flib schedule`)",
@@ -41,7 +38,6 @@ EN: dict[str, Entry] = {
 PT_BR: dict[str, Entry] = {
     "menu.open_status": "Abrir o flib",
     "menu.review": "Revisão",
-    "menu.due": "Vencimentos",
     "menu.organize": "Organizar agora",
     "menu.settings": "Configurações…",
     "menu.quit": "Sair",
@@ -58,10 +54,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "menu.failed": Plural(
         zero="nenhum com falha", one="{count} com falha", other="{count} com falha"
-    ),
-    "menu.overdue": Plural(zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"),
-    "menu.due_soon": Plural(
-        zero="nenhum vence em breve", one="{count} vence em breve", other="{count} vencem em breve"
     ),
     "menu.nothing": "Nada pendente",
     "menu.not_scheduled": "Sem agendamento",

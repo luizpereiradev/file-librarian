@@ -24,7 +24,7 @@ EN: dict[str, Entry] = {
     "settings.section.inputs": "Folders",
     "settings.section.categories": "Categories",
     "settings.section.costs": "Cost caps",
-    "settings.section.reminders": "Notifications and what is due",
+    "settings.section.notifications": "Notifications",
     "settings.section.language": "Language",
     "settings.section.file": "Everything else",
     "settings.back": "Back to Settings",
@@ -73,9 +73,6 @@ EN: dict[str, Entry] = {
     "settings.label.limits.max_cost_usd_per_run": "Cost cap per run",
     "settings.label.limits.max_cost_usd_per_day": "Daily cost cap",
     "settings.label.summary.notify": "Summary notification",
-    "settings.label.due.remind": "Due reminders",
-    "settings.label.due.remind_days_before": "Reminder, days before",
-    "settings.label.due.kinds": "Kinds on the Due list",
     "settings.label.schedule.mode": "When to organize",
     "settings.label.schedule.time": "Daily run at",
     "settings.label.categories": "Categories",
@@ -222,8 +219,8 @@ EN: dict[str, Entry] = {
     "settings.schedule.time": "Daily run at (24-hour)",
     "settings.schedule.help": (
         "flib runs in the background at the time you choose. If your Mac is asleep "
-        "then, it runs when it wakes. With “As files arrive”, the reminders and the "
-        "periodic summary still come only after a daily run."
+        "then, it runs when it wakes. With “As files arrive”, the periodic summary "
+        "still comes only after a daily run."
     ),
     "settings.schedule.remove_failed": (
         "The schedule could not be removed. `flib schedule --remove` in Terminal says why."
@@ -404,16 +401,10 @@ EN: dict[str, Entry] = {
     ),
     "settings.costs.what_run": "the cap per run",
     "settings.costs.what_day": "the daily cap",
-    # notifications and what is due
-    "settings.reminders.notify": "Notify me with the periodic summary",
-    "settings.reminders.notify_help": (
+    # notifications
+    "settings.notifications.notify": "Notify me with the periodic summary",
+    "settings.notifications.notify_help": (
         "A macOS notification with counts only, never file names, when files have waited."
-    ),
-    "settings.reminders.remind": "Count documents coming due in the summary",
-    "settings.reminders.days": "Days before the due date",
-    "settings.reminders.kinds": "Kinds of document on the Due list",
-    "settings.reminders.bad_days": (
-        "Not saved: Days before the due date needs a number from 0 to 60."
     ),
     # language
     "settings.language.field": "Language of the interface, names and descriptions",
@@ -549,7 +540,7 @@ PT_BR: dict[str, Entry] = {
     "settings.section.inputs": "Pastas",
     "settings.section.categories": "Categorias",
     "settings.section.costs": "Limites de custo",
-    "settings.section.reminders": "Notificações e vencimentos",
+    "settings.section.notifications": "Notificações",
     "settings.section.language": "Idioma",
     "settings.section.file": "Todo o resto",
     "settings.back": "Voltar para Configurações",
@@ -596,9 +587,6 @@ PT_BR: dict[str, Entry] = {
     "settings.label.limits.max_cost_usd_per_run": "Limite de custo por execução",
     "settings.label.limits.max_cost_usd_per_day": "Limite de custo diário",
     "settings.label.summary.notify": "Notificação de resumo",
-    "settings.label.due.remind": "Lembretes de vencimento",
-    "settings.label.due.remind_days_before": "Lembrete, dias antes",
-    "settings.label.due.kinds": "Tipos na lista de Vencimentos",
     "settings.label.schedule.mode": "Quando organizar",
     "settings.label.schedule.time": "Execução diária às",
     "settings.label.categories": "Categorias",
@@ -749,8 +737,7 @@ PT_BR: dict[str, Entry] = {
     "settings.schedule.help": (
         "O flib roda em segundo plano no horário que você escolher. Se o Mac estiver "
         "dormindo nessa hora, ele roda quando o Mac acordar. No modo “quando chegarem "
-        "arquivos”, os lembretes e o resumo periódico só vêm depois de uma execução "
-        "diária."
+        "arquivos”, o resumo periódico só vem depois de uma execução diária."
     ),
     "settings.schedule.remove_failed": (
         "Não foi possível remover o agendamento. `flib schedule --remove` no Terminal diz por quê."
@@ -954,16 +941,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "settings.costs.what_run": "o limite por execução",
     "settings.costs.what_day": "o limite diário",
-    "settings.reminders.notify": "Me avisar com o resumo periódico",
-    "settings.reminders.notify_help": (
+    "settings.notifications.notify": "Me avisar com o resumo periódico",
+    "settings.notifications.notify_help": (
         "Uma notificação do macOS só com contagens, nunca nomes de arquivos, quando houver "
         "arquivos esperando."
-    ),
-    "settings.reminders.remind": "Contar no resumo os documentos que vão vencer",
-    "settings.reminders.days": "Dias antes do vencimento",
-    "settings.reminders.kinds": "Tipos de documento na lista de Vencimentos",
-    "settings.reminders.bad_days": (
-        "Não salvo: o número de dias antes do vencimento precisa ser de 0 a 60."
     ),
     "settings.language.field": "Idioma da interface, dos nomes e das descrições",
     "settings.language.help": (

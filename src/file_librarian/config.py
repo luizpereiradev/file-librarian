@@ -27,6 +27,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
     ValidationError,
     field_validator,
     model_validator,
@@ -35,7 +37,6 @@ from pydantic import (
 from file_librarian.i18n import Msg, english, t
 from file_librarian.i18n.core import refusal
 from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, Language
-from file_librarian.models import Kind
 
 APP_NAME = "file-librarian"
 CONFIG_ENV_VAR = "FLIB_CONFIG"
@@ -697,37 +698,6 @@ class SummaryConfig(_Section):
     min_age_days: Annotated[int, Field(ge=0)] = 2
 
 
-def _due_kinds() -> list[Kind]:
-    return ["bill", "invoice", "statement", "tax"]
-
-
-class DueConfig(_Section):
-    """What is due (#91): ``flib due``, its line in ``flib status`` and its reminder.
-
-    Only documents of ``kinds`` with a due date the AI read are listed; a due
-    date on another kind shows only with ``flib due --all``. With ``remind``, a
-    scheduled run's summary counts each open document once, when it is due
-    within ``remind_days_before`` days or overdue (counts only, no names).
-    ``done_tag``: a Finder tag that marks a document paid or done, like
-    ``flib fix --done`` (none by default).
-    """
-
-    kinds: list[Kind] = Field(default_factory=_due_kinds)
-    remind: bool = True
-    remind_days_before: Annotated[int, Field(ge=0, le=60)] = 3
-    done_tag: str | None = None
-
-    @field_validator("done_tag")
-    @classmethod
-    def _tag_name(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = value.strip()
-        if not value or "\n" in value:
-            raise ValueError(t("term.config.done_tag"))
-        return value
-
-
 class UiConfig(_Section):
     """``flib ui`` (#113): the local interface, a server that exists only while in use."""
 
@@ -776,9 +746,25 @@ class Config(_Section):
     mcp: McpConfig = McpConfig()
     schedule: ScheduleConfig = ScheduleConfig()
     summary: SummaryConfig = SummaryConfig()
-    due: DueConfig = DueConfig()
     search: SearchConfig = SearchConfig()
     ui: UiConfig = UiConfig()
+    _retired: tuple[str, ...] = PrivateAttr(default=())
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _set_retired_aside(cls, data: Any, handler: ModelWrapValidatorHandler[Config]) -> Config:
+        found: tuple[str, ...] = ()
+        if isinstance(data, dict):
+            data, found = _without_retired(data)
+        config = handler(data)
+        config._retired = found
+        return config
+
+    @property
+    def retired_options(self) -> tuple[str, ...]:
+        """Options of an earlier version the file still sets, which no longer do anything
+        (``RETIRED_SECTIONS``), as dotted paths, for ``flib check-config`` and ``doctor``."""
+        return self._retired
 
     @model_validator(mode="before")
     @classmethod
@@ -999,6 +985,30 @@ def _moved_keys(data: dict[str, Any]) -> dict[str, Any]:
         elif isinstance(vision, dict):
             data["vision"] = {"max_pdf_pages": pages} | vision
     return data
+
+
+RETIRED_SECTIONS = ("due",)
+"""Sections an earlier version read and this one ignores, whatever they hold. ``due``
+(``kinds``, ``remind``, ``remind_days_before``, ``done_tag``) configured the list of what
+is due and its reminders, removed after 0.1.0-rc1: a file that still has it loads as before,
+and the section is never read, changed or deleted (the Settings page edits only the
+keys it is asked to). ``Config.retired_options`` names what was found."""
+
+
+def _without_retired(data: dict[Any, Any]) -> tuple[dict[Any, Any], tuple[str, ...]]:
+    """``data`` without ``RETIRED_SECTIONS``, and the dotted paths of what they set."""
+    found: list[str] = []
+    for section in RETIRED_SECTIONS:
+        if section not in data:
+            continue
+        # Never validated: a value only an earlier version understood must not stop flib.
+        value = data[section]
+        data = {key: kept for key, kept in data.items() if key != section}
+        if isinstance(value, dict) and value:
+            found.extend(sorted(f"{section}.{key}" for key in value))
+        else:
+            found.append(section)
+    return data, tuple(found)
 
 
 def parse_config(raw: object) -> Config:

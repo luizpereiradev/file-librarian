@@ -33,7 +33,9 @@ from tests._helpers import (
     answer,
     behind_of,
     dialog_of,
+    old_done_mark,
     put,
+    settled_at,
     text_of,
 )
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
@@ -119,7 +121,7 @@ def act(c: UiClient, route: str, **fields: str) -> UiResponse:
     reply = c.post_form(route, {"csrf": c.csrf("/review")} | fields)
     assert reply.status == 303, (reply.status, reply.text)
     location = reply.headers["Location"]
-    pattern = r"/(review|activity|due)\?((within=\w+|overdue=1)&)?(all=1&)?n=[A-Za-z0-9_-]{16}"
+    pattern = r"/(review|activity)\?n=[A-Za-z0-9_-]{16}"
     assert re.fullmatch(pattern + r"(#g-[0-9a-f]{16})?", location), location
     page = c.get(location.split("#", 1)[0])  # a browser never sends the fragment
     assert page.status == 200
@@ -236,7 +238,6 @@ def test_getting_every_page_changes_nothing(client: UiClient, cfg: Config) -> No
         f"/undo?file={r.id}",
         "/undo?run=1",
         "/activity",
-        "/due",
         "/review?n=AAAAAAAAAAAAAAAA",
     ):
         assert client.get(path).status == 200, path
@@ -801,51 +802,19 @@ def test_an_undone_run_is_not_offered_again(client: UiClient, cfg: Config, seede
     assert f'href="/undo?run={seeded}"' not in client.get("/activity").text
 
 
-# --- due -------------------------------------------------------------------------------
-
-
-def test_mark_done_and_open_again_from_due(serve: list[Ui], cfg: Config, downloads: Path) -> None:
-    fill(downloads, cfg, {"power.pdf": bill(amount="10", due_date=soon(2))})
-    c = start(serve, cfg)
-    r = row(cfg, "power.pdf")
-    page = c.get("/due").text
-    assert "Mark paid" in page  # a bill: paid, not done
-    done = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(page, r.id), done="1")
-    assert "is marked paid</strong>: it leaves the Due list." in done.text
-    assert row(cfg, "power.pdf").settled_at is not None
-    shown = c.get("/due?within=7d&all=1").text
-    assert "Open again" in shown
-    again = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(shown, r.id), done="0")
-    assert "is open again</strong>: it is back on the Due list." in again.text
-    assert row(cfg, "power.pdf").settled_at is None
-
-
-def test_mark_done_refusals(serve: list[Ui], cfg: Config, downloads: Path) -> None:
-    fill(downloads, cfg, {"power.pdf": bill(amount="10", due_date=soon(2))})
-    c = start(serve, cfg)
-    r = row(cfg, "power.pdf")
-    pin = pin_on_page(c.get("/due").text, r.id)
-    assert "is not marked as done" in act(c, "/due/settle", id=str(r.id), pin=pin, done="0").text
-    act(c, "/due/settle", id=str(r.id), pin=pin, done="1")
-    assert actions.STALE[:40] in act(c, "/due/settle", id=str(r.id), pin=pin, done="1").text
-    with Store.open(cfg.database) as store, store.transaction():
-        store.set_file_status(r.id, FileStatus.SENSITIVE)
-    assert actions.SENSITIVE[:30] in act(c, "/due/settle", id=str(r.id), pin=pin, done="1").text
-    bad = c.post_form("/due/settle", {"csrf": c.csrf(), "id": str(r.id), "pin": pin, "done": "2"})
-    assert bad.status == 400
-    assert c.get("/due?n=a&n=b").status == 400
-    assert "is no longer kept" in c.get("/due?n=CCCCCCCCCCCCCCCC").text
-
-
 # --- the route table -------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["/review/file", "/review/accept", "/undo", "/due/settle"])
+@pytest.mark.parametrize("path", ["/review/file", "/review/accept", "/undo"])
 def test_each_action_is_in_the_route_table(path: str) -> None:
     assert path in ui_server.POST_ROUTES  # so the cookie/origin/CSRF test covers it
 
 
-@pytest.mark.parametrize("path", ["/review/file", "/review/accept", "/undo", "/due/settle"])
+def test_mark_done_is_no_route_any_more() -> None:
+    assert not any(path.startswith("/due") for path in ui_server.POST_ROUTES)
+
+
+@pytest.mark.parametrize("path", ["/review/file", "/review/accept", "/undo"])
 @pytest.mark.parametrize("missing", ["cookie", "origin", "csrf", "same-site"])
 def test_each_action_refuses_a_forged_post_and_moves_nothing(
     client: UiClient, cfg: Config, path: str, missing: str
@@ -909,7 +878,6 @@ def test_pins_change_with_what_the_page_showed(cfg: Config, seeded: int) -> None
         {"category": "Images"},
         {"review_reason": None},
         {"review_category": "Other"},
-        {"settled_at": "2026-01-01"},
     ):
         assert actions.file_pin(dataclasses.replace(r, **change)) != actions.file_pin(r)
 
@@ -1010,23 +978,22 @@ def test_a_suggestion_in_another_case_is_accepted_as_configured(
     assert "Moved 2 files to Images" in act(c, "/review/accept", **accept_all_form(c)).text
 
 
-def test_undoing_a_run_that_only_changed_the_index(
+def test_undoing_a_done_mark_an_earlier_flib_made(
     serve: list[Ui], cfg: Config, downloads: Path
 ) -> None:
+    """A run that only marked a document paid (``flib fix --done``, removed) is still in
+    the history: Activity offers to undo it like any run that changed only flib's
+    records, and undoing it clears the dormant mark."""
     fill(downloads, cfg, {"power.pdf": bill(amount="10", due_date=soon(2))})
-    c = start(serve, cfg)
     r = row(cfg, "power.pdf")
-    pin = pin_on_page(c.get("/due").text, r.id)
-    done = act(c, "/due/settle", id=str(r.id), pin=pin, done="1")
-    link = re.search(r'href="/undo\?(run=\d+)"', done.text)
-    assert link is not None
-    assert "Undo: open it again…" in done.text
-    confirm = c.get(f"/undo?{link.group(1)}").text
-    card = dialog_of(confirm)
-    assert "power.pdf</bdi> is open again." in card and "run " not in card
-    page = act(c, "/undo", **undo_form(c, link.group(1)))
-    assert "power.pdf</bdi> is open again</strong>: it is back on the Due list." in page.text
-    assert row(cfg, "power.pdf").settled_at is None
+    run_id = old_done_mark(cfg, r.id)
+    c = start(serve, cfg)
+    assert f'href="/undo?run={run_id}"' in c.get("/activity").text
+    card = dialog_of(c.get(f"/undo?run={run_id}").text)
+    assert "This puts flib&#x27;s records back as they were" in card and "Due" not in card
+    page = act(c, "/undo", **undo_form(c, f"run={run_id}"))
+    assert "flib&#x27;s records are back as they were." in page.text
+    assert settled_at(cfg, r.id) is None
 
 
 def test_a_move_that_fails_in_a_batch_is_skipped(

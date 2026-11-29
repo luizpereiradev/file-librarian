@@ -1084,7 +1084,6 @@ def commands(demo: Demo) -> list[tuple[str, str]]:
     flib = 'HOME="$DEMO_HOME" "$FLIB"'
     return [
         ("what waits for you", f'{flib} status -c "$CFG"'),
-        ("what is due this week, and what is overdue", f'{flib} due -c "$CFG"'),
         ("search, then add up amounts per issuer", f'{flib} search {query} -c "$CFG"'),
         ("", f'{flib} search --kind bill,invoice --sum --by issuer -c "$CFG"'),
         ("today's three downloads: the plan, then the run", f'{flib} simulate -c "$CFG"'),

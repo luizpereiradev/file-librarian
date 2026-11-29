@@ -18,7 +18,7 @@ work by what the AI read in it.
 <div class="flib-strip" markdown>
 
 <figure>
-<img src="assets/screenshots/en/menu.webp" alt="The flib cat in the macOS menu bar, its menu open: 5 files to review, 1 failed, 1 overdue, 2 due soon; Open flib, Review (5), Due (3), Organize now, Settings, Quit" width="520">
+<img src="assets/screenshots/en/menu.webp" alt="The flib cat in the macOS menu bar, its menu open: 5 files to review, 1 failed; Open flib, Review (5), Organize now, Settings, Quit" width="520">
 <figcaption>The cat in the menu bar says what needs you.</figcaption>
 </figure>
 
@@ -53,8 +53,8 @@ work by what the AI read in it.
   assistant paths, metadata and the AI's descriptions, never file content.
   [Use it from Claude](mcp.md) sets it up.
 - **Extras for bills and other documents:** when a document states an amount
-  or a due date, flib keeps it, so you can add up what you paid per issuer
-  and see what is coming due ([Bills, amounts and due dates](daily-use.md#bills-amounts-and-due-dates)).
+  or a date, flib keeps it, so you can find it by those facts and add up what
+  you paid per issuer ([Bills and amounts](daily-use.md#bills-and-amounts)).
 
 ## Install
 

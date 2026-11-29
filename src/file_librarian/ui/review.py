@@ -813,8 +813,6 @@ def _run_plan(
     """The question, then what goes back where, in the order the files were moved (the
     order of the list they came from), then the buttons; the run's time and number as a
     detail under the title."""
-    if not plan.ops and plan.settled:
-        return t("undo.title_run"), _settle_plan(plan, csrf, origin)
     listed = plan.ops[:MAX_UNDO_LISTED]
     moves = [
         _back(
@@ -856,21 +854,6 @@ def _run_plan(
         el("p", lead, class_="lead"),
         listing,
         _inputs_note(plan.ops, config),
-        _form("run", plan.run_id, plan.pin, label, csrf, origin),
-    )
-
-
-def _settle_plan(plan: actions.RunPlan, csrf: str, origin: str = "activity") -> Markup:
-    """A run that only marked documents done or open: said in those words."""
-    items = [
-        el("li", filename(name), " ", t("undo.is_open") if opened else t("due.done_again"))
-        for name, opened in plan.settled
-    ]
-    once = len(plan.settled) == 1 and plan.settled[0][1]
-    label = t("undo.open_it_again") if once else t("undo.undo_it")
-    return join(
-        el("p", t("undo.settle_lead"), class_="lead"),
-        el("ul", *items, class_="moves"),
         _form("run", plan.run_id, plan.pin, label, csrf, origin),
     )
 

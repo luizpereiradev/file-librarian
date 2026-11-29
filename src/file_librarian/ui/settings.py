@@ -5,7 +5,7 @@ launchd schedule, as ``flib schedule``), who classifies (a fixed choice among
 the providers this configuration can use without a new address), what is sent
 or read (vision, text recognition, search by meaning), the input folders
 (Downloads and the Desktop, from a fixed list), duplicates, categories (with
-hints, layouts and names), the cost caps, the reminders and the language.
+hints, layouts and names), the cost caps, the summary notification and the language.
 Everything else stays in the file; the page says where it is and how to
 check it.
 
@@ -83,7 +83,6 @@ from file_librarian.config import (
     same_place,
 )
 from file_librarian.config_edit import Append, Delete, Edit, EditError, Set
-from file_librarian.fields import KINDS
 from file_librarian.i18n import Msg, formats, t
 from file_librarian.locales import LOCALES
 from file_librarian.lock import AlreadyRunningError, instance_lock
@@ -110,7 +109,6 @@ from file_librarian.ui.views import (
     BadRequest,
     Page,
     Unreadable,
-    kind_label,
     query_params,
     read_index,
     sentence,
@@ -144,7 +142,7 @@ SECTION_TITLES = tuple(
         "inputs",
         "categories",
         "costs",
-        "reminders",
+        "notifications",
         "language",
         "file",
     )
@@ -174,9 +172,6 @@ LABELS = {
         "limits.max_cost_usd_per_run",
         "limits.max_cost_usd_per_day",
         "summary.notify",
-        "due.remind",
-        "due.remind_days_before",
-        "due.kinds",
         "schedule.mode",
         "schedule.time",
         "categories",
@@ -389,8 +384,7 @@ SECTION_OF = {
     "duplicates": "inputs",
     "categories": "categories",
     "limits": "costs",
-    "summary": "reminders",
-    "due": "reminders",
+    "summary": "notifications",
     "language": "language",
 }
 """The section of the page a key of the file is set in: where its refusal is said."""
@@ -943,7 +937,7 @@ def _sections(view: _View, config: Config) -> Markup:
         _inputs_section(view, config),
         _categories_section(view, config),
         _costs_section(view, config),
-        _reminders_section(view, config),
+        _notifications_section(view, config),
         _language_section(view, config),
     )
 
@@ -1783,50 +1777,17 @@ def _costs_section(view: _View, config: Config) -> Markup:
     )
 
 
-def _reminders_section(view: _View, config: Config) -> Markup:
-    kinds = [
-        el(
-            "label",
-            el(
-                "input",
-                type="checkbox",
-                name="kinds",
-                value=kind,
-                checked=view.checked("kinds", kind, kind in config.due.kinds),
-            ),
-            el("span", kind_label(kind)),
-            class_="chip",
-        )
-        for kind in KINDS
-    ]
+def _notifications_section(view: _View, config: Config) -> Markup:
     return _section(
         view,
-        "reminders",
+        "notifications",
         _fields(
             _check(
                 "notify",
-                t("settings.reminders.notify"),
+                t("settings.notifications.notify"),
                 view.checked("notify", "1", config.summary.notify),
-                t("settings.reminders.notify_help"),
+                t("settings.notifications.notify_help"),
             ),
-            _check(
-                "remind",
-                t("settings.reminders.remind"),
-                view.checked("remind", "1", config.due.remind),
-            ),
-            _field(
-                t("settings.reminders.days"),
-                el(
-                    "input",
-                    type="number",
-                    name="days",
-                    value=view.value("days", str(config.due.remind_days_before)),
-                    min=0,
-                    max=60,
-                    step=1,
-                ),
-            ),
-            el("fieldset", el("legend", t("settings.reminders.kinds")), *kinds, class_="chips"),
         ),
     )
 
@@ -2069,22 +2030,10 @@ def _costs_edits(ctx: Context) -> list[Edit]:
     return edits
 
 
-def _reminders_edits(ctx: Context) -> list[Edit]:
+def _notifications_edits(ctx: Context) -> list[Edit]:
     config, fields = ctx.config, ctx.fields
-    days = (one(fields, "days", required=False) or "").strip()
-    if not days.isdigit() or not days.isascii() or len(days) > 2 or int(days) > 60:
-        raise Refused(t("settings.reminders.bad_days"))
-    kinds = fields.get("kinds", [])
-    if len(set(kinds)) != len(kinds) or not set(kinds) <= set(KINDS):
-        raise Malformed("kinds")
     edits: list[Edit] = []
     _set(edits, ("summary", "notify"), config.summary.notify, flag(fields, "notify"))
-    _set(edits, ("due", "remind"), config.due.remind, flag(fields, "remind"))
-    _set(edits, ("due", "remind_days_before"), config.due.remind_days_before, int(days))
-    old = list(config.due.kinds)
-    if set(kinds) != set(old):  # the file's order stays; new ones go at the end
-        new = [k for k in old if k in kinds] + [k for k in KINDS if k in kinds and k not in old]
-        edits.append(Set(("due", "kinds"), new))
     return edits
 
 
@@ -2326,7 +2275,7 @@ VALUES: tuple[tuple[str, Builder], ...] = (
     ("inputs", _duplicates_edits),
     ("categories", _categories_values),
     ("costs", _costs_edits),
-    ("reminders", _reminders_edits),
+    ("notifications", _notifications_edits),
     ("language", _language_edits),
 )
 """What the page's one form holds, section by section (the schedule apart: it also asks
@@ -2339,7 +2288,7 @@ ACTIONS: dict[str, tuple[str, Builder]] = {
 """What is an action rather than a value: each its own form, route and outcome."""
 _SINGLE = frozenset(
     {"csrf", "pin", "schedule", "mode", "time", "takeover", "choice", "vision", "ocr", "semantic",
-     "duplicates", "per_run", "per_day", "day_amount", "notify", "remind", "days",
+     "duplicates", "per_run", "per_day", "day_amount", "notify",
      "language", "new.name", "new.hint", "new.layout", "new.rename"}
 )  # fmt: skip
 _PER_CATEGORY = frozenset({"category", "name", "hint", "hint_field", "layout", "rename"})
@@ -2351,10 +2300,6 @@ def known_fields(fields: Fields, config: Config) -> None:
     """The page's form and nothing else: a field it never sends, or one it sends once
     sent twice, is a form from somewhere else (400)."""
     for name, values in fields.items():
-        if name == "kinds":
-            if len(set(values)) != len(values):
-                raise Malformed(name)
-            continue
         if len(values) != 1:
             raise Malformed(name)
         if name in _SINGLE:

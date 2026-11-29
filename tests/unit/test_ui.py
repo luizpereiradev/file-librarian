@@ -905,7 +905,6 @@ def test_the_launch_exchange_is_the_only_post_outside_the_route_table() -> None:
         "/review/accept",
         "/review/new-category",
         "/undo",
-        "/due/settle",
         "/settings/save",
         "/settings/category-remove",
         "/settings/input-add",
@@ -1888,7 +1887,7 @@ def test_after_a_theft_even_a_missing_page_says_why(ui: Ui) -> None:
     UiClient(ui.port, ui.host_name).launch(ui.launch_url)
     thief = UiClient(ui.port, ui.host_name)
     thief.launch(ui.launch_url)
-    for path in ("/no/such/page", "/status?x=1", "/due?within=9y"):
+    for path in ("/no/such/page", "/status?x=1", "/due?within=2w"):
         reply = thief.get(path, headers={"Accept": "text/html"})
         assert reply.status in (400, 403, 404) and STOLEN in reply.text, path
     assert thief.get("/no/such/page").headers["Content-Type"].startswith("text/plain")
@@ -2325,7 +2324,8 @@ def test_open_moves_on_to_the_page_from_this_origin(ui: Ui, site: str | None) ->
         ("/open", {}, 400),
         ("/open?page=nope", {}, 400),
         ("/open?page=../launch", {}, 400),
-        ("/open?page=review&page=due", {}, 400),
+        ("/open?page=review&page=search", {}, 400),
+        ("/open?page=due", {}, 400),  # an earlier flib's Due page: no page now
         ("/open?page=review&token=x", {}, 400),
         ("/open?page=review", {"Sec-Fetch-Site": "same-site"}, 403),
         ("/open?page=review", {"Origin": "null"}, 403),
