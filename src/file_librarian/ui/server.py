@@ -168,10 +168,17 @@ REQUEST_DEADLINE = 5.0
 MAX_REQUEST_LINE = 4096
 MAX_HEADER_BYTES = 16 * 1024
 MAX_BODY = 96 * 1024
-"""Bytes of a form body: the Settings page posts every setting at once, six fields per
-category with a hint of up to 300 characters (percent-encoded, up to three times that):
-room for about 100 categories. A ``Content-Length`` has at most five digits
-(``_CONTENT_LENGTH``), so this stays under 100 000; read within ``REQUEST_DEADLINE``."""
+"""Bytes of a form body, except a Settings save (``SETTINGS_MAX_BODY``); read within
+``REQUEST_DEADLINE``."""
+SETTINGS_MAX_BODY = 768 * 1024
+"""Bytes of a Settings save, which posts every setting at once: as many categories as
+``MAX_FORM_FIELDS`` lets the form hold, each with a name of 64 and a hint of 300
+characters that may all be four-byte ones (twelve bytes each once percent-encoded).
+A ``Content-Length`` has at most six digits (``_CONTENT_LENGTH``)."""
+MAX_BUFFERED = 4 * 1024 * 1024
+"""Bytes the accepting thread holds for all the requests still arriving: past it, the
+oldest are dropped. Above what ``MAX_PENDING`` heads take (about 3 MiB), so one large
+save fits beside them, and below the 12 MiB that 128 bodies of ``MAX_BODY`` took."""
 MAX_FORM_FIELDS = 1000
 """Fields of a form body or a query: the search form has a chip per category; the
 Settings page's one form has six per category, the kinds of document and its values."""
@@ -201,7 +208,7 @@ SECURITY_HEADERS = (
     ("Cross-Origin-Resource-Policy", "same-origin"),
 )
 ALLOWED_METHODS = "GET, POST"
-_CONTENT_LENGTH = re.compile(r"[0-9]{1,5}")
+_CONTENT_LENGTH = re.compile(r"[0-9]{1,6}")
 
 _TEXT = "text/plain; charset=utf-8"
 _HTML = "text/html; charset=utf-8"
@@ -877,7 +884,7 @@ LINGER = 1.0
 """Seconds a refused connection is drained, so the client reads the refusal
 instead of a reset."""
 _HEAD_END = re.compile(rb"\r?\n\r?\n")
-_LENGTH_HEADER = re.compile(rb"\ncontent-length:[ \t]*([0-9]{1,5})[ \t]*(?=\r?\n)", re.IGNORECASE)
+_LENGTH_HEADER = re.compile(rb"\ncontent-length:[ \t]*([0-9]{1,6})[ \t]*(?=\r?\n)", re.IGNORECASE)
 # Any line that names the header at all, however it is spelled: one that
 # ``_LENGTH_HEADER`` does not match exactly is refused, never left for
 # ``http.client`` to read its own way.
@@ -885,6 +892,19 @@ _ANY_LENGTH_HEADER = re.compile(rb"\n[ \t]*content-length[ \t]*:", re.IGNORECASE
 # What some parser behind http.client takes for a line break where this one sees none:
 # a CR not followed by LF, other control characters, NEL (0x85 as Latin-1).
 _ODD_BREAK = re.compile(rb"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85]")
+
+
+def body_limit(path: str) -> int:
+    """The most bytes a POST to ``path`` may carry."""
+    return SETTINGS_MAX_BODY if path == SAVE_ROUTE else MAX_BODY
+
+
+def _head_path(head: bytes) -> str:
+    """The path of the request line in ``head`` (no query), or "" if there is none."""
+    parts = head.split(b"\n", 1)[0].split(b" ")
+    if len(parts) < 2:
+        return ""
+    return urlsplit(parts[1].decode("latin-1")).path
 
 
 def ambiguous_head(head: bytes) -> bool:
@@ -952,7 +972,22 @@ class _Heads:
                 self._forget(sock)
             return
         pending.data += chunk
-        self._check(sock, pending)
+        self._bound(sock)
+        if sock in self.pending:
+            self._check(sock, pending)
+
+    def _bound(self, newest: socket.socket) -> None:
+        """Drop the oldest other requests while all those arriving hold more than
+        ``MAX_BUFFERED`` bytes."""
+        held = sum(len(p.data) for p in self.pending.values())
+        for sock in list(self.pending):
+            if held <= MAX_BUFFERED:
+                return
+            if sock is not newest:
+                held -= len(self.pending[sock].data)
+                self._forget(sock)
+        if held > MAX_BUFFERED:
+            self._forget(newest)
 
     def _check(self, sock: socket.socket, pending: _Pending) -> None:
         data = pending.data
@@ -973,7 +1008,7 @@ class _Heads:
             self._refuse(sock, pending, HTTPStatus.BAD_REQUEST)
             return
         wanted = int(lengths[0]) if len(lengths) == 1 else 0
-        if wanted > MAX_BODY:
+        if wanted > body_limit(_head_path(head)):
             wanted = 0  # the handler refuses it before reading
         if len(data) - end.end() >= wanted:
             self._hand_off(sock)
@@ -1222,7 +1257,7 @@ class _Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             self._guard(path)
             self._guarded = True  # from here on, a refusal may be a page
-            body = self._body() if self.command == "POST" else b""
+            body = self._body(body_limit(path)) if self.command == "POST" else b""
             self.server.request_read(self.connection)
             # Only the session keeps the server alive (the launch exchange too,
             # in ``Ui.redeem``): anything else may knock on the port forever.
@@ -1315,9 +1350,9 @@ class _Handler(BaseHTTPRequestHandler):
                     found = session
         return found
 
-    def _body(self) -> bytes:
+    def _body(self, limit: int) -> bytes:
         """The body of a POST: one plain ``Content-Length`` of ASCII digits, no
-        ``Transfer-Encoding``, at most ``MAX_BODY`` bytes. The length line is checked
+        ``Transfer-Encoding``, at most ``limit`` bytes (``body_limit``). The length line is checked
         as it arrived, not only as ``http.client`` read it (which drops a stray
         ``\\r``)."""
         if self.headers.get_all("Transfer-Encoding"):
@@ -1332,7 +1367,7 @@ class _Handler(BaseHTTPRequestHandler):
         if len(lengths) != 1 or not _CONTENT_LENGTH.fullmatch(lengths[0]):
             raise _Reject(HTTPStatus.BAD_REQUEST)
         length = int(lengths[0])
-        if length > MAX_BODY:
+        if length > limit:
             raise _Reject(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         body = self.rfile.read(length)
         if len(body) != length:
@@ -2005,6 +2040,7 @@ PROBLEMS: dict[int, str] = {
     HTTPStatus.BAD_REQUEST: t("problem.bad_request"),
     HTTPStatus.FORBIDDEN: "",  # STALE_FORM or STALE_SESSION
     HTTPStatus.NOT_FOUND: t("problem.not_found"),
+    HTTPStatus.REQUEST_ENTITY_TOO_LARGE: t("problem.too_large"),
 }
 """Refusals a browser gets as a page (``Accept: text/html``), with one sentence each."""
 STALE_FORM = t("problem.stale_form")

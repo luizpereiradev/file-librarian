@@ -18,11 +18,16 @@ EN: dict[str, Entry] = {
     "problem.title.400": "That link didn't work",
     "problem.title.403": "This page is out of date",
     "problem.title.404": "Page not found",
+    "problem.title.413": "Too much to send at once",
     "problem.title.502": "macOS couldn't open it",
     "problem.title.503": "Not available right now",
     "problem.title.other": "Error {code}",
     "problem.bad_request": "It may be old or mistyped: start again from Status.",
     "problem.not_found": "There is no page at this address: start again from Status.",
+    "problem.too_large": (
+        "That was more than one form can send, and nothing was changed. Go back, shorten "
+        "what you typed (long hints, say) or save fewer changes at a time, and try again."
+    ),
     "problem.stale_form": (
         "This form is from an earlier page or an earlier flib ui session. Reload the page and "
         "try again."
@@ -99,6 +104,7 @@ PT_BR: dict[str, Entry] = {
     "problem.title.400": "Esse link não funcionou",
     "problem.title.403": "Esta página está desatualizada",
     "problem.title.404": "Página não encontrada",
+    "problem.title.413": "Grande demais para enviar de uma vez",
     "problem.title.502": "O macOS não conseguiu abrir",
     "problem.title.503": "Indisponível no momento",
     "problem.title.other": "Erro {code}",
@@ -106,6 +112,11 @@ PT_BR: dict[str, Entry] = {
         "Ele pode ser antigo ou ter um erro de digitação: comece de novo pelo Status."
     ),
     "problem.not_found": "Não há nenhuma página neste endereço: comece de novo pelo Status.",
+    "problem.too_large": (
+        "Isso é mais do que um formulário pode enviar, e nada foi alterado. Volte, encurte "
+        "o que você digitou (dicas longas, por exemplo) ou salve menos mudanças de cada vez "
+        "e tente de novo."
+    ),
     "problem.stale_form": (
         "Este formulário é de uma página anterior ou de uma sessão anterior do flib ui. "
         "Recarregue a página e tente de novo."

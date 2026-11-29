@@ -1085,7 +1085,7 @@ def test_a_large_body_is_refused_before_it_is_read(client: UiClient, ui: Ui) -> 
         ("Content-Length: \u0661\r\n", b"400"),  # an Arabic-Indic one
         ("Content-Length: 1_0\r\n", b"400"),
         ("Content-Length: +5\r\n", b"400"),
-        ("Content-Length: 100000\r\n", b"400"),  # six digits
+        ("Content-Length: 1000000\r\n", b"400"),  # seven digits
         ("Content-Length: 1\r\nContent-Length: 1\r\n", b"400"),
         ("Content-Length: 1\r\nContent-Length: 99\r\n", b"400"),
         ("Transfer-Encoding: chunked\r\n", b"400"),
@@ -1274,6 +1274,48 @@ def test_past_the_pending_cap_the_oldest_connection_is_dropped(
         for sock in socks:
             sock.close()
         ui.close()
+
+
+def test_requests_still_arriving_hold_a_bounded_number_of_bytes(
+    monkeypatch: pytest.MonkeyPatch, loopback_network: None, cfg: Config
+) -> None:
+    """A Settings save may be larger than other forms; what the accepting thread holds
+    for all the requests still arriving stays under ``MAX_BUFFERED``: the oldest go."""
+    monkeypatch.setattr(ui_server, "MAX_BUFFERED", 12_000)
+    ui = Ui(cfg, poll_seconds=0.01, request_deadline=60)  # no help from the deadline
+    ui.start()
+    head = (
+        f"POST {ui_server.SAVE_ROUTE} HTTP/1.1\r\nHost: {ui.host_name}:{ui.port}\r\n"
+        "Content-Length: 200000\r\n\r\n"
+    ).encode()
+    socks = []
+    try:
+        for _ in range(3):
+            sock = socket.create_connection(("127.0.0.1", ui.port), timeout=FAILURE_SECONDS)
+            sock.sendall(head + b"a" * 5000)  # a large save, still arriving
+            socks.append(sock)
+            wait_for(
+                lambda: (
+                    ui._heads is not None
+                    and sum(len(p.data) for p in ui._heads.pending.values()) >= 5000
+                )
+            )
+        assert socks[0].recv(10) == b""  # the oldest, dropped to make room
+        wait_for(lambda: ui._heads is not None and len(ui._heads.pending) == 2)
+        assert sum(len(p.data) for p in ui._heads.pending.values()) <= 12_000
+        assert UiClient(ui.port, ui.host_name).get("/static/app.css").status == 200
+    finally:
+        for sock in socks:
+            sock.close()
+        ui.close()
+
+
+def test_only_a_settings_save_may_send_more_than_max_body() -> None:
+    assert ui_server.body_limit(ui_server.SAVE_ROUTE) == ui_server.SETTINGS_MAX_BODY
+    assert ui_server.body_limit("/search") == ui_server.MAX_BODY
+    assert ui_server.SETTINGS_MAX_BODY < 1_000_000  # six digits at most
+    assert ui_server._head_path(b"POST /settings/save?x=1 HTTP/1.1\r\n") == "/settings/save"
+    assert ui_server._head_path(b"garbage") == ""
 
 
 @pytest.mark.parametrize(
