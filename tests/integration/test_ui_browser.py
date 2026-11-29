@@ -712,8 +712,8 @@ def test_a_double_clicked_save_in_a_real_browser(
     seen: list[str | None] = []  # each Save request the server got: a repeat, or not
     real_again = Ui.saved_again
 
-    def counted(self: Ui, *args: Any) -> str | None:
-        again = real_again(self, *args)
+    def counted(self: Ui, *args: Any, **kwargs: Any) -> str | None:
+        again = real_again(self, *args, **kwargs)
         seen.append(again)
         return again
 
@@ -1205,8 +1205,8 @@ def test_add_the_suggested_category_in_a_real_browser(
         "pie.txt": answer(first, confidence=0.9, description="A pie"),
         "roses.txt": answer(second, confidence=0.9, description="Roses"),
         "tulips.txt": answer(second, confidence=0.9, description="Tulips"),
-        # A suggestion that is never offered: the review folder's own name.
-        "notes.txt": answer(cfg.review_folder, confidence=0.9, description="Notes"),
+        # A suggestion that is never offered: the review folder's name, underscore dropped.
+        "notes.txt": answer(cfg.review_folder.lstrip("_"), confidence=0.9, description="Notes"),
     }
     for name in files:
         put(downloads, name, name.encode())

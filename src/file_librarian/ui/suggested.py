@@ -43,11 +43,12 @@ from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import Path
 
-from file_librarian.config import Config, ConfigError
+from file_librarian.config import Config, ConfigError, folder_key
 from file_librarian.config_edit import Append, EditError
 from file_librarian.db.store import FileRow, Store
 from file_librarian.fix import FixError, FixItem, fix_file, fix_files, plan_fix
 from file_librarian.i18n import Msg, t
+from file_librarian.locales import LOCALES
 from file_librarian.models import FileStatus, ReviewReason
 from file_librarian.onboarding import display_path
 from file_librarian.ui import actions, settings
@@ -118,11 +119,51 @@ class NotOffered:
     why: str
 
 
+PUNCTUATION = frozenset("-&'+(),")
+"""The ASCII punctuation a name the model wrote may hold, besides single spaces."""
+LATIN_END = 0x024F
+"""Latin letters of Basic Latin, Latin-1 and Latin Extended-A and -B: every accented
+letter of the languages flib speaks (Saúde, Educação, Café), and none of the look-alikes
+of other scripts or of compatibility forms (full width, small capitals, ligatures)."""
+
+
+def _allowed(c: str) -> bool:
+    """One character of a name the model wrote: by an allow-list, never a deny-list."""
+    if c in PUNCTUATION or c == " " or "0" <= c <= "9":
+        return True
+    return (
+        ord(c) <= LATIN_END
+        and unicodedata.category(c) in ("Lu", "Ll", "Lt")
+        and unicodedata.name(c, "").startswith("LATIN ")
+    )
+
+
+def plain(name: str) -> bool:
+    """A name the model wrote that a person reads as what it is: only Latin letters,
+    ASCII digits, single spaces and ``- & ' + ( ) ,``, starting and ending with a letter
+    or digit or a closing parenthesis. Nothing invisible, blank-rendering or of another
+    script can pass, by construction."""
+    if not name or not all(_allowed(c) for c in name) or "  " in name:
+        return False
+    return name[0].isalnum() and (name[-1].isalnum() or name[-1] == ")")
+
+
 def _looks(name: str) -> str:
-    """How alike two names look to a person: compatibility forms folded (full-width
-    letters), accents dropped, case folded. Stricter than macOS's own comparison."""
+    """How alike two names look to a person: compatibility forms folded, accents dropped,
+    case folded, and every space and punctuation mark dropped (``Finance.``, ``Fin
+    ance`` and ``Finança`` are all ``finance``/``financa``-alike: refused as twins)."""
     decomposed = unicodedata.normalize("NFKD", name)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    return "".join(c for c in decomposed if c.isalnum() and not unicodedata.combining(c)).casefold()
+
+
+def _reserved() -> list[tuple[str, str]]:
+    """flib's own folders in every language it speaks, with why each is refused: a
+    change of language later must never find a category of that name."""
+    found = []
+    for locale in LOCALES.values():
+        found.append((locale.review_folder, "review.new.why.review_folder"))
+        found.append((locale.duplicates_folder, "review.new.why.duplicates_folder"))
+    return found
 
 
 def judge(
@@ -152,6 +193,8 @@ def judge(
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in suggested):
         return NotOffered(t("review.new.why.invisible"))
     name = unicodedata.normalize("NFC", suggested)
+    if not plain(name):
+        return NotOffered(t("review.new.why.characters"))
     try:
         edits = settings.new_category({"new.name": [suggested], **DEFAULTS})
     except Refused as exc:  # the Settings page's own refusal of the typed name
@@ -167,6 +210,7 @@ def judge(
         (config.duplicates_folder, "review.new.why.duplicates_folder"),
         (running.review_folder, "review.new.why.review_folder"),
         (running.duplicates_folder, "review.new.why.duplicates_folder"),
+        *_reserved(),
     ):
         if _looks(special) == key:
             return NotOffered(t(why))
@@ -183,7 +227,20 @@ def judge(
     holds = _holds(target)
     if isinstance(holds, NotOffered):
         return holds
-    return Proposal(name, snap, ready, target, holds)
+    return Proposal(name, snap, ready, _on_disk(target) if holds is not None else target, holds)
+
+
+def _on_disk(target: Path) -> Path:
+    """The folder as it is spelled on disk: on a volume that ignores case, a folder
+    ``recipes`` already there is where ``Recipes`` goes, and the page names it so."""
+    try:
+        with os.scandir(target.parent) as entries:
+            for entry in entries:
+                if folder_key(entry.name) == folder_key(target.name):
+                    return target.parent / entry.name
+    except OSError:
+        pass
+    return target
 
 
 def _holds(target: Path) -> int | NotOffered | None:
@@ -315,7 +372,9 @@ def _facts(verdict: Proposal) -> Markup:
     else:
         place = t("review.new.fact.folder_holds", folder=where, count=verdict.holds)
     config_file = el("bdi", shown(display_path(verdict.snap.path)), dir="ltr")
+    exact = el("code", verdict.name, class_="name")  # the exact name, as it is written
     rows = (
+        (t("review.new.fact.name"), exact),
         (t("review.new.fact.file"), t("review.new.fact.file_value", path=config_file)),
         (t("review.new.fact.folder"), place),
         (t("review.new.fact.layout"), t("settings.layout.none")),

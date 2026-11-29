@@ -144,10 +144,10 @@ added it on the Settings page (no hint, names from the naming pattern, no
 sub-folders; the old file is kept as a backup), which folder it uses, and which
 files move there. Undo puts the files back in review; the category stays, and
 you can change or remove it in Settings. The name is always the AI's
-suggestion, never typed on that page; a suggestion that would not do as a
-category name (a `/`, a leading `.`, too long, invisible characters, too close
-to one of your categories or to the review folder's name) is not offered, and
-the card says why. From the terminal, the same is: add the category under
+suggestion, never typed on that page, and it is offered only when it is made of
+Latin letters (accents included), digits, single spaces and `- & ' + ( ) ,`,
+and is not too close to one of your categories or to flib's own folders; else
+the card says why, and you can still add a category of your own in Settings. From the terminal, the same is: add the category under
 `categories:` in the configuration file, then `flib fix FILE --category Recipes`.
 
 ## Search

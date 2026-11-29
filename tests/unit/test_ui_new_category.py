@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from file_librarian import config_edit
-from file_librarian.config import Config, load_config
+from file_librarian.config import Category, Config, load_config
 from file_librarian.db.store import FileRow, Store
 from file_librarian.fix import BatchReport, FixError, FixItem
 from file_librarian.lock import instance_lock
@@ -293,26 +293,51 @@ def test_a_group_is_added_and_moved_as_one_run(
 # --- hostile suggestions ---------------------------------------------------------------
 
 
+CHARS = "holds Latin letters, digits, single spaces"
+"""Why a name with anything else is refused (#155 review: an allow-list)."""
+
 HOSTILE = {
-    "a/b": "The configuration's rules refuse it",
-    "../Escape": "The configuration's rules refuse it",
-    "..": "The configuration's rules refuse it",
-    ".hidden": "The configuration's rules refuse it",
-    "C:drive": "The configuration's rules refuse it",
-    "back\\slash": "The configuration's rules refuse it",
+    "a/b": CHARS,
+    "../Escape": CHARS,
+    "..": CHARS,
+    ".hidden": CHARS,
+    "C:drive": CHARS,
+    "back\\slash": CHARS,
     "Re\u202ecipes": "invisible or control characters",
     "Rec\x07ipes": "invisible or control characters",
     "Recipes\n- name: Evil": "invisible or control characters",
     "Line\u2028break": "invisible or control characters",
-    " Recipes": "spaces at its ends",
-    "Recipes ": "spaces at its ends",
+    " Recipes": CHARS,
+    "Recipes ": CHARS,
+    "Two  spaces": CHARS,
     "x" * 65: "at most 64 characters",
-    "_Review": "the name of the review folder",
-    "_review": "the name of the review folder",
-    "_Duplicates": "the name of the duplicates folder",
+    "_Review": CHARS,
+    "_Duplicates": CHARS,
+    "_Revisar": CHARS,  # the other language's folders, with or without the underscore
+    "Revisar": "the name of the review folder",
+    "Duplicados": "the name of the duplicates folder",
+    "Review": "the name of the review folder",
     "Fínance": "looks too much like your category Finance",
-    "\uff26\uff49\uff4e\uff41\uff4e\uff43\uff45": "looks too much like your category Finance",
-    "Finance: {rename: false}": "The configuration's rules refuse it",
+    "Fin ance": "looks too much like your category Finance",
+    "Fin-ance": "looks too much like your category Finance",
+    "\uff26\uff49\uff4e\uff41\uff4e\uff43\uff45": CHARS,  # full width
+    "Financ\u0435": CHARS,  # a Cyrillic small ie
+    "\u0424inance": CHARS,  # another script
+    "Finance\u3164": CHARS,  # a Hangul filler (Lo): blank
+    "Fin\u3164ance": CHARS,
+    "Finance\u2800": CHARS,  # a Braille blank (So)
+    "Finance\uffa0": CHARS,  # a half-width Hangul filler
+    "Other\u3164": CHARS,
+    "\u1d00pples": CHARS,  # a Latin small capital: outside the plain Latin blocks
+    "Finance.": CHARS,
+    "Finance: {rename: false}": CHARS,
+    "#Recipes": CHARS,
+    "&anchor *alias": CHARS,
+    "[x]": CHARS,
+    "- x": CHARS,
+    "'q'": CHARS,
+    "!x": CHARS,
+    "\U000e0041bc": "invisible or control characters",  # a tag character
 }
 
 
@@ -346,8 +371,10 @@ def test_a_hostile_suggestion_is_never_offered_nor_written(
     assert row(cfg, "pie-recipe.txt").status is FileStatus.REVIEW
 
 
-@pytest.mark.parametrize("value", ["#Recipes", "&anchor *alias", "[x]", "- x", "'q'", '"q"', "!x"])
-def test_yaml_syntax_in_a_suggestion_is_written_as_text(
+@pytest.mark.parametrize(
+    "value", ["Tom & Jerry", "Kids' toys", "Copy +1 (two)", "Bills, receipts", "Year-end"]
+)
+def test_the_punctuation_a_name_may_hold_is_written_as_text(
     client: UiClient, cfg: Config, path: Path, value: str
 ) -> None:
     recipe = row(cfg, "pie-recipe.txt")
@@ -359,6 +386,22 @@ def test_yaml_syntax_in_a_suggestion_is_written_as_text(
     assert row(cfg, "pie-recipe.txt").current_path.parent == cfg.output_root / value
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Sa\u00fade",
+        "Educa\u00e7\u00e3o",
+        "Caf\u00e9",
+        "V\u00eddeos e \u00e1udio",
+        "Stra\u00dfe",
+        "2026 taxes",
+    ],
+)
+def test_names_in_the_languages_flib_speaks_pass(cfg: Config, path: Path, value: str) -> None:
+    assert suggested.plain(value)
+    assert isinstance(suggested.judge(cfg, path, value), suggested.Proposal)
+
+
 def test_the_judgement_is_the_settings_pages_and_stricter(cfg: Config, path: Path) -> None:
     judged = suggested.judge(cfg, path, "Recipes")
     assert isinstance(judged, suggested.Proposal) and judged.name == "Recipes"
@@ -368,6 +411,10 @@ def test_the_judgement_is_the_settings_pages_and_stricter(cfg: Config, path: Pat
     assert isinstance(suggested.judge(cfg, None, "Recipes"), suggested.NotOffered)
     assert isinstance(suggested.judge(cfg, path, ""), suggested.NotOffered)
     assert isinstance(suggested.judge(cfg, path, "x" * 64), suggested.Proposal)
+    # Accents, spaces and punctuation are folded away when names are compared.
+    financa = cfg.model_copy(update={"categories": [*cfg.categories, Category(name="Financa")]})
+    twin = suggested.judge(financa, path, "Finan\u00e7a")
+    assert isinstance(twin, suggested.NotOffered) and "Financa" in twin.why
 
 
 def test_something_in_the_library_that_is_not_a_folder_is_never_used(
@@ -820,3 +867,42 @@ def test_a_sensitive_file_is_never_acted_on(client: UiClient, cfg: Config, path:
     assert "does not act on sensitive files" in said
     assert "pie-recipe" not in said
     assert not backups(path)
+
+
+def test_a_decomposed_suggestion_is_accepted_once_its_category_is_added(
+    serve: list[Ui], cfg: Config, path: Path, downloads: Path
+) -> None:
+    """Two files whose suggestion is written decomposed (NFD): once the category is
+    added from one card, the other's suggestion names it (as macOS compares names)."""
+    fill(downloads, cfg, {**FILES, "pie-2.txt": FILES["pie-recipe.txt"]})
+    c = start(serve, cfg, path)
+    a, b = row(cfg, "pie-recipe.txt"), row(cfg, "pie-2.txt")
+    for file in (a, b):
+        set_suggestion(cfg, file.id, "Cafe\u0301")
+    post(c, confirm_form(c, f"{suggested.ROUTE}?file={a.id}"))
+    assert names(path)[-1] == "Caf\u00e9"
+    review = text_of(page(c, "/review"))
+    assert "Accept: Caf\u00e9" in review and "looks too much like" not in review
+
+
+def test_the_exact_name_and_the_folder_on_disk_are_shown(
+    client: UiClient, cfg: Config, path: Path
+) -> None:
+    (cfg.output_root / "recipes").mkdir()  # the same folder on a volume that ignores case
+    recipe = row(cfg, "pie-recipe.txt")
+    shown = page(client, f"{suggested.ROUTE}?file={recipe.id}")
+    assert '<code class="name">Recipes</code>' in shown
+    said = text_of(shown)
+    assert "~/Downloads/Organized/recipes, already there and empty" in said
+    assert "files filed here later are renamed with the naming pattern; this move keeps" in said
+
+
+def test_a_repeat_is_never_answered_across_routes(
+    client: UiClient, cfg: Config, path: Path
+) -> None:
+    recipe = row(cfg, "pie-recipe.txt")
+    form = confirm_form(client, f"{suggested.ROUTE}?file={recipe.id}")
+    first = post(client, form)
+    elsewhere = client.post_form("/settings/save", form)
+    assert elsewhere.headers.get("Location") != first.headers["Location"]
+    assert elsewhere.headers.get("Location", "/settings").startswith("/settings")  # its own

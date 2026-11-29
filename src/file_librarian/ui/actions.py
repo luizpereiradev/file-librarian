@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from file_librarian import due as due_mod
-from file_librarian.config import Config
+from file_librarian.config import Config, folder_key
 from file_librarian.db.store import (
     FileRow,
     IndexChange,
@@ -370,9 +370,9 @@ class Group:
         ``None``: then there is nothing to accept."""
         if self.suggested is None:
             return None
+        key = folder_key(self.suggested)  # composed and case-folded, as macOS compares
         found = config.category(self.suggested) or next(
-            (c for c in config.categories if c.name.casefold() == self.suggested.casefold()),
-            None,
+            (c for c in config.categories if folder_key(c.name) == key), None
         )
         return None if found is None else found.name
 

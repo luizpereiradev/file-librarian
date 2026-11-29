@@ -376,7 +376,15 @@ EN: dict[str, Entry] = {
     ),
     "review.new.fact.layout": "Sub-folders",
     "review.new.fact.names": "Names",
-    "review.new.fact.names_value": "renamed with the naming pattern",
+    "review.new.fact.names_value": (
+        "files filed here later are renamed with the naming pattern; this move keeps each "
+        "file's name"
+    ),
+    "review.new.fact.name": "Category name",
+    "review.new.why.characters": (
+        "A category name the AI wrote is added from here only when it holds Latin letters, "
+        "digits, single spaces and - & ' + ( ) , and starts with a letter or digit."
+    ),
     "review.new.fact.hint": "Hint for the AI",
     "review.new.fact.hint_value": "none yet; a hint helps the AI choose it",
     "review.new.later": (
@@ -865,7 +873,16 @@ PT_BR: dict[str, Entry] = {
     ),
     "review.new.fact.layout": "Subpastas",
     "review.new.fact.names": "Nomes",
-    "review.new.fact.names_value": "renomeados com o padrão de nomes",
+    "review.new.fact.names_value": (
+        "os arquivos guardados aqui depois são renomeados com o padrão de nomes; esta "
+        "movimentação mantém o nome de cada arquivo"
+    ),
+    "review.new.fact.name": "Nome da categoria",
+    "review.new.why.characters": (
+        "Um nome de categoria escrito pela IA só é adicionado por aqui quando tem letras "
+        "latinas, algarismos, espaços simples e - & ' + ( ) , e começa com uma letra ou um "
+        "algarismo."
+    ),
     "review.new.fact.hint": "Dica para a IA",
     "review.new.fact.hint_value": "nenhuma por enquanto; uma dica ajuda a IA a escolhê-la",
     "review.new.later": (

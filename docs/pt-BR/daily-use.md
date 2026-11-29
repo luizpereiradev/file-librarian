@@ -152,10 +152,10 @@ dica, nomes pelo padrão de nomes, sem subpastas; o arquivo anterior fica como
 backup), qual pasta ela usa e quais arquivos vão para lá. Desfazer devolve os
 arquivos para a revisão; a categoria continua, e você pode alterá-la ou
 removê-la nas Configurações. O nome é sempre o que a IA sugeriu, nunca digitado
-nessa página; uma sugestão que não serviria como nome de categoria (com `/`,
-começando com `.`, longa demais, com caracteres invisíveis, parecida demais com
-uma categoria sua ou com o nome da pasta de revisão) não é oferecida, e o cartão
-diz por quê. No terminal, o mesmo é: adicionar a categoria em `categories:` no
+nessa página, e ela só é oferecida quando tem letras latinas (com acentos),
+algarismos, espaços simples e `- & ' + ( ) ,`, e não se parece demais com uma
+categoria sua nem com as pastas do próprio flib; senão o cartão diz por quê, e
+você ainda pode adicionar uma categoria sua nas Configurações. No terminal, o mesmo é: adicionar a categoria em `categories:` no
 arquivo de configuração e depois `flib fix ARQUIVO --category Receitas`.
 
 ## Busca { #search }
