@@ -5,6 +5,7 @@ Every provider here is a fake: none of these tests reaches a network."""
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -19,7 +20,7 @@ from file_librarian.db.store import Store
 from file_librarian.models import Classification, FileContext, FileStatus, Rules
 from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
 from file_librarian.providers.fake import FakeProvider
-from tests._helpers import OLD, answer, put, rows, write_config
+from tests._helpers import OLD, answer, case_insensitive, put, rows, write_config
 
 runner = CliRunner()
 ANTHROPIC = "{name: anthropic, model: claude-haiku-5-5}"
@@ -623,3 +624,37 @@ def test_earlier_libraries_reads_the_disk_only_for_its_few_folders(
     found = scanner.earlier_libraries(cfg, filed, [cfg.output_root])
     assert found == {real(downloads) / "old"}
     assert len(seen) <= 4  # the library and the input, never the index's 501 paths
+
+
+# --- with #172: undo's refusals, and inputs spelled through a link --------------------
+
+
+def test_an_undo_that_refuses_never_says_the_file_is_back(tmp_path: Path, downloads: Path) -> None:
+    path = write_config(tmp_path, downloads, extra=f"output_root: {tmp_path / 'Lib'}\n")
+    put(downloads, "a.pdf", b"mine")
+    flib("run", "-c", str(path))
+    downloads.rename(downloads.with_name("Downloads-old"))
+    downloads.mkdir()  # same path, another folder: undo refuses
+    result = flib("undo", "-c", str(path))
+    assert "replaced since the move" in result.stdout
+    assert "back where" not in result.stdout and "flib retry" not in result.stdout
+    assert "Nothing to retry" in flib("retry", "--simulate", "-c", str(path)).stdout
+
+
+def test_an_earlier_library_is_found_through_another_spelling_of_the_input(
+    tmp_path: Path, downloads: Path
+) -> None:
+    """The index keeps paths as the run saw them; the configuration may name the input
+    another way (case, a firmlink). The old library is found either way."""
+    path = write_config(tmp_path, downloads)
+    put(downloads, "notes.txt", b"notes")
+    flib("run", "-c", str(path))
+    other = str(downloads).swapcase() if case_insensitive(downloads) else str(downloads)
+    moved = tmp_path / "moved.yaml"
+    moved.write_text(
+        f"inputs: [{json.dumps(other)}]\nprovider: {{name: fake, model: x}}\n"
+        f"output_root: {tmp_path / 'Library' / 'Organized'}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "Library").mkdir()
+    assert "an earlier library folder" in flib("simulate", "-c", str(moved)).stdout
