@@ -305,7 +305,8 @@ def test_review_and_undo_in_a_real_browser(
             assert "shot.png" in tab.text() and filed.exists()  # nothing undone yet
             # The confirmation is a dialog over the page it came from: the focus is on
             # it; Tab never reaches the page underneath, nor does a click.
-            assert tab.evaluate("document.activeElement.className") == "dialog"
+            # (autofocus runs after the page is drawn: wait for it, never race it)
+            tab.wait_for(lambda: tab.evaluate("document.activeElement.className") == "dialog")
             assert tab.evaluate("document.querySelector('.behind h1').textContent") == "Review"
             for _ in range(8):
                 for kind in ("keyDown", "keyUp"):
