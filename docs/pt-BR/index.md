@@ -64,7 +64,7 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
 - **Encontra os arquivos de novo** pelo nome e pela descrição que a IA
   escreveu, ou [por significado](daily-use.md#search-by-meaning-optional).
   Quando um documento informa um valor ou uma data, o flib guarda isso, para
-  você [buscar e somar por esses dados](daily-use.md#bills-and-amounts).
+  você [buscar e somar por esses dados](daily-use.md#amounts-and-dates).
 - **Funciona com o Claude:** o [`flib mcp`](mcp.md) deixa o Claude (ou
   qualquer cliente MCP) encontrar arquivos para você, só para leitura por
   padrão. Ele recebe caminhos, metadados e as descrições da IA, nunca o
