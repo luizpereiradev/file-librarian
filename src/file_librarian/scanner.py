@@ -114,7 +114,7 @@ from file_librarian.config import (
     is_within,
 )
 from file_librarian.extractors.origin import read_xattr
-from file_librarian.fsops import changeable_above, trusted_path, volume_uuid
+from file_librarian.fsops import changeable_above, check_above, trusted_path, volume_uuid
 from file_librarian.globs import matches_any
 from file_librarian.hashing import file_sha256, unit_manifest
 from file_librarian.lock import lock_path
@@ -690,14 +690,22 @@ def refuse_changeable_above(folder: Path) -> None:
     replaced by another account (``fsops.changeable_above``): a folder of theirs above
     an input can become a link to a private folder of yours, which flib would then
     read, send and file (audit 2, M8). Checked on every scan."""
-    above = changeable_above(folder)
-    if above is not None:
+    found = check_above(folder)
+    if found is None:
+        return
+    above, problem = found
+    if problem == "unverifiable":
         raise InputLinkError(
             folder,
-            f"input folder {folder} is reached through {above}, which another account owns "
-            "or can change, so flib does not read it: that account could replace it with a "
-            "link to a folder of yours. Put in inputs a folder whose way is only yours",
+            f"input folder {folder} cannot be checked: {above}, on the way to it, cannot be "
+            "looked at (missing, or a volume that is not mounted), so flib does not read it",
         )
+    raise InputLinkError(
+        folder,
+        f"input folder {folder} is reached through {above}, which another account owns "
+        "or can change, so flib does not read it: that account could replace it with a "
+        "link to a folder of yours. Put in inputs a folder whose way is only yours",
+    )
 
 
 LINKS_KEY = "scan.input_links"

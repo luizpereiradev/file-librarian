@@ -89,7 +89,13 @@ por uma pasta de outra conta, ou por uma pasta dentro de outra em que outras
 contas podem gravar (a não ser que seja fixa, "sticky", como `/Users/Shared`),
 não é lida, porque essa conta poderia trocá-la por um link para uma pasta
 privada sua; o `flib check-config`, o `flib doctor` e a página Configurações
-dizem qual é essa pasta. Deixe fora de `inputs` pastas de outras contas ou em que
+dizem qual é essa pasta. Só os donos e os bits de permissão são lidos, não as
+ACLs. Num disco que não guarda donos (FAT, exFAT, NTFS, ou um volume montado
+com "Ignorar propriedade neste volume"), toda pasta parece sua e aberta a
+todos, então nada no topo dele ou abaixo é conferido assim: qualquer conta
+neste Mac pode mudar o que está num disco assim. Uma entrada cujo caminho não
+pode ser examinado (uma pasta que falta, um disco não montado) não é lida, e a
+execução diz que ela não pôde ser conferida. Deixe fora de `inputs` pastas de outras contas ou em que
 elas podem gravar; o `flib check-config`, o `flib doctor` e a página
 Configurações avisam sobre elas. Um arquivo maior que `limits.max_hash_bytes`
 (32 GiB) fica onde está, como "grande demais": identificá-lo exigiria ler tudo

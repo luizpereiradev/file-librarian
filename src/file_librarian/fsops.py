@@ -58,7 +58,7 @@ from collections.abc import Callable, Iterable
 from functools import cache
 from itertools import chain
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from file_librarian.hashing import content_digest, file_sha256, same_content, unit_manifest
 from file_librarian.models import CopyPhase
@@ -230,14 +230,61 @@ def trusted_path(folder: Path) -> bool:
     return stat.S_ISDIR(st.st_mode) and st.st_uid == me
 
 
-def changeable_above(folder: Path) -> Path | None:
+class _StatFs(ctypes.Structure):
+    """``struct statfs`` of ``statfs(2)`` (64-bit inodes, as on every supported Mac)."""
+
+    _fields_ = [
+        ("f_bsize", ctypes.c_uint32),
+        ("f_iosize", ctypes.c_int32),
+        ("f_blocks", ctypes.c_uint64),
+        ("f_bfree", ctypes.c_uint64),
+        ("f_bavail", ctypes.c_uint64),
+        ("f_files", ctypes.c_uint64),
+        ("f_ffree", ctypes.c_uint64),
+        ("f_fsid", ctypes.c_int32 * 2),
+        ("f_owner", ctypes.c_uint32),
+        ("f_type", ctypes.c_uint32),
+        ("f_flags", ctypes.c_uint32),
+        ("f_fssubtype", ctypes.c_uint32),
+        ("f_fstypename", ctypes.c_char * 16),
+        ("f_mntonname", ctypes.c_char * 1024),
+        ("f_mntfromname", ctypes.c_char * 1024),
+        ("f_flags_ext", ctypes.c_uint32),
+        ("f_reserved", ctypes.c_uint32 * 7),
+    ]
+
+
+_MNT_IGNORE_OWNERSHIP = 0x00200000
+_NO_OWNERS = frozenset({b"msdos", b"exfat", b"ntfs", b"lifs"})
+"""File systems that keep no owners or modes (FAT, exFAT, NTFS read through macOS)."""
+_STATFS = "statfs$INODE64"
+"""The 64-bit-inode ``statfs`` of an Intel Mac; Apple silicon has only ``statfs``."""
+
+
+def ignores_ownership(path: Path) -> bool:
+    """``path``'s volume keeps no meaningful owners (FAT, exFAT, NTFS, or mounted with
+    "Ignore ownership", as disk images are): every account sees its items as its own,
+    with the same modes. ``False`` when it cannot be told."""
+    fn = getattr(_libc(), _STATFS, None) or _libc().statfs
+    info = _StatFs()
+    if fn(os.fsencode(path), ctypes.byref(info)) != 0:
+        return False
+    return bool(info.f_flags & _MNT_IGNORE_OWNERSHIP) or info.f_fstypename in _NO_OWNERS
+
+
+AboveProblem = Literal["changeable", "unverifiable"]
+
+
+def check_above(folder: Path) -> tuple[Path, AboveProblem] | None:
     """The first folder (or link) on the way to ``folder``, not ``folder`` itself, that
-    another account could replace (with a link to a private folder of yours, say), or
-    ``None``: one that is neither this account's nor the system's, or that sits in a
-    folder others can write to (unless it is sticky). Checked as spelled and as
-    resolved; a folder on the way that cannot be looked at is left to whoever reads
-    ``folder`` (it fails then). ``folder`` itself is ``open_input``'s and
-    ``input_folder_risk``'s to judge (audit 2, M8)."""
+    another account could replace (with a link to a private folder of yours, say):
+    ``(it, "changeable")`` for one that is neither this account's nor the system's, or
+    that sits in a folder others can write to (unless it is sticky); ``(it,
+    "unverifiable")`` for one that cannot be looked at (missing, an unmounted volume);
+    else ``None``. Checked as spelled and as resolved. Only owners and mode bits are
+    read, not ACLs. On a volume that keeps no owners (``ignores_ownership``) nothing at
+    or below its mount point is judged by them. ``folder`` itself is ``open_input``'s
+    and ``input_folder_risk``'s to judge (audit 2, M8)."""
     me = os.getuid()
     resolved = Path(os.path.realpath(folder.parent)) / folder.name
     for path in (folder, resolved):
@@ -246,11 +293,19 @@ def changeable_above(folder: Path) -> Path | None:
             try:
                 st, up = os.lstat(step), os.lstat(parent)
             except OSError:
-                return None
+                return step, "unverifiable"
+            if ignores_ownership(parent):
+                continue  # modes there are not what anyone can do
             open_to_others = up.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
             if st.st_uid not in (0, me) or (open_to_others and not up.st_mode & stat.S_ISVTX):
-                return step
+                return step, "changeable"
     return None
+
+
+def changeable_above(folder: Path) -> Path | None:
+    """``check_above``'s folder when another account could replace it, else ``None``."""
+    found = check_above(folder)
+    return found[0] if found is not None and found[1] == "changeable" else None
 
 
 def entry_identity(path: Path) -> tuple[int, int] | None:

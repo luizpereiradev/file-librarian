@@ -96,6 +96,39 @@ def test_the_temporary_and_home_folders_tests_use_are_fine(fake_home: Path) -> N
     assert changeable_above(fake_home / "Downloads") is None
 
 
+def test_on_a_volume_that_keeps_no_owners_the_modes_are_not_judged(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A FAT or exFAT drive shows every folder as 777 and yours: an input two levels down
+    is read, since owners and modes there mean nothing (the docs say so)."""
+    drive = fake_home / "USB"
+    (drive / "scans" / "inbox").mkdir(parents=True)
+    drive.chmod(0o777)
+    (drive / "scans").chmod(0o777)
+    try:
+        inbox = drive / "scans" / "inbox"
+        assert changeable_above(inbox) == drive / "scans"  # as a normal volume would say
+        monkeypatch.setattr(
+            fsops, "ignores_ownership", lambda path: Path(path).is_relative_to(drive)
+        )
+        assert fsops.check_above(inbox) is None
+    finally:
+        (drive / "scans").chmod(0o755)
+        drive.chmod(0o755)
+
+
+def test_a_folder_on_the_way_that_is_missing_cannot_be_checked(fake_home: Path) -> None:
+    gone = fake_home / "Volumes" / "Unplugged" / "Inbox"
+    assert fsops.check_above(gone) == (fake_home / "Volumes", "unverifiable")
+    cfg = fake_config(gone, output_root=str(fake_home / "Lib"))
+    with pytest.raises(ScanError, match="cannot be checked"):
+        pipeline.run(cfg, FakeProvider(default=answer("Other")), simulate=False)
+
+
+def test_this_mac_s_own_volume_keeps_owners() -> None:
+    assert not fsops.ignores_ownership(Path("/"))
+
+
 def test_check_config_names_the_folder(fake_home: Path) -> None:
     shared, team, _ = _team_layout(fake_home, 0o777)
     try:

@@ -135,7 +135,13 @@ the way to any input, checked on every run: an input reached through a folder
 another account owns, or one in a folder others can write to (unless it is
 sticky, as `/Users/Shared` is), is not read, since that account could swap it
 for a link to a private folder of yours; `flib check-config`, `flib doctor`
-and the Settings page name that folder. Keep
+and the Settings page name that folder. Only owners and permission bits are
+read, not ACLs. On a drive that keeps no owners (FAT, exFAT, NTFS, or a volume
+mounted with "Ignore ownership on this volume"), every folder looks like yours
+and open to all, so nothing at or below its top folder is checked this way:
+any account on this Mac can change what is on such a drive. An input whose way
+cannot be looked at (a folder missing, a drive not mounted) is not read, and
+the run says it cannot be checked. Keep
 folders other accounts own or can write to out of `inputs`; `flib
 check-config`, `flib doctor` and the Settings page warn about them. A file
 larger than `limits.max_hash_bytes` (32 GiB) is left where it is, as "too
