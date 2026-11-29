@@ -180,7 +180,8 @@ def test_images_and_pdfs_get_a_picture_and_everything_else_an_icon(
     assert pictured | {row(cfg, n).id for n in ("drawing.png", "page.png")} == set(shown)
     for name in ("notes.txt", "bundle.zip"):
         assert row(cfg, name).id not in shown
-    assert page.count('<div class="thumb" aria-hidden="true">') == 7
+    assert page.count('aria-hidden="true">') >= 7
+    assert len(re.findall(r'<div class="thumb( doc)?" aria-hidden="true">', page)) == 7
     assert '<span class="ext">ZIP</span>' in page and '<span class="ext">TXT</span>' in page
     images = re.findall(r"<img src=\"/review/thumbnail[^>]*>", page)
     for img in images:
@@ -784,7 +785,7 @@ def test_a_cache_folder_others_can_read_means_no_pictures(
     folder.chmod(0o755)
     page = client.get("/review").text
     assert sources(page) == {}
-    assert page.count('class="thumb"') == 7  # the icons stay
+    assert len(re.findall(r'class="thumb( doc)?"', page)) == 7  # the icons stay
     assert picture(client, thumbnails.address("x", row(cfg, "whiteboard.png"))).status == 404
     assert drawn(fake_qlmanage) == []
 

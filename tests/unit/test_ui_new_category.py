@@ -165,8 +165,8 @@ def test_the_card_offers_to_add_the_suggestion(client: UiClient, cfg: Config) ->
     recipe = row(cfg, "pie-recipe.txt")
     assert "Category not set up: suggested Recipes" in text
     assert recipe_link(text, recipe.id)
-    assert "Add Recipes as a category and move it there…" in text
-    assert 'class="button small primary accept"' in text  # the one primary of its card
+    assert "Add Recipes and move…" in text
+    assert 'class="button small accept"' in text  # secondary, like a file's Accept
     assert "Accept: Recipes" not in text
     # The Move form folds: the offer is the way.
     assert '<details class="fold other" open' not in text
@@ -184,7 +184,8 @@ def test_the_confirmation_says_exactly_what_will_happen(
     assert "All in the category's folder" in text
     assert "renamed with the naming pattern" in text
     assert "none yet; a hint helps the AI choose it" in text
-    assert "change or remove the category in Settings" in text
+    assert "change or remove it in Settings" in text
+    assert "Category name" in text and "Details" in text  # the name in view; the rest folded
     assert "pie-recipe.txt" in text
     form = confirm_form(client, f"{suggested.ROUTE}?file={recipe.id}")
     assert set(form) == {"csrf", "file", "pin", "config"}  # no name: it is the index's
@@ -271,11 +272,11 @@ def test_a_group_is_added_and_moved_as_one_run(
     text = page(c, "/review")
     key = re.search(rf'href="{suggested.ROUTE}\?g=([0-9a-f]{{16}})"', text)
     assert key is not None
-    assert "Add Cooking as a category and move all 3 there…" in text
-    assert text.count('class="button small accent accept"') == 3  # each file's: secondary
+    assert "Add Cooking and move all 3 files…" in text  # the section's one primary
+    assert text.count('class="button small accept"') == 3  # each file's: secondary
     shown = text_of(page(c, f"{suggested.ROUTE}?g={key.group(1)}"))
     assert "Add Cooking as a category and move 3 files there?" in shown
-    assert "one Undo puts them all back in review and leaves the category" in shown
+    assert "Undo puts them back in review; the category stays" in shown
     form = confirm_form(c, f"{suggested.ROUTE}?g={key.group(1)}")
     assert set(form) == {"csrf", "g", "ids", "pin", "config"}
     done = follow(c, post(c, form))
@@ -739,7 +740,7 @@ def test_in_portuguese(serve: list[Ui], fake_home: Path, downloads: Path) -> Non
     c = start(serve, cfg, path)
     torta = row(cfg, "torta.txt")
     text = text_of(page(c, "/review"))
-    assert "Adicionar Receitas como categoria e mover o arquivo para lá…" in text
+    assert "Adicionar Receitas e mover…" in text
     shown = text_of(page(c, f"{suggested.ROUTE}?file={torta.id}"))
     assert "Adicionar Receitas como categoria e mover 1 arquivo para lá?" in shown
     assert "Tudo na pasta da categoria" in shown

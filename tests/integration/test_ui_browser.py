@@ -304,11 +304,12 @@ def test_review_and_undo_in_a_real_browser(
             tab.wait_for(lambda: "/undo?run=" in tab.url() and tab.ready())
             assert "shot.png" in tab.text() and filed.exists()  # nothing undone yet
             tab.click("form.confirm button")
-            tab.wait_for(lambda: "/undo?n=" in tab.url() and tab.ready())
+            # back where it started, Review, with what it did on top
+            tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
             assert "1 file is back in review." in tab.text()
             assert in_review.read_bytes() == b"pixels" and not filed.exists()
             tab.evaluate("location.reload()")
-            tab.wait_for(lambda: "/undo?n=" in tab.url() and tab.ready())
+            tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
             assert in_review.exists() and not filed.exists()
             # At 390 px no page scrolls sideways, and every menu item is in view.
             tab.call(
@@ -512,7 +513,7 @@ def test_unsaved_changes_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.goto(f"{ui.origin}/settings")
             clean, bar, marked = _state(tab)
-            assert clean.startswith("One Save for the whole page") and "is-clean" in bar
+            assert clean == "" and "is-clean" in bar  # nothing to say: the bar is slim
             assert marked == []
             # A field changed: said, marked, Save filled.
             tab.click("#s-reading input[name=vision]")
@@ -1020,6 +1021,8 @@ OVERFLOW = """(() => {
   for (const e of document.querySelectorAll(seen)) {
     const r = e.getBoundingClientRect();
     if (r.width === 0) continue;  // folded away in a <details>
+    // inside a closed <details>, not shown: a browser may still lay it out, narrow
+    if (e.closest('details:not([open])') && !e.closest('summary')) continue;
     if (r.right > width + 0.5 || r.left < -0.5) out.push(['outside', e.outerHTML.slice(0, 80)]);
     if (e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'INPUT' && e.tagName !== 'SELECT')
       out.push(['clipped', e.outerHTML.slice(0, 80)]);
@@ -1109,7 +1112,7 @@ def test_every_page_in_portuguese_in_a_real_browser(
             assert "Salvo." in tab.text()
             assert load_config(path).limits.max_cost_usd_per_run == 3.0
             value = tab.evaluate("document.querySelector('input[name=per_run]').value")
-            assert value == "3,0"
+            assert value == "3,00"  # an amount, with its two decimals
             light = [{"name": "prefers-color-scheme", "value": "light"}]
             tab.call("Emulation.setEmulatedMedia", {"features": light})
             for width, height, mobile in ((390, 844, True), (1440, 900, False)):
@@ -1157,24 +1160,24 @@ def test_every_page_in_portuguese_in_a_real_browser(
 NEW_CATEGORY: dict[str, dict[str, Any]] = {
     "en": {
         "suggested": ("Recipes", "Gardening"),
-        "link": "Add Recipes as a category and move it there…",
+        "link": "Add Recipes and move…",
         "title": "Add Recipes as a category and move 1 file there?",
         "done": "is now in Recipes.",
         "stays": "Recipes is now one of your categories",
         "restored": "1 file is back in review",
         "accept": "Accept: Recipes",
-        "group": "Add Gardening as a category and move all 2 there…",
+        "group": "Add Gardening and move all 2 files…",
         "refused": "It is the name of the review folder.",
     },
     "pt-BR": {
         "suggested": ("Receitas", "Jardinagem"),
-        "link": "Adicionar Receitas como categoria e mover o arquivo para lá…",
+        "link": "Adicionar Receitas e mover…",
         "title": "Adicionar Receitas como categoria e mover 1 arquivo para lá?",
         "done": "agora está em Receitas.",
         "stays": "Receitas agora é uma das suas categorias",
         "restored": "1 arquivo está de volta na revisão",
         "accept": "Aceitar: Receitas",
-        "group": "Adicionar Jardinagem como categoria e mover os 2 para lá…",
+        "group": "Adicionar Jardinagem e mover os 2 arquivos…",
         "refused": "É o nome da pasta de revisão.",
     },
 }
@@ -1274,7 +1277,7 @@ def test_add_the_suggested_category_in_a_real_browser(
             tab.click(".outcome a.button")
             tab.wait_for(lambda: "/undo?run=" in tab.url() and tab.ready())
             tab.click("form.confirm button")
-            tab.wait_for(lambda: "/undo?n=" in tab.url() and tab.ready())
+            tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())  # back in Review
             assert words["restored"] in tab.text()
             _shot(tab, f"new-category-{language}-1440-light-undo-result")
             assert in_review.exists() and not filed.exists()

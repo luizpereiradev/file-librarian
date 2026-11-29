@@ -238,10 +238,15 @@ def weekday_clock(value: datetime, lang: Lang | None = None) -> str:
 
 def amount_input(value: float | None, lang: Lang | None = None) -> str:
     """A cost cap in a form field: every digit the file has, never an exponent, with
-    the language's decimal separator; ``parse_amount`` reads it back as it is."""
+    the language's decimal separator, and at least the two decimals of an amount
+    (``1.00``, not ``1.0``); ``parse_amount`` reads it back as it is."""
     if value is None:
         return ""
-    return format(Decimal(repr(value)), "f").replace(".", DECIMAL[_lang(lang)])
+    number = Decimal(repr(value))
+    exponent = number.as_tuple().exponent
+    if isinstance(exponent, int) and exponent > -2:
+        number = number.quantize(Decimal("0.01"))
+    return format(number, "f").replace(".", DECIMAL[_lang(lang)])
 
 
 _TYPED = r"([0-9]{{1,{whole}}})(?:([.,])([0-9]{{1,4}}))?"

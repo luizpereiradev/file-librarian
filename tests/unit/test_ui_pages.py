@@ -385,7 +385,7 @@ def test_semantic_search_falls_back_with_a_notice(
     text = search(c, q="power", semantic="1").text
     assert "No file has an embedding" in text
     assert "power.pdf" in text
-    assert "not the meaning" in text  # the totals match the words only
+    assert "not by meaning" in text  # the totals match the words only
 
 
 def test_search_on_an_index_from_an_older_flib(client: UiClient, cfg: Config) -> None:
@@ -707,7 +707,7 @@ def test_a_run_in_words(cfg: Config, downloads: Path) -> None:
     assert "&lt;a&gt;.pdf" in text and "<a>" not in text
     day = activity.Day(date(2026, 1, 2), [item, activity.RunActivity(run_row(cost_usd=None))])
     assert day.cost_usd == 0.5 and day.unpriced == 1
-    assert "USD 0.50 (and 1 run without a cost)" in views._day(day, cfg)  # to the cent
+    assert '<p class="meta">2 runs</p>' in views._day(day, cfg)  # the cost: in each run
 
 
 def test_a_run_that_did_not_finish_says_so(filled: int, cfg: Config) -> None:
@@ -1486,7 +1486,7 @@ def assert_isolated(page: str, *names: str) -> None:
     seen = ISOLATED.findall(body)
     rest = re.sub(r'="[^"]*"', '=""', ISOLATED.sub("", body))
     for name in names:
-        assert any(name in part for part in seen), name
+        assert any(name in part.replace("<wbr>", "") for part in seen), name
         assert name not in rest, name
 
 
@@ -1698,8 +1698,8 @@ def test_end_session_asks_to_stop_before_it_replies(
 @pytest.mark.parametrize(
     ("request_", "status", "text"),
     [
-        (("GET", "/due?within=9y"), 400, "no page here offers"),
-        (("GET", "/status?x=1"), 400, "no page here offers"),
+        (("GET", "/due?within=9y"), 400, "It may be old or mistyped"),
+        (("GET", "/status?x=1"), 400, "It may be old or mistyped"),
         (("GET", "/nothing/here"), 404, "There is no page at this address"),
         (("POST", "/search/export"), 403, "Reload the page and try again"),
     ],
@@ -1963,14 +1963,14 @@ def test_the_totals_say_what_they_add_up(many: None, cfg: Config, serve: list[Ui
     match of the filters."""
     c = start(serve, cfg)
     words = search(c, q="bulk").text
-    assert "These add up every file that matches the words, also those not listed" in words
+    assert "Totals include every match" in words and "Duplicates are not counted." in words
     filters = search(c, category=["Other"]).text
-    assert "These add up every matching file, also those not listed" in filters
-    assert "matches the words" not in filters
+    assert "Totals include every match" in filters
+    assert "by words" not in filters
     with i18n.using("pt-BR"):
         pt = views.search_page(cfg, "t", {"category": ["Other"]})[1].decode()
-    assert "Somam todos os arquivos encontrados, também os não listados" in pt
-    assert "batem com as palavras" not in pt
+    assert "Os totais incluem todos os resultados" in pt
+    assert "por palavras" not in pt
 
 
 def test_the_csv_cut_over_a_library_of_more_than_5000_matches(
@@ -2015,7 +2015,7 @@ def test_a_search_by_meaning_in_the_interface(
     text = search(c, q="bill", semantic="1").text
     assert "scan_0042.pdf" in text.split("<ol", 1)[1]
     assert "No file has an embedding" not in text and "searched by words only" not in text
-    assert "matches the words (not the meaning), also those not listed" in text
+    assert "every match by words (not by meaning), even ones not shown here" in text
     assert fake_openai.requests[-1].body == {"model": "embed-a", "input": ["bill"]}
 
 
@@ -2151,13 +2151,13 @@ def test_due_names_files_as_finder_does_and_lines_totals_up(client: UiClient) ->
     bill is "Mark paid"; each total sits in the Amount column, its count beside it."""
     text = client.get("/due").text
     # Whole, as on disk: no shortened name with the whole one only in a tooltip.
-    assert '<bdi class="name" dir="ltr">power.pdf</bdi>' in text
+    assert '<bdi class="name" dir="ltr">power.<wbr>pdf</bdi>' in text  # breaks at "."
     assert not hasattr(views, "without_date")
     assert "Mark paid" in text and "Mark done" not in text  # every one is a bill here
     foot = text[text.index("<tfoot>") :]
     assert re.search(r'<td></td><td class="num amount">USD [\d.,]+</td><td class="meta"', foot)
     assert '<span class="label" aria-hidden="true">Due within:</span>' in text
-    assert "Include done and other kinds" in text and "Also show those marked done" not in text
+    assert "Done and other kinds" in text and "Also show those marked done" not in text
 
 
 def test_activity_says_a_kept_name_the_failure_in_words_and_costs_to_the_cent(
@@ -2180,7 +2180,7 @@ def test_activity_says_a_kept_name_the_failure_in_words_and_costs_to_the_cent(
     assert "Images/</bdi>" in text and "(name kept)" in text
     assert '<span class="why">The AI could not classify it</span>' in text  # a fixed list
     assert '<span class="why">Something unexpected went wrong</span>' in text  # anything else
-    assert 'class="button small quiet"' in text  # Undo on every run: there, never loud
+    assert 'class="button small"' in text  # Undo: the one small secondary button
     assert "&lt; USD 0.01" in text and "0.0067" not in text
 
 
@@ -2196,3 +2196,34 @@ def test_a_run_or_day_cost_is_to_the_cent(value: float, en: str, pt: str) -> Non
     from file_librarian.i18n import formats
 
     assert formats.page_cost(value, "en") == en and formats.page_cost(value, "pt-BR") == pt
+
+
+# --- the fourth polish pass ---------------------------------------------------------------
+
+
+def test_due_has_one_action_and_the_more_menu(client: UiClient) -> None:
+    """Each row: its one action (Mark paid) and the same "More" menu as Review's, with
+    Open and Show in Finder; a long name breaks at its own separators."""
+    text = client.get("/due").text
+    row = text[text.index("power.<wbr>pdf") :].split("</tr>", 1)[0]
+    assert "Mark paid" in row
+    more = row[row.index('<details class="more">') :]
+    assert '<summary class="button small">More' in more
+    assert "Show in Finder" in more
+    assert views.breakable("a_b-c.pdf") == "a_<wbr>b-<wbr>c.<wbr>pdf"
+
+
+def test_the_header_has_one_name_and_the_phone_menu_ends_the_session() -> None:
+    header = markup.header("status", "tok")
+    assert 'class="alias"' not in header and ">flib<" not in header
+    panel = header[header.index('class="menu-panel"') :]
+    assert "End session" in panel and 'action="/session/end"' in panel
+
+
+def test_search_says_not_shown_only_when_something_is_not() -> None:
+    """The totals note says some matches are not listed only when some are not."""
+    from file_librarian.search import Sums
+
+    sums = Sums(by=None, groups=[], totals=[], without_amount=0)
+    assert "even ones not shown" not in views._sums(sums, semantic=False, hidden=False)
+    assert "even ones not shown here" in views._sums(sums, semantic=False, hidden=True)

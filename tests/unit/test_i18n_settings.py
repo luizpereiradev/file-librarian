@@ -109,12 +109,12 @@ def test_plurals_in_portuguese_say_none_for_zero() -> None:
 
 def test_a_cap_typed_with_a_comma_is_read_as_shown(path: Path) -> None:
     with i18n.using("pt-BR"):
-        assert 'name="per_run" value="1,0"' in page_text(path)  # the file has 1.00
+        assert 'name="per_run" value="1,00"' in page_text(path)  # the file has 1.00
         assert costs(path, per_run="3,00", per_day="default").text == "Salvo."
         assert limits(path) == {"max_cost_usd_per_run": 3.0}
         costs(path, per_run="2.50", per_day="amount", day_amount="4,5")
         assert limits(path) == {"max_cost_usd_per_run": 2.5, "max_cost_usd_per_day": 4.5}
-        assert 'name="per_run" value="2,5"' in page_text(path)
+        assert 'name="per_run" value="2,50"' in page_text(path)
 
 
 def test_a_cap_posted_as_shown_is_not_rewritten(path: Path) -> None:
@@ -215,8 +215,8 @@ def test_a_cost_cap_in_what_changed_has_the_page_decimal_separator() -> None:
     from file_librarian.ui import settings as settings_mod
 
     with i18n.using("pt-BR"):
-        assert settings_mod.describe("limits.max_cost_usd_per_run", 3.0) == "3,0"
-    assert settings_mod.describe("limits.max_cost_usd_per_run", 3.0) == "3.0"
+        assert settings_mod.describe("limits.max_cost_usd_per_run", 3.0) == "3,00"
+    assert settings_mod.describe("limits.max_cost_usd_per_run", 3.0) == "3.00"
 
 
 # --- the menu bar's rebuild never fails a saved change (#135 review) --------------------
@@ -287,7 +287,7 @@ def test_a_failed_menu_rebuild_never_fails_a_restore(
 
 
 def test_a_cap_shown_in_either_language_is_left_alone() -> None:
-    assert settings.as_shown("3.0", 3.0) and settings.as_shown("3,0", 3.0)
-    assert not settings.as_shown("3,00", 3.0) and not settings.as_shown("3", 3.0)
+    assert settings.as_shown("3.00", 3.0) and settings.as_shown("3,00", 3.0)
+    assert not settings.as_shown("3,0", 3.0) and not settings.as_shown("3", 3.0)
     with i18n.using("pt-BR"):
-        assert settings.as_shown("0.5", 0.5)  # shown in English, posted after a switch
+        assert settings.as_shown("0.50", 0.5)  # shown in English, posted after a switch

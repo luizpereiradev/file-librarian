@@ -50,7 +50,7 @@ def test_activity_in_portuguese(downloads: Path, cfg: Config) -> None:
     assert "<h1>Atividade</h1>" in text
     assert "O que cada execução fez, da mais recente para a mais antiga." in text
     assert heading in text and " de " in heading  # "quarta-feira, 25 de novembro de 2026"
-    assert "1 execução, " in text
+    assert "1 execução</p>" in text  # the cost is said once, in the run
     assert f"execução {run_id}" in text and "Desfazer esta execução…" in text
     assert "3 organizados" in text  # the sensitive one is left in place
     assert "1 arquivo sensível ficou onde estava" in text
@@ -120,9 +120,9 @@ def test_review_in_portuguese(downloads: Path, cfg: Config) -> None:
     assert "5 arquivos em revisão" in text
     assert "Sem certeza: sugestão Images" in text
     assert "A IA não teve certeza suficiente; ela sugeriu Images." in text
-    assert "Aceitar Images para os 3…" in text
+    assert "Aceitar Images para os 3 arquivos…" in text
     assert "em revisão desde hoje" in text and "confiança baixa (30%)" in text
-    assert "Devolver para onde estava…" in text and "Abrir" in text
+    assert "Devolver para onde estava…" in text and "Abrir" in text and ">Mais<" in text
 
 
 @pytest.mark.parametrize(
