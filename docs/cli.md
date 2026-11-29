@@ -182,7 +182,7 @@ flib status [OPTIONS]
 | Option | Value | Default | Description |
 | --- | --- | --- | --- |
 | `--json` | flag |  | Print JSON. |
-| `--sensitive` | flag |  | List each file left in place as sensitive, and why (names!). |
+| `--sensitive` | flag |  | List each file left in place as sensitive, and why, and copies of them waiting unfiled (names!). |
 
 More: [Daily use](daily-use.md#what-waits-for-you).
 

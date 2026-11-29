@@ -567,7 +567,11 @@ def status(
     sensitive: Annotated[
         bool,
         typer.Option(
-            "--sensitive", help="List each file left in place as sensitive, and why (names!)."
+            "--sensitive",
+            help=(
+                "List each file left in place as sensitive, and why, and copies of them "
+                "waiting unfiled (names!)."
+            ),
         ),
     ] = False,
     config: ConfigOption = None,
@@ -583,9 +587,10 @@ def status(
     if sensitive:
         try:
             found = status_mod.sensitive_files(cfg)
+            copies = status_mod.waiting_copies(cfg)
         except (status_mod.StatusError, sqlite3.Error) as exc:
             _fatal(t("term.index.unreadable", error=str(exc)))
-        for line in status_mod.render_sensitive(found):
+        for line in status_mod.render_sensitive(found, copies):
             _echo(line)
         return
     try:

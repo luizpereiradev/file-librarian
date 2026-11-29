@@ -221,6 +221,47 @@ def test_status_sensitive_lists_each_file_and_why(downloads: Path, tmp_path: Pat
     assert "Left in place as sensitive: 2 files" in listed.stdout
 
 
+@pytest.mark.parametrize("same_run", [True, False])
+def test_status_sensitive_lists_a_copy_waiting_unfiled(
+    downloads: Path, tmp_path: Path, same_run: bool
+) -> None:
+    """A copy of a file left in place as sensitive by its name is skipped (its content's
+    row is the sensitive one) and waits in the input: ``--sensitive`` names it (#175)."""
+    path = write_config(tmp_path, downloads)
+    content = b"name,url,password\nexample,https://example.com,x"
+    put(downloads, "Chrome Passwords.csv", content)
+    if not same_run:
+        runner.invoke(app, ["run", "-c", str(path)])
+    put(downloads, "exported-list.csv", content)
+    put(downloads, "other.csv", b"x" * len(content))  # same size, other content: not listed
+    runner.invoke(app, ["run", "-c", str(path)])
+    assert (downloads / "exported-list.csv").exists()
+    assert (downloads / "Chrome Passwords.csv").exists()  # never moved, not even aside
+
+    listed = runner.invoke(app, ["status", "--sensitive", "-c", str(path)])
+
+    assert listed.exit_code == 0, listed.stderr
+    assert "Left in place as sensitive: 1 file" in listed.stdout
+    copy, original = downloads / "exported-list.csv", downloads / "Chrome Passwords.csv"
+    assert f"  {copy}  (same content as {original})" in listed.stdout
+    assert "other.csv" not in listed.stdout
+
+
+def test_a_credential_named_copy_of_a_filed_file_is_never_moved_aside(
+    downloads: Path, tmp_path: Path
+) -> None:
+    """``duplicates: move`` sets copies of filed content aside; never one whose name
+    alone leaves it in place as sensitive."""
+    path = write_config(tmp_path, downloads)
+    content = b"name,url\nexample,https://example.com"
+    put(downloads, "exported-list.csv", content)
+    runner.invoke(app, ["run", "-c", str(path)])
+    put(downloads, "Chrome Passwords.csv", content)
+    result = runner.invoke(app, ["run", "-c", str(path)])
+    assert result.exit_code == 0, result.stderr
+    assert (downloads / "Chrome Passwords.csv").exists()
+
+
 def test_status_sensitive_without_an_index_or_files(downloads: Path) -> None:
     cfg = fake_config(downloads)
     assert st.render_sensitive(st.sensitive_files(cfg)) == [

@@ -182,7 +182,7 @@ flib status [OPTIONS]
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
 | `--json` | flag |  | Imprime JSON. |
-| `--sensitive` | flag |  | Lista cada arquivo deixado no lugar por ser sensível, e o motivo (mostra nomes!). |
+| `--sensitive` | flag |  | Lista cada arquivo deixado no lugar por ser sensível, e o motivo, e as cópias deles que esperam sem ser organizadas (mostra nomes!). |
 
 Mais: [Uso diário](daily-use.md#what-waits-for-you).
 

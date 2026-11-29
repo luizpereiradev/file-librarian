@@ -100,8 +100,8 @@
     "pt": "Imprime JSON."
   },
   "status --sensitive": {
-    "en": "List each file left in place as sensitive, and why (names!).",
-    "pt": "Lista cada arquivo deixado no lugar por ser sensível, e o motivo (mostra nomes!)."
+    "en": "List each file left in place as sensitive, and why, and copies of them waiting unfiled (names!).",
+    "pt": "Lista cada arquivo deixado no lugar por ser sensível, e o motivo, e as cópias deles que esperam sem ser organizadas (mostra nomes!)."
   },
   "search": {
     "en": "Find organized files by name, description or tags, and by category, period or type.\n\nWithout a query, the files matching the filters are listed newest first.\nWith --semantic, files are also found by meaning (\"invoice\" finds a \"bill\"),\nif close enough (search.semantic.min_similarity); --no-semantic turns it off\nfor one search when search.semantic.default is true.\nDuplicates are left out unless --duplicates is given.\n--issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after\nand --period filter by what the AI read in the document. --sum adds up the\namounts of every match instead (never mixing currencies), --by groups them;\n--sum with no words or filter adds up every filed document.",

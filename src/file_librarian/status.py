@@ -29,8 +29,10 @@ in it can run as AppleScript.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
+import stat
 import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -41,6 +43,7 @@ from xml.parsers.expat import ExpatError
 from file_librarian import notifier, scheduler
 from file_librarian.config import Config, canonical
 from file_librarian.db.store import RunRow, Store, WaitingRow, load_migrations
+from file_librarian.hashing import file_sha256, is_dataless
 from file_librarian.i18n import Msg, formats, language_of, t
 from file_librarian.i18n.core import detail, sensitive
 from file_librarian.models import FileStatus, ReviewReason, RunTrigger, explain_review
@@ -357,13 +360,86 @@ def sensitive_files(config: Config) -> list[tuple[Path, str | None]]:
             return [(Path(r[0]), None) for r in rows]
 
 
-def render_sensitive(found: list[tuple[Path, str | None]]) -> list[str]:
-    if not found:
+def waiting_copies(config: Config) -> list[tuple[Path, Path]]:
+    """Copies of a file left in place as sensitive that wait, unfiled, at the top of an
+    input folder: ``(copy, the sensitive file)``. A run skips such a copy as already
+    processed (its content's row is the sensitive one), so without this nothing would
+    name it (``flib status --sensitive``, on this Mac only).
+
+    Only a regular file of the same size as a sensitive one is hashed, with
+    ``limits.max_hash_bytes``; hidden items, links, folders and anything only in
+    iCloud are never read. Read-only, like ``collect``.
+    """
+    if not config.database.exists():
+        return []
+    with Store.open_read_only(config.database) as store:
+        try:
+            rows = store.conn.execute(
+                """SELECT current_path, sha256, size_bytes FROM files
+                   WHERE status = 'sensitive' AND is_unit = 0 AND duplicate_of IS NULL"""
+            ).fetchall()
+        except sqlite3.OperationalError:  # an index from before duplicates were recorded
+            return []
+    by_size: dict[int, dict[str, Path]] = {}
+    for path, sha256, size in rows:
+        if isinstance(size, int) and size > 0:
+            by_size.setdefault(size, {})[sha256] = Path(path)
+    found: list[tuple[Path, Path]] = []
+    if not by_size:
+        return found
+    limit = config.limits.max_hash_bytes
+    for folder in config.input_paths:
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            same_size = by_size.get(st.st_size)
+            if (
+                same_size is None
+                or not stat.S_ISREG(st.st_mode)
+                or st.st_flags & stat.UF_HIDDEN
+                or is_dataless(st)
+            ):
+                continue
+            path = Path(entry.path)
+            try:
+                original = same_size.get(file_sha256(path, limit=limit))
+            except OSError:  # unreadable, locked, grew past the limit
+                continue
+            if original is not None and canonical(original) != canonical(path):
+                found.append((path, original))
+    return found
+
+
+def render_sensitive(
+    found: list[tuple[Path, str | None]], copies: list[tuple[Path, Path]] | None = None
+) -> list[str]:
+    copies = copies or []
+    if not found and not copies:
         return [t("term.sensitive.none")]
-    lines: list[str] = [t("term.status.sensitive", files=_files(len(found)))]
+    lines: list[str] = []
+    if found:
+        lines.append(t("term.status.sensitive", files=_files(len(found))))
     for path, reason in found:
         why = sensitive(reason) if reason else t("term.sensitive.no_reason")
         lines.append(t("term.sensitive.item", path=formats.printable(str(path)), why=why))
+    if copies:
+        lines.append(t("term.sensitive.copies", files=_files(len(copies))))
+    for copy, original in copies:
+        lines.append(
+            t(
+                "term.sensitive.copy",
+                path=formats.printable(str(copy)),
+                original=formats.printable(str(original)),
+            )
+        )
     lines.append(t("term.sensitive.renamed"))
     return lines
 

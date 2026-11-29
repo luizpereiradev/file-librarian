@@ -410,8 +410,12 @@ def looks_like_a_copy(path: Path) -> bool:
     return bool(_COPY_SUFFIX.search(stem))
 
 
-def _keep_originals(ready: list[Candidate]) -> tuple[list[Candidate], list[Duplicate]]:
-    """One candidate per content: no copy suffix first, then created first, then shortest.
+def _keep_originals(
+    ready: list[Candidate], config: Config | None = None
+) -> tuple[list[Candidate], list[Duplicate]]:
+    """One candidate per content: a name sensitive on its own first (it is left in place,
+    and so are its copies: never moved as the duplicates of another copy), then no copy
+    suffix, then created first, then shortest.
 
     Returns the originals, and the other copies as duplicates of them.
     """
@@ -422,7 +426,13 @@ def _keep_originals(ready: list[Candidate]) -> tuple[list[Candidate], list[Dupli
     copies_of: list[Duplicate] = []
     for copies in by_hash.values():
         copies.sort(
-            key=lambda c: (looks_like_a_copy(c.path), c.created, len(c.path.name), c.path.name)
+            key=lambda c: (
+                not _named_sensitive(c, config),
+                looks_like_a_copy(c.path),
+                c.created,
+                len(c.path.name),
+                c.path.name,
+            )
         )
         kept.append(copies[0])
         copies_of.extend(Duplicate(c, copies[0].path, in_library=False) for c in copies[1:])
@@ -466,8 +476,17 @@ def _known(
             return SkipReason.LOCKED  # readable again once the Mac is unlocked
         return SkipReason.KNOWN
     if there:
+        if _named_sensitive(candidate, config):
+            return SkipReason.KNOWN  # a credential-like name is never moved, not even aside
         return Duplicate(candidate, state.path, in_library=True)
     return SkipReason.NOT_WHERE_LEFT
+
+
+def _named_sensitive(candidate: Candidate, config: Config | None) -> bool:
+    """Its name alone would leave it in place as sensitive (``sensitive.detect_secrets``)."""
+    if config is None or not config.sensitive.detect_secrets:
+        return False
+    return sensitive_name(candidate.path.name, config.sensitive.allow_names)
 
 
 def _due(state: FileState, now: float) -> bool:
@@ -1063,7 +1082,7 @@ def scan(
     if failures and len(failures) == len(config.inputs):
         raise ScanError("; ".join(failures))
     # The index is keyed by content: of several copies, only the original goes ahead.
-    ready, copies = _keep_originals(ready)
+    ready, copies = _keep_originals(ready, config)
     # Files back from a wait go last: a few that keep failing never hold up new ones.
     if prefer is not None:
         ready.sort(key=lambda c: (c.returning, not prefer(c), c.mtime, str(c.path)))

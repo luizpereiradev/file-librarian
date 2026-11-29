@@ -253,6 +253,11 @@ EN: dict[str, Entry] = {
     "term.sensitive.none": "No file is left in place as sensitive.",
     "term.sensitive.no_reason": "reason not recorded (left in place by an earlier version)",
     "term.sensitive.item": "  {path}  ({why})",
+    "term.sensitive.copies": (
+        "Waiting unfiled with the same content as a file left in place as sensitive "
+        "(flib leaves them where they are): {files}"
+    ),
+    "term.sensitive.copy": "  {path}  (same content as {original})",
     "term.sensitive.renamed": (
         "A file sensitive only because of its name is looked at again once renamed, or "
         "when `sensitive.allow_names` lets its name through."
@@ -2080,6 +2085,11 @@ PT_BR: dict[str, Entry] = {
     "term.sensitive.none": "Nenhum arquivo foi deixado no lugar por ser sensível.",
     "term.sensitive.no_reason": "motivo não registrado (deixado no lugar por uma versão anterior)",
     "term.sensitive.item": "  {path}  ({why})",
+    "term.sensitive.copies": (
+        "Esperando sem ser organizados, com o mesmo conteúdo de um arquivo deixado no lugar "
+        "por ser sensível (o flib os deixa onde estão): {files}"
+    ),
+    "term.sensitive.copy": "  {path}  (mesmo conteúdo que {original})",
     "term.sensitive.renamed": (
         "Um arquivo sensível só por causa do nome é examinado de novo depois de renomeado, ou "
         "quando `sensitive.allow_names` libera o nome dele."

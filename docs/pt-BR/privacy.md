@@ -170,7 +170,9 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   para qualquer arquivo (um arquivo cujo conteúdo guarda um segredo continua
   sensível, seja qual for o nome). `flib status --sensitive` lista todo
   arquivo deixado no lugar e por quê, só no seu terminal (nunca no
-  `flib doctor`, numa notificação ou no servidor MCP).
+  `flib doctor`, numa notificação ou no servidor MCP), e qualquer cópia de um
+  deles que espera numa pasta de entrada: o flib também deixa essa cópia onde
+  está, e nunca põe de lado como duplicata um arquivo com nome de credencial.
 - **Arquivos organizados antes de uma regra existir:** essas regras crescem
   de uma versão para outra, e nada relê a biblioteca sozinho depois de uma
   atualização. O `flib reprocess` lê de novo cada arquivo da biblioteca que

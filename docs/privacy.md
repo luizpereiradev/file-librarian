@@ -159,7 +159,9 @@ Two kinds of files are treated differently, with every provider:
   the next run looks at it like any file (a file whose content holds a
   secret stays sensitive whatever its name). `flib status --sensitive` lists
   every file left in place and why, in your terminal only (never in `flib
-  doctor`, a notification or the MCP server).
+  doctor`, a notification or the MCP server), and any copy of one waiting
+  unfiled in an input folder: flib leaves such a copy where it is too, and
+  never sets a file with a credential-like name aside as a duplicate.
 - **Files filed before a rule existed:** these rules grow between versions,
   and nothing re-reads the library on its own after an upgrade. `flib
   reprocess` reads every library file it looks at again: one that today's
