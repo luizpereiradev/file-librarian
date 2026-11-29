@@ -52,8 +52,10 @@ What one trigger does (``watch``):
 Digests are kept by device, inode, size, mtime, ctime and birth time
 (``scanner.HashCache``), in memory while the process lives and in ``meta``
 (``watch.hashes``, no names) for the items left in the inputs, so an item
-that stays is hashed once, not at every look; the run itself never trusts a
-cached digest for a file the executor does not hash again before moving it.
+that stays is hashed once, not at every look. Every other run (the daily one,
+``flib run``) uses and keeps the same digests. A run never moves a file on a
+cached digest the executor does not check: a file it hashes again before the
+move is checked there, and a larger one is read again by the scan first.
 Items dated in the future are observed the same way (``scanner.Settling``).
 
 A watch run never writes to the input folders other than the moves of the
@@ -80,6 +82,7 @@ from file_librarian.scanner import (
     LINKS_KEY,
     SETTLING_KEY,
     Candidate,
+    HashCache,
     LinkPins,
     ScanMemory,
     Settling,
@@ -185,7 +188,7 @@ def probe(config: Config, *, now: float | None = None, memory: ScanMemory | None
     memory.hashes.seen.clear()
     with Store.open(config.database) as store:
         if not memory.hashes.entries:
-            memory.hashes.entries.update(_stored_hashes(store))
+            memory.hashes.entries.update(stored_hashes(store))
         if not memory.settling.entries:
             memory.settling.entries.update(Settling.loads(store.meta(SETTLING_KEY)).entries)
         links = LinkPins.loads(store.meta(LINKS_KEY))
@@ -285,7 +288,8 @@ def remember(config: Config, keys: frozenset[str]) -> None:
         store.set_meta(HANDLED_KEY, json.dumps({"day": _today(), "keys": sorted(keys)}))
 
 
-def _stored_hashes(store: Store) -> dict[str, str]:
+def stored_hashes(store: Store) -> dict[str, str]:
+    """The digests the last scan kept (device, inode, size and times: no names)."""
     try:
         value = json.loads(store.meta(HASHES_KEY) or "{}")
     except ValueError:
@@ -293,10 +297,15 @@ def _stored_hashes(store: Store) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
 
 
+def keep_hashes(store: Store, hashes: HashCache) -> None:
+    """The digests the last scan used: those of the items still in the inputs."""
+    store.set_meta(HASHES_KEY, json.dumps(hashes.seen, sort_keys=True))
+
+
 def keep_memory(config: Config, memory: ScanMemory) -> None:
     """The digests and future-dated items the last scan used: those still in the inputs."""
     with Store.open(config.database) as store:
-        store.set_meta(HASHES_KEY, json.dumps(memory.hashes.seen, sort_keys=True))
+        keep_hashes(store, memory.hashes)
         store.set_meta(SETTLING_KEY, memory.settling.dumps())
 
 

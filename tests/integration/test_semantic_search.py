@@ -564,7 +564,7 @@ def test_mcp_semantic_flag(downloads: Path, fake_openai: FakeOpenAI) -> None:
     cfg = config_for(downloads, fake_openai.url)
     run(cfg, *ANSWERS)
     words = mcp_search(cfg, query="bill")
-    assert words == {"files": [], "semantic": False, "notice": None}
+    assert words == {"files": [], "next_offset": None, "semantic": False, "notice": None}
     meaning = mcp_search(cfg, query="bill", semantic=True)
     assert meaning["semantic"] is True and meaning["notice"] is None
     assert meaning["files"][0]["untrusted"]["original_name"] == "scan_0042.pdf"
@@ -585,7 +585,7 @@ def test_mcp_follows_the_default_and_falls_back(downloads: Path, fake_openai: Fa
     assert mcp_search(cfg, query="bill")["semantic"] is True
     before = len(fake_openai.requests)
     words = mcp_search(cfg, query="bill", semantic=False)
-    assert words == {"files": [], "semantic": False, "notice": None}
+    assert words == {"files": [], "next_offset": None, "semantic": False, "notice": None}
     [plain] = mcp_search(cfg, query="electricity", semantic=False)["files"]
     assert (plain["source"], plain["similarity"]) == ("text", None)
     assert len(fake_openai.requests) == before  # false never embeds the query

@@ -63,6 +63,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from file_librarian._entry import incomplete
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
 from file_librarian.extractors.archive import ArchiveListing, Listing
@@ -101,6 +102,7 @@ def build_context_safely(
         with read_deadline():
             return build_context(candidate, config, also_named=also_named)
     except Exception as exc:
+        incomplete(exc)  # a dependency's module missing: never filed unread
         return FileContext(
             path=candidate.path,
             sha256=candidate.sha256,
@@ -181,7 +183,9 @@ def build_context(
     except OSError as exc:
         error = f"unreadable: {exc.strerror or exc}"[:200]
     except Exception as exc:
-        # This is the boundary that keeps one damaged file from stopping every run (RF-27).
+        # This is the boundary that keeps one damaged file from stopping every run
+        # (RF-27); an installation missing a dependency stops the run instead.
+        incomplete(exc)
         error = f"{type(exc).__name__}: {exc}"[:200]
 
     if detect and inner:

@@ -71,6 +71,7 @@ import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import chain
 from pathlib import Path
 from typing import cast
 
@@ -91,6 +92,7 @@ from file_librarian.models import (
     ReviewReason,
 )
 from file_librarian.naming import (
+    MAX_COUNTER,
     build_name,
     candidate_names,
     issuer_folder_name,
@@ -99,6 +101,7 @@ from file_librarian.naming import (
     original_subject,
     safe_component,
     split_name,
+    with_counter,
 )
 from file_librarian.scanner import Candidate, Duplicate
 
@@ -179,22 +182,43 @@ class _Names:
         self._taken: dict[Path, set[str]] = {}
         self.items: set[tuple[str, ...]] = set()
 
-    def claim(self, folder: Path, name: str, own: Path) -> str:
+    def claim(self, folder: Path, name: str, own: Path, tag: str = "") -> str:
         """A free name in ``folder``. ``own`` is where the item is now: its own
-        name is free for it (``flib reprocess`` re-plans files already in place)."""
-        taken = self._taken.setdefault(folder, self._on_disk(folder))
+        name is free for it (``flib reprocess`` re-plans files already in place).
+
+        After ``name-999``, ``tag`` (the start of the content's hash) makes another
+        name, ``name-<tag>``, then ``name-<tag>-2``...: a thousandth ``photo.png``
+        in one folder is still filed.
+        """
+        taken = self._listed(folder)
         mine = folder_key(own.name) if same_folder(own.parent, folder) else None
-        for candidate in candidate_names(name):
+        candidates = candidate_names(name)
+        if tag:
+            candidates = chain(candidates, candidate_names(with_counter(name, tag)))
+        for candidate in candidates:
             key = folder_key(candidate)
             if key not in taken or key == mine:
                 taken.add(key)
                 self.items.add(_key(folder / candidate))
                 return candidate
-        raise UnsafeDestinationError(f"no free name for {name} in {folder}")
+        # What to do comes before the folder: the reason kept is cut at 300 characters.
+        raise UnsafeDestinationError(
+            f"no free name for {name}: rename or move some of the {MAX_COUNTER} or more "
+            "files of that name already there (a layout such as {year} spreads a folder "
+            f"out), then run flib again; folder: {folder}"
+        )
 
     def reserve(self, folder: Path, name: str) -> None:
         """``name`` is a layout folder planned in ``folder``: no item gets that name."""
-        self._taken.setdefault(folder, self._on_disk(folder)).add(folder_key(name))
+        self._listed(folder).add(folder_key(name))
+
+    def _listed(self, folder: Path) -> set[str]:
+        """The names taken in ``folder``, listed once per plan and kept up to date by
+        claims and reservations: listing it per file made planning quadratic."""
+        taken = self._taken.get(folder)
+        if taken is None:
+            taken = self._taken[folder] = self._on_disk(folder)
+        return taken
 
     @staticmethod
     def _on_disk(folder: Path) -> set[str]:
@@ -232,15 +256,19 @@ class _Folders:
         claimed = self._names.items if self._names is not None else set()
         return key in self._units or key in claimed or is_package_name(path.name)
 
-    def names(self, parent: Path) -> list[str]:
+    def _listed(self, parent: Path) -> list[str]:
+        """The folders in ``parent``, listed once per plan (then kept up to date)."""
         names = self._known.get(parent)
         if names is None:
             names = self._known[parent] = _real_folders(parent)
-        return [n for n in names if not self._item(parent / n)]
+        return names
+
+    def names(self, parent: Path) -> list[str]:
+        return [n for n in self._listed(parent) if not self._item(parent / n)]
 
     def add(self, parent: Path, name: str) -> None:
         """``name`` is planned under ``parent`` (a no-op if it is there already)."""
-        names = self._known.setdefault(parent, _real_folders(parent))
+        names = self._listed(parent)
         if not any(folder_key(n) == folder_key(name) for n in names):
             names.append(name)
         if self._names is not None:
@@ -303,7 +331,7 @@ class _Folders:
         name = name or issuer_folder_name(issuer)
         if name is None or self._item(parent / name):
             return None  # an item of its own is there, or will be: never a folder for it
-        self._known.setdefault(parent, []).append(name)
+        self._listed(parent).append(name)
         return name
 
     def _prefer(self, parent: Path, found: list[str]) -> str:
@@ -715,7 +743,7 @@ def _destination(
         if safe_component(part) != part and not _real_folder(folder / part):
             raise UnsafeDestinationError(f"sub-folder {part!r} is not a plain folder name")
         folder = folder / part
-    final = folder / names.claim(folder, safe, ctx.path)
+    final = folder / names.claim(folder, safe, ctx.path, ctx.sha256[:8])
     if (
         final.parent != folder
         or len(final.relative_to(top).parts) != len(sub) + 1

@@ -229,3 +229,124 @@ def test_only_a_missing_dependency_is_called_an_incomplete_installation() -> Non
     assert not _entry.is_dependency("file_librarian.nowhere")  # a bug of ours
     assert not _entry.is_dependency("not_a_dependency_of_flib")  # a typo, say
     assert not _entry.is_dependency("")
+    assert not _entry.is_dependency("mcp")  # an optional extra, absent by choice
+
+
+def test_a_complete_installation_has_nothing_missing() -> None:
+    from file_librarian import _entry
+
+    assert _entry.missing() == []
+
+
+def _refuse_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail the test if the CLI is imported: the check comes first."""
+    import builtins
+
+    real = builtins.__import__
+
+    def guarded(name: str, *args: object, **kwargs: object) -> object:
+        assert name != "file_librarian.cli", "the CLI was imported before the check"
+        return real(name, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(builtins, "__import__", guarded)
+
+
+def test_a_missing_direct_dependency_stops_flib_before_anything_runs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """pypdf is imported only when a PDF is read: without it, flib must still refuse to
+    start rather than file PDFs it cannot read."""
+    import importlib.util
+
+    from file_librarian import _entry
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda n, *a: None if n == "pypdf" else real(n, *a)
+    )
+    _refuse_cli(monkeypatch)
+    with pytest.raises(SystemExit) as exit_:
+        _entry.main()
+    assert exit_.value.code == 1
+    assert "installation is incomplete" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("gone", ["pydantic-core", "markdown-it-py"])
+def test_a_missing_indirect_dependency_stops_flib(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], gone: str
+) -> None:
+    from file_librarian import _entry
+
+    real = _entry._requirements
+    monkeypatch.setattr(_entry, "_requirements", lambda n: None if n == gone else real(n))
+    assert _entry.missing() == [gone]
+    _refuse_cli(monkeypatch)
+    with pytest.raises(SystemExit):
+        _entry.main()
+    assert f"{gone!r}" in capsys.readouterr().err
+
+
+def test_an_optional_extra_that_is_absent_is_not_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from importlib import metadata
+
+    from file_librarian import _entry
+
+    real = metadata.requires
+
+    def without_mcp(name: str) -> list[str] | None:
+        if _entry._normal(name) in {"mcp", "mcp-types"}:
+            raise metadata.PackageNotFoundError(name)
+        return real(name)
+
+    monkeypatch.setattr(metadata, "requires", without_mcp)
+    assert _entry.missing() == []
+
+
+def test_a_dependency_missing_while_a_file_is_read_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch, downloads: Path
+) -> None:
+    """Past the start-up check (removed while flib runs): a PDF is never classified
+    from its name alone, unread and unchecked for secrets; the run stops instead."""
+    from file_librarian import _entry, extractors, pipeline
+    from file_librarian.providers.fake import FakeProvider
+    from tests._helpers import answer, fake_config, make_blank_pdf, make_old
+
+    pdf = make_old(make_blank_pdf(downloads / "statement.pdf", 1))
+    monkeypatch.setitem(sys.modules, "pypdf", None)  # import pypdf: ModuleNotFoundError
+    monkeypatch.delitem(sys.modules, "file_librarian.extractors.pdf", raising=False)
+    monkeypatch.setattr(extractors, "_loaded", False)
+    monkeypatch.setattr(extractors, "_BY_EXTENSION", {})
+    cfg = fake_config(downloads)
+    provider = FakeProvider(default=answer())
+    with pytest.raises(_entry.IncompleteInstallError) as stopped:
+        pipeline.run(cfg, provider, simulate=False)
+    assert stopped.value.name == "pypdf"
+    assert pdf.exists() and provider.calls == []  # nothing sent, nothing moved
+
+
+def test_pypdf_missing_while_a_pdf_is_prepared_to_be_seen_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from file_librarian import _entry
+
+    exc = ModuleNotFoundError("No module named 'pypdf'", name="pypdf")
+    with pytest.raises(_entry.IncompleteInstallError):
+        _entry.incomplete(exc)
+    _entry.incomplete(ModuleNotFoundError("x", name="not_a_dependency_of_flib"))  # passes
+    _entry.incomplete(ValueError("damaged"))  # passes
+
+
+def test_the_message_is_printed_when_a_run_finds_a_dependency_gone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from file_librarian import _entry, cli
+
+    def run() -> None:
+        raise _entry.IncompleteInstallError("pypdf")
+
+    monkeypatch.setattr(cli, "main", run)
+    with pytest.raises(SystemExit) as exit_:
+        _entry.main()
+    assert exit_.value.code == 1
+    err = capsys.readouterr().err
+    assert "installation is incomplete" in err and "'pypdf'" in err

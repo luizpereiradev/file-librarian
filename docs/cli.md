@@ -147,6 +147,7 @@ flib undo [OPTIONS]
 | --- | --- | --- | --- |
 | `--file` | path |  | Undo the last operation on this file. |
 | `--run` | integer |  | Undo this run. |
+| `--all` | flag |  | List every file put back (by default the first 50; every one is in the undo's log). |
 
 More: [Daily use](daily-use.md#activity-and-undo).
 
@@ -277,6 +278,7 @@ flib reprocess [OPTIONS]
 | `--fill-fields` | flag |  | Ask the AI only for the amount, dates, issuer, period and kind of files the index has none for (shows the cost and asks first). Nothing moves. |
 | `--simulate` | flag |  | Classify (after asking: it may cost) and show the plan; move nothing. |
 | `--yes / -y` | flag |  | Do not ask: send the files and apply the plan. |
+| `--all` | flag |  | List every file (by default the first 50 of each list). |
 
 More: [Daily use](daily-use.md#teaching-it).
 

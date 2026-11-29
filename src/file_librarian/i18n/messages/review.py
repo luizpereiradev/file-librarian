@@ -136,6 +136,10 @@ EN: dict[str, Entry] = {
         other="And {count} more files; they show here once these are done.",
     ),
     "review.title": Plural(one="Review: {count} file", other="Review: {count} files"),
+    "review.page": "Files {first}\u2013{last} of {total}",
+    "review.page_previous": "← Previous page",
+    "review.page_next": "Next page →",
+    "review.pages_label": "Pages of files in review",
     "review.accept_all_link": Plural(
         one="Accept {target} for {count} file…", other="Accept {target} for all {count} files…"
     ),
@@ -588,6 +592,10 @@ PT_BR: dict[str, Entry] = {
         one=("E mais {count} arquivo; ele aparece aqui quando estes forem resolvidos."),
         other=("E mais {count} arquivos; eles aparecem aqui quando estes forem resolvidos."),
     ),
+    "review.page": "Arquivos {first}\u2013{last} de {total}",
+    "review.page_previous": "← Página anterior",
+    "review.page_next": "Próxima página →",
+    "review.pages_label": "Páginas de arquivos em revisão",
     "review.title": Plural(
         zero="Revisão: nenhum arquivo",
         one="Revisão: {count} arquivo",

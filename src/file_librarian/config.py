@@ -216,6 +216,11 @@ def _without_data_volume(path: Path) -> Path:
     return path
 
 
+def identity(path: Path) -> tuple[int, int] | None:
+    """``path``'s device and inode, following links; ``None`` if it cannot be read."""
+    return _identity(path)
+
+
 def _identity(path: Path) -> tuple[int, int] | None:
     try:
         st = path.stat()

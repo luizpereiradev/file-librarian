@@ -73,8 +73,9 @@ from file_librarian.undo import (
     undo_run,
 )
 
-BULK_CAP = 100
-"""Most files one "accept all" moves; the rest of the group waits for the next one."""
+BULK_CAP = 500
+"""Most files one "accept all" moves; the rest of the group waits for the next one.
+Their ids go in one form field: 500 of up to 18 digits stay far under the body cap."""
 PIN_LENGTH = 20
 MAX_ID_DIGITS = 18
 MAX_NAME_CHARS = 1024
@@ -390,8 +391,9 @@ class Group:
         return self.present[:BULK_CAP]
 
 
-MAX_LISTED = 500
-"""Most files the Review page lists; the rest show once these are handled."""
+MAX_LISTED = 5000
+"""Most files the Review pages list (``review.PER_PAGE`` a page); the page counts the
+rest, which show once these are handled."""
 
 
 def review_groups(store: Store, secret: str) -> tuple[list[Group], int]:
