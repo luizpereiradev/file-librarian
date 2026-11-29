@@ -2,18 +2,24 @@
 
 Each test creates a small disk image in its temporary folder with
 ``hdiutil``, attaches it there (``-nobrowse``: Finder does not show it) and
-detaches it afterwards, so only that image is ever written to; nothing
-under ``/Volumes`` is touched. They run only with ``FLIB_TEST_VOLUMES=1``
+detaches it afterwards, so only that image is ever written to, and only that
+image's devices are ever detached. They run only with ``FLIB_TEST_VOLUMES=1``
 (``FLIB_TEST_VOLUMES=1 uv run pytest -m volumes``), since creating images
 takes seconds and needs ``hdiutil``.
 
-Detaching (#162): by the image's own device, never by its mount point. A try
-that unmounts the volume but fails to detach the device leaves the mount point
-an empty folder, and every later ``hdiutil detach <mount point>`` then fails at
-once ("No such file or directory", exit 1), however long it waits. Each image
-also carries ``.metadata_never_index`` and ``.fseventsd/no_log`` from the
-start, so Spotlight and ``fseventsd`` keep off the volume, and a detach that
-still fails says who held it (``tests/_diagnostics.py``).
+Detaching (#162). A volume is detached once nothing is mounted on its mount
+point and its device is gone, whatever ``hdiutil`` answers or goes on listing:
+from the device recorded when it was attached, then by ``diskutil``, never
+again on a device that no longer exists. ``hdiutil create`` attaches the image
+to format it; a try that fails after that, retried with ``-ov``, leaves that
+attachment listed under the same path as the one the test then attaches. That
+leftover once passed for the test's volume: detached at once, it was "still
+attached" for 15 seconds of "No such file or directory". Leftovers of the path
+are now detached as soon as they are seen, and are never the test's volume.
+Each image also carries ``.metadata_never_index`` and ``.fseventsd/no_log``
+from the start, so Spotlight and ``fseventsd`` keep off the volume, and a
+detach that still fails says who held it and what was tried
+(``tests/_diagnostics.py``).
 """
 
 from __future__ import annotations
@@ -54,6 +60,7 @@ pytestmark = [
 ]
 
 HDIUTIL = "hdiutil"
+DISKUTIL = "diskutil"
 RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0)
 """Seconds to wait before each further try: five tries over 15 seconds. A busy
 volume on a loaded runner needs seconds to be let go of, not fractions."""
@@ -65,9 +72,13 @@ GUID = "GUID_partition_scheme"
 SUSPECTS = re.compile(r"/(mds\w*|mdworker\w*|fseventsd|fsck\w*|diskimages\w*|diskarbitrationd)$")
 """Processes that may hold a fresh volume, listed when a detach fails."""
 
+Entities = list[dict[str, Any]]
+"""The devices of one attachment of an image (``system-entities`` in ``hdiutil info``)."""
+
 
 class DetachError(RuntimeError):
-    """``hdiutil detach`` failed every try; the message says who held the volume."""
+    """The volume was still mounted, or its device still there, after every try;
+    the message says who held it and what was tried."""
 
 
 class VolumeLeftAttachedWarning(UserWarning):
@@ -80,27 +91,30 @@ def _run(*args: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:
     )
 
 
-def hdiutil(*args: str) -> str:
-    """Run ``hdiutil`` (``create``, ``attach``), trying again when it fails; its output.
-
-    On a loaded machine (CI runners) a ``create`` or ``attach`` right after
-    another image can fail once. Waiting a little fixes it.
-    """
-    for delay in RETRY_DELAYS:
-        result = _run(HDIUTIL, *args)
-        if result.returncode == 0:
-            return result.stdout
-        time.sleep(delay)
-    result = _run(HDIUTIL, *args)
-    if result.returncode == 0:
-        return result.stdout
-    raise RuntimeError(
-        f"hdiutil {args[0]} failed {len(RETRY_DELAYS) + 1} times "
-        f"(exit {result.returncode}): {result.stderr.strip()}"
-    )
+def present(device: str) -> bool:
+    """``device`` has a node in ``/dev``."""
+    return Path(device).exists()
 
 
-def whole_disk(entities: list[dict[str, Any]]) -> str:
+def attachments(image: Path) -> list[Entities] | None:
+    """Every attachment of ``image`` that ``hdiutil info`` lists, by its path, each
+    as its devices; ``None`` when ``hdiutil info`` fails. Never another image's.
+
+    One path can have more than one: an attachment of a file that was replaced
+    since (``hdiutil create -ov``) stays listed under the same path (#162)."""
+    result = _run(HDIUTIL, "info", "-plist", timeout=30)
+    if result.returncode != 0:
+        return None
+    mine = image.resolve()
+    images: list[dict[str, Any]] = plistlib.loads(result.stdout.encode()).get("images", [])
+    return [
+        list(i.get("system-entities", []))
+        for i in images
+        if Path(i.get("image-path", "")).resolve() == mine
+    ]
+
+
+def whole_disk(entities: Entities) -> str:
     """The device of the image itself (``/dev/diskN``), which ``hdiutil detach``
     takes with everything on it. An APFS image also has a synthesized container
     disk; the image's own one holds the partition map."""
@@ -113,80 +127,190 @@ def whole_disk(entities: list[dict[str, Any]]) -> str:
     return (mapped or disks)[0]
 
 
+def release(image: Path, keep: str | None = None) -> list[str]:
+    """Detach every attachment of ``image`` but the one whose device is ``keep``;
+    what was found, for the diagnostics (empty: nothing was).
+
+    Best effort, never an error: such an attachment is a leftover (of a ``create``
+    or an ``attach`` that failed after it attached the image), mounted nowhere,
+    and says nothing about the volume a test uses."""
+    found = []
+    for entities in attachments(image) or []:
+        if not entities:
+            continue
+        disk = whole_disk(entities)
+        if disk == keep:
+            continue
+        mounts = [str(e["mount-point"]) for e in entities if "mount-point" in e]
+        if not present(disk):  # only listed: nothing left to detach
+            found.append(f"{disk} (mounted on {', '.join(mounts) or 'nothing'}): no device node")
+            continue
+        for command in ((HDIUTIL, "detach", "-force", disk), (DISKUTIL, "eject", disk)):
+            if not present(disk):
+                break
+            _run(*command, timeout=60)
+        state = "still there" if present(disk) else "detached"
+        found.append(f"{disk} (mounted on {', '.join(mounts) or 'nothing'}): {state}")
+    return found
+
+
+def hdiutil(*args: str, image: Path) -> str:
+    """Run ``hdiutil`` (``create``, ``attach``) on ``image``, trying again when it
+    fails; its output.
+
+    On a loaded machine (CI runners) a ``create`` or ``attach`` right after
+    another image can fail once. Waiting a little fixes it, once what the failed
+    try left attached is detached: ``create`` attaches the image to format it,
+    and the next try (``-ov``) replaces the file, so a leftover would stay listed
+    under the same path, a second attachment nobody detaches (#162).
+    """
+    result = None
+    for delay in (*RETRY_DELAYS, None):
+        result = _run(HDIUTIL, *args)
+        if result.returncode == 0:
+            return result.stdout
+        left = release(image)
+        _diagnostics.note(
+            f"hdiutil {args[0]} {image} failed (exit {result.returncode})",
+            f"{result.stderr.strip()}\nleft attached by it: {'; '.join(left) or '(none)'}",
+        )
+        if delay is not None:
+            time.sleep(delay)
+    assert result is not None
+    raise RuntimeError(
+        f"hdiutil {args[0]} failed {len(RETRY_DELAYS) + 1} times "
+        f"(exit {result.returncode}): {result.stderr.strip()}"
+    )
+
+
 class Volume:
     def __init__(self, fs: str, image: Path, mountpoint: Path) -> None:
         self.fs = fs
         self.image = image
         self.mountpoint = mountpoint
         self.device: str | None = None
+        self.tried: list[str] = []
+        """What the last ``detach`` ran, and what each command answered."""
 
     def attach(self) -> None:
         out = hdiutil(
             "attach", "-plist", "-nobrowse", "-noautoopen", "-noverify", "-noautofsck",
-            "-mountpoint", str(self.mountpoint), str(self.image),
+            "-mountpoint", str(self.mountpoint), str(self.image), image=self.image,
         )  # fmt: skip
         self.device = whole_disk(plistlib.loads(out.encode())["system-entities"])
+        # Only this attachment is the test's. Any other one of this path is a
+        # leftover: detached now, so that it never passes for this volume.
+        if found := release(self.image, keep=self.device):
+            _diagnostics.note(f"leftover attachments of {self.image}", "\n".join(found))
 
-    def entities(self) -> list[dict[str, Any]] | None:
-        """This image's devices while it is attached (``hdiutil info``), else ``None``.
-        Only this image's: never another one attached on the machine."""
-        result = _run(HDIUTIL, "info", "-plist", timeout=30)
-        if result.returncode != 0:  # cannot tell: as last known
-            return [] if self.device is not None else None
-        mine = self.image.resolve()
-        for image in plistlib.loads(result.stdout.encode()).get("images", []):
-            if Path(image.get("image-path", "")).resolve() == mine:
-                entities: list[dict[str, Any]] = image.get("system-entities", [])
-                return entities
-        return None
+    def mounted(self) -> bool:
+        """The mount point is a mount (another device than its parent folder's)."""
+        return os.path.ismount(self.mountpoint)
+
+    def ours(self, device: str) -> bool:
+        """``device`` exists and is still this image's: never act on a device number
+        that another image got since. When ``hdiutil info`` fails, its node is all
+        there is to go by."""
+        if not present(device):
+            return False
+        listed = attachments(self.image)
+        return listed is None or any(e and device == whole_disk(e) for e in listed)
+
+    def gone(self) -> bool:
+        """Detached, as far as a test can tell: nothing is mounted on the mount
+        point any more, and the image's device is either gone from ``/dev`` or no
+        longer this image's in ``hdiutil info``. (The disk image framework can go
+        on listing an attachment whose device is gone; that is not a volume.)"""
+        return not self.mounted() and (self.device is None or not self.ours(self.device))
 
     def attached(self) -> bool:
-        return self.device is not None and self.entities() is not None
+        return self.device is not None and not self.gone()
+
+    def current(self) -> str | None:
+        """The device of this image now mounted on the mount point (``hdiutil info``):
+        a re-attached image can be on another device than the one recorded."""
+        here = self.mountpoint.resolve()
+        for entities in attachments(self.image) or []:
+            if entities and any(
+                Path(e.get("mount-point", "/")).resolve() == here for e in entities
+            ):
+                return whole_disk(entities)
+        return None
+
+    def _commands(self) -> Iterator[tuple[str, ...] | None]:
+        """Each way to let go of the volume, the gentlest first, decided only once
+        the previous one has run (``None``: nothing to do that way now)."""
+        assert self.device is not None
+        yield (HDIUTIL, "detach", "-force", self.device) if self.ours(self.device) else None
+        yield (DISKUTIL, "unmount", "force", str(self.mountpoint)) if self.mounted() else None
+        yield (DISKUTIL, "eject", self.device) if self.ours(self.device) else None
+        now = self.current()
+        yield (HDIUTIL, "detach", "-force", now) if now and now != self.device else None
 
     def detach(self) -> None:
         """Unmount the volume and detach the image, waiting longer between tries.
 
-        Done once the image is no longer attached, whatever ``hdiutil`` answered:
-        a try can fail after it unmounted the volume, or detach it and still
-        report an error. ``DetachError``, with who held the volume, after the last.
+        Done as soon as ``gone``, whatever the commands answered: a try can fail
+        after it unmounted the volume, or detach it and still report an error, and
+        none is run on a device that is no longer there ("No such file or
+        directory"). ``DetachError``, with who held the volume, after the last.
         """
         assert self.device is not None, "not attached"
-        result = None
+        self.tried = []
         for delay in (*RETRY_DELAYS, None):
-            result = _run(HDIUTIL, "detach", "-force", self.device)
-            if not self.attached():
+            for command in self._commands():
+                if self.gone():
+                    break
+                if command is not None:
+                    result = _run(*command, timeout=60)
+                    answer = (result.stderr or result.stdout).strip().replace("\n", " / ")
+                    self.tried.append(f"{' '.join(command)}: exit {result.returncode} {answer}")
+            if self.gone():
                 self.device = None
+                # Leftovers of the same path, if any: not this volume, never an error.
+                if found := release(self.image):
+                    _diagnostics.note(f"leftover attachments of {self.image}", "\n".join(found))
                 return
             if delay is not None:
                 time.sleep(delay)
-        assert result is not None
         report = holders(self)
-        kept = _diagnostics.note(f"hdiutil detach {self.fs} {self.mountpoint}", report)
+        kept = _diagnostics.note(f"detach {self.fs} {self.mountpoint}", report)
         raise DetachError(
-            f"hdiutil detach {self.device} failed {len(RETRY_DELAYS) + 1} times "
-            f"(exit {result.returncode}): {result.stderr.strip()}\n{report}"
-            + (f"\n(kept in {kept})" if kept else "")
+            f"{self.fs} volume on {self.mountpoint} still attached after "
+            f"{len(RETRY_DELAYS) + 1} tries\n{report}" + (f"\n(kept in {kept})" if kept else "")
         )
 
     def last_try(self) -> None:
         """At exit, for a volume left attached: one more detach, its result ignored."""
-        if self.device is not None:
+        if self.device is not None and self.ours(self.device):
             _run(HDIUTIL, "detach", "-force", self.device, timeout=60)
+        release(self.image)
 
 
 def holders(volume: Volume) -> str:
-    """Who may hold ``volume``: its devices and mount, the processes with files on it
-    (every user's with ``sudo`` on CI) and the ones that hold fresh volumes."""
-    entities = volume.entities() or []
-    devices = [e["dev-entry"] for e in entities]
-    lines = [f"devices: {', '.join(devices) or '(none)'}"]
-    lines += [
-        f"mounted: {e['dev-entry']} on {e['mount-point']}" for e in entities if "mount-point" in e
-    ]
-    mounted = os.path.ismount(volume.mountpoint)
+    """What is left of ``volume`` and who may hold it: every attachment of its image,
+    the mount table, the processes with files on it (every user's with ``sudo`` on
+    CI) and the ones that hold fresh volumes, and what ``detach`` tried."""
+    listed = attachments(volume.image)
+    lines = [f"recorded device: {volume.device}"]
+    if listed is None:
+        lines.append("hdiutil info failed")
+    for entities in listed or []:
+        nodes = [f"{e['dev-entry']}{'' if present(e['dev-entry']) else ' (no node)'}"
+                 for e in entities]  # fmt: skip
+        lines.append(f"attachment of the image: {', '.join(nodes) or '(no devices)'}")
+        lines += [f"  {e['dev-entry']} mounted on {e['mount-point']}" for e in entities
+                  if "mount-point" in e]  # fmt: skip
+    mounted = volume.mounted()
     lines.append(f"mount point still mounted: {mounted}")
+    here = str(volume.mountpoint.resolve())
+    table = _run("mount", timeout=30).stdout.splitlines()
+    lines += [f"mount: {m}" for m in table if f" on {here} (" in m]
+    devices = [str(e["dev-entry"]) for entities in listed or [] for e in entities]
+    if volume.device is not None and volume.device not in devices:
+        devices.append(volume.device)
     sudo = ["sudo", "-n"] if os.environ.get("CI") == "true" else []
-    targets = devices + ([str(volume.mountpoint)] if mounted else [])
+    targets = [d for d in devices if present(d)] + ([here] if mounted else [])
     try:
         if targets:
             found = _run(*sudo, "lsof", "-n", "-P", "--", *targets, timeout=30).stdout.strip()
@@ -197,21 +321,27 @@ def holders(volume: Volume) -> str:
         lines.append("suspects (ps):\n" + ("\n".join(suspects) or "(none)"))
     except (OSError, subprocess.TimeoutExpired) as exc:
         lines.append(f"could not look further: {exc}")
+    lines.append("tried:\n" + ("\n".join(volume.tried) or "(nothing)"))
     return "\n".join(lines)
+
+
+def create(fs: str, image: Path) -> None:
+    """A new image of ``fs`` at ``image`` (replacing any), with ``NEVER_INDEX`` in it."""
+    seed = image.parent / "seed"
+    for name in NEVER_INDEX:
+        (seed / name).parent.mkdir(parents=True, exist_ok=True)
+        (seed / name).touch()
+    hdiutil(
+        "create", "-quiet", "-ov", "-size", "32m", "-fs", fs, "-volname", "flibtest",
+        "-format", "UDRW", "-srcfolder", str(seed), str(image), image=image,
+    )  # fmt: skip
 
 
 @pytest.fixture(params=["APFS", "Case-sensitive APFS", "HFS+", "ExFAT"])
 def volume(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Volume]:
     image = tmp_path / "volume.dmg"
     image.unlink(missing_ok=True)  # a failed earlier attempt may have left a partial image
-    seed = tmp_path / "seed"
-    for name in NEVER_INDEX:
-        (seed / name).parent.mkdir(parents=True, exist_ok=True)
-        (seed / name).touch()
-    hdiutil(
-        "create", "-quiet", "-ov", "-size", "32m", "-fs", request.param, "-volname",
-        "flibtest", "-format", "UDRW", "-srcfolder", str(seed), str(image),
-    )  # fmt: skip
+    create(request.param, image)
     mountpoint = tmp_path / "mnt"
     mountpoint.mkdir()
     disk = Volume(request.param, image, mountpoint)
@@ -227,6 +357,7 @@ def volume(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Volume]:
             except DetachError as exc:
                 warnings.warn(VolumeLeftAttachedWarning(str(exc)), stacklevel=1)
                 atexit.register(disk.last_try)
+        release(image)
 
 
 def library_on(volume: Volume, downloads: Path) -> Config:
@@ -342,3 +473,116 @@ def test_a_layout_on_another_volume_is_created_moved_into_and_undone(
     assert report.skipped == []
     assert (downloads / "a.pdf").read_bytes() == b"one"
     assert (downloads / "b.pdf").read_bytes() == b"two"
+
+
+# --- detaching itself (#162): it ends cleanly whatever state the volume was left in ----
+
+FAILED_ON_CI = ["APFS", "HFS+"]
+"""The file systems whose detach failed on CI: the forced states are tried on them."""
+
+
+def leftover(fs: str, image: Path) -> None:
+    """What a ``create`` that failed after it attached the image left on CI (#162):
+    the image attached once more, mounted nowhere, then replaced (``-ov``)."""
+    assert (
+        _run(HDIUTIL, "attach", "-nomount", "-noverify", "-noautofsck", str(image)).returncode == 0
+    )
+    create(fs, image)
+    assert len(attachments(image) or []) == 1
+
+
+@pytest.mark.parametrize("fs", FAILED_ON_CI)
+def test_a_leftover_attachment_of_the_image_is_never_its_volume(
+    fs: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image = tmp_path / "volume.dmg"
+    create(fs, image)
+    leftover(fs, image)
+    (tmp_path / "mnt").mkdir()
+    disk = Volume(fs, image, tmp_path / "mnt")
+    try:
+        with monkeypatch.context() as patch:
+            patch.setitem(globals(), "release", lambda image, keep=None: [])
+            disk.attach()  # as on CI: the leftover still there once the test's volume is
+        assert len(attachments(image) or []) == 2
+        disk.detach()  # was: "No such file or directory" five times, the leftover listed
+        assert not disk.mounted()
+        assert len(disk.tried) == 1  # once, on the volume's own device
+        assert attachments(image) == []  # and the leftover detached after it
+    finally:
+        disk.last_try()
+
+
+@pytest.mark.parametrize("fs", FAILED_ON_CI)
+def test_attaching_detaches_a_leftover_of_the_image(fs: str, tmp_path: Path) -> None:
+    image = tmp_path / "volume.dmg"
+    create(fs, image)
+    leftover(fs, image)
+    (tmp_path / "mnt").mkdir()
+    disk = Volume(fs, image, tmp_path / "mnt")
+    try:
+        disk.attach()
+        [mine] = attachments(image) or [[], []]
+        assert whole_disk(mine) == disk.device
+        disk.detach()
+        assert attachments(image) == []
+    finally:
+        disk.last_try()
+
+
+@pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
+def test_detach_after_the_volume_was_unmounted_behind_its_back(volume: Volume) -> None:
+    assert _run(DISKUTIL, "unmount", "force", str(volume.mountpoint)).returncode == 0
+    assert not volume.mounted()
+    volume.detach()
+    assert not volume.attached()
+    assert attachments(volume.image) == []
+
+
+@pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
+def test_detach_after_the_device_was_ejected_behind_its_back(volume: Volume) -> None:
+    assert volume.device is not None
+    assert _run(DISKUTIL, "eject", volume.device).returncode == 0
+    volume.detach()
+    assert volume.tried == []  # nothing run on a device that is no longer there
+    assert not volume.attached()
+
+
+@pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
+def test_detach_after_the_image_was_attached_again_behind_its_back(volume: Volume) -> None:
+    assert volume.device is not None
+    assert _run(HDIUTIL, "detach", volume.device).returncode == 0
+    again = _run(
+        HDIUTIL, "attach", "-nobrowse", "-noautoopen", "-noverify", "-noautofsck",
+        "-mountpoint", str(volume.mountpoint), str(volume.image),
+    )  # fmt: skip
+    assert again.returncode == 0 and volume.mounted()
+    volume.detach()
+    assert not volume.mounted()
+    assert attachments(volume.image) == []
+
+
+@pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
+def test_a_volume_that_stays_mounted_still_fails_the_detach(
+    volume: Volume, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never a detach that passes for one: the volume still mounted after every try
+    is a ``DetachError``, with what is left of it and what was tried."""
+    real = _run
+
+    def refused(*args: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:
+        if args[0] == DISKUTIL or args[:2] == (HDIUTIL, "detach"):
+            return subprocess.CompletedProcess(list(args), 1, "", "Resource busy")
+        return real(*args, timeout=timeout)
+
+    with monkeypatch.context() as patch:
+        patch.setitem(globals(), "_run", refused)
+        patch.setitem(globals(), "RETRY_DELAYS", (0.0, 0.0))
+        with pytest.raises(DetachError) as caught:
+            volume.detach()
+    assert volume.mounted() and volume.attached()
+    message = str(caught.value)
+    assert "still attached after 3 tries" in message
+    assert "mount point still mounted: True" in message
+    assert f"hdiutil detach -force {volume.device}: exit 1 Resource busy" in message
+    assert f"diskutil unmount force {volume.mountpoint}: exit 1 Resource busy" in message
