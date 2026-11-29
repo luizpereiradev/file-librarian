@@ -411,6 +411,121 @@ EN: dict[str, Entry] = {
         one="{count} matching file states no amount; not counted.",
         other="{count} matching files state no amount; not counted.",
     ),
+    "term.text.why.off": "search inside files is off (search.text.enabled: false)",
+    "term.text.why.sqlite": "this Python's SQLite is too old for it (3.43 or later is needed)",
+    "term.text.why.empty": (
+        "no file's text is indexed yet; `flib reindex` reads the files already filed"
+    ),
+    "term.text.why.key_missing": "its key is not in the Keychain yet; `flib reindex` makes one",
+    "term.text.why.key_unreadable": "the Keychain could not be read (is it locked?)",
+    "term.text.why.key_malformed": (
+        "its key in the Keychain is damaged; `flib reindex --forget-text`, then `flib reindex`"
+    ),
+    "term.text.why.other_key": ("the index was made with another key; `flib reindex` rebuilds it"),
+    "term.text.why.error": "something went wrong; it is tried again on the next run",
+    "term.text.part.page": "page {number}",
+    "term.text.part.slide": "slide {number}",
+    "term.text.part.part": "part {number}",
+    "term.text.part.line": "line {number}",
+    "term.text.part.message": "the message",
+    "term.text.part.list": "the list of names",
+    "term.search.text_unavailable": "searched names and descriptions only: {why}",
+    "term.search.text_cut": (
+        "{words}: in too many pages to match them all; files with it may be missing below"
+    ),
+    "term.search.in_text": "  found in the text: {where}",
+    "term.search.in_text_more": "{first} (and {count} more)",
+    "term.run.text_skipped": "search inside files: nothing indexed this run: {why}",
+    "term.run.text_indexed": Plural(
+        one="search inside files: indexed the text of {count} file, on this Mac.",
+        other="search inside files: indexed the text of {count} files, on this Mac.",
+    ),
+    "term.reindex.text_off": (
+        "search inside files is off; set search.text.enabled: true first "
+        "(--forget-text works either way)"
+    ),
+    "term.reindex.text_cannot": "cannot index the text: {why}",
+    "term.reindex.text_done": Plural(
+        one="Indexed the text of {count} file ({parts} pages or parts), on this Mac; "
+        "nothing was sent anywhere.",
+        other="Indexed the text of {count} files ({parts} pages or parts), on this Mac; "
+        "nothing was sent anywhere.",
+    ),
+    "term.reindex.text_recorded": Plural(
+        one="{count} file has no text to index (no text, unreadable, excluded or no reader "
+        "for its format).",
+        other="{count} files have no text to index (no text, unreadable, excluded or no reader "
+        "for its format).",
+    ),
+    "term.reindex.text_left": Plural(
+        one="{count} file is left for later: run `flib reindex` again.",
+        other="{count} files are left for later: run `flib reindex` again.",
+    ),
+    "term.reindex.text_cloud": Plural(
+        one="{count} file exists only in iCloud and was not read (download it to index it).",
+        other="{count} files exist only in iCloud and were not read (download them to index them).",
+    ),
+    "term.reindex.text_locked": Plural(
+        one="{count} file readable only while the Mac is unlocked was left for later.",
+        other="{count} files readable only while the Mac is unlocked were left for later.",
+    ),
+    "term.reindex.text_changed": Plural(
+        one="{count} file changed since it was filed and was not indexed: `flib reconcile`.",
+        other="{count} files changed since they were filed and were not indexed: `flib reconcile`.",
+    ),
+    "term.reindex.text_secret": Plural(
+        one="{count} file was not indexed: a secret was found in it.",
+        other="{count} files were not indexed: a secret was found in them.",
+    ),
+    "term.reindex.text_simulate": Plural(
+        one="{count} file to read, about {minutes} min on this Mac; nothing was read.",
+        other="{count} files to read, about {minutes} min on this Mac; nothing was read.",
+    ),
+    "term.reindex.text_key_kept": Plural(
+        one="Deleted the text index ({count} file) from the database, but its key is still in "
+        "the Keychain: it could not be changed (is it locked?). Unlock it and run "
+        "`flib reindex --forget-text` again.",
+        other="Deleted the text index ({count} files) from the database, but its key is still "
+        "in the Keychain: it could not be changed (is it locked?). Unlock it and run "
+        "`flib reindex --forget-text` again.",
+    ),
+    "term.reindex.text_log_kept": Plural(
+        one="Deleted the text index ({count} file) and its key, but another flib (the interface "
+        "or an MCP client) kept reading the database, so its write-ahead log may still hold "
+        "marks. Close `flib ui` and any MCP client, then run `flib reindex --forget-text` "
+        "again.",
+        other="Deleted the text index ({count} files) and its key, but another flib (the "
+        "interface or an MCP client) kept reading the database, so its write-ahead log may "
+        "still hold marks. Close `flib ui` and any MCP client, then run "
+        "`flib reindex --forget-text` again.",
+    ),
+    "term.reindex.text_index_changed": (
+        "the text index was deleted or made again while this ran (another `flib reindex "
+        "--forget-text`, or a new key); nothing more was written. Run `flib reindex` again."
+    ),
+    "term.reindex.text_forgot": Plural(
+        one="Deleted the text index ({count} file) and its key from the Keychain. Turn "
+        "search.text.enabled off, or the next run indexes again.",
+        other="Deleted the text index ({count} files) and its key from the Keychain. Turn "
+        "search.text.enabled off, or the next run indexes again.",
+    ),
+    "term.status.text": Plural(
+        one="Search inside files: {count} file indexed ({partial} in part, {unreadable} "
+        "unreadable).",
+        other="Search inside files: {count} files indexed ({partial} in part, {unreadable} "
+        "unreadable).",
+    ),
+    "term.status.text_pending": Plural(
+        one="  {count} filed file not read yet: `flib reindex`.",
+        other="  {count} filed files not read yet: `flib reindex`.",
+    ),
+    "term.status.text_skipped": "  The last run indexed nothing: {why}.",
+    "term.check.text_off": "  search inside files: off",
+    "term.check.text_on": "  search inside files: on, kept on this Mac as keyed marks; key: {key}",
+    "term.check.text_key.found": "in the Keychain",
+    "term.check.text_key.missing": "not made yet (the next `flib run` or `flib reindex` makes it)",
+    "term.check.text_key.unreachable": "the Keychain cannot be reached",
+    "term.check.text_sqlite": "search inside files cannot work here: {why}",
     "term.reindex.off": "semantic search is off; set search.semantic.enabled: true first",
     "term.reindex.done": Plural(
         one="Embedded {count} file with {model} ({where}).",
@@ -2443,6 +2558,152 @@ PT_BR: dict[str, Entry] = {
         one="{count} arquivo encontrado não informa o valor; não entra na conta.",
         other="{count} arquivos encontrados não informam o valor; não entram na conta.",
     ),
+    "term.text.why.off": "a busca dentro dos arquivos está desligada (search.text.enabled: false)",
+    "term.text.why.sqlite": (
+        "o SQLite deste Python é antigo demais para ela (precisa do 3.43 ou mais novo)"
+    ),
+    "term.text.why.empty": (
+        "o texto de nenhum arquivo foi indexado ainda; `flib reindex` lê os arquivos já organizados"
+    ),
+    "term.text.why.key_missing": "a chave dela ainda não está nas Chaves; `flib reindex` cria uma",
+    "term.text.why.key_unreadable": "não foi possível ler as Chaves (estão bloqueadas?)",
+    "term.text.why.key_malformed": (
+        "a chave dela nas Chaves está danificada; `flib reindex --forget-text` e depois "
+        "`flib reindex`"
+    ),
+    "term.text.why.other_key": ("o índice foi feito com outra chave; `flib reindex` o refaz"),
+    "term.text.why.error": "algo deu errado; ela tenta de novo na próxima execução",
+    "term.text.part.page": "página {number}",
+    "term.text.part.slide": "slide {number}",
+    "term.text.part.part": "parte {number}",
+    "term.text.part.line": "linha {number}",
+    "term.text.part.message": "a mensagem",
+    "term.text.part.list": "a lista de nomes",
+    "term.search.text_unavailable": "busquei só nos nomes e descrições: {why}",
+    "term.search.text_cut": (
+        "{words}: em páginas demais para casar com todas; arquivos com ela podem faltar abaixo"
+    ),
+    "term.search.in_text": "  encontrado no texto: {where}",
+    "term.search.in_text_more": "{first} (e mais {count})",
+    "term.run.text_skipped": "busca dentro dos arquivos: nada indexado nesta execução: {why}",
+    "term.run.text_indexed": Plural(
+        zero="busca dentro dos arquivos: nenhum texto novo foi indexado.",
+        one="busca dentro dos arquivos: o texto de {count} arquivo foi indexado, neste Mac.",
+        other="busca dentro dos arquivos: o texto de {count} arquivos foi indexado, neste Mac.",
+    ),
+    "term.reindex.text_off": (
+        "a busca dentro dos arquivos está desligada; defina search.text.enabled: true antes "
+        "(--forget-text funciona de qualquer jeito)"
+    ),
+    "term.reindex.text_cannot": "não foi possível indexar o texto: {why}",
+    "term.reindex.text_done": Plural(
+        zero="Nenhum texto novo foi indexado; nada foi enviado a lugar nenhum.",
+        one="O texto de {count} arquivo foi indexado ({parts} páginas ou partes), neste Mac; "
+        "nada foi enviado a lugar nenhum.",
+        other="O texto de {count} arquivos foi indexado ({parts} páginas ou partes), neste "
+        "Mac; nada foi enviado a lugar nenhum.",
+    ),
+    "term.reindex.text_recorded": Plural(
+        zero="Todos os arquivos lidos tinham texto para indexar.",
+        one="{count} arquivo não tem texto para indexar (sem texto, ilegível, excluído ou "
+        "sem leitor para o formato).",
+        other="{count} arquivos não têm texto para indexar (sem texto, ilegíveis, excluídos ou "
+        "sem leitor para o formato).",
+    ),
+    "term.reindex.text_left": Plural(
+        zero="Nenhum arquivo ficou para depois.",
+        one="{count} arquivo ficou para depois: rode `flib reindex` de novo.",
+        other="{count} arquivos ficaram para depois: rode `flib reindex` de novo.",
+    ),
+    "term.reindex.text_cloud": Plural(
+        zero="Nenhum arquivo existe só no iCloud.",
+        one="{count} arquivo existe só no iCloud e não foi lido (baixe-o para indexá-lo).",
+        other="{count} arquivos existem só no iCloud e não foram lidos (baixe-os para indexá-los).",
+    ),
+    "term.reindex.text_locked": Plural(
+        zero="Nenhum arquivo ficou à espera do desbloqueio.",
+        one="{count} arquivo legível só com o Mac desbloqueado ficou para depois.",
+        other="{count} arquivos legíveis só com o Mac desbloqueado ficaram para depois.",
+    ),
+    "term.reindex.text_changed": Plural(
+        zero="Nenhum arquivo mudou desde que foi organizado.",
+        one="{count} arquivo mudou desde que foi organizado e não foi indexado: `flib reconcile`.",
+        other="{count} arquivos mudaram desde que foram organizados e não foram indexados: "
+        "`flib reconcile`.",
+    ),
+    "term.reindex.text_secret": Plural(
+        zero="Nenhum arquivo tinha um segredo.",
+        one="{count} arquivo não foi indexado: havia um segredo nele.",
+        other="{count} arquivos não foram indexados: havia um segredo neles.",
+    ),
+    "term.reindex.text_simulate": Plural(
+        zero="Nenhum arquivo para ler; nada foi lido.",
+        one="{count} arquivo para ler, cerca de {minutes} min neste Mac; nada foi lido.",
+        other="{count} arquivos para ler, cerca de {minutes} min neste Mac; nada foi lido.",
+    ),
+    "term.reindex.text_key_kept": Plural(
+        zero="O índice de texto (nenhum arquivo) foi apagado do banco, mas a chave dele "
+        "continua nas Chaves: não foi possível alterá-las (estão bloqueadas?). Desbloqueie-as "
+        "e rode `flib reindex --forget-text` de novo.",
+        one="O índice de texto ({count} arquivo) foi apagado do banco, mas a chave dele "
+        "continua nas Chaves: não foi possível alterá-las (estão bloqueadas?). Desbloqueie-as "
+        "e rode `flib reindex --forget-text` de novo.",
+        other="O índice de texto ({count} arquivos) foi apagado do banco, mas a chave dele "
+        "continua nas Chaves: não foi possível alterá-las (estão bloqueadas?). Desbloqueie-as "
+        "e rode `flib reindex --forget-text` de novo.",
+    ),
+    "term.reindex.text_log_kept": Plural(
+        zero="O índice de texto (nenhum arquivo) e a chave dele foram apagados, mas outro "
+        "flib (a interface ou um cliente MCP) continuou lendo o banco, então o log de escrita "
+        "antecipada ainda pode guardar marcas. Feche o `flib ui` e qualquer cliente MCP e rode "
+        "`flib reindex --forget-text` de novo.",
+        one="O índice de texto ({count} arquivo) e a chave dele foram apagados, mas outro "
+        "flib (a interface ou um cliente MCP) continuou lendo o banco, então o log de escrita "
+        "antecipada ainda pode guardar marcas. Feche o `flib ui` e qualquer cliente MCP e rode "
+        "`flib reindex --forget-text` de novo.",
+        other="O índice de texto ({count} arquivos) e a chave dele foram apagados, mas outro "
+        "flib (a interface ou um cliente MCP) continuou lendo o banco, então o log de escrita "
+        "antecipada ainda pode guardar marcas. Feche o `flib ui` e qualquer cliente MCP e rode "
+        "`flib reindex --forget-text` de novo.",
+    ),
+    "term.reindex.text_index_changed": (
+        "o índice de texto foi apagado ou refeito enquanto isto rodava (outro "
+        "`flib reindex --forget-text`, ou uma chave nova); nada mais foi escrito. Rode "
+        "`flib reindex` de novo."
+    ),
+    "term.reindex.text_forgot": Plural(
+        zero="O índice de texto (nenhum arquivo) e a chave dele nas Chaves foram apagados. "
+        "Desligue search.text.enabled, ou a próxima execução indexa de novo.",
+        one="O índice de texto ({count} arquivo) e a chave dele nas Chaves foram apagados. "
+        "Desligue search.text.enabled, ou a próxima execução indexa de novo.",
+        other="O índice de texto ({count} arquivos) e a chave dele nas Chaves foram apagados. "
+        "Desligue search.text.enabled, ou a próxima execução indexa de novo.",
+    ),
+    "term.status.text": Plural(
+        zero="Busca dentro dos arquivos: nenhum arquivo indexado ({partial} em parte, "
+        "{unreadable} ilegíveis).",
+        one="Busca dentro dos arquivos: {count} arquivo indexado ({partial} em parte, "
+        "{unreadable} ilegíveis).",
+        other="Busca dentro dos arquivos: {count} arquivos indexados ({partial} em parte, "
+        "{unreadable} ilegíveis).",
+    ),
+    "term.status.text_pending": Plural(
+        zero="  Nenhum arquivo organizado espera ser lido.",
+        one="  {count} arquivo organizado ainda não foi lido: `flib reindex`.",
+        other="  {count} arquivos organizados ainda não foram lidos: `flib reindex`.",
+    ),
+    "term.status.text_skipped": "  A última execução não indexou nada: {why}.",
+    "term.check.text_off": "  busca dentro dos arquivos: desligada",
+    "term.check.text_on": (
+        "  busca dentro dos arquivos: ligada, guardada neste Mac como marcas com chave; "
+        "chave: {key}"
+    ),
+    "term.check.text_key.found": "nas Chaves",
+    "term.check.text_key.missing": (
+        "ainda não criada (o próximo `flib run` ou `flib reindex` a cria)"
+    ),
+    "term.check.text_key.unreachable": "as Chaves não podem ser acessadas",
+    "term.check.text_sqlite": "a busca dentro dos arquivos não funciona aqui: {why}",
     "term.reindex.off": (
         "a busca por significado está desligada; defina search.semantic.enabled: true antes"
     ),

@@ -47,7 +47,7 @@ import subprocess
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -95,6 +95,9 @@ class Recognized:
     width: int | None = None
     height: int | None = None
     """The first picture's size in pixels: an image's as stored, a page's as rendered."""
+    pages: tuple[tuple[int, str], ...] = field(default=(), compare=False)
+    """``(page number, text)`` of each picture or page with text, for search inside files;
+    together no longer than ``text``."""
 
     def picture(self) -> PictureText:
         return PictureText(self.width, self.height, self.lines, self.coverage)
@@ -202,9 +205,10 @@ def parse(output: str, max_chars: int) -> Recognized:
         if not isinstance(data, dict) or data.get("v") != 2 or not isinstance(data["pages"], list):
             raise ValueError("unexpected format")
         texts: list[str] = []
+        numbered: list[tuple[int, str]] = []
         lines = 0
         first: tuple[float, int | None, int | None] | None = None
-        for page in data["pages"]:
+        for number, page in enumerate(data["pages"], start=1):
             covered = 0.0
             found: list[str] = []
             for line in page["lines"]:
@@ -218,12 +222,21 @@ def parse(output: str, max_chars: int) -> Recognized:
             lines += len(found)
             if found:
                 texts.append("\n".join(found))
+                numbered.append((number, texts[-1]))
             if first is None:
                 first = (min(covered, 1.0), _size(page.get("width")), _size(page.get("height")))
     except (ValueError, KeyError, TypeError) as exc:
         raise OcrError(f"text recognition returned something unreadable ({exc})") from exc
     coverage, width, height = first or (0.0, None, None)
-    return Recognized("\n\n".join(texts)[:max_chars], lines, round(coverage, 4), width, height)
+    pages: list[tuple[int, str]] = []
+    room = max_chars
+    for number, text in numbered:
+        if room <= 0:
+            break
+        pages.append((number, text[:room]))
+        room -= len(text) + 2
+    joined = "\n\n".join(texts)[:max_chars]
+    return Recognized(joined, lines, round(coverage, 4), width, height, tuple(pages))
 
 
 @cache

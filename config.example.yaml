@@ -226,3 +226,12 @@ search:
     # document_prefix: ""      # none; "" turns it off. A new document_prefix re-embeds all
     # Only names, category, tags and description are embedded, never file content or a
     # sensitive file. A remote base_url sends that text, and your queries, off this Mac.
+  text:                      # search inside files: `flib search` also matches the words flib read
+    enabled: false           # in each filed file, on this Mac. Off by default; `flib reindex`
+    #                          # reads the files filed before. Kept as keyed marks of the words
+    #                          # (key in the Keychain), never the text: see docs/privacy.md
+    exclude: []              # name patterns whose text is never indexed (as never_send)
+    exclude_categories: []   # categories whose files' text is never indexed
+    max_pages: 50            # pages of a PDF `flib reindex` reads (1-200; a run reads 20)
+    backfill_seconds: 60     # after each run, older files are read for this long (10 in watch)
+    # mcp: true              # for a later release: the MCP server does not use it yet

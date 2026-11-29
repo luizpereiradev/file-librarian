@@ -217,3 +217,40 @@ def test_refused_inputs_keep_their_words_out(fake_home: Path) -> None:
     report = build_report(Options(config_path=config))
     assert "inputs.1.path: must be an absolute path" in report
     assert "Zorvanek" not in report
+
+
+# --- search inside files: counts and state only ----------------------------------------------
+
+
+def test_the_text_index_shows_counts_never_words_marks_or_the_key(
+    fake_home: Path, downloads: Path
+) -> None:
+    from file_librarian import pipeline, textindex
+    from file_librarian.db.store import Store
+    from file_librarian.models import Classification
+    from file_librarian.providers.fake import FakeProvider
+    from tests._helpers import make_old, make_pages_pdf
+
+    config = _write(
+        _config(fake_home),
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n"
+        "search: {text: {enabled: true, exclude: ['Zorvanek-*'], "
+        "exclude_categories: ['Quilby papers']}}\n",
+    )
+    make_old(make_pages_pdf(downloads / "scan-1.pdf", ["marzipanova orçamento", "quilbyworth"]))
+    cfg = load_config(config)
+    answer = Classification(category="Other", suggested_name="x", description="d", confidence=0.9)
+    pipeline.run(cfg, FakeProvider(default=answer), simulate=False)
+    key = keychain.read(keychain.TEXT_KEY_ACCOUNT)
+    assert key is not None
+    with Store.open(cfg.database) as store:
+        inside, _ = textindex.for_search(cfg, store)
+    assert inside is not None
+    marks = inside.marker.marks(["marzipanova", "orcamento", "quilbyworth"])
+    report = build_report(Options(config_path=config))
+    assert "files by state: full 1" in report
+    assert "key: found" in report
+    for word in ("marzipanova", "orcamento", "orçamento", "quilbyworth", "Zorvanek", "Quilby"):
+        assert word not in report, word
+    assert key not in report
+    assert not any(m in report for m in marks)

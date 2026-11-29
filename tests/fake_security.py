@@ -17,8 +17,15 @@ def _save(store: str, items: dict[str, str]) -> None:
         json.dump(items, fh)
 
 
+LOCKED = 36
+"""What ``security`` exits with when the keychain is locked and it may not ask
+(errSecInteractionNotAllowed, as from a launchd agent): ``FAKE_KEYCHAIN_LOCKED``."""
+
+
 def main(argv: list[str]) -> int:
     store = os.environ["FAKE_KEYCHAIN"]
+    if os.environ.get("FAKE_KEYCHAIN_LOCKED"):
+        return LOCKED
     items: dict[str, str] = {}
     if os.path.exists(store):
         with open(store, encoding="utf-8") as fh:
