@@ -11,12 +11,12 @@ import os
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from file_librarian import planner
 from file_librarian.config import is_within
 from file_librarian.models import Decision, FileContext, FileStatus
 from file_librarian.naming import MAX_COUNTER
@@ -31,21 +31,24 @@ def _context(path: Path, n: int) -> FileContext:
 
 @pytest.fixture
 def listings(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
-    """How many times each folder was listed, by ``Path.iterdir`` or ``os.scandir``."""
+    """How many times the planner listed each folder, counted at its own two listing
+    functions (names taken in a folder, sub-folders of a folder): a stdlib call can be
+    built on another one (``Path.iterdir`` on ``os.scandir`` from Python 3.15), so
+    counting those would count one listing twice."""
     seen: Counter[str] = Counter()
-    real_iterdir = Path.iterdir
-    real_scandir = os.scandir
+    real_names = planner._Names._on_disk
+    real_folders = planner._real_folders
 
-    def iterdir(self: Path) -> Iterator[Path]:
-        seen[str(self)] += 1
-        return real_iterdir(self)
+    def names(folder: Path) -> set[str]:
+        seen[str(folder)] += 1
+        return real_names(folder)
 
-    def scandir(path: Any = ".") -> Any:
-        seen[os.fspath(path)] += 1
-        return real_scandir(path)
+    def folders(parent: Path) -> list[str]:
+        seen[str(parent)] += 1
+        return real_folders(parent)
 
-    monkeypatch.setattr(Path, "iterdir", iterdir)
-    monkeypatch.setattr(os, "scandir", scandir)
+    monkeypatch.setattr(planner._Names, "_on_disk", staticmethod(names))
+    monkeypatch.setattr(planner, "_real_folders", folders)
     return seen
 
 
