@@ -1,7 +1,7 @@
 [project]
 name = "file-librarian"
 version = "0.1.0rc2"
-description = "Keeps your Downloads folder organized: an AI names, files and describes each new file; deterministic code does the moving."
+description = "Organizes what lands in your Mac's Downloads folder, whatever kind of file: an AI picks each file's category and name, and deterministic code moves it."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
