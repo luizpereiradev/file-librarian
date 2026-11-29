@@ -194,12 +194,17 @@ def review_page(
     secret: str,
     config_path: Path | None = None,
     pictures: thumbnails.Thumbnails | None = None,
+    page: int = 1,
 ) -> Page:
     """``secret``: the session's, which keys each group's name and each thumbnail's
     address. ``config_path``: the configuration file, where a suggested
     category that is not set up can be added (#155). ``pictures``: the server's
     thumbnails (#155); without them every file gets its icon. When every file in review
-    is listed, the pictures of the others go."""
+    is listed, the pictures of the others go.
+
+    ``page``: which ``PER_PAGE`` files of the groups, in order, the page shows (each
+    file has its own forms: 500 on one page made 1.5 MB). Each group keeps its whole
+    count and its "Accept all"; a pager says which files these are of how many."""
     heading = t("nav.review")
     parts: list[Markup | None] = [
         el("h1", heading),
@@ -222,12 +227,16 @@ def review_page(
     if not groups:
         parts.append(message(t("review.nothing")))
         return HTTPStatus.OK, layout(heading, "review", join(parts), csrf)
+    listed = sum(len(g.rows) for g in groups)
+    pages = max(1, -(-listed // PER_PAGE))
+    page = min(page, pages)  # files handled since: the last page there is
+    first_page = {g.key: _page_of(groups, g) for g in groups}
     if len(groups) > 2:  # two groups are both in view: no list of links to them
         links = [
             el(
                 "a",
                 t("review.group_chip", title=_title(g, config), count=len(g.rows)),
-                href=f"#g-{g.key}",
+                href=f"#g-{g.key}" if first_page[g.key] == page else _at(first_page[g.key], g),
             )
             for g in groups
         ]
@@ -242,12 +251,63 @@ def review_page(
         )
     now = datetime.now(UTC)
     picture = _Pictures(secret, pictures)
+    pager = _pager(page, pages, listed)
+    parts.append(pager)
+    start = (page - 1) * PER_PAGE
     for group in groups:
-        parts.append(_group(group, config, csrf, now, picture, config_path))
+        here = group.rows[max(0, start) : max(0, start + PER_PAGE)]
+        start -= len(group.rows)
+        if here:
+            parts.append(_group(group, config, csrf, now, picture, config_path, here))
+    parts.append(pager)
     if more:
         parts.append(message(t("review.more", count=more)))
     title = t("review.title", count=total)
     return HTTPStatus.OK, layout(title, "review", join(parts), csrf)
+
+
+PER_PAGE = 100
+"""Files one Review page shows; the pager leads to the others."""
+
+
+def _page_of(groups: list[Group], group: Group) -> int:
+    """The page a group's first file is on."""
+    before = 0
+    for g in groups:
+        if g is group:
+            break
+        before += len(g.rows)
+    return before // PER_PAGE + 1
+
+
+def _at(page: int, group: Group | None = None) -> str:
+    """The address of Review page ``page`` (at ``group``, if given)."""
+    where = "/review" if page == 1 else f"/review?page={page}"
+    return where if group is None else f"{where}#g-{group.key}"
+
+
+def _pager(page: int, pages: int, listed: int) -> Markup | None:
+    """Which files this page shows, of how many, and the way to the others."""
+    if pages == 1:
+        return None
+    first, last = (page - 1) * PER_PAGE + 1, min(page * PER_PAGE, listed)
+    return el(
+        "nav",
+        el("span", t("review.page", first=first, last=last, total=listed), class_="label"),
+        el("a", t("review.page_previous"), href=_at(page - 1)) if page > 1 else None,
+        el("a", t("review.page_next"), href=_at(page + 1)) if page < pages else None,
+        class_="jump pager",
+        aria_label=t("review.pages_label"),
+    )
+
+
+def page_number(text: str | None) -> int:
+    """``page`` in the address: a whole number from 1, at most four digits."""
+    if text is None:
+        return 1
+    if not (text.isascii() and text.isdigit()) or len(text) > 4 or int(text) < 1:
+        raise BadRequest
+    return int(text)
 
 
 def _facts(row: FileRow, config: Config, now: datetime) -> tuple[Msg, str]:
@@ -302,11 +362,12 @@ def _group(
     now: datetime,
     picture: _Pictures,
     config_path: Path | None = None,
+    here: list[FileRow] | None = None,
 ) -> Markup:
     """A group's heading, why its files are here, and "Accept all" when it has one: the
     one filled button of the group (each file's Accept is then secondary). A suggestion
     that is not set up is offered as a new category instead (#155), or the heading says
-    why it cannot be."""
+    why it cannot be. ``here``: the group's files on this page (all, by default)."""
     target = group.target(config)
     explained = _explained(group.reason, group.suggested and shown(group.suggested))
     if _set_up_since(group, config):
@@ -343,7 +404,7 @@ def _group(
         head.append(el("a", label, href=href, class_="button primary"))
     files = [
         _file(row, target, config, csrf, now, picture, new=new, shared=shared is not None)
-        for row in group.rows
+        for row in (group.rows if here is None else here)
     ]
     return el(
         "section",

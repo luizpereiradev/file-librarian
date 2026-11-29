@@ -652,9 +652,11 @@ which `undo_run` and `undo_file` use too, so the page refuses exactly what
 the command line refuses, in its words), and its button posts it. Accept all
 works the same way: `GET /review/accept?g=<group>` (a digest of the reason
 and suggestion, never the model's words) lists the oldest
-`actions.BULK_CAP` (100) files of the group, and its button posts their
-ids. Review lists at most 500 files, by reason and suggestion, the biggest
-group first; a missing file is shown with no buttons.
+`actions.BULK_CAP` (500) files of the group, and its button posts their
+ids. Review lists at most 5,000 files, by reason and suggestion, the biggest
+group first, 100 a page (`review.PER_PAGE`, a pager says which of how many;
+each group keeps its whole count and its Accept all), and counts the rest; a
+missing file is shown with no buttons.
 
 **A confirmation over the page it came from** (`markup.over`). The
 confirmation pages (accept a group, undo a run or a file, add the suggested

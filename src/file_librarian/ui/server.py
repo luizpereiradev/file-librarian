@@ -1564,8 +1564,13 @@ class _Handler(BaseHTTPRequestHandler):
                 )
                 body = self._over(session, code, body, "review")
             else:
-                known = frozenset({"n"}) if path == "/review" else frozenset({"run", "file", "n"})
-                key = views.one_choice(views.query_params(query, known), "n")
+                known = (
+                    frozenset({"n", "page"})
+                    if path == "/review"
+                    else frozenset({"run", "file", "n"})
+                )
+                params = views.query_params(query, known)
+                key = views.one_choice(params, "n")
                 outcome = None if key is None else ui.kept_outcome(session, key)
                 gone = key is not None and outcome is None
                 if path == "/review":
@@ -1577,6 +1582,7 @@ class _Handler(BaseHTTPRequestHandler):
                         secret=session.secret,
                         config_path=ui.config_path,
                         pictures=ui.thumbnails,
+                        page=review.page_number(views.one_choice(params, "page")),
                     )
                 else:
                     origin = self._origin()
