@@ -84,10 +84,9 @@ EN: dict[str, Entry] = {
     "status.none_yet": "none yet",
     "status.none_scheduled": "none scheduled",
     "status.refresh": "Refresh",
-    "status.footer": (
-        "Counts only: this page shows no file names. It is served on this Mac only "
-        "(loopback), while `flib ui` runs."
-    ),
+    "status.go_due": "See what is due",
+    "status.go_activity": "See what happened",
+    "status.set_schedule": "Set a schedule",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -162,8 +161,7 @@ PT_BR: dict[str, Entry] = {
     "status.none_yet": "nenhuma ainda",
     "status.none_scheduled": "nenhuma agendada",
     "status.refresh": "Atualizar",
-    "status.footer": (
-        "Só contagens: esta página não mostra nomes de arquivos. Ela é servida só por este Mac "
-        "(loopback), enquanto o `flib ui` estiver rodando."
-    ),
+    "status.go_due": "Ver os vencimentos",
+    "status.go_activity": "Ver na Atividade",
+    "status.set_schedule": "Agendar",
 }

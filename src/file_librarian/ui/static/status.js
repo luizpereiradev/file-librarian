@@ -8,8 +8,9 @@
   // The words, in the page's language, and how numbers and dates are shown: from the
   // server's catalogue (file_librarian.i18n), in a <meta> element.
   const BUNDLE = JSON.parse(document.querySelector("meta[name=flib-messages]").content || "{}");
-  const FORMATS = BUNDLE.formats || { one: [1], decimal: ".", dateOrder: "ymd" };
+  const FORMATS = BUNDLE.formats || { one: [1], decimal: ".", dateOrder: "ymd", months: [] };
   const MESSAGES = BUNDLE.m || {};
+  const FAILURES = BUNDLE.failures || {};
 
   // A message with its placeholders filled; a plural one picks its form from `by`.
   function tr(id, params) {
@@ -23,7 +24,7 @@
     return text.replace(/\{([a-z][a-z0-9_]*)\}/g, (_, key) => String(params[key]));
   }
 
-  // Money and dates as every page shows them: US$ 0.0123, 2026-11-25 22:48 (pt-BR:
+  // Money and dates as every page shows them: US$ 0.0123, 25 Nov 2026, 22:48 (pt-BR:
   // US$ 0,0123, 25/11/2026 22:48).
   function usd(value, places) {
     return "US$ " + value.toFixed(places).replace(".", FORMATS.decimal);
@@ -42,11 +43,12 @@
     if (!iso) return "";
     const d = new Date(iso);
     if (isNaN(d)) return iso;
-    const time = " " + two(d.getHours()) + ":" + two(d.getMinutes());
+    const time = two(d.getHours()) + ":" + two(d.getMinutes());
     if (FORMATS.dateOrder === "dmy") {
-      return two(d.getDate()) + "/" + two(d.getMonth() + 1) + "/" + d.getFullYear() + time;
+      return two(d.getDate()) + "/" + two(d.getMonth() + 1) + "/" + d.getFullYear() + " " + time;
     }
-    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + time;
+    const month = (FORMATS.months || [])[d.getMonth()] || two(d.getMonth() + 1);
+    return d.getDate() + " " + month + " " + d.getFullYear() + ", " + time;
   }
 
   // Puts text in an element; parts between backticks go in <code>.
@@ -73,39 +75,49 @@
     }
   }
 
+  // A count as a number: grey when it is zero, in colour only when it asks for action.
+  function count(element, n, tone) {
+    element.textContent = n;
+    element.classList.remove("zero", "act", "alarm");
+    if (!n) element.classList.add("zero");
+    else if (tone) element.classList.add(tone);
+  }
+
   const TRIGGERS = ["schedule", "manual", "mcp", "watch", "reprocess"];
   const REASONS = ["low_confidence", "unknown_category", "category_removed", "moved_by_hand"];
+  const MASKED = "<other>"; // a category the model wrote that is not configured: never shown
 
-  // "Not sure: Finance 2, Health 1": one line per reason, not one per category.
+  // "4 unsure, suggested Work": the count first, one line per group.
   function reviewLines(groups) {
-    const byReason = new Map();
-    for (const g of groups) {
-      const label = tr("review.reason." + (REASONS.includes(g.reason) ? g.reason : "none"));
-      if (!byReason.has(label)) byReason.set(label, []);
-      byReason.get(label).push(g);
-    }
-    const lines = [];
-    for (const [label, items] of byReason) {
-      const named = items.filter((g) => g.suggested);
-      const unnamed = items.filter((g) => !g.suggested).reduce((n, g) => n + g.count, 0);
-      const parts = named.map((g) => tr("js.suggested_count", { suggested: g.suggested, count: g.count }));
-      if (unnamed) parts.push(named.length ? tr("js.no_suggestion", { count: unnamed }) : String(unnamed));
-      lines.push(tr("js.reason_line", { reason: label, parts: parts.join(", ") }));
-    }
-    return lines;
+    return groups.map((g) => {
+      const reason = REASONS.includes(g.reason) ? g.reason : "none";
+      const line = tr("js.reason." + reason, { count: g.count });
+      return g.suggested && g.suggested !== MASKED
+        ? tr("js.suggested", { line: line, suggested: g.suggested })
+        : line;
+    });
+  }
+
+  function failedLines(groups) {
+    return groups.map((g) =>
+      tr(g.retried ? "js.failed_retried" : "js.failed_given_up", {
+        count: g.count,
+        error: FAILURES[g.error] || g.error,
+      })
+    );
   }
 
   function show(data) {
-    if (!data.database_exists) {
-      say($("summary"), tr("common.no_index"));
-    } else {
-      const waiting = data.review.total + data.failed.total;
-      $("summary").textContent = waiting
-        ? tr("js.waiting", { count: waiting })
-        : tr("js.nothing_waits");
-    }
+    const fresh = !data.database_exists;
+    $("empty").hidden = !fresh;
+    $("cards").hidden = fresh;
+    $("summary").hidden = fresh;
+    if (fresh) return;
 
-    $("review-total").textContent = data.review.total;
+    const waiting = data.review.total + data.failed.total;
+    $("summary").textContent = waiting ? tr("js.waiting", { count: waiting }) : tr("js.nothing_waits");
+
+    count($("review-total"), data.review.total, "act");
     const oldest = data.review.oldest_days;
     $("review-note").textContent =
       oldest === null ? tr("js.nothing_to_review") : oldest === 0 ? tr("js.oldest_today") :
@@ -113,29 +125,28 @@
     fillList($("review-groups"), reviewLines(data.review.groups));
     $("review-go").hidden = data.review.total === 0;
 
-    $("failed-total").textContent = data.failed.total;
-    fillList(
-      $("failed-groups"),
-      data.failed.groups.map((g) =>
-        tr(g.retried ? "js.failed_retried" : "js.failed_given_up", { count: g.count, error: g.error })
-      )
-    );
+    count($("failed-total"), data.failed.total, "alarm");
+    $("failed-note").textContent = data.failed.total ? "" : tr("js.nothing_failed");
+    $("failed-note").hidden = data.failed.total > 0;
+    fillList($("failed-groups"), failedLines(data.failed.groups));
+    $("failed-go").hidden = data.failed.total === 0;
 
     if (data.due) {
-      $("due-total").textContent = data.due.upcoming + data.due.overdue;
+      const due = data.due.upcoming + data.due.overdue;
+      count($("due-total"), due, data.due.overdue ? "alarm" : "act");
       $("due-note").textContent = tr("js.due_note", {
         overdue: data.due.overdue,
         upcoming: data.due.upcoming,
         days: tr("js.days", { count: data.due.within_days }),
       });
     } else {
-      $("due-total").textContent = "–";
+      count($("due-total"), 0);
       $("due-note").textContent = tr("js.due_after_run");
     }
 
-    $("sensitive").textContent = data.sensitive;
+    count($("sensitive"), data.sensitive);
     $("sensitive-note").textContent = tr("js.sensitive_note", { count: data.sensitive });
-    $("duplicates").textContent = data.duplicates;
+    count($("duplicates"), data.duplicates);
 
     const run = data.last_run;
     $("last-run").textContent = run
@@ -149,17 +160,23 @@
         })
       : tr("js.none_yet");
 
+    // The schedule, and where to set it when it is not running.
     const s = data.schedule;
+    let fix = false;
     if (!s.installed) {
-      say($("next-run"), tr("js.not_scheduled"));
+      $("next-run").textContent = tr("js.not_scheduled");
+      fix = true;
     } else if (s.mode === "watch") {
       $("next-run").textContent = s.loaded ? tr("js.watching") : tr("js.watch_not_loaded");
+      fix = !s.loaded;
     } else if (s.next_run) {
       $("next-run").textContent =
         s.mode === "both" ? tr("js.next_and_watch", { when: when(s.next_run) }) : when(s.next_run);
     } else {
-      say($("next-run"), tr("js.not_loaded"));
+      $("next-run").textContent = tr("js.not_loaded");
+      fix = true;
     }
+    $("set-schedule").hidden = !fix;
 
     const t = data.today;
     const cost = money(t.automatic_cost_usd);
@@ -173,8 +190,6 @@
           runs: tr("js.runs", { count: data.month.runs_without_cost }),
         })
       : money(data.month.cost_usd);
-
-    $("cards").hidden = false;
   }
 
   async function load() {
@@ -193,6 +208,7 @@
       if (!response.ok) throw new Error(data.error || response.statusText);
       show(data);
     } catch (error) {
+      summary.hidden = false;
       say(summary, tr("js.unreadable", { error: error.message }));
       summary.classList.add("error");
     }
