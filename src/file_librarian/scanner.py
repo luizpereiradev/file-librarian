@@ -68,6 +68,10 @@
   Downloads folder linked to an external drive) is resolved once, and the
   folder it leads to is read. Each folder listed is kept by device and inode
   (``ScanResult.inputs``), for the executor to check again before moving.
+- Reads a regular file only when its digest is not in the ``HashCache`` the
+  caller gives (by device, inode, size, mtime, ctime and birth time); one
+  going ahead on a cached digest, too large for the executor's own re-hash,
+  is read again first (``HashCache.verify_above``).
 - Never reads a regular file larger than ``limits.max_hash_bytes``: it is
   left in place as ``too large``, so a huge (or sparse) file cannot hold
   every run.
@@ -133,14 +137,18 @@ class HashCache:
 
     Any write or ``utime`` moves the ctime, so a file rewritten in place with its
     size and mtime restored still gets a new key. With ``verify_above`` set (a real
-    run), a file larger than that is hashed again even when its digest is cached:
-    the executor re-hashes only smaller files right before a move.
+    run), a file larger than that whose digest came from the cache is hashed again
+    before it goes ahead (``scan``): the executor re-hashes only smaller files right
+    before a move. One that stays where it is (sensitive, failed, put back by undo)
+    is never read again while it is unchanged.
     """
 
     def __init__(self, entries: dict[str, str] | None = None) -> None:
         self.entries = dict(entries or {})
         self.seen: dict[str, str] = {}
         self.verify_above: int | None = None
+        self.cached = False
+        """Whether the last ``digest`` came from the cache rather than the file."""
         self._keys: dict[Path, str] = {}
 
     @staticmethod
@@ -151,12 +159,25 @@ class HashCache:
     def digest(self, path: Path, st: os.stat_result, read: Callable[[Path], str]) -> str:
         key = self.key(st)
         value = self.entries.get(key)
-        if value is None or (self.verify_above is not None and st.st_size > self.verify_above):
+        self.cached = value is not None
+        if value is None:
             value = read(path)
             self.entries[key] = value
         self.seen[key] = value
         self._keys[path] = key
         return value
+
+    def must_verify(self, st: os.stat_result) -> bool:
+        """The last digest came from the cache and the file is too large for the
+        executor's own re-hash: read it again before it goes ahead."""
+        return self.cached and self.verify_above is not None and st.st_size > self.verify_above
+
+    def correct(self, path: Path, value: str) -> None:
+        """The file says ``value``, not what was cached for it: keep that instead."""
+        key = self._keys.get(path)
+        if key is not None:
+            self.entries[key] = value
+            self.seen[key] = value
 
     def forget(self, path: Path) -> None:
         """Drop the digest last given for ``path`` (it turned out to be wrong)."""
@@ -819,6 +840,26 @@ def scan(
     def capped(path: Path) -> str:
         return file_sha256(path, limit=limits.max_hash_bytes)
 
+    def decide(candidate: Candidate, rules: InputConfig) -> Candidate | Duplicate | SkipReason:
+        """What the index says of the content: it goes ahead, is a duplicate, or why it
+        is skipped. Reads nothing from the file."""
+        state = lookup(candidate.sha256)
+        if state is not None and _waiting(state, now):
+            return SkipReason.BACKOFF
+        retry = state is not None and (
+            (state.status is FileStatus.FAILED and state.attempts < limits.max_attempts)
+            or _due(state, now)
+            or _retry_here(candidate, state)
+            or _name_cleared(candidate, state, config)
+        )
+        if state is not None and _due(state, now) and not _retry_here(candidate, state):
+            candidate = replace(candidate, returning=True)
+        if state is not None and not retry:
+            known = _known(candidate, state, config, rules)
+            if known is not None:
+                return known
+        return candidate
+
     def too_recent(path: Path, age: float, min_age: int) -> None:
         # Never pending work: not locked, not deferred, simply not old enough yet.
         result.skipped.append((path, SkipReason.TOO_RECENT))
@@ -895,6 +936,7 @@ def scan(
                 continue
 
             step = "stat"
+            verify = False
             try:
                 st = entry.stat(follow_symlinks=False)
                 step = "read"
@@ -944,6 +986,7 @@ def scan(
                         continue
                     if hashes is not None:
                         digest = hashes.digest(path, st, lambda p: _read_twice(capped, p, sleep))
+                        verify = hashes.must_verify(st)
                     else:
                         digest = _read_twice(capped, path, sleep)
                     step = "stat"
@@ -976,27 +1019,25 @@ def scan(
                     skip(SkipReason.UNREADABLE, SkipDetail.from_error(step, exc))
                 continue
 
-            state = lookup(candidate.sha256)
-            if state is not None and _waiting(state, now):
-                skip(SkipReason.BACKOFF)
-                continue
-            retry = state is not None and (
-                (state.status is FileStatus.FAILED and state.attempts < limits.max_attempts)
-                or _due(state, now)
-                or _retry_here(candidate, state)
-                or _name_cleared(candidate, state, config)
-            )
-            if state is not None and _due(state, now) and not _retry_here(candidate, state):
-                candidate = replace(candidate, returning=True)
-            if state is not None and not retry:
-                known = _known(candidate, state, config, rules)
-                if isinstance(known, Duplicate):
-                    result.duplicates.append(known)
+            decided = decide(candidate, rules)
+            if verify and not isinstance(decided, SkipReason) and hashes is not None:
+                # Going ahead on a cached digest, too large for the executor to check:
+                # read once more, and decide again on what the file says now.
+                try:
+                    fresh = _read_twice(capped, path, sleep)
+                except (OSError, hashing.TooLargeError):
+                    hashes.forget(path)
+                    skip(SkipReason.UNSTABLE)
                     continue
-                if known is not None:
-                    skip(known)
-                    continue
-            ready.append(candidate)
+                if fresh != candidate.sha256:
+                    hashes.correct(path, fresh)
+                    decided = decide(replace(candidate, sha256=fresh), rules)
+            if isinstance(decided, Duplicate):
+                result.duplicates.append(decided)
+            elif isinstance(decided, SkipReason):
+                skip(decided)
+            else:
+                ready.append(decided)
 
     if failures and len(failures) == len(config.inputs):
         raise ScanError("; ".join(failures))

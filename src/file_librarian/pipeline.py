@@ -82,6 +82,7 @@ from file_librarian.scanner import (
     LINKS_KEY,
     SETTLING_KEY,
     Candidate,
+    HashCache,
     LinkPins,
     ScanError,
     ScanMemory,
@@ -229,12 +230,14 @@ def _run(
     recovered = 0 if simulate else recover(store, config)
     store.prune_cache(max_age_days=CACHE_DAYS)
     config, files_left = _files_capped(config, store, trigger, simulate=simulate)
-    hashes = memory.hashes if memory is not None else None
+    # Every run reuses the digests the last scan kept (watch's, or the last run's), by
+    # device, inode, size, mtime, ctime and birth time: a backlog, or a large file left
+    # in place, is not read again by each run while it is unchanged.
+    hashes = memory.hashes if memory is not None else HashCache(watch_mod.stored_hashes(store))
     settling = memory.settling if memory is not None else Settling.loads(store.meta(SETTLING_KEY))
-    if hashes is not None:
-        # The executor re-hashes only small files before moving: never trust the cache
-        # for the larger ones.
-        hashes.verify_above = RECHECK_HASH_MAX_BYTES
+    # The executor re-hashes only small files before moving: a larger one going ahead
+    # on a cached digest is read again by the scan.
+    hashes.verify_above = RECHECK_HASH_MAX_BYTES
     links = LinkPins.loads(store.meta(LINKS_KEY))
     try:
         found = scan(
@@ -248,11 +251,12 @@ def _run(
             old_libraries=earlier_libraries(config, *store.filed_places()),
         )
     finally:
-        if hashes is not None:
-            hashes.verify_above = None
+        hashes.verify_above = None
     if not simulate:
         store.set_meta(SETTLING_KEY, settling.dumps())
         store.set_meta(LINKS_KEY, links.dumps())
+        if memory is None:  # a watch process keeps its own (``watch.keep_memory``)
+            watch_mod.keep_hashes(store, hashes)
     contexts = [build_context_safely(c, config) for c in found.candidates]
     # Files of inputs with a fixed category are never sent: no provider call, no cost (#89).
     ruled, contexts = rule_decisions(contexts, config)
@@ -323,10 +327,13 @@ def _run(
         cost_usd=classified.run_cost,
         inputs=found.inputs,
     )
-    if hashes is not None:
-        for item in report.items:
-            if item.status is FileStatus.SKIPPED and item.note.startswith("changed since"):
-                hashes.forget(item.source)  # the re-hash disagreed: never reuse that digest
+    forgot = False
+    for item in report.items:
+        if item.status is FileStatus.SKIPPED and item.note.startswith("changed since"):
+            hashes.forget(item.source)  # the re-hash disagreed: never reuse that digest
+            forgot = True
+    if forgot and memory is None:
+        watch_mod.keep_hashes(store, hashes)
     if report.count(FileStatus.DUPLICATE, moved=True) and store.meta(DUPLICATES_MOVED) is None:
         # Remembered so the one-time note about duplicates is shown (``status.py``).
         store.set_meta(DUPLICATES_MOVED, datetime.now(UTC).isoformat(timespec="seconds"))
