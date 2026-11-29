@@ -63,9 +63,11 @@ jobs:
           uv run coverage report
       - name: Cross-volume moves on disk images (APFS, HFS+, exFAT)
         # One version is enough: it exercises the file systems, not Python.
+        # A detach that fails says who held the volume, in the diagnostics (#162).
         if: matrix.python == '3.15'
         env:
           FLIB_TEST_VOLUMES: "1"
+          FLIB_TEST_DIAGNOSTICS: ${{ runner.temp }}/test-diagnostics
         run: uv run pytest -m volumes -p no:cacheprovider -n 0
       - name: Text recognition with macOS's Vision framework (real OCR)
         if: matrix.python == '3.15'
