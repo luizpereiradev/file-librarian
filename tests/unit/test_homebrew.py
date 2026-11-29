@@ -20,6 +20,7 @@ from file_librarian.scheduler import homebrew
 
 runner = CliRunner()
 PY = "python@3.15"
+SITE = f"python{sys.version_info[0]}.{sys.version_info[1]}"
 
 
 def macho(*names: str, room: int = 400) -> bytes:
@@ -60,6 +61,9 @@ class Layout:
         app.mkdir(parents=True)
         (framework / "Python").write_bytes(b"framework")
         (framework / "bin").mkdir()
+        (framework / "lib" / SITE).mkdir(parents=True)
+        receipt = self.root / "Cellar" / PY / version / "INSTALL_RECEIPT.json"
+        receipt.write_text("{}", encoding="utf-8")  # Homebrew writes it in every keg
         (app / "Python").write_bytes(macho("/usr/lib/libSystem.B.dylib", str(framework / "Python")))
         link(self.root / "opt" / PY, Path("..") / "Cellar" / PY / version)
 
@@ -84,6 +88,10 @@ def link(path: Path, target: Path) -> None:
 
 @pytest.fixture
 def brew(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Layout:
+    return make_layout(tmp_path, monkeypatch)
+
+
+def make_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Layout:
     """A Homebrew prefix with python@3.15 and flib, this process running from flib's
     keg, and a fake codesign that logs its arguments."""
     layout = Layout(Path(os.path.realpath(tmp_path)) / "brew", tmp_path / "codesign.log")
@@ -100,6 +108,8 @@ def brew(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Layout:
     monkeypatch.setattr(scheduler, "ENV_ROOT", None)
     monkeypatch.setattr(sys, "prefix", str(libexec))
     monkeypatch.setattr(sys, "base_prefix", str(layout.opt_framework))
+    monkeypatch.setattr(homebrew, "_python_version", lambda: "3.15.2")
+    monkeypatch.setattr(homebrew, "_other_members", lambda _gid: [])  # one administrator
     return layout
 
 
@@ -192,6 +202,7 @@ def test_the_interpreter_is_made_outside_the_keg_and_survives_upgrades(brew: Lay
     # `brew upgrade python@3.15` and cleanup: the versioned framework is deleted, but
     # the interpreter loads it through opt.
     brew.python("3.15.3")
+    homebrew._python_version = lambda: "3.15.3"  # restored by the fixture's monkeypatch
     shutil.rmtree(brew.root / "Cellar" / PY / "3.15.2")
     assert scheduler.interpreter_is_current()
     assert target.read_bytes() == before
@@ -310,7 +321,9 @@ def test_status_sees_an_agent_whose_program_is_gone_or_another(
     assert scheduler.status(probe=False).program_current
     assert program[1] == "-I"  # no PYTHON* variables, no current folder on the path
     install([program[0], "-m", "file_librarian", "run", "--trigger", "schedule"])
-    assert scheduler.status(probe=False).program_current  # written before -I: still runs
+    # Written before -I: it honours PYTHONPATH and the like (`launchctl setenv`).
+    assert not scheduler.status(probe=False).program_current
+    assert "--refresh" in runner.invoke(app, ["schedule", "--status"]).stderr
     # Written by an earlier version (the Cellar path), or by another install of flib.
     for other in ("/opt/homebrew/Cellar/flib/0.1/libexec/bin/flib-python", str(tmp_path / "x")):
         install([other, "-m", "file_librarian", "run", "--trigger", "schedule"])

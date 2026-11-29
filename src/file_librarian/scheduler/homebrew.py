@@ -35,7 +35,13 @@ does not change what macOS sees.
 
 from __future__ import annotations
 
+import contextlib
+import grp
 import os
+import platform
+import pwd
+import re
+import shutil
 import stat
 import struct
 import subprocess
@@ -153,9 +159,33 @@ def relink(data: bytes, old: str, new: str) -> bytes:
     return bytes(out)
 
 
+def _python_version() -> str:
+    """The version of the Python flib runs on (``3.15.2``): the formula version the
+    framework must belong to."""
+    return platform.python_version()
+
+
 def _framework() -> Path:
-    """This Python's framework folder (``…/Python.framework/Versions/3.x``), real path."""
-    return Path(os.path.realpath(sys.base_prefix))
+    """This Python's framework folder (``…/Python.framework/Versions/3.x``), real path,
+    checked to be in the keg of the installed ``python@3.x`` of this very version: the
+    ``opt`` link points at it, Homebrew's receipt is in it, and its folder is named
+    after the version (``3.15.2``, or ``3.15.2_1`` for a rebuild). Raises
+    ``HomebrewError`` otherwise (the ``opt`` link moved to some other folder)."""
+    real = Path(os.path.realpath(sys.base_prefix))
+    version = _python_version()
+    formula = "python@" + ".".join(version.split(".")[:2])
+    parts = real.parts
+    at = parts.index("Cellar") if "Cellar" in parts else -1
+    keg = Path(*parts[: at + 3]) if at >= 0 and len(parts) > at + 2 else None
+    if (
+        keg is None
+        or parts[at + 1] != formula
+        or not re.fullmatch(re.escape(version) + r"(_\d+)?", keg.name)
+        or not (keg / "INSTALL_RECEIPT.json").is_file()
+        or os.path.realpath(Path(*parts[:at], "opt", formula)) != str(keg)
+    ):
+        raise HomebrewError(f"{real} is not the framework of the installed {formula} {version}")
+    return real
 
 
 def _site(root: Path) -> Path:
@@ -282,15 +312,17 @@ def is_current(brew: Homebrew, name: str) -> bool:
     """The dedicated interpreter is byte for byte what ``prepare`` would make now (it is
     deterministic: same Python, same bytes and signature), and its environment points
     at this keg. A changed byte, another Python or a damaged signature is not current."""
-    _, config, pth = expected(brew)
     target = interpreter(brew, name)
     try:
+        _, config, pth = expected(brew)
         if target.is_symlink() or not target.is_file() or not os.access(target, os.X_OK):
             return False
         if (brew.env / "pyvenv.cfg").read_text(encoding="utf-8") != config:
             return False
         if (_site(brew.env) / PTH_NAME).read_text(encoding="utf-8") != pth:
             return False
+        if _extras(_site(brew.env)):
+            return False  # another .pth or a sitecustomize: run at every start
         bin_dir, _ = _folders(brew)
         candidate = _build(brew, name, bin_dir)
         try:
@@ -309,6 +341,11 @@ def prepare(brew: Homebrew, name: str) -> Path:
         return target
     _, config, pth = expected(brew)
     bin_dir, site = _folders(brew)
+    refused = [e for e in exposure(brew, name) if e.anyone]
+    if refused:
+        raise HomebrewError(f"{refused[0].path} can be changed by every account on this Mac")
+    for extra in _extras(site):
+        _remove(extra)
     candidate = _build(brew, name, bin_dir)
     try:
         verified = _codesign("--verify", "--strict", str(candidate))
@@ -322,3 +359,165 @@ def prepare(brew: Homebrew, name: str) -> Path:
         candidate.unlink(missing_ok=True)
         raise
     return target
+
+
+def _extras(site: Path) -> list[Path]:
+    """Whatever is in the environment's ``site-packages`` besides ``flib.pth``: Python
+    runs every ``.pth`` file there and imports a ``sitecustomize`` at each start, even
+    with ``-I``."""
+    try:
+        return sorted(entry for entry in site.iterdir() if entry.name != PTH_NAME)
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise HomebrewError(f"cannot read {site}: {exc.strerror or exc}") from exc
+
+
+def _remove(path: Path) -> None:
+    """Delete ``path``, a folder with what is in it, never through a link."""
+    try:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    except OSError as exc:
+        raise HomebrewError(f"cannot remove {path}: {exc.strerror or exc}") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class Exposure:
+    """A folder or file on the dedicated interpreter's load path that an account other
+    than this one (and root) can change."""
+
+    path: Path
+    anyone: bool = False
+    """Every account can write it (no sticky bit): ``prepare`` refuses."""
+    group: str | None = None
+    """The group, with other members, that can write it."""
+    owner: bool = False
+    """Another account owns it."""
+
+
+def _other_members(gid: int) -> list[str]:
+    """The accounts in group ``gid``, as members or by their primary group, other than
+    this one and root. An unknown group counts as having others."""
+    try:
+        group = grp.getgrgid(gid)
+    except KeyError:
+        return ["?"]
+    names = set(group.gr_mem)
+    with contextlib.suppress(OSError):
+        names |= {entry.pw_name for entry in pwd.getpwall() if entry.pw_gid == gid}
+    try:
+        me = pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        me = ""
+    return sorted(names - {me, "root"})
+
+
+def _group_name(gid: int) -> str:
+    try:
+        return grp.getgrgid(gid).gr_name
+    except KeyError:
+        return str(gid)
+
+
+def _lookups(path: Path, limit: int = 40) -> list[Path]:
+    """Every folder a name of ``path`` is looked up in on the way to what it names,
+    following links as the system does: whoever can write one of them can make
+    ``path`` name something else."""
+    folders: list[Path] = []
+    current = Path("/")
+    pending = list(path.parts[1:])
+    hops = 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            current = current.parent
+            continue
+        folders.append(current)
+        nxt = current / part
+        if nxt.is_symlink():
+            hops += 1
+            if hops > limit:
+                raise HomebrewError(f"too many links on the way to {path}")
+            target = nxt.readlink()
+            if target.is_absolute():
+                current = Path("/")
+                pending = list(target.parts[1:]) + pending
+            else:
+                pending = list(target.parts) + pending
+            continue
+        current = nxt
+    folders.append(current)
+    return list(dict.fromkeys(folders))
+
+
+def _walk(top: Path) -> list[Path]:
+    """``top`` and every folder under it (links not followed)."""
+    found = [top]
+    for root, dirs, _ in os.walk(top):
+        found += [Path(root) / name for name in dirs if not (Path(root) / name).is_symlink()]
+    return found
+
+
+def load_path(brew: Homebrew, name: str) -> list[Path]:
+    """What the dedicated interpreter's process loads its code through: the folders on
+    the way to its own files, to the framework library and standard library it loads
+    by the ``opt`` path of ``python@3.x``, and to the keg's packages ``flib.pth``
+    names; every folder below the standard library and those packages; and the files
+    themselves. Folders only, below them: a file is replaced by writing its folder."""
+    library, _, _ = expected(brew)
+    framework = Path(library).parent
+    stdlib = framework / "lib" / f"python{sys.version_info[0]}.{sys.version_info[1]}"
+    site = _site(brew.libexec)
+    files = [
+        interpreter(brew, name),
+        brew.env / "pyvenv.cfg",
+        _site(brew.env) / PTH_NAME,
+        Path(library),
+    ]
+    paths: list[Path] = []
+    for item in [*files, stdlib, site]:
+        paths += _lookups(item)
+    for top in (stdlib, site):
+        real = Path(os.path.realpath(top))
+        if real.is_dir():
+            paths += _walk(real)
+    return list(dict.fromkeys(paths))
+
+
+def exposure(brew: Homebrew, name: str) -> list[Exposure]:
+    """The parts of ``load_path`` an account other than this one and root can change.
+    Homebrew makes its own top folders (``var``, ``opt``, ``Cellar`` and more)
+    writable by the ``admin`` group: on a Mac with one administrator that is no one
+    else; with two, the other can swap what the interpreter given Full Disk Access
+    loads. Missing paths are left out (``is_current`` sees those)."""
+    me = os.getuid()
+    found: list[Exposure] = []
+    members: dict[int, list[str]] = {}
+    try:
+        paths = load_path(brew, name)
+    except (OSError, HomebrewError):
+        return []
+    for path in paths:
+        try:
+            info = path.lstat()
+        except OSError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            continue
+        sticky = stat.S_ISDIR(info.st_mode) and info.st_mode & stat.S_ISVTX
+        anyone = bool(info.st_mode & 0o002) and not sticky
+        group = None
+        if info.st_mode & 0o020:
+            if info.st_gid not in members:
+                members[info.st_gid] = _other_members(info.st_gid)
+            if members[info.st_gid]:
+                group = _group_name(info.st_gid)
+        owner = info.st_uid not in (me, 0)
+        if anyone or group or owner:
+            found.append(Exposure(path, anyone=anyone, group=group, owner=owner))
+    return found

@@ -243,7 +243,7 @@ CORPUS: list[tuple[str, bytes | None, dict[str, Any]]] = [
     ),
     ("an earlier flib's due count", b'{"version":1,"review":1,"due":4}', {"review": 1}),
     ("leading zero", b'{"version":1,"count":07}', {}),
-    # The reviewer's cases (#132): each side used to read them differently.
+    # The cases of #132: each side used to read them differently.
     ("key given twice", b'{"version":1,"count":3,"count":5}', {}),
     ("key given twice, bad last", b'{"version":1,"count":3,"count":"x"}', {}),
     ("trailing comma", b'{"version":1,"count":9,}', {}),

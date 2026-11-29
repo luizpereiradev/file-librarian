@@ -1,4 +1,4 @@
-"""What a newcomer meets on the first runs: no key, a provider in trouble, an undo, a
+"""What someone new to flib meets on the first runs: no key, a provider in trouble, an undo, a
 simulation that sends files, a library that moved or is on a disk that is not there.
 
 Every provider here is a fake: none of these tests reaches a network."""

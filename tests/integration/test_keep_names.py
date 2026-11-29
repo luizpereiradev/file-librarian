@@ -403,3 +403,43 @@ def test_a_rule_filed_name_given_back_goes_through_the_safety_rules(
     # Each name is the one it arrived with, made safe as any destination is (":" and
     # control characters become "-"), never the raw one.
     assert sorted(p.name for p in images.iterdir()) == ["a-b.jpg", "c-d.jpg"]
+
+
+def test_a_rule_filed_file_today_s_rules_call_sensitive_is_never_restored(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the switch on, ``reprocess --rename`` would give a rule-filed file its first
+    name back; the sensitive check comes first: one today's rules catch stays where it
+    is, under the name it has, marked sensitive."""
+    import json
+
+    from file_librarian import cli, sensitive
+    from file_librarian.config import load_config
+
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    put(desktop, "notas banco.txt", b"Lista\nsenha do banco: Hunter2Hunter2\n")
+    inputs = [str(downloads), {"path": str(desktop), "category": "Docs", "rename": True}]
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: {json.dumps(inputs)}\nprovider: {{name: fake, model: x}}\n"
+        "categories: [{name: Docs}, {name: Other}]\n",
+        encoding="utf-8",
+    )
+    older = tuple(p for p in sensitive.SECRET_PATTERNS if "senha" not in p[1].pattern)
+    with monkeypatch.context() as m:
+        m.setattr(sensitive, "SECRET_PATTERNS", older)
+        pipeline.run(load_config(path), FakeProvider(), simulate=False)
+    cfg = load_config(path)
+    ((filed, name),) = rows(cfg, "SELECT current_path, current_name FROM files")
+    assert name != "notas banco.txt"  # the input's rule renamed it
+    path.write_text(path.read_text(encoding="utf-8") + KEEP, encoding="utf-8")
+    monkeypatch.setattr(cli, "_at_terminal", lambda: False)
+    provider = FakeProvider()
+    monkeypatch.setattr(cli, "get_provider", lambda _config: provider)
+    done = runner.invoke(app, ["reprocess", "--rename", "--yes", "-c", str(path)])
+    assert done.exit_code == 0, done.output
+    ((status, now, still),) = rows(cfg, "SELECT status, current_path, current_name FROM files")
+    assert (status, now, still) == ("sensitive", filed, name)  # not restored, not moved
+    assert Path(now).exists()
+    assert provider.calls == []

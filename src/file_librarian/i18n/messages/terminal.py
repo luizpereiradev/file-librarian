@@ -145,6 +145,12 @@ EN: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "its category was removed from the configuration",
     "term.explain.moved_by_hand": "it was moved to the review folder outside flib",
+    "term.status.rules_changed": (
+        "flib now finds more secrets than when some of your files were filed: run "
+        "`flib reprocess` to check the library again (files it finds stay where they are, "
+        "marked sensitive)"
+    ),
+    "term.explain.unread": "flib could not read this file, so it could not check it for secrets",
     "term.explain.unknown": "unknown (filed before flib recorded review reasons)",
     "term.status.failed": "Failed: {files}",
     "term.status.retried": "{attempts} of {limit} attempts; the next run tries again",
@@ -274,6 +280,11 @@ EN: dict[str, Entry] = {
     "term.sensitive.none": "No file is left in place as sensitive.",
     "term.sensitive.no_reason": "reason not recorded (left in place by an earlier version)",
     "term.sensitive.item": "  {path}  ({why})",
+    "term.sensitive.copies": (
+        "Waiting unfiled with the same content as a file left in place as sensitive "
+        "(flib leaves them where they are): {files}"
+    ),
+    "term.sensitive.copy": "  {path}  (same content as {original})",
     "term.sensitive.renamed": (
         "A file sensitive only because of its name is looked at again once renamed, or "
         "when `sensitive.allow_names` lets its name through."
@@ -401,6 +412,7 @@ EN: dict[str, Entry] = {
     "term.fix.locked": (
         "{path} is protected by macOS while the Mac is locked; unlock it and try again"
     ),
+    "term.fix.cloud_only": "{path} is only in iCloud; download it in Finder and try again",
     "term.fix.changed": (
         "{path} changed or moved since it was indexed; run `flib reconcile` first"
     ),
@@ -737,6 +749,14 @@ EN: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "cannot make flib's own interpreter in Homebrew's var folder: {error}"
     ),
+    "term.schedule.exposed": (
+        "{count} of the folders and files flib's interpreter loads its code through, such "
+        "as {path}, can be changed by {who}. Whoever can change them can use the Full "
+        "Disk Access you give flib-python: see “Homebrew and other accounts” in SECURITY.md."
+    ),
+    "term.schedule.exposed_group": "the other members of the {group} group",
+    "term.schedule.exposed_owner": "another account, which owns them",
+    "term.schedule.exposed_anyone": "every account on this Mac",
     "term.schedule.save_key": (
         "The API key is only in this shell's environment, which the daily run cannot "
         "see. Save it to the macOS Keychain?"
@@ -1003,6 +1023,11 @@ EN: dict[str, Entry] = {
         "what you want; flib refuses a plain http:// address on another machine unless "
         "provider.allow_key_over_http is true."
     ),
+    "term.check.input.above": (
+        "input {path} is reached through {above}, which another account owns or can change: "
+        "that account could replace it with a link to a folder of yours, so flib does not "
+        "read this input. Put in inputs a folder whose way is only yours."
+    ),
     "term.check.input.link": (
         "input {path} is a symbolic link flib does not follow (it belongs to another account, "
         "or is in a folder others can change): nothing in it is organized. If the folder it "
@@ -1152,6 +1177,10 @@ EN: dict[str, Entry] = {
     "term.reprocess.no_files_in": "no organized file has the category {name}; nothing to migrate",
     "term.reprocess.correction_kept": "your correction is kept",
     "term.reprocess.rule_filed": "filed by its input's fixed category; no AI is asked about it",
+    "term.reprocess.now_sensitive": (
+        "sensitive by today's rules: not sent, it stays where it is, hidden from the MCP "
+        "server (`flib status --sensitive` lists it)"
+    ),
     "term.reprocess.cloud_only": "only in iCloud; download it to reprocess it",
     "term.reprocess.not_there": "not at its recorded place; run `flib reconcile`",
     "term.reprocess.partly_cloud": (
@@ -1304,6 +1333,12 @@ EN: dict[str, Entry] = {
         one="{count} already in place", other="{count} already in place"
     ),
     "term.reprocess.kept": Plural(one="{count} kept as it is", other="{count} kept as they are"),
+    "term.reprocess.flagged_sensitive": Plural(
+        one="{count} file in the library is now marked sensitive; `flib status --sensitive` "
+        "lists it.",
+        other="{count} files in the library are now marked sensitive; `flib status "
+        "--sensitive` lists them.",
+    ),
     "term.reprocess.deferred": Plural(
         one="{count} file was not sent: the cost limit was reached. Run `flib reprocess` again to "
         "go on.",
@@ -1669,6 +1704,12 @@ EN: dict[str, Entry] = {
         "Show flib in the menu bar (what needs you, and a menu that opens flib)?"
     ),
     "term.init.menu_later": "You can add it later with `flib menu`.",
+    "term.init.menu_not_with_yes": (
+        "No menu bar item: --yes never adds one (add --menu, or run `flib menu` later)."
+    ),
+    "term.init.schedule_not_with_yes": (
+        "Not scheduled: --yes never schedules runs (add --schedule, or run `flib schedule` later)."
+    ),
     # flib ui
     "term.ui.started": "flib ui: session started in the browser.",
     "term.ui.stolen": (
@@ -2059,6 +2100,14 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "a categoria dele foi removida da configuração",
     "term.explain.moved_by_hand": "ele foi movido para a pasta de revisão por fora do flib",
+    "term.status.rules_changed": (
+        "o flib agora encontra mais segredos do que quando alguns dos seus arquivos foram "
+        "organizados: rode `flib reprocess` para verificar a biblioteca de novo (os que ele "
+        "encontrar ficam onde estão, marcados como sensíveis)"
+    ),
+    "term.explain.unread": (
+        "o flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos"
+    ),
     "term.explain.unknown": (
         "desconhecido (arquivado antes de o flib registrar os motivos de revisão)"
     ),
@@ -2221,6 +2270,11 @@ PT_BR: dict[str, Entry] = {
     "term.sensitive.none": "Nenhum arquivo foi deixado no lugar por ser sensível.",
     "term.sensitive.no_reason": "motivo não registrado (deixado no lugar por uma versão anterior)",
     "term.sensitive.item": "  {path}  ({why})",
+    "term.sensitive.copies": (
+        "Esperando sem ser organizados, com o mesmo conteúdo de um arquivo deixado no lugar "
+        "por ser sensível (o flib os deixa onde estão): {files}"
+    ),
+    "term.sensitive.copy": "  {path}  (mesmo conteúdo que {original})",
     "term.sensitive.renamed": (
         "Um arquivo sensível só por causa do nome é examinado de novo depois de renomeado, ou "
         "quando `sensitive.allow_names` libera o nome dele."
@@ -2369,6 +2423,7 @@ PT_BR: dict[str, Entry] = {
         "{path} está protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e tente "
         "de novo"
     ),
+    "term.fix.cloud_only": "{path} está só no iCloud; baixe-o no Finder e tente de novo",
     "term.fix.changed": (
         "{path} mudou ou foi movido desde que foi indexado; rode `flib reconcile` antes"
     ),
@@ -2760,6 +2815,15 @@ PT_BR: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"
     ),
+    "term.schedule.exposed": (
+        "{count} das pastas e arquivos pelos quais o interpretador do flib carrega o seu "
+        "código, como {path}, podem ser alterados por {who}. Quem pode alterá-los pode usar "
+        "o Acesso Total ao Disco que você der ao flib-python: veja “Homebrew and other "
+        "accounts” no SECURITY.md (em inglês)."
+    ),
+    "term.schedule.exposed_group": "os outros membros do grupo {group}",
+    "term.schedule.exposed_owner": "outra conta, dona deles",
+    "term.schedule.exposed_anyone": "qualquer conta deste Mac",
     "term.schedule.save_key": (
         "A chave de API está só no ambiente deste shell, que a execução diária não enxerga. "
         "Salvar no Keychain do macOS?"
@@ -3052,6 +3116,11 @@ PT_BR: dict[str, Entry] = {
         "a não ser que seja isso que você quer; o flib recusa um endereço http:// simples em "
         "outra máquina, a não ser que provider.allow_key_over_http seja true."
     ),
+    "term.check.input.above": (
+        "a entrada {path} é alcançada por {above}, que outra conta possui ou pode alterar: "
+        "essa conta poderia trocá-la por um link para uma pasta sua, então o flib não lê "
+        "esta entrada. Coloque em inputs uma pasta cujo caminho seja só seu."
+    ),
     "term.check.input.link": (
         "a entrada {path} é um link simbólico que o flib não segue (ele pertence a outra conta, "
         "ou está numa pasta que outras contas podem alterar): nada nela é organizado. Se a "
@@ -3222,6 +3291,10 @@ PT_BR: dict[str, Entry] = {
     "term.reprocess.correction_kept": "sua correção é mantida",
     "term.reprocess.rule_filed": (
         "organizado pela categoria fixa da entrada; a IA não é consultada sobre ele"
+    ),
+    "term.reprocess.now_sensitive": (
+        "sensível pelas regras de hoje: não é enviado, fica onde está e some do servidor "
+        "MCP (`flib status --sensitive` o lista)"
     ),
     "term.reprocess.cloud_only": "só no iCloud; baixe-o para reclassificá-lo",
     "term.reprocess.not_there": "não está no lugar registrado; rode `flib reconcile`",
@@ -3398,6 +3471,13 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.reprocess.in_place": Plural(
         zero="nenhum já no lugar", one="{count} já no lugar", other="{count} já no lugar"
+    ),
+    "term.reprocess.flagged_sensitive": Plural(
+        zero="Nenhum arquivo da biblioteca foi marcado como sensível.",
+        one="{count} arquivo da biblioteca agora está marcado como sensível; `flib status "
+        "--sensitive` o lista.",
+        other="{count} arquivos da biblioteca agora estão marcados como sensíveis; `flib "
+        "status --sensitive` os lista.",
     ),
     "term.reprocess.kept": Plural(
         zero="nenhum mantido como está",
@@ -3813,6 +3893,14 @@ PT_BR: dict[str, Entry] = {
         "Mostrar o flib na barra de menus (o que precisa de você, e um menu que abre o flib)?"
     ),
     "term.init.menu_later": "Você pode adicioná-lo depois com `flib menu`.",
+    "term.init.menu_not_with_yes": (
+        "Sem item na barra de menus: --yes nunca o adiciona (use --menu, ou rode `flib menu` "
+        "depois)."
+    ),
+    "term.init.schedule_not_with_yes": (
+        "Nada agendado: --yes nunca agenda execuções (use --schedule, ou rode "
+        "`flib schedule` depois)."
+    ),
     # flib ui
     "term.ui.started": "flib ui: sessão iniciada no navegador.",
     "term.ui.stolen": (

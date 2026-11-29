@@ -8,7 +8,11 @@ ones whose answer now differs, in four steps the command line runs in order:
 1. ``select`` picks the files: index rows inside ``output_root``, narrowed by
    the search filters, each still at its recorded path with the same content
    (a file only in iCloud is not read: that would download it). Sensitive
-   files are never selected: they were never sent and are not sent now.
+   files are never selected: they were never sent and are not sent now. A
+   library file today's sensitive rules catch (filed by an earlier flib, before
+   a rule existed) is marked ``sensitive`` where it is (``flag_sensitive``):
+   nothing moves, the MCP server and search stop listing it, and ``flib
+   status --sensitive`` names it.
 2. ``estimate`` counts what the classification cache already answers and
    prices the rest, before anything is sent.
 3. ``plan_reprocess`` classifies (the cost cap and the cache apply as in a
@@ -99,7 +103,7 @@ from file_librarian.context import build_context_safely
 from file_librarian.db.store import FIELD_COLUMNS, FileRow, Store
 from file_librarian.executor import Relocation, RunReport, answer_fields, relocate
 from file_librarian.finder_tags import tag_moved, untag_restored
-from file_librarian.hashing import check_content, unit_manifest
+from file_librarian.hashing import check_content
 from file_librarian.i18n import t
 from file_librarian.i18n.core import detail
 from file_librarian.models import (
@@ -123,7 +127,7 @@ from file_librarian.privacy import scrub, scrub_name, scrub_tags
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.providers.base import Provider
 from file_librarian.providers.prompt import clean_issuer
-from file_librarian.reconcile import in_cloud_only
+from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
 
@@ -159,6 +163,9 @@ class Selection:
     restore: list[Target] = field(default_factory=list)
     """Files filed by their input's rule that ``--rename`` with ``naming.keep_original``
     gives the name they arrived with: never sent, nothing else about them changes."""
+    sensitive: list[tuple[FileRow, FileContext]] = field(default_factory=list)
+    """Library files filed before today's sensitive rules that the rules now catch:
+    never sent, never moved; ``flag_sensitive`` marks them so."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,6 +285,15 @@ def select(
     for row in store.all_files():
         if not _wanted(row, config, filters, removed):
             continue
+        # Every file is read again under today's sensitive rules first, also one filed by
+        # its input's rule or whose category and name you corrected: those stay as they
+        # are, but one the rules now call sensitive is marked so, where it is (never
+        # restored, renamed or moved).
+        context, problem = _check(row, config)
+        if context is not None and context.sensitive:
+            selection.sensitive.append((row, context))
+            selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
+            continue
         fields = corrected.get(row.id, set())
         nested = placed_by_hand(row, moves.get(row.id, []), config)
         keep_name = not rename or nested or "name" in fields
@@ -286,7 +302,6 @@ def select(
             if keep_name or not config.naming.keep_original or first == row.current_name:
                 selection.left.append((row.current_path, RULE_FILED))
                 continue
-            context, problem = _check(row, config, read=False)
             if context is None:
                 selection.left.append((row.current_path, problem))
                 continue
@@ -296,7 +311,6 @@ def select(
         if keep_category and keep_name:
             selection.left.append((row.current_path, t("term.reprocess.correction_kept")))
             continue
-        context, problem = _check(row, config)
         if context is None:
             selection.left.append((row.current_path, problem))
             continue
@@ -312,6 +326,17 @@ def arrival_name(row: FileRow) -> str:
     stem, _ = split_name(row.original_name)
     _, extension = split_name(row.current_name)
     return stem + extension if stem else row.original_name
+
+
+def flag_sensitive(store: Store, selection: Selection) -> int:
+    """Mark the files ``select`` found sensitive by today's rules as ``sensitive``, where
+    they are: hidden from the MCP server and search, listed by ``flib status
+    --sensitive``. How many were marked."""
+    return sum(
+        store.flag_sensitive(row.id, row.sha256, ctx.metadata.sensitive_by,
+                             ctx.metadata.sensitive or "content")
+        for row, ctx in selection.sensitive
+    )  # fmt: skip
 
 
 RULE_FILED = t("term.reprocess.rule_filed")
@@ -410,7 +435,7 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
         st = os.lstat(path)
     except OSError:
         return None, t("term.reprocess.not_there")
-    if row.is_unit and _partly_in_cloud(path):
+    if row.is_unit and partly_in_cloud(path):
         return None, t("term.reprocess.partly_cloud")
     same = check_content(path, row.sha256)
     if same is None:
@@ -440,13 +465,6 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
         )
         return context, ""
     return build_context_safely(candidate, config, also_named=(row.original_name,)), ""
-
-
-def _partly_in_cloud(path: Path) -> bool:
-    try:
-        return unit_manifest(path).dataless
-    except OSError:
-        return False
 
 
 # --- 2. estimating ------------------------------------------------------------------
@@ -1025,6 +1043,10 @@ def select_fields(
         context, problem = _check(row, config)
         if context is None:
             selection.left.append((row.current_path, problem))
+            continue
+        if context.sensitive:
+            selection.sensitive.append((row, context))
+            selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
             continue
         selection.targets.append(Target(row, context, keep_category=True, keep_name=True))
     return selection

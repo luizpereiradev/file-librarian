@@ -48,6 +48,7 @@ from file_librarian.hashing import check_content
 from file_librarian.i18n import english, t
 from file_librarian.models import FileStatus, OperationStatus, RunMode, RunTrigger
 from file_librarian.naming import candidate_names, safe_component, split_name
+from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 
 _FIXABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 _MAX_NAME_BYTES = 255
@@ -123,8 +124,12 @@ def plan_fix(
             t("term.fix.status", path=str(path), status=t(f"term.state.{row.status.value}"))
         )
     source = row.current_path
+    if in_cloud_only(source):  # reading it to check it would make macOS download it
+        raise FixError(t("term.fix.cloud_only", path=str(path)))
     same = check_content(source, row.sha256)
     if same is None:
+        if partly_in_cloud(source):
+            raise FixError(t("term.fix.cloud_only", path=str(path)))
         raise FixError(t("term.fix.locked", path=str(path)))
     if not same:
         raise FixError(t("term.fix.changed", path=str(path)))

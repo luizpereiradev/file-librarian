@@ -49,7 +49,7 @@ def test_init_with_a_portuguese_locale_speaks_portuguese(
 ) -> None:
     monkeypatch.setenv("LANG", "pt_BR.UTF-8")
     path = tmp_path / "c.yaml"
-    result = flib("init", "--yes", "-c", str(path), "--sample", "0")
+    result = flib("init", "--yes", "--schedule", "-c", str(path), "--sample", "0")
     assert result.exit_code == 0, result.output
     out = result.stdout
     assert out.startswith("Configurando o file-librarian. Aperte Enter para aceitar a sugestão")
@@ -57,7 +57,8 @@ def test_init_with_a_portuguese_locale_speaks_portuguese(
     assert "Pasta a organizar [~/Downloads]: ~/Downloads" in out
     assert "Para onde vão os arquivos organizados [~/Downloads/Organizado]" in out
     assert f"Configuração gravada em {path} (só você pode lê-la)." in out
-    assert "Organizar os arquivos novos automaticamente todo dia às 12:30? [S/n]: s" in out
+    assert "Quando rodar: todo dia (daily), na chegada (watch) ou os dois (both)?" in out
+    assert "Sem item na barra de menus: --yes nunca o adiciona" in out
     assert "Próximos passos:" in out
     assert load_config(path).language == "pt-BR"
 

@@ -1,4 +1,4 @@
--- 0020: download URLs without their query string or fragment (security audit, M2).
+-- 0020: download URLs without their query string or fragment.
 --
 -- files.source_url is the download origin macOS recorded. A presigned link keeps
 -- its signature and token in the query string, so the URL itself is a credential

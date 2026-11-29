@@ -67,7 +67,7 @@ from file_librarian._entry import incomplete
 from file_librarian.config import Config
 from file_librarian.extractors import ExtractionError, extractor_for, ocr
 from file_librarian.extractors.archive import ArchiveListing, Listing
-from file_librarian.extractors.base import read_deadline
+from file_librarian.extractors.base import ProtectedError, TooSlowError, read_deadline
 from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
@@ -82,6 +82,8 @@ from file_librarian.sensitive import (
     withheld_by_config,
 )
 
+PROTECTED = "protected by a password: filed from its name; flib could not look inside"
+"""What a password-protected PDF or Office file's metadata says (and the model reads)."""
 SCAN_WINDOW = 256_000
 SNIFF_LIMIT = 1024 * 1024
 UNIT_LISTING = 100
@@ -112,7 +114,9 @@ def build_context_safely(
             inode=candidate.inode,
             downloaded=date.fromtimestamp(candidate.created) if candidate.created else None,
             is_unit=candidate.is_unit,
-            metadata=FileMetadata(extraction_error=f"{type(exc).__name__}: {exc}"[:200]),
+            metadata=FileMetadata(
+                extraction_error=f"{type(exc).__name__}: {exc}"[:200], unscanned=True
+            ),
             input=candidate.input,
         )
 
@@ -150,13 +154,11 @@ def build_context(
     if candidate.is_unit and detect and (inside := _sensitive_inside(path, allow)) is not None:
         return _holds(base, inside, allow)
     if any(withheld_by_config(n, config.never_send) for n in known_as):
-        return replace(
-            base,
-            source_urls=safe_urls(origin, origin_only=True),
-            metadata=FileMetadata(content="withheld (never_send)"),
-        )
+        return _withheld(base, origin)
     if candidate.is_unit:
         names, bundle = _unit_listing(path)
+        if _never_send_inside(names, config.never_send):
+            return _withheld(base, origin)
         return replace(
             base, text=_describe_unit(names, bundle, config), metadata=FileMetadata(bundle=bundle)
         )
@@ -166,6 +168,7 @@ def build_context(
     text: str | None = None
     inner: list[str] = []
     sendable = True
+    unscanned = slow = protected = False
     try:
         if isinstance(extractor, ArchiveListing):
             listing: Listing | None = extractor.listing(path)
@@ -178,20 +181,40 @@ def build_context(
         elif candidate.size_bytes <= SNIFF_LIMIT:
             text = _sniff_text(path)
             sendable = False
+    except TooSlowError as exc:
+        # The time is up: nothing more is read. Often a busy Mac, so it fails and is
+        # tried again; only once out of attempts does it wait in review.
+        error = str(exc)[:200]
+        if candidate.attempts + 1 >= config.limits.max_attempts:
+            unscanned = True
+        else:
+            slow = True
+    except ProtectedError as exc:
+        # Expected, not damage: nothing inside can be read, so nothing inside is sent
+        # or could hold a secret flib would send. Filed from its name, as before.
+        error, protected = str(exc)[:200], True
     except ExtractionError as exc:
         error = str(exc)[:200]
     except OSError as exc:
-        error = f"unreadable: {exc.strerror or exc}"[:200]
+        error, unscanned = f"unreadable: {exc.strerror or exc}"[:200], True
     except Exception as exc:
         # This is the boundary that keeps one damaged file from stopping every run
         # (RF-27); an installation missing a dependency stops the run instead.
         incomplete(exc)
         error = f"{type(exc).__name__}: {exc}"[:200]
+    if error is not None and not (unscanned or slow or protected):
+        # Its reader failed (damaged, not what its extension says, password-protected):
+        # the secret scan still reads it as raw text when it is text-like and small
+        # enough. Never sent. Otherwise nothing scanned it.
+        text, sendable, inner = _raw_text(path, candidate.size_bytes), False, []
+        unscanned = text is None
 
     if detect and inner:
         inside = next((n for n in inner if _sensitive_entry(n, allow)), None)
         if inside is not None:
             return _holds(base, inside, allow)
+    if _never_send_inside(inner, config.never_send):
+        return _withheld(base, origin)
 
     recognized: ocr.Recognized | None = None
     ocr_error: str | None = None
@@ -220,6 +243,8 @@ def build_context(
     content: str | None = None
     if from_ocr:
         pass  # the recognised text is the content
+    elif protected:
+        content = PROTECTED
     elif extractor is None:
         content = "no extractor for this format"
     elif sent is None and error is None:
@@ -227,6 +252,8 @@ def build_context(
     metadata = FileMetadata(
         content=content,
         extraction_error=error,
+        unscanned=unscanned,
+        too_slow=slow,
         text_source="ocr" if from_ocr else None,
         ocr_error=ocr_error,
         picture=picture,
@@ -259,12 +286,44 @@ def _needs_ocr(base: FileContext, text: str | None) -> bool:
     return is_image(base.path) or (base.extension == ".pdf" and text is None)
 
 
+def _raw_text(path: Path, size: int) -> str | None:
+    """``path`` as text for the secret scan, when its reader failed: ``None`` when it is
+    larger than ``SNIFF_LIMIT``, binary, or cannot be read."""
+    if size > SNIFF_LIMIT:
+        return None
+    try:
+        return _sniff_text(path)
+    except OSError:
+        return None
+
+
 def _sniff_text(path: Path) -> str | None:
     with path.open("rb") as fh:
         raw = fh.read(SNIFF_LIMIT)
     if b"\0" in raw[:8192]:
         return None
     return raw.decode("utf-8", errors="replace")
+
+
+def _withheld(base: FileContext, origin: Sequence[str]) -> FileContext:
+    """``base`` classified from its metadata only, its origin as ``scheme://host``:
+    a ``never_send`` match on its name or on a name inside it."""
+    return replace(
+        base,
+        source_urls=safe_urls(origin, origin_only=True),
+        metadata=FileMetadata(content="withheld (never_send)"),
+    )
+
+
+def _never_send_inside(names: Sequence[str], never_send: Sequence[str]) -> bool:
+    """A name inside an archive, a folder unit or a message's attachments matches
+    ``never_send``: the entry's whole path, or any folder or file on it.
+    The listing would send that name, so the whole item is withheld."""
+    if not never_send:
+        return False
+    return any(
+        withheld_by_config(part, never_send) for name in names for part in (name, *_parts(name))
+    )
 
 
 def _sensitive_entry(name: str, allow: Sequence[str]) -> bool:

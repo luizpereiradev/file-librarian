@@ -461,7 +461,7 @@ def test_a_file_changed_since_it_was_filed_is_left(downloads: Path) -> None:
     assert (lib / "Finance" / "a.pdf").read_bytes() == b"edited"
 
 
-# --- review findings: stability -----------------------------------------------------------
+# --- stability -----------------------------------------------------------------------
 
 
 def test_a_value_from_the_cache_is_kept_in_the_index(downloads: Path) -> None:

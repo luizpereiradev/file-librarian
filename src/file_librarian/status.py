@@ -29,23 +29,28 @@ in it can run as AppleScript.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
+import stat
 import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TypeVar
 from xml.parsers.expat import ExpatError
 
 from file_librarian import notifier, scheduler
 from file_librarian.config import Config, canonical
 from file_librarian.db.store import RunRow, Store, WaitingRow, load_migrations
+from file_librarian.hashing import file_sha256, is_dataless
 from file_librarian.i18n import Msg, formats, language_of, t
 from file_librarian.i18n.core import detail, sensitive
 from file_librarian.models import FileStatus, ReviewReason, RunTrigger, explain_review
 from file_librarian.runlog import log_path
 from file_librarian.scanner import SkipReason
+from file_librarian.sensitive import RULES_KEY, RULES_VERSION
 
 OSASCRIPT = "/usr/bin/osascript"
 NOTIFICATION_TITLE = "file-librarian"
@@ -155,6 +160,9 @@ class NextRun:
     (``scheduler.program_runs``): the only one of these the menu bar shows."""
     interpreter_current: bool = True
     """False when flib's interpreter copy is missing, changed or out of date."""
+    exposed: str | None = None
+    """Other accounts can change what flib's interpreter loads: the warning
+    (``scheduler.interpreter_exposure``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +202,9 @@ class Status:
     automatic_cost_today: float = 0.0
     """What automatic runs (daily and watch) cost today, local time."""
     day_cap_reached: bool = False
+    rules_changed: bool = False
+    """Files were filed under older sensitive rules (``sensitive.RULES_KEY``): ``flib
+    reprocess`` checks them again."""
     """Automatic runs reached ``limits.max_cost_usd_per_day`` today."""
     backlog: tuple[int, str | None] | None = None
     """Ready items the last watch start left in the inputs today, and why."""
@@ -270,6 +281,10 @@ def _collect(
         files_today = store.automatic_files_today()
         cost_today = store.automatic_cost_today()
         capped = version >= _META_SCHEMA and store.meta(DAY_CAP_KEY) == _today()
+        older_rules = version >= _META_SCHEMA and store.meta(RULES_KEY) not in (
+            None,
+            RULES_VERSION,
+        )
         outage = read_outage(store) if version >= _META_SCHEMA else None
     last = stats.last_run
     return Status(
@@ -291,6 +306,7 @@ def _collect(
         automatic_files_today=files_today,
         automatic_cost_today=cost_today,
         day_cap_reached=capped,
+        rules_changed=older_rules,
         notifier=posting,
         menu_bar=menu_line,
         outage=outage,
@@ -354,13 +370,131 @@ def sensitive_files(config: Config) -> list[tuple[Path, str | None]]:
             return [(Path(r[0]), None) for r in rows]
 
 
-def render_sensitive(found: list[tuple[Path, str | None]]) -> list[str]:
-    if not found:
+T = TypeVar("T")
+
+
+def waiting_copies(config: Config) -> list[tuple[Path, Path]]:
+    """Copies of a file left in place as sensitive that wait, unfiled, at the top of an
+    input folder: ``(copy, the sensitive file)``. A run skips such a copy as already
+    processed (its content's row is the sensitive one), so without this nothing would
+    name it (``flib status --sensitive``, on this Mac only).
+
+    Only a regular file of the same size as a sensitive one is hashed, with
+    ``limits.max_hash_bytes``; hidden items, links, folders and anything only in
+    iCloud are never read. Read-only, like ``collect``.
+    """
+    if not config.database.exists():
+        return []
+    with Store.open_read_only(config.database) as store:
+        try:
+            rows = store.conn.execute(
+                """SELECT current_path, sha256, size_bytes FROM files
+                   WHERE status = 'sensitive' AND is_unit = 0 AND duplicate_of IS NULL"""
+            ).fetchall()
+        except sqlite3.OperationalError:  # an index from before duplicates were recorded
+            return []
+    by_size: dict[int, dict[str, Path]] = {}
+    for path, sha256, size in rows:
+        if isinstance(size, int) and size > 0:
+            by_size.setdefault(size, {})[sha256] = Path(path)
+    return [
+        (copy, original)
+        for copy, original in copies_at_top(config, by_size)
+        if canonical(original) != canonical(copy)
+    ]
+
+
+def copies_at_top(config: Config, by_size: dict[int, dict[str, T]]) -> list[tuple[Path, T]]:
+    """The regular files at the top of an input folder whose size and content are in
+    ``by_size`` (size, then SHA-256, to what the caller keeps for it): ``(file, kept)``.
+
+    Only a file of a wanted size is hashed, with ``limits.max_hash_bytes``; hidden
+    items, links, folders and anything only in iCloud are never read. Read-only."""
+    found: list[tuple[Path, T]] = []
+    if not by_size:
+        return found
+    limit = config.limits.max_hash_bytes
+    for folder in config.input_paths:
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            same_size = by_size.get(st.st_size)
+            if (
+                same_size is None
+                or not stat.S_ISREG(st.st_mode)
+                or st.st_flags & stat.UF_HIDDEN
+                or is_dataless(st)
+            ):
+                continue
+            path = Path(entry.path)
+            try:
+                kept = same_size.get(file_sha256(path, limit=limit))
+            except OSError:  # unreadable, locked, grew past the limit
+                continue
+            if kept is not None:
+                found.append((path, kept))
+    return found
+    limit = config.limits.max_hash_bytes
+    for folder in config.input_paths:
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            try:
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            same_size = by_size.get(st.st_size)
+            if (
+                same_size is None
+                or not stat.S_ISREG(st.st_mode)
+                or st.st_flags & stat.UF_HIDDEN
+                or is_dataless(st)
+            ):
+                continue
+            path = Path(entry.path)
+            try:
+                original = same_size.get(file_sha256(path, limit=limit))
+            except OSError:  # unreadable, locked, grew past the limit
+                continue
+            if original is not None and canonical(original) != canonical(path):
+                found.append((path, original))
+    return found
+
+
+def render_sensitive(
+    found: list[tuple[Path, str | None]], copies: list[tuple[Path, Path]] | None = None
+) -> list[str]:
+    copies = copies or []
+    if not found and not copies:
         return [t("term.sensitive.none")]
-    lines: list[str] = [t("term.status.sensitive", files=_files(len(found)))]
+    lines: list[str] = []
+    if found:
+        lines.append(t("term.status.sensitive", files=_files(len(found))))
     for path, reason in found:
         why = sensitive(reason) if reason else t("term.sensitive.no_reason")
         lines.append(t("term.sensitive.item", path=formats.printable(str(path)), why=why))
+    if copies:
+        lines.append(t("term.sensitive.copies", files=_files(len(copies))))
+    for copy, original in copies:
+        lines.append(
+            t(
+                "term.sensitive.copy",
+                path=formats.printable(str(copy)),
+                original=formats.printable(str(original)),
+            )
+        )
     lines.append(t("term.sensitive.renamed"))
     return lines
 
@@ -492,6 +626,7 @@ def next_run(now: datetime, inputs: list[Path] | None = None, *, probe: bool = T
         program_current=state.program_current,
         program_runs=state.program_runs,
         interpreter_current=state.interpreter_current,
+        exposed=state.exposed,
     )
 
 
@@ -521,6 +656,8 @@ def render(
         lines.extend(_failed_lines(status, config, now))
         if status.sensitive:
             lines.append(t("term.status.sensitive", files=_files(status.sensitive)))
+        if status.rules_changed:
+            lines.append(t("term.status.rules_changed"))
         if status.duplicates_notice:
             lines.append(duplicates_notice(config))
         if status.duplicates:
@@ -726,6 +863,8 @@ def explained(reason: ReviewReason | None, suggested: str | None) -> Msg:
         return t("term.explain.category_removed")
     if reason is ReviewReason.MOVED_BY_HAND:
         return t("term.explain.moved_by_hand")
+    if reason is ReviewReason.UNREAD:
+        return t("term.explain.unread")
     return t("term.explain.unknown")
 
 
@@ -866,6 +1005,8 @@ def _schedule_lines(schedule: NextRun) -> list[str]:
         lines.append(warning(t("term.schedule.program_other")))
     elif not schedule.interpreter_current:
         lines.append(warning(t("term.schedule.interpreter_stale")))
+    if schedule.exposed:
+        lines.append(warning(schedule.exposed))
     if schedule.mode in ("watch", "both"):
         state = t("term.schedule.on") if schedule.loaded else t("term.schedule.not_loaded")
         lines.append(

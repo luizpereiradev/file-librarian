@@ -617,6 +617,11 @@ def _plan_one(
             ctx, FileStatus.FAILED, None, reason, backoff=decision.backoff, pause=decision.pause
         )
 
+    if unread(ctx, config):
+        # Its secret scan never ran: someone looks at it before it is filed.
+        reason = f"could not be read, so not checked for secrets: {ctx.metadata.extraction_error}"
+        return _to_review(ctx, answer, config, names, reason[:300], ReviewReason.UNREAD)
+
     limits = config.limits
     category = config.category(answer.category)
     if category is None:
@@ -674,6 +679,16 @@ def _plan_one(
         name_choice=choice,
         layout_date=layout_date,
     )
+
+
+def unread(ctx: FileContext, config: Config) -> bool:
+    """The item's content could not be read within the limits (reading took longer than
+    ``extractors.base.READ_SECONDS``, or the reader of a format flib reads failed on it
+    and it is not text-like either: ``FileMetadata.unscanned``):
+    with ``sensitive.detect_secrets`` it was never checked for secrets, so it goes to
+    review instead of being filed automatically. A file read only in part (past
+    ``context.SCAN_WINDOW``, a PDF's first pages) is not this: it was read."""
+    return config.sensitive.detect_secrets and ctx.metadata.unscanned
 
 
 def _plan_by_rule(

@@ -8,6 +8,7 @@ docs/adding-a-provider.md for the full list.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
@@ -72,6 +73,35 @@ def retry_after(value: object) -> float | None:
     except (TypeError, ValueError):
         return None
     return seconds if seconds >= 0 else None
+
+
+MAX_TOKENS_REPORTED = 100_000_000
+"""More tokens than one call can bill: a count above it is not a count (``tokens``)."""
+
+
+def tokens(value: object) -> int:
+    """A token count a provider reported: a non-negative integer up to
+    ``MAX_TOKENS_REPORTED`` (or a whole float, or digits), else 0. Never raises, whatever
+    the answer holds (a 400-digit number, a string, a list)."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        value = int(value)
+    elif isinstance(value, str) and value.strip().isdigit() and len(value.strip()) <= 12:
+        value = int(value.strip())
+    return value if isinstance(value, int) and 0 < value <= MAX_TOKENS_REPORTED else 0
+
+
+def reported_cost(value: object) -> float | None:
+    """A cost in US$ a provider reported, or ``None``: finite, not negative, at most a
+    thousand dollars for one call. Never raises."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        cost = float(value)
+    except OverflowError:
+        return None
+    return cost if math.isfinite(cost) and 0 <= cost <= 1000 else None
 
 
 class FatalProviderError(ProviderError):

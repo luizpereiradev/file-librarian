@@ -56,8 +56,11 @@ so they are treated as part of the attack surface:
 - **Audited.** `uv audit` checks the lock against OSV on every pull request, on
   `main` and weekly; dependency review blocks pull requests that add a
   vulnerable package.
-- **Pinned actions.** Workflows reference actions by full commit SHA, run with
-  read-only permissions, and are linted by zizmor.
+- **Pinned actions.** Workflows reference actions by full commit SHA and are
+  linted by zizmor. Every job runs with read-only permissions (`contents:
+  read`, or none) except the documentation's deploy job, which runs only on
+  `main` after the build and holds `pages: write` and `id-token: write`, the
+  two GitHub Pages needs to publish the site; it checks out no code.
 
 These cover flib's own Python packages and CI. They do not cover Ollama or the
 models it downloads: flib does not ship or pin them. `flib init --local` can
@@ -65,8 +68,80 @@ install Ollama only when you answer yes to a question that names the command,
 and only through Homebrew (`brew install --formula ollama`, then, after a
 second yes, `brew services start ollama`), run as a fixed command with no
 shell; Homebrew's own checks apply to what it installs. With `--yes` or
-without a terminal it never installs or starts anything. The models are
-downloaded by Ollama, again only after a yes.
+without a terminal it never installs or starts Ollama. `--yes` also never
+sends a file to a remote provider (the trial runs only with a provider on
+this Mac), never schedules runs and never adds the menu bar item: `--schedule`
+and `--menu` ask for those. The models are downloaded by Ollama, again only
+after a yes.
+
+## Homebrew and other accounts
+
+With a Homebrew install, the program a scheduled run starts, `flib-python`
+(the one you may give Full Disk Access), is made in `$(brew --prefix)/var/flib`
+and loads Homebrew's Python framework, its standard library and flib's
+packages from Homebrew's folders. Homebrew makes its top folders (`var`,
+`opt`, `Cellar` and others) writable by the `admin` group. On a Mac where you
+are the only administrator that is no one else. **On a Mac with other
+administrator accounts, any of them can change what `flib-python` loads, and
+so use the access you gave it.** flib checks every folder on that path:
+
+- `flib schedule`, `flib schedule --status`, `flib status` and `flib doctor`
+  warn when an account other than yours (and root) can change one of them;
+- `flib schedule` refuses to build `flib-python` when every account on the Mac
+  can write one, and when the Python framework it would load is not the
+  installed `python@3.x` of the version flib runs on (Homebrew's receipt in
+  its keg, the `opt` link pointing at it);
+- anything added next to `flib.pth` in its `site-packages` (another `.pth`, a
+  `sitecustomize`) makes it out of date, and `flib schedule --refresh` removes
+  it.
+
+The check is not a defence against another administrator: one could still
+replace a keg with a doctored copy of the same version. If other people
+administer your Mac, install flib with `scripts/install.sh` (its environment
+is in your home folder, which only you can write) rather than Homebrew, or do
+not give `flib-python` Full Disk Access.
+
+## Known limits
+
+What flib does not protect against, stated plainly:
+
+1. **Full Disk Access given to flib's interpreter covers any code run with
+   it.** Any process of yours can start that interpreter with other
+   arguments and use the access. On a Homebrew install, other accounts in
+   group `admin` can also reach it (above) until the environment is
+   self-contained (#178).
+2. **Content is scanned for secrets only within limits:** 15 seconds per
+   file, the first 256,000 characters, a PDF's first 20 pages, 1 MB for a
+   file with no reader for its format, and tarballs up to 512 MB. A secret
+   further in is not seen, and the file is filed like any other (its content
+   is not sent beyond the provider's excerpt). A file flib could not read at
+   all goes to the review folder instead of being filed (#175).
+3. **Secret detection is pattern-based.** A password written as prose, with
+   no separator, or with no digit or symbol, is not caught. The contents of
+   `.7z` and `.rar` archives are not inspected (their names are not listed
+   either).
+4. **The file name, the names inside a folder moved as one item or an
+   archive, and the download page's host and path go to the provider** as
+   metadata, cleaned of identifiers. They are untrusted text, and the prompt
+   says so, but a model can still be swayed by them.
+5. **With `mcp.read_only: false`**, an assistant steered by a file's text can
+   move and rename files. Every change is journaled and can be undone from
+   the terminal.
+6. **The Keychain item trusts `/usr/bin/security`**, so any process running
+   as you reads the key without a prompt. An attacker already running as you
+   is out of scope.
+7. **A run can go over `limits.max_cost_usd_per_run` by one file's worst
+   case** (the cap is checked before each call, not during it). With
+   `openai-compat` and no prices configured, only `limits.max_files_per_run`
+   bounds a run.
+8. **Input folders that another account owns or can write to** can steer
+   what flib reads: flib warns about them (`flib check-config`, `flib
+   doctor`, the Settings page), and pins and re-checks the folder it lists,
+   but whatever that account puts in the folder is read and sent like your
+   own files. flib refuses an input reached through a folder another account
+   could replace (owned by it, or in a folder others can write to without the
+   sticky bit), and an undo puts an item back only into the very folder it
+   came from, through a descriptor of it, across volumes too.
 
 ## Urgent security fixes
 

@@ -103,6 +103,14 @@ def in_cloud_only(path: Path) -> bool:
     return False
 
 
+def partly_in_cloud(path: Path) -> bool:
+    """``path`` is a folder with something inside only in iCloud (the walk stops there)."""
+    try:
+        return path.is_dir() and hashing.unit_manifest(path).dataless
+    except OSError:
+        return False
+
+
 def _dataless(path: Path) -> bool:
     try:
         return hashing.is_dataless(os.lstat(path))

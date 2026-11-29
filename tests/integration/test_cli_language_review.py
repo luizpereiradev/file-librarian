@@ -1,10 +1,10 @@
-"""What the review of #143 asked for (#141): each finding and each surviving mutant
-pinned by a test.
+"""The terminal's language, case by case (#141, #143): each bug once found and each
+surviving mutant pinned by a test.
 
-- F3: a note around free text (a provider's error) is translated by its frame only.
-- F4: a sensitive file's reason is in the user's words; the index keeps the English.
-- F5: costs round exactly as the command line always printed them.
-- F7: a file name a terminal would act on (ESC, CR, BEL, U+202E) is printed as escapes;
+- a note around free text (a provider's error) is translated by its frame only.
+- a sensitive file's reason is in the user's words; the index keeps the English.
+- costs round exactly as the command line always printed them.
+- a file name a terminal would act on (ESC, CR, BEL, U+202E) is printed as escapes;
   a ZWJ emoji stays one, two cells wide; ``--json`` and the log keep the real name.
 - Mutants: ``--json`` refusals stay English; the yes/no question; the root callback's
   reset; the first notification's language; single-pass substitution.
@@ -47,7 +47,7 @@ def en(tmp_path: Path, downloads: Path) -> Path:
     return write_config(tmp_path, downloads)
 
 
-# --- F3: free text is never searched for flib's phrases ----------------------------------
+# --- free text is never searched for flib's phrases ----------------------------------
 
 PHRASES = (
     "category Bills; layout not used (no issuer)",
@@ -88,7 +88,7 @@ def test_a_layout_note_is_translated_only_after_flib_own_reason() -> None:
         assert detail(free) == free
 
 
-# --- F4: why a file is sensitive ----------------------------------------------------------
+# --- why a file is sensitive ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,7 @@ def test_run_and_status_say_why_in_portuguese_and_the_index_keeps_english(
     assert reason == "name looks like a credential file"
 
 
-# --- F5: costs round as they always did ---------------------------------------------------
+# --- costs round as they always did ---------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -155,7 +155,7 @@ def test_a_cost_rounds_as_the_old_expression(value: float) -> None:
     assert line.text("en") == f"Estimated provider cost: US$ {value:.4f}"
 
 
-# --- F7: names a terminal would act on ----------------------------------------------------
+# --- names a terminal would act on ----------------------------------------------------
 
 HOSTILE = "bill\x1b[2J\rpaid\x07‮fdp.txt"
 

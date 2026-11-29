@@ -20,14 +20,22 @@ de revisão. Os comandos que organizam mantêm estas garantias:
   atributos estendidos (origem do download, tags do Finder), permissões e
   datas vão junto. Discos exFAT e FAT não conseguem renomear sem substituir,
   então o flib não move nada para eles.
+- **Nenhuma outra conta consegue levar o flib às suas pastas.** Uma entrada
+  alcançada por uma pasta que outra conta possui ou pode alterar não é lida, e
+  um desfazer devolve um item só para a mesma pasta de onde ele veio, por um
+  descritor dela, também quando a cópia cruza volumes.
 - **Toda execução é registrada e pode ser desfeita**, exceto arquivos que
   você alterou ou moveu depois, que são pulados e listados.
 - **Nada é baixado do iCloud.** Arquivos que existem só na nuvem, e pastas
   com qualquer arquivo assim dentro, são pulados e listados até você
-  baixá-los. `flib reconcile` e `flib inspect` também não os leem.
+  baixá-los. `flib reconcile` e `flib inspect` também não os leem, e
+  `flib undo` e `flib fix` deixam um arquivo já organizado onde está, pedindo
+  que você o baixe no Finder antes.
 - **Segredos ficam onde estão.** Arquivos com nomes de credenciais ou com
   segredos no conteúdo nunca são enviados à IA e nunca são movidos; padrões
-  de `never_send` enviam só metadados.
+  de `never_send` enviam só metadados. A busca por segredos lê [o que o flib
+  lê de um arquivo](#what-the-secret-scan-covers); um arquivo que ele não
+  conseguiu ler vai para a pasta de revisão em vez de ser organizado.
 
 ## O que sai do seu Mac { #what-leaves-your-mac }
 
@@ -39,8 +47,9 @@ dele depende do provedor e de dois recursos opcionais.
 - o nome, a extensão, o tamanho, a data do download e o endereço de onde
   ele foi baixado, sem a parte depois de `?` ou `#`, sem nome de usuário, e
   com o que no caminho parecer um token ou um identificador substituído
-  (`[token]`, `[email]`...): um link de download pré-assinado é uma chave
-  para o próprio arquivo. Para um link de um site de compartilhamento
+  (`[token]`, `[email]`, `[id number]`...), também um que ocupa uma parte
+  inteira do caminho entre barras ou vem codificado duas vezes com `%`: um
+  link de download pré-assinado é uma chave para o próprio arquivo. Para um link de um site de compartilhamento
   (Dropbox, Box, Google Drive, OneDrive, WeTransfer, iCloud…), e para um
   arquivo que casa com `never_send`, só o site (`https://banco.example`);
 - no máximo `provider.max_chars_per_file` caracteres do texto (4.000 por
@@ -123,8 +132,11 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
 
 - **Que casam com `never_send`:** só os metadados acima são enviados, nunca o
   conteúdo, e do endereço de download só o site. Uma pasta movida como um item
-  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Adicione `"*.eml"` para que mensagens de e-mail enviem só os
-  metadados.
+  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Uma
+  pasta, um arquivo compactado ou um e-mail com um nome dentro que casa (um
+  arquivo, uma pasta no caminho dele, um anexo: `laudos/exame-….pdf` num
+  `.zip` com `never_send: ["*exame*"]`) é tratado do mesmo jeito, por inteiro.
+  Adicione `"*.eml"` para que mensagens de e-mail enviem só os metadados.
 - **Nomes de credenciais (`id_rsa`, `*.pem`…) ou segredos encontrados no
   conteúdo:** nada é enviado, o arquivo fica onde está e o índice registra só
   que ele é sensível, e por quê. Nomes que dizem guardar senhas ou material
@@ -141,13 +153,19 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   primeiros 64 MB descompactados; um e-mail pelos nomes dos anexos. Um `.zip`
   com `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
   ficaria. Um arquivo compactado dentro de outro não é aberto. No conteúdo,
-  uma senha escrita como `password: …`, `senha do banco: …`,
-  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` ou `PIN: 1234` conta quando o que vem depois parece uma senha
-  (uma palavra com um dígito ou um símbolo, não um caminho, um link, código
-  nem uma fileira de `*`); `pass` e `PIN` só no começo de uma linha, porque
+  uma senha escrita como `password: …`, `Gmail password: …`,
+  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` ou `PIN: 1234` conta quando o que vem depois parece
+  uma senha (uma palavra com um dígito ou um símbolo, não um caminho, um
+  link, código nem uma fileira de `*`) ou tem de quatro a oito dígitos
+  (`senha do cartão: 4821`). As palavras para senha contam em qualquer lugar
+  da linha, depois de um marcador de lista ou de outro campo (`Usuário: maria
+  Senha: …`), com até três palavras antes do `:`; `pass` e `PIN` só no
+  começo de uma linha, porque
   um cartão de embarque, o "boarding pass", não é uma senha, e nunca `PWD=`,
-  a pasta atual do shell. Arquivos de cliente OAuth
+  a pasta atual do shell. Uma linha sobre uma senha em vez de uma senha
+  (`Senha expira em: 2026-12-01`, `Tamanho da senha: 12`, `Senha alterada
+  em: …`) e uma data depois do `:` não contam. Arquivos de cliente OAuth
   com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
   `token.json`, `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` e
   `*.tfvars` contam como nomes de credenciais, e um segredo sob uma chave
@@ -160,7 +178,42 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   para qualquer arquivo (um arquivo cujo conteúdo guarda um segredo continua
   sensível, seja qual for o nome). `flib status --sensitive` lista todo
   arquivo deixado no lugar e por quê, só no seu terminal (nunca no
-  `flib doctor`, numa notificação ou no servidor MCP).
+  `flib doctor`, numa notificação ou no servidor MCP), e qualquer cópia de um
+  deles que espera numa pasta de entrada: o flib também deixa essa cópia onde
+  está, e nunca põe de lado como duplicata um arquivo com nome de credencial.
+- **Arquivos organizados antes de uma regra existir:** essas regras crescem
+  de uma versão para outra, e nada relê a biblioteca sozinho depois de uma
+  atualização. O `flib reprocess` lê de novo cada arquivo da biblioteca que
+  examina: um que as regras de hoje chamam de sensível não é enviado, fica
+  onde está na biblioteca e passa a ser marcado como sensível, então o
+  servidor MCP e a busca deixam de listá-lo e o `flib status --sensitive` o
+  mostra (`--simulate` não muda nada). O `flib status` avisa quando há arquivos
+  organizados com regras mais antigas, até um `flib reprocess` da biblioteca
+  inteira. Para o servidor MCP um arquivo
+  sensível não está no índice: toda ferramenta, de leitura ou de escrita,
+  responde sobre ele como sobre um caminho que o flib nunca viu.
+
+### O que a busca por segredos cobre { #what-the-secret-scan-covers }
+
+A busca vê o que o flib lê de um arquivo, e nada mais: os primeiros 256.000
+caracteres do texto, as primeiras 20 páginas de um PDF (as lidas em 5
+segundos), um arquivo sem leitor para o seu formato quando tem até 1 MB, os
+nomes da lista de um arquivo compactado (um tarball compactado quando tem
+até 512 MB, e os nomes que os primeiros 64 MB descompactados alcançam). Um
+segredo mais adiante, ou num arquivo maior que esses limites, não é visto:
+esse arquivo é organizado como qualquer outro (o conteúdo continua sem ser
+enviado além do trecho do provedor). Um PDF ou um documento do Office
+protegido por senha é organizado pelo nome e pelos metadados, como antes,
+com a nota "protegido por senha: organizado pelo nome; o flib não conseguiu
+olhar dentro": nada dentro dele pode ser lido, então nada dentro dele é
+enviado. Uma leitura que passa de 15 segundos (muitas vezes um Mac ocupado)
+falha e é tentada de novo nas próximas execuções; se ainda for lenta demais
+na última tentativa, o arquivo vai para a pasta de revisão. O mesmo vale para
+um arquivo em que o leitor falhou (um documento danificado) e que também não
+é texto simples: ele nunca foi verificado, então espera na revisão com o
+motivo "o flib não conseguiu ler este arquivo, então não pôde verificar se ele
+tem segredos", e nada do conteúdo é enviado. Um arquivo cujo leitor falhou mas
+que é texto simples é verificado como texto bruto.
 
 Uma captura de tela de uma senha ou de uma chave de API também conta: o texto
 que o [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) reconhece
@@ -266,9 +319,13 @@ desfazer, e não grava a configuração local, a não ser que já a tenha gravad
 Com uma configuração existente, ele pergunta antes de tudo se deve
 substituí-la, então nada é instalado para uma configuração que você mantém.
 Com `--yes`, ou sem um terminal onde
-perguntar, ele nunca instala nem inicia nada: diz o que rodar
+perguntar, ele nunca instala nem inicia o Ollama: diz o que rodar
 (`brew install ollama` e `brew services start ollama`, ou o app em
-[ollama.com](https://ollama.com/download)) e para. Sem o Homebrew, só diz
+[ollama.com](https://ollama.com/download)) e para. O `--yes` aceita os outros
+padrões, menos três que nunca aceita por você: não envia nenhum arquivo a um
+provedor remoto (o teste só roda com um provedor neste Mac), não agenda
+execuções e não adiciona o item na barra de menus, a não ser que você passe
+também `--schedule` ou `--menu`. Sem o Homebrew, só diz
 isso. O Ollama e os modelos que ele baixa são verificados pelo Homebrew e pelo
 Ollama, não pelo flib: a [quarentena e os hashes travados](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cobrem só os pacotes Python do próprio flib.

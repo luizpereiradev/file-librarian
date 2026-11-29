@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -209,15 +210,147 @@ def test_a_failing_backup_copy_leaves_the_installed_flib_untouched(tmp_path: Pat
 
 def test_what_an_interrupted_run_left_is_cleaned_up_or_put_back(tmp_path: Path) -> None:
     tools = tmp_path / "uv" / "tools"
-    kept = tools / "file-librarian.previous-123"
+    kept = tools / "file-librarian.previous-99999999"
     (kept / "bin").mkdir(parents=True)
     (kept / "uv-receipt.toml").write_text("kept", encoding="utf-8")
-    (tools / "file-librarian.copying-456").mkdir()
+    (tools / "file-librarian.copying-99999998").mkdir()
     # The installed environment is gone (killed between removing it and putting the
     # kept one back): the kept one is put back before anything else, then updated.
     run_install(tmp_path, "--without-mcp", fail=True)
     assert (tools / "file-librarian" / "uv-receipt.toml").read_text(encoding="utf-8") == "kept"
     assert [p.name for p in tools.iterdir()] == ["file-librarian"]
+
+
+MARKER = ".flib-install-complete"
+
+
+def test_a_finished_install_is_marked_complete(tmp_path: Path) -> None:
+    run_install(tmp_path, "--without-mcp")
+    tools = tmp_path / "uv" / "tools"
+    assert (tools / "file-librarian" / MARKER).is_file()
+    assert [p.name for p in tools.iterdir()] == ["file-librarian"]  # no lock left
+
+
+def test_after_a_kill_the_complete_backup_wins_over_a_half_made_environment(
+    tmp_path: Path,
+) -> None:
+    """Killed (SIGKILL, power loss) during steps 3-4: the whole old environment is in
+    ``.previous-<pid>``, ``file-librarian`` is half-made (no marker). The next run puts
+    the backup back first, so what a failure of that run restores is the whole one."""
+    tools = tmp_path / "uv" / "tools"
+    (tools / "file-librarian" / "bin").mkdir(parents=True)
+    (tools / "file-librarian" / "uv-receipt.toml").write_text("half-made", encoding="utf-8")
+    dead = tools / "file-librarian.previous-99999999"
+    (dead / "bin").mkdir(parents=True)
+    (dead / "uv-receipt.toml").write_text("complete", encoding="utf-8")
+    (dead / MARKER).touch()
+    _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "the flib that was installed is back" in shown
+    env = tools / "file-librarian"
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "complete"
+    assert [p.name for p in tools.iterdir()] == ["file-librarian"]
+
+
+def test_a_complete_environment_is_kept_over_a_stale_backup(tmp_path: Path) -> None:
+    tools = tmp_path / "uv" / "tools"
+    (tools / "file-librarian" / "bin").mkdir(parents=True)
+    (tools / "file-librarian" / "uv-receipt.toml").write_text("current", encoding="utf-8")
+    (tools / "file-librarian" / MARKER).touch()
+    stale = tools / "file-librarian.previous-99999999"
+    (stale / "bin").mkdir(parents=True)
+    (stale / "uv-receipt.toml").write_text("older", encoding="utf-8")
+    run_install(tmp_path, "--without-mcp", fail=True)
+    env = tools / "file-librarian"
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "current"
+    assert [p.name for p in tools.iterdir()] == ["file-librarian"]
+
+
+def test_a_live_runs_backup_is_left_alone(tmp_path: Path) -> None:
+    """A run of an older install.sh (no lock) in another terminal: its backup is its
+    only copy of the old flib, and its process is alive."""
+    tools = tmp_path / "uv" / "tools"
+    (tools / "file-librarian" / "bin").mkdir(parents=True)
+    (tools / "file-librarian" / MARKER).touch()
+    live = tools / f"file-librarian.previous-{os.getpid()}"
+    (live / "bin").mkdir(parents=True)
+    (live / "uv-receipt.toml").write_text("the other run's copy", encoding="utf-8")
+    run_install(tmp_path, "--without-mcp")
+    assert (live / "uv-receipt.toml").read_text(encoding="utf-8") == "the other run's copy"
+
+
+def test_one_run_at_a_time(tmp_path: Path) -> None:
+    tools = tmp_path / "uv" / "tools"
+    env = tools / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    lock = tools / "file-librarian.install-lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{os.getpid()}\n", encoding="utf-8")  # a live run
+    calls, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "Another ./scripts/install.sh is running" in shown
+    assert not any(c[0] in ("export", "build", "venv", "pip") for c in calls)
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert lock.is_dir()  # still the other run's
+    # Left by a killed run: taken over, then removed.
+    (lock / "pid").write_text("99999999\n", encoding="utf-8")
+    again = tmp_path / "again"
+    again.mkdir()
+    (again / "uv").symlink_to(tmp_path / "uv")
+    run_install(again, "--without-mcp")
+    assert not lock.exists()
+    assert (env / MARKER).is_file()
+
+
+def _locked_tools(tmp_path: Path) -> tuple[Path, Path]:
+    tools = tmp_path / "uv" / "tools"
+    env = tools / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    lock = tools / "file-librarian.install-lock"
+    lock.mkdir()
+    return env, lock
+
+
+def test_a_lock_with_no_pid_is_stale_only_after_a_minute(tmp_path: Path) -> None:
+    """A run killed between making the lock and writing its pid leaves a lock with no
+    pid: a fresh one may be a run just starting, one over a minute old is a dead one's."""
+    env, lock = _locked_tools(tmp_path)
+    _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "Another ./scripts/install.sh is running" in shown
+    assert lock.is_dir()
+    old = time.time() - 120
+    os.utime(lock, (old, old))
+    again = tmp_path / "again"
+    again.mkdir()
+    (again / "uv").symlink_to(tmp_path / "uv")
+    run_install(again, "--without-mcp")
+    assert not lock.exists()
+    assert (env / MARKER).is_file()
+
+
+def test_two_runs_never_both_take_over_a_stale_lock(tmp_path: Path) -> None:
+    """Taking over is itself one at a time: a run that finds another taking over says so
+    and touches nothing."""
+    env, lock = _locked_tools(tmp_path)
+    (lock / "pid").write_text("99999999\n", encoding="utf-8")  # a dead run's
+    (lock.parent / "file-librarian.install-lock.takeover").mkdir()  # another run, mid-way
+    calls, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "taking over a stale lock" in shown
+    assert not any(c[0] in ("export", "build", "venv", "pip") for c in calls)
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert (lock / "pid").read_text(encoding="utf-8") == "99999999\n"
+
+
+def test_a_tool_folder_that_cannot_be_written_is_said_plainly(tmp_path: Path) -> None:
+    tools = tmp_path / "uv" / "tools"
+    tools.mkdir(parents=True)
+    tools.chmod(0o555)
+    try:
+        _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    finally:
+        tools.chmod(0o755)
+    assert "Cannot write to uv's tool folder" in shown
+    assert "Another ./scripts/install.sh" not in shown
 
 
 def test_only_a_missing_dependency_is_called_an_incomplete_installation() -> None:

@@ -1,6 +1,6 @@
 """Files built to subvert flib: framing a prompt, steering later classifications,
-expanding entities, or costing minutes and gigabytes to read (security audit
-L1, L2, L3, M6, M7). Every file here is synthetic.
+expanding entities, or costing minutes and gigabytes to read. Every file here is
+synthetic.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from tests._helpers import answer, context_for, fake_config, library, make_pdf, 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
-# --- The excerpt cannot close its own delimiter (L3) ----------------------------------
+# --- The excerpt cannot close its own delimiter ----------------------------------
 
 
 def test_an_excerpt_cannot_close_its_delimiter(downloads: Path) -> None:
@@ -47,7 +47,7 @@ def test_an_excerpt_cannot_close_its_delimiter(downloads: Path) -> None:
     assert re.findall(r"<(file_excerpt_[0-9a-f]{12})>", again) != [tag]
 
 
-# --- Corrections teach categories, never a file's words (M6) --------------------------
+# --- Corrections teach categories, never a file's words --------------------------
 
 
 def test_a_correction_never_carries_the_files_text_into_later_prompts(downloads: Path) -> None:
@@ -70,7 +70,7 @@ def test_a_correction_never_carries_the_files_text_into_later_prompts(downloads:
     assert '"category_corrected_to": "Other"' in prompt
 
 
-# --- The system prompt is never on the command line (L2) ------------------------------
+# --- The system prompt is never on the command line ------------------------------
 
 
 def test_claude_code_keeps_the_system_prompt_off_the_command_line(
@@ -93,7 +93,7 @@ def test_claude_code_keeps_the_system_prompt_off_the_command_line(
         write_system_prompt(tmp_path, rules)
 
 
-# --- DTDs are refused by the parser itself (L1) ---------------------------------------
+# --- DTDs are refused by the parser itself ---------------------------------------
 
 
 def docx_with(xml: str | bytes, path: Path) -> Path:
@@ -155,7 +155,7 @@ def test_a_document_is_read_up_to_a_total_cap(
     assert len(read) <= 2  # the cap was spent in the second slide; the rest were never opened
 
 
-# --- Decompression is counted and bounded (M7) ----------------------------------------
+# --- Decompression is counted and bounded ----------------------------------------
 
 
 def tarball(member_bytes: int, compress: str) -> bytes:

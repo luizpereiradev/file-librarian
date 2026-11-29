@@ -11,6 +11,10 @@ Wraps any ``Provider`` with what the provider itself should not decide:
   ``flib run`` right after ``flib simulate`` reuses them instead of paying again;
   the rules include the correction examples, so a new correction means fresh
   answers;
+- anything else a provider's ``classify`` raises (it should raise only
+  ``ProviderError``) fails that one file as an invalid answer, logged with the
+  exception's type, with the backoff: one file's answer never ends the run
+  (``RAISE_UNEXPECTED`` raises it instead, for the test suite);
 - provider errors fall in three groups (``ProviderError``): account errors
   stop the run (above); throttling (429, 529, ``Retry-After``) is retried after
   the wait asked for, at most ``MAX_WAIT``, and if it persists the sending stops
@@ -27,11 +31,13 @@ Wraps any ``Provider`` with what the provider itself should not decide:
 - the estimated cost of what was actually billed is tracked, and once it
   reaches ``limits.max_cost_usd_per_run`` the remaining files are deferred to
   the next run (not counted as failures). The cap is checked before every
-  attempt, retries included, and a call that timed out without reporting its
-  usage counts at an estimate (its prompt's length and ``MAX_OUTPUT_TOKENS``),
-  since it may have been billed anyway. A provider whose prices are not
-  known (``prices_known`` false: an ``openai-compat`` server with no prices
-  configured) makes the cost unknown rather than zero;
+  attempt, retries included; a file whose retries reach it was sent and billed
+  already, so it fails with an attempt counted and the backoff instead of being
+  deferred (it would be billed first again in every later run). A call that
+  timed out without reporting its usage counts at an estimate (its prompt's
+  length and ``MAX_OUTPUT_TOKENS``), since it may have been billed anyway. A
+  provider whose prices are not known (``prices_known`` false: an
+  ``openai-compat`` server with no prices configured) makes the cost unknown rather than zero;
 - a ``visual`` context (``vision.enabled``: an image or a scanned PDF) gets
   its image or first pages attached only when the provider lists that media
   type in ``attachments``, and only right before the call; otherwise, or when
@@ -72,8 +78,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import os
 import re
 import time
+import traceback
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Protocol
@@ -105,6 +114,13 @@ from file_librarian.providers.base import (
 )
 from file_librarian.providers.prompt import system_prompt, user_message
 from file_librarian.sensitive import sensitive_name, withheld_by_config
+
+log = logging.getLogger(__name__)
+
+RAISE_UNEXPECTED = "FLIB_RAISE_UNEXPECTED"
+"""Set (to anything) in the environment, an exception other than ``ProviderError`` from
+a provider's ``classify`` is raised as it is, not counted as that file's invalid answer:
+the test suite sets it, so a programming error fails a test instead of a file."""
 
 CACHE_DAYS = 7
 PROMPT_VERSION = "9"  # bump when the prompt or answer schema changes, to invalidate the cache
@@ -260,6 +276,9 @@ class Classified:
     """Files the provider classified in this run (not from the cache)."""
     sent: int = 0
     """Files sent to the provider (at least one call each)."""
+    internal_errors: list[str] = field(default_factory=list)
+    """The tracebacks of what providers raised that they should not have (``_Unexpected``),
+    for the run's log: such a failure is flib's to fix, not the model's."""
 
     @property
     def run_cost(self) -> float | None:
@@ -273,6 +292,22 @@ dropped connection, a timeout), with no answer in between, after which a run sto
 sending: one file's trouble is never enough to stop it (``classify_all``)."""
 MAX_WAIT = 60.0
 """The longest a run waits before a retry, even when the provider asks for more."""
+
+
+class _Unexpected(str):
+    """Why a file failed when its provider raised something it should not have (not a
+    ``ProviderError``): an invalid answer for that file, which may be flib's own fault,
+    so it waits and is tried again later (``Decision.backoff``) rather than never."""
+
+    __slots__ = ()
+
+
+class _CapAfterFailure(str):
+    """Why a file failed when the cost cap was reached between its retries, after at
+    least one billed try: an attempt counted, and the backoff, like any failure that may
+    be the server's (deferring it would bill it again first in every later run)."""
+
+    __slots__ = ()
 
 
 def classify_all(
@@ -298,17 +333,19 @@ def classify_all(
     last_call: float | None = None
     text_key = rules_key(provider, rules, config) if cache is not None else ""
     clean = scrubber(config.privacy.descriptions)
-    streak = 0  # files in a row that failed the way a server can, no answer between
+    streak: list[int] = []  # where in ``decisions`` the files failing in a row are
 
-    def ask(sent: FileContext) -> Classification | ProviderError | str | None:
+    def ask(sent: FileContext) -> Classification | ProviderError | str:
         """One file, with its retries: the answer, the provider's last error when it
-        was retryable (throttled, or the server's or the file's), why it failed, or
-        ``None`` when its retries reached the cost cap (it waits for the next run)."""
+        was retryable (throttled, or the server's or the file's), or why it failed
+        (``_CapAfterFailure`` when its retries reached the cost cap)."""
         nonlocal last_call
         error = "not classified"
         for attempt in range(settings.max_retries + 1):
             if attempt and cap is not None and result.cost_usd >= cap:
-                return None  # the retries spent the cap: next run
+                # The retries spent the cap. The file was sent and billed already: it
+                # fails with an attempt counted, never deferred to be billed first again.
+                return _CapAfterFailure(f"{error}; the cost cap was reached before a retry")
             if last_call is not None:
                 wait = interval - (clock() - last_call)
                 if wait > 0:
@@ -335,15 +372,36 @@ def classify_all(
             except ValidationError as exc:
                 _bill(result, provider)
                 return f"invalid answer: {exc}"[:500]
+            except Exception as exc:
+                # A provider must turn whatever an answer holds into a ProviderError; one
+                # that did not (an OverflowError from a number a file steered the model
+                # into) fails this file, never the run: one file must not stop them all.
+                if os.environ.get(RAISE_UNEXPECTED):
+                    raise
+                _bill(result, provider)
+                log.warning(
+                    "%s raised %s for one file; counted as a failed answer",
+                    provider.name,
+                    type(exc).__name__,
+                    exc_info=exc,
+                )
+                trace = "".join(traceback.format_exception(exc)).rstrip()
+                result.internal_errors.append(f"{sent.path.name}: {trace}"[:20_000])
+                return _Unexpected(
+                    f"flib could not use the answer (internal error: {type(exc).__name__})"
+                )
             _bill(result, provider)
             return answer
         return error  # pragma: no cover - the loop always returns
 
-    total = sum(1 for ctx in contexts if not ctx.sensitive)
+    total = sum(1 for ctx in contexts if not (ctx.sensitive or ctx.metadata.too_slow))
     done = 0
     for ctx in contexts:
         if ctx.sensitive:
             result.decisions.append(Decision(ctx))
+            continue
+        if ctx.metadata.too_slow:
+            result.decisions.append(slow_decision(ctx))
             continue
         if progress is not None:
             progress(done, total, ctx)
@@ -374,17 +432,28 @@ def classify_all(
                 key = answer_key(ctx, text_key, config, vision=False) if cache is not None else ""
         result.sent += 1
         got = ask(sent)
-        if got is None:
-            result.deferred.append(ctx)
-        elif isinstance(got, Classification):
-            streak = 0
+        if isinstance(got, Classification):
+            streak.clear()
             result.answered += 1
             # The decision keeps no attachment: the bytes are needed for the call only.
             result.decisions.append(Decision(replace(ctx, vision_used=vision), got))
             if cache is not None:
                 cache.cache_answer(ctx.sha256, key, got.model_dump_json())
+        elif isinstance(got, _CapAfterFailure):
+            # Counted and backed off, but no sign of the server's state: the streak
+            # neither grows nor resets.
+            result.decisions.append(Decision(ctx, error=got[:500], backoff=True))
+        elif isinstance(got, _Unexpected):
+            # flib's own trouble with the answer: the file fails with the backoff, and the
+            # same trouble three times in a row stops the run like a failing server.
+            streak.append(len(result.decisions))
+            result.decisions.append(Decision(ctx, error=got[:500], backoff=True))
+            if len(streak) >= OUTAGE_STREAK:
+                result.outage = ("failing", str(got))
+                for at in streak:
+                    result.decisions[at] = replace(result.decisions[at], pause=True)
         elif isinstance(got, str):
-            streak = 0  # the provider answered: the file's own failure
+            streak.clear()  # the provider answered: the file's own failure
             result.decisions.append(Decision(ctx, error=got))
         elif got.throttled or got.unreachable:
             # Load, or no connection at all: never this file's fault. Stop sending for
@@ -402,14 +471,23 @@ def classify_all(
             # The server's trouble or this file's: the file fails, with an attempt
             # counted, and waits longer and longer once out of attempts (``backoff``).
             error = f"classification failed: {got}"[:500]
+            streak.append(len(result.decisions))
             result.decisions.append(Decision(ctx, error=error, backoff=True))
-            streak += 1
-            if streak >= OUTAGE_STREAK:
+            if len(streak) >= OUTAGE_STREAK:
                 result.outage = (_stopped(provider, got), str(got))
-                # They step aside for a while, so the next run starts with other files.
-                last = len(result.decisions) - OUTAGE_STREAK
-                result.decisions[last:] = [replace(d, pause=True) for d in result.decisions[last:]]
+                # Those files step aside for a while, so the next run starts with others.
+                # Only they: a sensitive file or a cache hit between them is no failure.
+                for at in streak:
+                    result.decisions[at] = replace(result.decisions[at], pause=True)
     return result
+
+
+def slow_decision(ctx: FileContext) -> Decision:
+    """A file whose reading took longer than allowed, with attempts left: never sent (its
+    secret scan did not run), it fails with an attempt counted and is tried again, often
+    on a Mac less busy. Its last attempt sends it to review instead (``planner.unread``)."""
+    error = f"{ctx.metadata.extraction_error or 'reading it took too long'}; tried again later"
+    return Decision(ctx, error=error[:500], backoff=True)
 
 
 def _stopped(provider: Provider, last: ProviderError) -> Outage:
@@ -462,7 +540,7 @@ def estimate_contexts(
     cost = most = 0.0
     for ctx in contexts:
         files += 1
-        if ctx.sensitive:
+        if ctx.sensitive or ctx.metadata.too_slow:
             continue  # never sent
         vision = wants_attachment(ctx, provider, config)
         key = answer_key(ctx, text_key, config, vision=vision)
@@ -536,6 +614,9 @@ def rule_decisions(
             continue
         if ctx.sensitive:
             decided.append(Decision(ctx))  # stays where it is, like any sensitive file
+            continue
+        if ctx.metadata.too_slow:
+            decided.append(slow_decision(ctx))
             continue
         stem = ctx.path.stem if not ctx.is_unit else ctx.path.name
         answer = Classification(

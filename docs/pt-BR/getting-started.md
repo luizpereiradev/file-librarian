@@ -17,7 +17,8 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
     - ou o [Claude Code](https://code.claude.com) logado na sua assinatura do
       Claude, para `claude-code` (sem chave);
     - ou o [Ollama](https://ollama.com) com um modelo baixado, para `ollama`
-      (nada sai do seu Mac);
+      (com um modelo neste Mac, nada sai dele; os modelos `-cloud` do Ollama
+      rodam em ollama.com);
     - ou qualquer API compatível com a da OpenAI, para `openai-compat`.
 
 **Ainda sem conta?** Escolha `demo` quando o `flib init` perguntar qual IA
@@ -91,7 +92,8 @@ arquivo iria, e nada se move. Mas ele classifica de verdade: o nome, os
 metadados e o trecho de texto de cada arquivo novo vão para o provedor que
 você configurou, e custa o que custa a classificação de uma execução (nada
 com o Ollama ou o provedor offline; uma execução depois reaproveita essas
-respostas). O `flib init` pergunta antes de agendar qualquer coisa.
+respostas). O `flib init` pergunta antes de agendar qualquer coisa, e o
+`flib init --yes` não agenda nada a não ser que você acrescente `--schedule`.
 
 Por padrão o flib também dá a cada arquivo um nome mais claro, como
 `2026-11-16_notas-da-reuniao-de-equipe.docx` para `Document1.docx`. Para organizar sem
@@ -124,7 +126,13 @@ troca (veja [abaixo](#run-it-every-day)). Essa pasta precisa ser sua: quando
 outra conta de administrador é dona da instalação do Homebrew, você não pode
 gravar em `var`, e a execução diária, o modo de observação e o item da barra
 de menus não podem ser configurados a partir da instalação pelo Homebrew
-(use a instalação a partir do código-fonte).
+(use a instalação a partir do código-fonte). E o `flib-python` carrega o
+Python e os pacotes do flib das pastas do Homebrew, que o Homebrew deixa
+qualquer conta de administrador alterar: num Mac com outros administradores,
+eles podem usar o Acesso Total ao Disco que você der a ele. O `flib schedule`,
+o `flib status` e o `flib doctor` avisam quando é assim; então prefira a
+instalação a partir do código-fonte, que guarda tudo na sua pasta pessoal
+([detalhes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#homebrew-and-other-accounts)).
 
 Para atualizar:
 
@@ -169,7 +177,11 @@ O `flib init` pergunta o idioma, a pasta a organizar e para onde vão os
 arquivos organizados, o provedor e, com `anthropic`, se deve ativar a
 [visão](configuration.md#images-and-scanned-pdfs-vision) (padrão: não). Toda
 pergunta tem um padrão, então apertar Enter até o fim já dá uma configuração
-que funciona (`flib init --yes` aceita todos sem perguntar):
+que funciona. O `flib init --yes` aceita os padrões sem perguntar, menos o
+teste com um provedor que não está neste Mac (ele não envia nada sem
+perguntar), a execução diária e o item na barra de menus: acrescente
+`--schedule` e `--menu` para esses dois (eles não fazem nada no modo de
+demonstração nem antes de o provedor estar pronto). Passo a passo:
 
 - **Idioma:** o sugerido, e o que o `flib init` fala até você responder, é o
   idioma da configuração que ele substituiria, quando há uma que ele consegue

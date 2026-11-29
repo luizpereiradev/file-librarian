@@ -262,13 +262,14 @@ def test_a_failed_refresh_is_a_warning(installed: Config, monkeypatch: pytest.Mo
 # --- flib init ----------------------------------------------------------------------------
 
 
-def test_init_offers_it_and_yes_installs_it(tmp_path: Path, downloads: Path) -> None:
+def test_init_adds_it_with_menu_never_with_yes_alone(tmp_path: Path, downloads: Path) -> None:
     path = tmp_path / "config.yaml"
     result = runner.invoke(app, ["init", "-c", str(path), "--yes", "--sample", "0"])
     assert result.exit_code == 0, result.stdout + result.stderr
-    assert "Show flib in the menu bar (what needs you, and a menu that opens flib)? [Y/n]: y" in (
-        result.stdout
-    )
+    assert "No menu bar item: --yes never adds one" in result.stdout
+    assert not menubar.installed()
+    result = runner.invoke(app, ["init", "-c", str(path), "--yes", "--menu", "--sample", "0"])
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert menubar.installed()
     again = runner.invoke(app, ["init", "-c", str(path), "--yes", "--sample", "0"])
     assert "flib is already in the menu bar" in again.stdout

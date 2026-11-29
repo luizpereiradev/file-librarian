@@ -480,6 +480,21 @@ def fake_claude(
 
 
 @pytest.fixture(autouse=True)
+def _fresh_ollama_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What Ollama said of a model, kept a minute for the Settings page, is per test."""
+    from file_librarian import locality
+
+    monkeypatch.setattr(locality, "_ASKED", {})
+
+
+@pytest.fixture(autouse=True)
+def _raise_unexpected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A provider exception that is not a ``ProviderError`` fails the test, not a file
+    (``classifier.RAISE_UNEXPECTED``); the tests of that safety net delete it."""
+    monkeypatch.setenv("FLIB_RAISE_UNEXPECTED", "1")
+
+
+@pytest.fixture(autouse=True)
 def fake_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))

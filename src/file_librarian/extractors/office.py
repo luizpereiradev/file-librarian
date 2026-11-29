@@ -28,7 +28,7 @@ from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 from xml.parsers import expat
 
 from file_librarian.extractors import register
-from file_librarian.extractors.base import ExtractionError, check_time
+from file_librarian.extractors.base import ExtractionError, ProtectedError, check_time
 
 MAX_PART_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
@@ -155,7 +155,9 @@ def _extract(path: Path, max_chars: int, kind: str, read: _Reader) -> str | None
     try:
         zf = zipfile.ZipFile(path)
     except _DAMAGED as exc:
-        raise ExtractionError("not a readable Office file (damaged or password-protected)") from exc
+        if encrypted_ooxml(path):
+            raise ProtectedError("password-protected Office file") from exc
+        raise ExtractionError("not a readable Office file (damaged)") from exc
     with zf:
         names = zf.namelist()
         if len(names) > 10_000:
@@ -164,6 +166,22 @@ def _extract(path: Path, max_chars: int, kind: str, read: _Reader) -> str | None
             return read(zf, names, max_chars)
         except _DAMAGED as exc:
             raise ExtractionError(f"cannot read {kind}: {exc}") from exc
+
+
+_CFB = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+"""The signature of an OLE compound file. An Office Open XML document (.docx, .xlsx,
+.pptx) is a ZIP; one that is an OLE container instead is protected by a password (its
+content encrypted in an ``EncryptedPackage`` stream) or by rights management."""
+
+
+def encrypted_ooxml(path: Path) -> bool:
+    """``path``, named as an Office Open XML document, is an OLE compound file: what
+    Office writes for one protected by a password."""
+    try:
+        with path.open("rb") as fh:
+            return fh.read(len(_CFB)) == _CFB
+    except OSError:
+        return False
 
 
 def _numbered(names: list[str], prefix: str) -> list[str]:
