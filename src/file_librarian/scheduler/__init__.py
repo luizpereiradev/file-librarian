@@ -31,7 +31,10 @@ the interpreter placed inside flib's own environment (``<env>/bin``), where
 Python recognises the environment by itself. Access granted to it covers flib
 only. ``prepare_interpreter`` refreshes the copy when the interpreter changes;
 reinstalling flib recreates the environment, so ``scripts/install.sh`` runs
-``flib schedule --refresh`` afterwards.
+``flib schedule --refresh`` afterwards. Installed by Homebrew, the environment
+is named by its ``opt`` path (``homebrew_libexec``), which ``brew upgrade``
+keeps; the formula puts a fresh copy there after each upgrade, and
+``flib schedule --refresh`` rebuilds the rest.
 
 The menu bar item (#116, ``menubar``) is one more agent, ``<MENU_LABEL>.plist``,
 installed and removed on its own through ``install_agent`` and ``remove_agent``;
@@ -103,8 +106,37 @@ def plist_path(label: str = LABEL) -> Path:
     return agents_dir() / f"{label}.plist"
 
 
+def homebrew_libexec(prefix: Path) -> Path | None:
+    """``<root>/opt/<name>/libexec`` when ``prefix`` is the environment of a Homebrew
+    formula (``<root>/Cellar/<name>/<version>/libexec``) whose ``opt`` link points at
+    that very version; ``None`` otherwise.
+
+    The ``opt`` link survives ``brew upgrade`` while the versioned folder is deleted,
+    so what flib writes into its LaunchAgents (the dedicated interpreter, the menu
+    bar app) names this path. An older version still in the Cellar keeps its own
+    path: its ``opt`` link points elsewhere."""
+    real = Path(os.path.realpath(prefix))
+    keg = real.parent
+    if real.name != "libexec" or keg.parent.parent.name != "Cellar":
+        return None
+    if not (keg / "INSTALL_RECEIPT.json").is_file():  # written by Homebrew in every keg
+        return None
+    opt = keg.parent.parent.parent / "opt" / keg.parent.name
+    if os.path.realpath(opt) != str(keg):
+        return None
+    return opt / "libexec"
+
+
+def environment() -> Path:
+    """flib's own environment, by the path that stays the same across updates."""
+    if ENV_ROOT is not None:
+        return ENV_ROOT
+    prefix = Path(sys.prefix)
+    return homebrew_libexec(prefix) or prefix
+
+
 def dedicated_interpreter() -> Path:
-    return (ENV_ROOT or Path(sys.prefix)) / "bin" / INTERPRETER_NAME
+    return environment() / "bin" / INTERPRETER_NAME
 
 
 def _source_interpreter() -> Path:
@@ -137,9 +169,20 @@ def program() -> list[str]:
     return [str(dedicated_interpreter()), "-m", "file_librarian"]
 
 
+def install_method() -> str | None:
+    """``"uv tool"`` (``scripts/install.sh``), ``"Homebrew"`` (``brew install``), or
+    ``None`` for anything else, such as a development checkout."""
+    prefix = Path(sys.prefix)
+    if (prefix / "uv-receipt.toml").exists():
+        return "uv tool"
+    if homebrew_libexec(prefix) is not None:
+        return "Homebrew"
+    return None
+
+
 def is_installed_tool() -> bool:
-    """Running from a ``uv tool`` install, not a development checkout."""
-    return (Path(sys.prefix) / "uv-receipt.toml").exists()
+    """Running from an installed ``flib`` (``install_method``), not a development checkout."""
+    return install_method() is not None
 
 
 def build_plist(at: str, config_path: Path, logs: Path) -> dict[str, object]:

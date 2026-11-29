@@ -26,6 +26,18 @@ All notable changes to this project are documented here. The format follows
   `localhost`, which can resolve to `::1` first, where Ollama does not listen
   by default and another account on the Mac could. Configurations that name
   `localhost` are left as they are; `flib check-config` suggests the change.
+- **Install with Homebrew:** `brew install luizpereiradev/tap/flib`
+  ([luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap)).
+  The formula installs the release's `uv.lock` exactly, hash-checked, on
+  Homebrew's Python, with the MCP server included. Installed this way, flib
+  names its environment by Homebrew's `opt` path, which `brew upgrade` keeps,
+  in what it writes into its LaunchAgents and the menu bar app (the formula
+  puts a fresh `flib-python` there on every upgrade), so a daily run or watch
+  mode still starts after an upgrade; `flib schedule --refresh` rebuilds the
+  rest. `flib schedule` and `flib menu` no longer warn that a Homebrew install
+  is a development environment, and `flib doctor` says `install: Homebrew`.
+  The README and Getting started lead with it; `git clone` +
+  `./scripts/install.sh` stays, as the install from source.
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
   Recipes") can be filed there from `flib ui`: "Add Recipes as a category and

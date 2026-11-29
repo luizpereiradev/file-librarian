@@ -38,7 +38,11 @@ so they are treated as part of the attack surface:
 - **Quarantine.** Releases younger than 7 days are ignored when locking
   (`exclude-newer` in `pyproject.toml`), and Dependabot waits the same 7 days.
 - **Locked and hashed.** `uv.lock` pins every artifact by sha256, only PyPI is
-  allowed, and CI installs with `uv sync --locked`.
+  allowed, and CI installs with `uv sync --locked`. `scripts/install.sh` and
+  the [Homebrew formula](https://github.com/luizpereiradev/homebrew-tap) install
+  exactly the locked versions, hash-checked; the formula uses the `uv.lock`
+  of the release it points to (its tarball is pinned by sha256), so its
+  versions change only when it moves to another release.
 - **Audited.** `uv audit` checks the lock against OSV on every pull request, on
   `main` and weekly; dependency review blocks pull requests that add a
   vulnerable package.

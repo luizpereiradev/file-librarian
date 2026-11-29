@@ -330,7 +330,8 @@ with one `reprocess` run, so `flib undo` clears them again.
 
 `flib mcp` (`mcp_server.py`) is another front end over the same modules, built
 on the official MCP Python SDK and served over stdio. The SDK is the optional
-`mcp` extra (`./scripts/install.sh --with-mcp`); only this command imports it,
+`mcp` extra (`./scripts/install.sh --with-mcp`, always in the Homebrew
+install); only this command imports it,
 and without it the command explains how to enable it:
 
 | Tool | Reuses |

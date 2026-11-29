@@ -194,8 +194,8 @@ O `flib status` (e o `flib doctor`) dizem qual notificador está em uso:
   são permitidas separadamente, sob o nome dele, nos mesmos ajustes.
 
 O macOS não confia em apps para notificações quando eles ficam numa pasta
-temporária (`/tmp`, `~/Library/Caches`); o ambiente do flib criado pelo
-`./scripts/install.sh` não está em nenhuma das duas. Uma notificação que o
+temporária (`/tmp`, `~/Library/Caches`); o ambiente do flib, criado pelo
+`./scripts/install.sh` ou pelo Homebrew, não está em nenhuma das duas. Uma notificação que o
 macOS descarta não pode ser detectada, então não é reenviada. Aconteça o que
 acontecer com ela, o log da execução e o `flib status` sempre têm o mesmo
 resumo.

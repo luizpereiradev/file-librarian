@@ -6,8 +6,9 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
 ## Requisitos { #requirements }
 
 - A versão principal atual do macOS (a única plataforma suportada)
-- [uv](https://docs.astral.sh/uv/) 0.13 ou mais recente (`brew install uv`); ele
-  instala o Python 3.11+ para você
+- O [Homebrew](https://brew.sh); ou, para instalar a partir do código-fonte,
+  o [uv](https://docs.astral.sh/uv/) 0.13 ou mais recente (`brew install uv`),
+  que instala o Python 3.11+ para você
 - Um provedor de IA ([Provedores](providers.md) compara as opções):
     - uma chave de API da Anthropic, para o provedor padrão `anthropic`;
     - ou o [Claude Code](https://code.claude.com) logado na sua assinatura do
@@ -49,13 +50,52 @@ HOME="$DEMO_HOME" "$FLIB" ui -c "$CFG"
 ## Instalação { #install }
 
 ```sh
+brew install luizpereiradev/tap/flib
+flib init                 # algumas perguntas, um teste em cópias dos seus arquivos, a execução diária
+flib simulate             # mostra o que faria, sem mover nada
+```
+
+O `flib simulate` é o primeiro passo seguro: ele mostra para onde cada
+arquivo iria, e nada se move. O `flib init` pergunta antes de agendar
+qualquer coisa.
+
+A instalação pelo Homebrew é o comando `flib` num ambiente só dele, no Python
+do Homebrew, com:
+
+- a versão para a qual a [fórmula do tap](https://github.com/luizpereiradev/homebrew-tap)
+  aponta: o `brew info flib` diz qual, e os avisos dele dizem quando é uma
+  pré-versão;
+- exatamente as versões das dependências no `uv.lock` dessa versão, cada
+  arquivo conferido com o hash do lock, como faz o `./scripts/install.sh`
+  (então elas também passaram pela [quarentena de 7 dias](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)).
+  Elas só mudam quando a fórmula passa para uma nova versão, não quando o lock
+  do repositório muda. O `brew install` as baixa do PyPI, então precisa de
+  rede;
+- o [servidor MCP](mcp.md) (`flib mcp`), incluído.
+
+Para atualizar:
+
+```sh
+brew upgrade flib
+flib schedule --refresh   # reinstala a sua execução diária ou o modo de observação e
+                          # remonta o item da barra de menus; sem eles, não faz nada
+```
+
+Para desinstalar, veja [Desinstalação](#uninstalling).
+
+### A partir do código-fonte { #from-source }
+
+```sh
 git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librarian
 ./scripts/install.sh      # instala o `flib` com as versões travadas das dependências;
                           # pergunta se deve adicionar o servidor MCP opcional
-flib init                 # algumas perguntas, um teste em cópias dos seus arquivos, a execução diária
+flib init
 ```
 
-Para atualizar, rode `git pull` e `./scripts/install.sh` de novo.
+Isso instala o que o repositório tem agora, com as versões do `uv.lock`
+atual dele. Para atualizar, rode `git pull` e `./scripts/install.sh` de novo:
+ele roda o `flib schedule --refresh` para você. Use uma das duas instalações,
+não as duas: a que vier primeiro no seu `PATH` é o `flib` que você roda.
 
 ## Primeira execução: `flib init` { #first-run-flib-init }
 
@@ -129,8 +169,10 @@ qual programa adicionar em Ajustes do Sistema > Privacidade e Segurança >
 Acesso Total ao Disco. Esse programa é o `flib-python`, a cópia do
 interpretador Python que é só do flib, então o acesso que você dá vale só
 para o flib, não para os seus outros projetos Python. Depois de atualizar o
-Python ou o flib, o `./scripts/install.sh` o renova (`flib schedule
---refresh`); o macOS pode pedir o acesso de novo.
+Python ou o flib, o `flib schedule --refresh` o renova (o `./scripts/install.sh`
+o roda para você; depois de `brew upgrade flib`, rode você mesmo); o macOS
+pode pedir o acesso de novo, e a próxima execução avisa se não conseguir ler
+uma pasta (o `flib schedule` confere de novo e diz qual programa liberar).
 
 Se o Mac estiver dormindo no horário agendado, a execução acontece quando ele
 acordar. Se rodar com o Mac bloqueado e pular arquivos que o macOS protege até
@@ -185,8 +227,9 @@ Mac com ferramentas que vêm com o macOS (`osacompile`), dentro do ambiente do
 próprio flib, como o notificador; nada é baixado e nada precisa do Xcode.
 Depois de **Sair** (ou de um travamento), ele fica desligado até o próximo
 login, ou até `flib menu`. O `flib status`, o `flib doctor` e a página
-Configurações da interface dizem se ele está lá; o `./scripts/install.sh` o
-remonta depois de uma atualização. Num Mac onde ele não pode ser montado, o
+Configurações da interface dizem se ele está lá; depois de uma atualização,
+o `flib schedule --refresh` (ou o `flib menu --refresh`) o remonta, e o
+`./scripts/install.sh` roda isso para você. Num Mac onde ele não pode ser montado, o
 `flib menu` diz por quê, e todo o resto funciona como antes.
 
 As ações que você faz numa interface aberta pelo menu, e o **Organizar agora**
@@ -202,8 +245,10 @@ que usa o acesso que você deu ao `flib-python`.
 Rode primeiro `flib menu --remove`, e `flib schedule --remove`: o app da barra
 de menus fica dentro do ambiente do flib, e o LaunchAgent dele fica em
 `~/Library/LaunchAgents` até ser removido. Se ficar para trás, ele só falha
-uma vez a cada login (nunca tenta de novo), mas é sujeira. Os seus arquivos
-organizados ficam onde estão; o índice e os logs ficam em
+uma vez a cada login (nunca tenta de novo), mas é sujeira. Depois remova o
+próprio flib: `brew uninstall flib` ou, se instalou a partir do código-fonte,
+`uv tool uninstall file-librarian`. Os seus arquivos organizados ficam onde
+estão; o índice e os logs ficam em
 `~/Library/Application Support/file-librarian`, a configuração em
 `~/.config/file-librarian`, e as miniaturas da página Revisão em
 `$(getconf DARWIN_USER_CACHE_DIR)file-librarian/thumbnails` (uma pasta por

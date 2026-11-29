@@ -407,8 +407,9 @@ def _versions(section: Section) -> None:
 
 
 def install_kind() -> str:
-    if scheduler.is_installed_tool():
-        return "uv tool"
+    method = scheduler.install_method()
+    if method is not None:
+        return method
     package = Path(__file__).resolve().parent
     if package.parent.name == "src" and (package.parent.parent / "pyproject.toml").exists():
         return "development checkout"

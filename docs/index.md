@@ -58,18 +58,20 @@ work by what the AI read in it.
 
 ## Install
 
-macOS (current release) and [uv](https://docs.astral.sh/uv/) 0.13 or newer
-(`brew install uv`). Then:
+On macOS (current release), with [Homebrew](https://brew.sh):
 
 ```sh
-git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librarian
-./scripts/install.sh
+brew install luizpereiradev/tap/flib
 flib init
+flib simulate
 ```
 
 `flib init` asks a few questions, tries flib on *copies* of your recent
-downloads, and offers the daily run. [Getting started](getting-started.md)
-walks through it.
+downloads, and offers the daily run. `flib simulate` then shows what it
+would do with your real folder, without moving anything.
+[Getting started](getting-started.md) walks through it, and through the
+install [from source](getting-started.md#from-source) (`git clone` and
+`./scripts/install.sh`).
 
 ## What leaves your Mac
 

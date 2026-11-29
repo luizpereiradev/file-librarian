@@ -1,10 +1,11 @@
 # Releasing
 
 Releases are cut by hand by the maintainer. There is no release workflow, and
-nothing is published to PyPI: users install from the repository with
-`./scripts/install.sh`, which installs exactly the versions in `uv.lock`. A
-release is a tag on `main` plus a GitHub release with notes from the
-CHANGELOG.
+nothing is published to PyPI: users install with Homebrew
+(`brew install luizpereiradev/tap/flib`, from the release's source archive)
+or from the repository with `./scripts/install.sh`; both install exactly the
+versions in `uv.lock`. A release is a tag on `main`, a GitHub release with
+notes from the CHANGELOG, and one commit to the Homebrew tap.
 
 ## Checklist
 
@@ -56,16 +57,27 @@ before 1.0, a minor bump may break things and must say so).
 
    where `notes.md` is the `## [X.Y.Z]` section without its heading. Add
    `--prerelease` while the version is below 1.0 if you want GitHub to flag
-   it. Keep the install instructions pointing at the repository.
-6. **Afterwards:** check the release page renders, and that a fresh
-   `git clone` + `git checkout vX.Y.Z` + `./scripts/install.sh` works.
+   it.
+6. **Move the Homebrew formula** to the tag: in
+   [luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap),
+   change `url` and `sha256` in `Formula/flib.rb` in one commit, as its
+   README shows. The pinned versions and hashes come from the tag's
+   `uv.lock` at install time, so nothing else is regenerated. Wait for the
+   tap's CI (audit, install, test) to pass. For v0.1.0, the first release,
+   also replace "until then, Homebrew installs the latest pre-release" in the
+   README's status note.
+7. **Afterwards:** check the release page renders, that `brew update && brew
+   upgrade flib` (or `brew install luizpereiradev/tap/flib`) installs
+   `flib X.Y.Z`, and that a fresh `git clone` + `git checkout vX.Y.Z` +
+   `./scripts/install.sh` works.
 
 ## Do not
 
 - **Do not publish to PyPI**, from a laptop or otherwise. PyPI publishing is
   planned for v1.0, through a dedicated workflow with Trusted Publishing
-  ([ADR 0003](decisions/0003-supply-chain.md)). Until then the only install
-  path is the repository and `scripts/install.sh`.
+  ([ADR 0003](decisions/0003-supply-chain.md)). Until then the install paths
+  are the Homebrew tap, built from the release's source archive, and the
+  repository with `scripts/install.sh`.
 - **Do not add a release workflow** or upload build artifacts to the release;
   the source archive GitHub attaches is enough.
 - **Do not move or delete a pushed tag.** If a release is broken, fix it on

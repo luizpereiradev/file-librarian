@@ -22,7 +22,7 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
 > **Status: alpha, getting ready for v0.1.0.** Everything documented is
 > implemented and tested. The first release is tagged after two weeks of daily
 > use ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)); until
-> then, install from the repository. macOS only.
+> then, Homebrew installs the latest pre-release. macOS only.
 
 ## What it does
 
@@ -47,12 +47,25 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
 
 ## Install
 
-The current macOS and [uv](https://docs.astral.sh/uv/) 0.13+ (`brew install uv`):
+On the current macOS, with [Homebrew](https://brew.sh):
+
+```sh
+brew install luizpereiradev/tap/flib
+flib init                 # a few questions, a trial on copies of your files, the daily run
+flib simulate             # shows what it would do, without moving anything
+```
+
+It installs the version the [tap](https://github.com/luizpereiradev/homebrew-tap)
+points to (`brew info flib` says which, and whether it is a pre-release), with
+exactly the dependency versions of that release's `uv.lock` and the MCP
+server included. To update: `brew upgrade flib`, then `flib schedule
+--refresh`. More in [Getting started](https://luizpereiradev.github.io/file-librarian/getting-started/#install).
+
+From source, with [uv](https://docs.astral.sh/uv/) 0.13+ (`brew install uv`):
 
 ```sh
 git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librarian
 ./scripts/install.sh
-flib init                 # a few questions, a trial on copies of your files, the daily run
 ```
 
 Or try it first on a fictional library, offline: `uv sync && uv run python -m

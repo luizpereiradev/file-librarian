@@ -228,8 +228,10 @@ Every dependency runs with access to the user's files, so the bar is high
 
 The maintainer cuts releases by hand, following
 [docs/releasing.md](docs/releasing.md). There is no release workflow and
-nothing is published to PyPI yet: users install from the repository with
-`scripts/install.sh`, pinned to `uv.lock`. When PyPI publishing starts (v1.0),
+nothing is published to PyPI yet: users install with Homebrew
+([luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap),
+built from a release's source archive) or from the repository with
+`scripts/install.sh`, both pinned to `uv.lock`. When PyPI publishing starts (v1.0),
 it will use a dedicated workflow with Trusted Publishing
 ([ADR 0003](docs/decisions/0003-supply-chain.md)); no one publishes from a
 laptop.
