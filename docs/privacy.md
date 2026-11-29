@@ -1,44 +1,50 @@
 # Privacy and safety
 
-flib reads your personal files every day, unattended. This page says exactly
-what it reads, what leaves your Mac and to whom, what never does, and how it
-keeps your files safe. The [architecture](architecture.md) has the full
-design.
+flib reads your personal files every day, unattended. This page says what it
+reads, what leaves your Mac and to whom, what never does, and how it keeps
+your files safe. The [architecture](architecture.md) has the full design.
 
-## What it promises
+## How your files are kept safe
 
-**The AI only decides. Deterministic code moves files.** The model returns
-data (a category, a name, a description); it never gets a path it can act on.
-A category outside your list, a malformed answer or a low confidence never
-becomes an action: the file goes to the review folder. The organizing commands
-keep these guarantees:
+**The AI only decides; deterministic code moves files.** The model returns
+data (a category, a name, a description), never a path it can act on. A
+category outside your list, a malformed answer or a low confidence never
+becomes an action: the file goes to review.
 
-- **Nothing is deleted and nothing is overwritten.** The one exception: when
-  the destination is on another volume (an external disk), the item is
-  copied, the copy is checked against the original's hash, and only then is
-  the original removed; extended attributes (download origin, Finder tags),
-  permissions and dates go with it. exFAT and FAT drives cannot rename
-  without replacing, so flib does not move anything onto them.
+- **Nothing is deleted and nothing is overwritten.** A taken name gets the
+  next free number, and the rename itself refuses to replace a file. Folders
+  flib creates refuse symbolic links on the way, so a file is never led
+  outside your organized folder. The one removal: on another volume the item
+  is copied, the copy's SHA-256 checked against the original's, and only then
+  is the original removed (extended attributes such as the download origin
+  and Finder tags, permissions and dates go with it); if anything differs, the
+  original stays. exFAT and FAT drives cannot rename without replacing, so
+  flib moves nothing onto them.
+- **It writes down what it will do first.** Every move is journaled as
+  *planned* before it happens and *done* after; after a crash or power loss,
+  the next run completes it or leaves the file where it was.
+- **Every run can be undone.** `flib undo` walks a run's moves backwards,
+  checks each file's hash, and skips (and lists) files you edited or moved
+  since, or whose old place is taken.
 - **No other account can steer flib into your folders.** An input reached
   through a folder another account owns or can change is not read, and an
   undo puts an item back only into the very folder it came from, through a
-  descriptor of it, also when the copy crosses volumes. On a drive that keeps
-  no owners (FAT, exFAT, NTFS, or a volume set to ignore ownership) every
-  folder looks like yours, so this check does not apply there and a swapped
-  folder on such a drive is not detected: any account on this Mac can change
-  what is on it.
-- **Every run is recorded and can be undone**, except files you changed or
-  moved afterwards, which are skipped and listed.
-- **Nothing is downloaded from iCloud.** Files that exist only in the cloud,
-  and folders with any such file inside, are skipped and listed until you
-  download them. `flib reconcile` and `flib inspect` do not read them either,
-  and `flib undo` and `flib fix` leave a filed one where it is, asking you to
-  download it in Finder first.
+  descriptor of it, also across volumes. On a drive that keeps no owners (FAT,
+  exFAT, NTFS, or a volume set to ignore ownership) every folder looks like
+  yours, so this check does not apply there and a swapped folder on such a
+  drive is not detected: any account on this Mac can change what is on it
+  ([details](configuration.md#more-than-one-inbox)).
+- **What it cannot read, it leaves.** Nothing is downloaded from iCloud:
+  cloud-only files, and folders with any inside, are skipped and listed until
+  you download them; `flib reconcile` and `flib inspect` do not read them, and
+  `flib undo` and `flib fix` leave a filed one where it is, asking you to
+  download it in Finder. Files the Mac protects while locked and unreadable
+  folders are skipped and listed too.
 - **Secrets stay put.** Files with credential names or secrets in their
   content are never sent to the AI and never moved; `never_send` patterns
-  send only metadata. The scan for secrets reads [what flib reads of a
-  file](#what-the-secret-scan-covers); a file it could not read at all goes to
-  the review folder instead of being filed.
+  send only metadata. The scan reads [what flib reads of a
+  file](#what-the-secret-scan-covers); a file it could not read at all goes
+  to review instead of being filed.
 
 ## What leaves your Mac
 
@@ -47,24 +53,22 @@ leaves it depends on the provider and on two optional features.
 
 **For each file classified**, the provider receives:
 
-- its name, extension, size, download date and the address it was
-  downloaded from, without the part after `?` or `#`, without a user name,
-  and with anything in the path that looks like a token or an identifier
-  replaced (`[token]`, `[email]`, `[id number]`...), also one that is a whole
-  part of the path between slashes or is percent-encoded twice: a presigned
-  download link is a key to the file itself. For a link of a file-sharing site (Dropbox, Box, Google
-  Drive, OneDrive, WeTransfer, iCloud…), and for a file matching
-  `never_send`, only the site (`https://bank.example`);
+- its name, extension, size, download date and the address it came from,
+  without the part after `?` or `#` or a user name, and with anything in the
+  path that looks like a token or an identifier replaced (`[token]`,
+  `[email]`, `[id number]`...), even a whole path segment or one
+  percent-encoded twice: a presigned link is a key to the file itself. For a
+  file-sharing site (Dropbox, Box, Google Drive, OneDrive, WeTransfer,
+  iCloud…), and for a file matching `never_send`, only the site
+  (`https://bank.example`);
 - at most `provider.max_chars_per_file` characters of its text (4,000 by
-  default), or for a folder, the names of up to 100 files inside it. For an
-  e-mail that text starts with its subject, date, the senders' and
-  recipients' names and the domains of their addresses (never the part
-  before the `@`), and its attachments' names; the body follows as it is,
-  like any document's text;
+  default), or for a folder, the names of up to 100 files inside it. An
+  e-mail's text starts with its subject, date, the names of senders and
+  recipients and the domains of their addresses (never the part before the
+  `@`) and its attachments' names, then the body as it is;
 - for an image or a PDF with no text layer, the text
-  [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognised in it, like any
-  document's text. The recognition runs on your Mac; its text is scanned for
-  secrets before anything is sent;
+  [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognised in
+  it on your Mac, scanned for secrets first;
 - for an image whose text was recognised, its size in pixels, how many lines
   of text it has and how much of it they cover;
 - only with `vision.enabled` (off by default): for an image, the image
@@ -74,11 +78,10 @@ leaves it depends on the provider and on two optional features.
   found little or no text. Secret detection reads text, not pixels, so what
   OCR could not read goes as it is. Keep such files out with `never_send`;
 - your most recent category corrections (at most `provider.max_examples`):
-  for each, whether it was a file or a folder, its extension, and the
-  category before and after. Never a description, a name or anything else
-  that came from the file or from the AI reading it (a file must not be able
-  to write the instructions every later file is classified under), and never
-  from files matching `never_send` or flagged sensitive.
+  for each, file or folder, its extension, and the category before and after.
+  Never a description, a name or anything else from the file or the AI (a
+  file must not be able to write the instructions later files are classified
+  under), and never from `never_send` or sensitive files.
 
 **Where it goes, by provider:**
 
@@ -89,19 +92,16 @@ leaves it depends on the provider and on two optional features.
 | `openai-compat` | the server at `provider.base_url` | only with `provider.vision: true` | never |
 | `ollama` | the model on this Mac (nothing leaves it), unless `base_url` points elsewhere or the model is an Ollama cloud model (`gpt-oss:120b-cloud`, `…:cloud`): Ollama sends those to ollama.com | only with `provider.vision: true` | never |
 
-**With every request**, besides the above, the software making it names
-itself in its headers. To `openai-compat`, `ollama` and the embeddings
-server, flib sends `User-Agent: file-librarian/<version>`. For `anthropic`,
-the Anthropic Python SDK sends `User-Agent: Anthropic/Python <SDK version>`
-and its own `X-Stainless-*` headers: the language (`python`), the SDK
-version, the operating system (`MacOS`), the processor architecture (such as
-`arm64`), the Python implementation and version (such as `CPython`,
-`3.12.8`), and how many times the request was retried. For `claude-code`,
-the `claude` CLI makes the request and sends what it sends; flib sets nothing
-there. None of these headers holds your name, a path or file content.
+**With every request**, the software making it names itself in its headers:
+`User-Agent: file-librarian/<version>` to `openai-compat`, `ollama` and the
+embeddings server; for `anthropic`, the Anthropic SDK's `User-Agent` and
+`X-Stainless-*` headers (language, SDK version, operating system, processor
+architecture, Python implementation and version, retry count); for
+`claude-code`, whatever the `claude` CLI sends. None holds your name, a path
+or file content.
 
-Text recognition (OCR) is not in this table because it never leaves your
-Mac: macOS reads the text locally, and only that text goes on, as above.
+Text recognition (OCR) never leaves your Mac: macOS reads the text locally,
+and only that text goes on, as above.
 
 **Optional features:**
 
@@ -133,60 +133,57 @@ Two kinds of files are treated differently, with every provider:
   on its way, an attachment: `laudos/exame-….pdf` in a `.zip` for
   `never_send: ["*exame*"]`) is treated the same way, as a whole. Add
   `"*.eml"` to keep e-mail messages to their metadata.
-- **Credential names (`id_rsa`, `*.pem`…) or secrets found in the content:**
-  nothing at all is sent, the file stays where it is, and the index records
-  only that it is sensitive, and why. Names that say they hold passwords or
-  recovery material count too, matched as whole words in any case:
-  `password(s)`, `passwd`, `2fa`, `senha(s)`, `contraseña(s)`,
-  `mot(s) de passe`, `Passwort`/`Passwörter`, `recovery code(s)`,
-  `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
-  `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
-  `access token`, `refresh token`, `secret key`. A folder counts by its own
-  name and by the names inside it, up to 100,000 of them (not only the 100
-  that would be sent); an archive by the names in its list, up to 100,000,
-  and for a compressed tarball (`.tar.gz`, `.tar.bz2`…) those found in its
-  first 64 MB once inflated; an e-mail by its attachments' names. A `.zip`
-  holding `id_rsa`, `.env` or `client_secret_….json` stays where it is like
-  the folder would. An archive inside an archive is not opened. In the
-  content, a password written as `password: …`, `Gmail password: …`,
-  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
-  `pwd = …`, `pass: …` or `PIN: 1234` counts when what follows looks like a
-  password (one word with a digit or a symbol, not a path, a link, code or a
-  row of `*`) or is four to eight digits (`senha do cartão: 4821`). The words
-  for a password count anywhere on a line, after a list marker or another
-  field (`User: maria  Password: …`), with up to three words before the `:`;
-  `pass` and `PIN` only at the start of a line, since a boarding pass is not a
-  password, and never `PWD=`, the shell's current folder. A line about a
-  password rather than one, with a date or a number after the `:`
-  (`Password expires: 2026-12-01`, `Password length: 12345678`), does not
-  count, nor does a whole date such as `Senha: 2026-12-01`; any other value
-  does (`Senha alterada para: Hunter2!x9`, `Senha: 19850312`).
-  OAuth client files as the
-  cloud consoles name them (`client_secret_<id>.json`), `token.json`,
-  `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as
-  credential names, and a secret under a quoted key (`"client_secret":
-  "…"`) is found anywhere, also in a file that is one long line of JSON.
-  `1Password-8.10.dmg` or a hexadecimal
-  name with `2fa` inside is not caught, and installers (`.dmg`, `.pkg`,
-  `.app`…) never are by name alone. A harmless "password reset guide.pdf" is
-  still left in place: rename it, or list it in `sensitive.allow_names`, and
-  the next run looks at it like any file (a file whose content holds a
-  secret stays sensitive whatever its name). `flib status --sensitive` lists
-  every file left in place and why, in your terminal only (never in `flib
-  doctor`, a notification or the MCP server), and any copy of one waiting
-  unfiled in an input folder: flib leaves such a copy where it is too, and
-  never sets a file with a credential-like name aside as a duplicate.
-- **Files filed before a rule existed:** these rules grow between versions,
-  and nothing re-reads the library on its own after an upgrade. `flib
+- **Credential names or secrets in the content:** nothing at all is sent,
+  the file stays where it is, and the index records only that it is
+  sensitive, and why.
+    - **Names.** Credential files (`id_rsa`, `*.pem`, `.env`,
+      `client_secret_<id>.json`, `token.json`, `secrets.json`/`.yaml`,
+      `kubeconfig`, `*.tfstate`, `*.tfvars`...), and names that say they hold
+      passwords or recovery material, as whole words in any case:
+      `password(s)`, `passwd`, `2fa`, `senha(s)`, `contraseña(s)`,
+      `mot(s) de passe`, `Passwort`/`Passwörter`, `recovery code(s)`,
+      `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
+      `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
+      `access token`, `refresh token`, `secret key`. Not caught:
+      `1Password-8.10.dmg`, a hexadecimal name with `2fa` inside, and
+      installers (`.dmg`, `.pkg`, `.app`…) by name alone.
+    - **Inside folders, archives and e-mails.** A folder counts by its own
+      name and up to 100,000 names inside (not only the 100 that would be
+      sent); an archive by up to 100,000 names in its list, and a compressed
+      tarball by those its first 64 MB inflated reach; an e-mail by its
+      attachments' names. A `.zip` holding `id_rsa` stays put like the folder
+      would. An archive inside an archive is not opened.
+    - **Passwords in the text.** `password: …`, `Gmail password: …`,
+      `senha do banco: …`, `contraseña: …`, `Passwort = …`,
+      `mot de passe : …`, `pwd = …`, `pass: …` or `PIN: 1234` count when what
+      follows looks like a password (one word with a digit or a symbol, not a
+      path, a link, code or a row of `*`) or is four to eight digits. The
+      words count anywhere on a line (`User: maria  Password: …`), with up to
+      three words before the `:`; `pass` and `PIN` only at the start of a line
+      (a boarding pass is not a password), and never `PWD=`. A line about a
+      password, with a date or a number after the `:` (`Password expires:
+      2026-12-01`, `Password length: 12345678`), does not count, nor does a
+      whole date (`Senha: 2026-12-01`); any other value does
+      (`Senha: 19850312`). A secret under a quoted key (`"client_secret":
+      "…"`) is found anywhere, even in one long line of JSON.
+    - **A false alarm** ("password reset guide.pdf") stays in place too:
+      rename it, or list it in `sensitive.allow_names`, and the next run looks
+      at it like any file (a secret in the content keeps it sensitive
+      whatever its name).
+    - `flib status --sensitive` lists every file left in place and why, in
+      your terminal only (never in `flib doctor`, a notification or the MCP
+      server), and any copy of one waiting unfiled in an input: flib leaves
+      such a copy where it is, and never sets a file with a credential-like
+      name aside as a duplicate.
+- **Files filed before a rule existed.** These rules grow between versions,
+  and nothing re-reads the library by itself after an upgrade. `flib
   reprocess` reads every library file it looks at again: one that today's
-  rules call sensitive is not sent, stays where it is in the library, and is
-  marked sensitive from then on, so the MCP server and search stop listing it
-  and `flib status --sensitive` names it (`--simulate` changes nothing).
-  `flib status` says when files were filed under older rules, until a
-  `flib reprocess` of the whole library reads every file again (one only in
-  iCloud, locked, changed or gone keeps the note, with how many). To
-  the MCP server a sensitive file is not in the index at all: every tool,
-  reading or writing, answers about it as about a path flib never saw.
+  rules call sensitive is not sent, stays where it is, and is marked sensitive
+  from then on, so search and the MCP server stop listing it (`--simulate`
+  changes nothing). `flib status` says when files were filed under older
+  rules, until a reprocess of the whole library reads every file (an
+  iCloud-only, locked, changed or missing file keeps the note). To the MCP
+  server a sensitive file is not in the index at all.
 
 ### What the secret scan covers { #what-the-secret-scan-covers }
 
@@ -198,7 +195,7 @@ smaller, and the names its first 64 MB inflated reach). A secret further in,
 or in a file larger than those limits, is not seen: that file is filed like
 any other (its content is still not sent beyond the provider's excerpt). A
 PDF or an Office document protected by a password is filed from its name and
-metadata, as before, noted "protected by a password: filed from its name;
+metadata, noted "protected by a password: filed from its name;
 flib could not look inside": nothing inside it can be read, so nothing inside
 it is sent. A read that takes longer than 15 seconds (often a busy Mac) fails
 and is tried again on the next runs; if it is still too slow on its last
@@ -260,14 +257,11 @@ personal identifiers in two ways:
   addresses cannot be told apart from other words by a pattern: for those,
   only the instruction to the AI applies.
 
-`privacy.descriptions: verbatim` turns the second step off and stores what
-the AI wrote (the instruction stays). Descriptions stored by an earlier
-version can be cleaned without asking the AI again, at no cost:
-`flib reprocess --scrub-descriptions` (`--simulate` to see which files first).
-It also cleans the classification cache, removes the embeddings of the files
-it changed (the next run makes them again) and is undone by `flib undo` in
-the terminal (the MCP server refuses to undo it); until you undo it, its undo
-journal in the index keeps the old text, shown nowhere.
+`privacy.descriptions: verbatim` turns the second step off (the instruction
+stays). `flib reprocess --scrub-descriptions` cleans stored descriptions
+without the AI ([how](guide.md#cleaning-stored-descriptions)), the
+classification cache and embeddings included; until you undo it (in the
+terminal only), its undo journal keeps the old text, shown nowhere.
 `flib doctor` never includes descriptions or tags.
 
 `flib status`, the menu bar item and the periodic notification name no file,
@@ -280,11 +274,11 @@ Off unless you turn on `search.text.enabled`
 ([how](daily-use.md#search-inside-files)). With it on, the index keeps no
 readable text: it keeps *marks* of the words, which only your Mac can produce.
 
-**What is read.** The text a run already reads to look for secrets (a PDF's
+**What is read.** The text a run already reads for the secret scan (a PDF's
 first 20 pages, see [what flib reads](#what-flib-reads)); `flib reindex` reads
-the files filed before, up to `search.text.max_pages` pages. All of it on this
-Mac, through the same secret scan. Nothing new is sent anywhere: the request
-to the AI provider is byte for byte the same with the option on or off (a test
+files filed before, up to `search.text.max_pages` pages. All on this Mac,
+through the same secret scan. Nothing new is sent anywhere: the request to
+the AI provider is byte for byte the same with the option on or off (a test
 pins it).
 
 **What is kept.** For each page, slide or part of a file, a list of marks, in
@@ -292,15 +286,12 @@ no order. A mark is the word, in lower case and without accents, run through
 HMAC-SHA256 with a secret key and cut to 8 bytes. The key is 32 random bytes
 in your login Keychain (service `file-librarian`, account `text-index-key`):
 never in `library.db`, the configuration, a log, a `flib doctor` report or
-anything else flib writes. A plural word also gets the mark of its singular,
-found by its ending alone (`contratos` -> `contrato`, `ações` -> `ação`), so
-either form finds the other. No mark is kept for part of a word, so there is
-no prefix search inside files (`contrat` finds nothing there; names and
-descriptions still match by prefix). No position, no count, no text. Words
-under 3 letters and about 230 of the commonest English and Portuguese words
-(the, para, que...) are not kept at all. Text written without spaces between
-words (Chinese, Japanese, Thai) is kept as long runs of characters, so it
-cannot really be searched. Never indexed: files left in place as sensitive,
+anything else flib writes. A plural also gets the mark of its singular, found
+by its ending alone (`contratos` -> `contrato`, `ações` -> `ação`). No mark
+for part of a word, no position, no count, no text. Words under 3 letters and
+about 230 of the commonest English and Portuguese words are not kept; text
+without spaces between words (Chinese, Japanese, Thai) is kept as long runs of
+characters. Never indexed: files left in place as sensitive,
 names that look like credentials, `never_send`, the patterns in
 `search.text.exclude`, the categories in `search.text.exclude_categories`, a
 file in which the scan finds a secret, folders, and text read only for the
@@ -343,30 +334,33 @@ is neither among the commonest nor planted stays a mark only.
 
 **What `library.db` and the key together show.** Anyone with both can test
 whether a given whole word is on a page, so a dictionary of words, names and
-numbers finds those of them each page holds, without their order. A word not
-in their list (an unusual name, a long number) has to be guessed whole: there
-are no partial marks to build it up from, though short or well-known formats
-of number can be tried one by one. Having both usually means using your
-unlocked Mac account, which can open the files themselves; a Time Machine
-backup holds both, the Keychain locked with your login password.
+numbers finds those each page holds, without their order. A word not in their
+list (an unusual name, a long number) has to be guessed whole, though short or
+well-known number formats can be tried one by one. Having both usually means
+using your unlocked Mac account, which can open the files themselves; a Time
+Machine backup holds both, the Keychain locked with your login password.
 
-**Removing it.** A file's marks are deleted when it leaves the library (undo,
-missing, sensitive, a duplicate) or its content changes, whether or not the
-option is still on: when that change is saved, flib zeroes the space they used
-and rewrites the marks table without them, then empties the write-ahead log. A
-`never_send` or `search.text.exclude` pattern added later takes a file's marks
-out at the next run or `flib reindex` with the option on; with it off they
-stay until then, or until `--forget-text`. If another
-flib is reading the database at that moment (the interface, an MCP client),
-the removed marks stay in the database file and its log until a later
-checkpoint cleans both. Only `flib reindex
---forget-text` makes sure: it deletes all of it and the key, overwrites what
-was freed, rebuilds the database file and empties its write-ahead log, and
-says so when another program kept the log from being emptied or the Keychain
-could not be changed (then close `flib ui` and MCP clients, unlock the
-Keychain, and run it again). Turn `search.text.enabled` off too, or the next
-run indexes again. Time Machine copies of `library.db` keep the marks until
-those backups expire. Uninstalling removes `library.db`.
+**Removing it.**
+
+- A file's marks are deleted when it leaves the library (undo, missing,
+  sensitive, a duplicate) or its content changes, whether or not the option is
+  still on: flib zeroes the space they used, rewrites the marks table without
+  them, and empties the write-ahead log. If another flib is reading the
+  database then (the interface, an MCP client), the removed marks stay in the
+  database file and its log until a later checkpoint cleans both.
+- A `never_send` or `search.text.exclude` pattern added later takes a file's
+  marks out at the next run or `flib reindex` with the option on; with it off
+  they stay until then, or until `--forget-text`.
+- Only `flib reindex --forget-text` makes sure: it deletes all of it and the
+  key, overwrites what was freed, rebuilds the database file and empties its
+  write-ahead log, and says so when another program kept the log from being
+  emptied or the Keychain could not be changed (then close `flib ui` and MCP
+  clients, unlock the Keychain, and run it again). Turn `search.text.enabled`
+  off too, or the next run indexes again.
+- Time Machine copies of `library.db` keep the marks until those backups
+  expire. Uninstalling flib leaves `library.db` in
+  `~/Library/Application Support/file-librarian`; deleting that folder
+  removes it.
 
 `flib inspect` says how much of a file is indexed (pages, characters, when),
 never which words; `flib status` and `flib doctor` give counts only. The MCP
@@ -378,9 +372,7 @@ server and the interface do not use the text index yet.
 flib init --local
 ```
 
-sets flib up so that no file, name or search ever leaves your Mac (it uses
-the two models below, never an Ollama cloud model; if you pick one later,
-`flib check-config` says it leaves):
+sets flib up so that no file, name or search ever leaves your Mac:
 
 | What | Where it runs |
 | --- | --- |
@@ -389,146 +381,86 @@ the two models below, never an Ollama cloud model; if you pick one later,
 | Semantic search | `embeddinggemma` in Ollama, on this Mac |
 | The index, logs, undo history | flib's folder, as always |
 
-`flib init --local` checks that Ollama is installed and running. If it is
-not, and Homebrew is on this Mac, it offers to install it and then to start
-it, each with its own question whose default is no, saying first exactly what
-would run:
+It never uses an Ollama cloud model (if you pick one later, `flib
+check-config` says it leaves). If Ollama is not installed or running and
+Homebrew is on this Mac, it offers, each with its own question whose default
+is no and saying first what would run:
 
 - `brew install --formula ollama`: Ollama, a separate program not made by
-  this project, from Homebrew (remove it with `brew uninstall ollama`);
-- `brew services start ollama`: a Homebrew service, so Ollama keeps running
-  in the background and starts at every login until `brew services stop
-  ollama`. flib does not start it just for the session: the daily run needs
-  it later, after the terminal is closed.
+  this project (remove it with `brew uninstall ollama`);
+- `brew services start ollama`: a Homebrew service, so Ollama keeps running in
+  the background and starts at every login until `brew services stop ollama`
+  (the daily run needs it after the terminal is closed).
 
-It runs only Homebrew's own `brew` (`/opt/homebrew/bin/brew` or
-`/usr/local/bin/brew`), lets it write to the terminal itself (so Homebrew
-shows its downloads and progress as when you type the command), then waits
-up to a minute for Ollama to answer before going on. If you say no, if a
-step fails, or if you stop `init` then or at any later question, it says
-what is installed or running and how to undo it, and writes no
-configuration for the local setup unless it already had. With an existing
-configuration, it asks whether to replace it before anything else, so
-nothing is installed for a configuration you keep. With `--yes`, or without a terminal to ask
-in, it never installs or starts Ollama: it says what to run (`brew install
-ollama` and `brew services start ollama`, or the app from
-[ollama.com](https://ollama.com/download)) and stops. `--yes` takes the
-other defaults, except three it never takes for you: it sends no file to a
-remote provider (the trial runs only with a provider on this Mac), schedules
-no run and adds no menu bar item, unless you also pass `--schedule` or
-`--menu`. Without Homebrew it only
-says that. Ollama and the models it downloads are checked by Homebrew and
-Ollama, not by flib: the [quarantine and locked hashes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
+It runs only Homebrew's own `brew`, then waits up to a minute for Ollama to
+answer. If you say no, a step fails or you stop `init`, it says what is
+installed or running and how to undo it, and writes no new configuration for the
+local setup. With `--yes`, or without a terminal, it never installs or starts
+Ollama: it says what to run and stops. It then offers to download the two
+models (about 10 GB; default no), writes the configuration and runs the usual
+trial. Ollama and its models are checked by Homebrew and Ollama, not by flib:
+the [quarantine and locked hashes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cover flib's own Python packages only.
 
-It then offers to download the two models (about 10 GB; it shows the sizes
-and asks first, default no), writes the configuration, runs the usual trial on copies of
-your recent files, and says what quality to expect. Plain `flib init` offers
-the same setup as the provider `local`, and its line in the list says where
-Ollama stands: ready, installed but not running, or not installed.
+**What to expect.** On flib's synthetic test corpus
+([quality](quality.md#local-models-92)), `gemma4:e4b` files 92% of items in a
+right category in English and 97% in Portuguese, against 99% and 100% for the
+hosted default, and sends 7 of the 9 items that need a person to review,
+against 9 of 9; it gets issuers and document dates wrong more often. About 20
+files a minute on an M3 Pro, at no cost. Expect to correct more at first:
+`flib simulate` before the first run, and a look at the review folder.
 
-**What quality to expect.** Measured on flib's synthetic test corpus
-([quality](quality.md#local-models-92)), `gemma4:e4b` files 92%
-of items in a right category in English and 97% in Portuguese, against 99%
-and 100% for the hosted default (Claude Haiku), and sends 7 of the 9 items
-that need a person to review, against 9 of 9. It keeps descriptive names as
-often (and more generic ones too), reads amounts, currencies and due dates as well, and gets
-issuers and document dates wrong more often. It does about 20 files a minute
-on an M3 Pro, and costs nothing. Expect to correct more at first: `flib
-simulate` before the first run, and a look at the review folder.
-
-**Hardware.** An Apple silicon Mac with 16 GB of memory or more, and about
-10 GB of disk for the models. The model needs about 9.5 GB once loaded, and
-Ollama's figure grows to about 17 GB over a long run before it is unloaded
-(10 minutes after the last file); on 16 GB macOS will swap during a large
-first run. Of the four models measured, the smaller `qwen3.5:4b` (4 GB) is
-less accurate in English (85%) and rarely sends anything to review; the
-larger ones are not more accurate enough to pay for being 2.5 to 3 times
-slower.
-
-Vision stays off in this setup: on the corpus's images with text it gained
-one item in twelve at half the speed. Text recognition reads them instead.
+**Hardware.** Apple silicon with 16 GB of memory or more, and about 10 GB of
+disk. The model needs about 9.5 GB once loaded, growing to about 17 GB over a
+long run; on 16 GB macOS will swap during a large first run. Vision stays off
+in this setup; text recognition reads images instead.
 
 Being local relaxes nothing else: files matching `never_send` still send only
-their metadata, and files with credential names or secrets in them are still
-never sent at all, even though the model is on your Mac
-([Ollama](providers.md#a-local-model-with-ollama-ollama)).
-
-## How your files are kept safe
-
-In plain words, what happens when flib moves a file:
-
-1. **It writes down what it is about to do first.** Every move is recorded in
-   the index's journal as *planned* before it happens, and marked *done*
-   after. If the Mac crashes or loses power mid-run, the next run finds the
-   unfinished entries and either completes them or leaves the file where it
-   was; nothing is lost in between.
-2. **It never replaces anything.** A destination name that is taken gets the
-   next free number (`report (2).pdf`); the rename itself is atomic and
-   refuses to replace an existing file. Folders it creates refuse symbolic
-   links on the way, so a file can never be led outside your organized folder.
-3. **It checks before it undoes.** `flib undo` walks a run's moves backwards,
-   checks each file's hash, and skips (and lists) any file you edited since,
-   or whose old place is taken now.
-4. **Across volumes it copies, verifies, then removes.** On another disk the
-   copy is flushed, its SHA-256 compared with the original's, and only then
-   is the original removed; if anything differs, the original stays.
-5. **What it cannot read, it leaves.** iCloud-only files, files the Mac
-   protects while locked, unreadable folders: skipped and listed, never forced.
-
-The details, including every crash case, are in the architecture's
-[safety guarantees](architecture.md#safety-guarantees).
+their metadata, and files with credential names or secrets are still never
+sent at all ([Ollama](providers.md#a-local-model-with-ollama-ollama)).
 
 ## The interface (`flib ui`)
 
 `flib ui` is a web server on your Mac that only you should be able to use, for
 as long as you use it. It is built to hold against a web page open in any
-browser on the Mac, another machine on the network, other accounts on the same
-Mac, other programs listening on loopback, and anything that reads logs, shell
-history or the address bar. It cannot hold against a program running as you,
-which can already do anything you can. What it does, in plain words:
+browser on the Mac, another machine on the network, other accounts on the Mac,
+other programs listening on loopback, and anything that reads logs, shell
+history or the address bar; not against a program running as you, which can
+already do anything you can.
 
-- **Only this Mac can reach it.** It listens on the loopback address only;
-  nothing else on the network can connect. It ends after 10 minutes without
-  use (`ui.idle_minutes`), with **End session**, or with Ctrl-C.
-- **Each session has an address of its own,**
-  `http://flib-<random>.localhost:<port>/`, so other programs listening on
-  the Mac never get its cookie, even if a page makes your browser visit them
-  (macOS, Safari, Chrome and Firefox resolve `.localhost` names to the Mac
-  itself; on a Mac that does not, `flib ui` says so and serves at
-  `127.0.0.1`, where they could). Treat that address like the session itself
-  while it runs: it is in the address bar and the history, never in a command
-  line, and in the terminal only in the `--no-browser` link.
-- **The key to the session goes through a file only you can read,** never
-  through the command line, where other accounts on the Mac could see it. The
-  terminal says "session started" when it is used. If the key is used a second
-  time, by anything without your session, `flib ui` ends and warns you.
-- **Your searches stay out of your history.** Search and its CSV export go in
-  the form, never in the address; Open and Show in Finder send the file's
-  number in the index, never a path.
-- **Open is for documents only** (PDFs, images, text, modern office
-  documents, media): anything that could run a program or go somewhere, such
-  as an app, a script, an installer, a web location, a legacy
-  `.doc`/`.xls`/`.ppt` or a file set to open with an app of its own, gets only
-  Show in Finder.
-- **Nothing is loaded from the internet.** It uses only Python's standard
-  library and files shipped with flib, and the pages work without JavaScript.
-  Every change goes through the same code, lock and journal as the command
-  line, so `flib undo` reverts it too.
+- **Only this Mac can reach it**, on the loopback address. It ends after 10
+  minutes without use, with **End session**, or with Ctrl-C.
+- **Each session has an address of its own**,
+  `http://flib-<random>.localhost:<port>/`, so other programs listening on the
+  Mac never get its cookie, even if a page makes your browser visit them. On a
+  Mac that does not resolve `.localhost` names to itself, `flib ui` says so
+  and serves at `127.0.0.1`, where they could. Treat that address like the
+  session while it runs: it is in the address bar and the history, never on a
+  command line, and in the terminal only in the `--no-browser` link.
+- **The key to the session goes through a file only you can read**, never the
+  command line, which other accounts can see. The terminal says "session
+  started" when it is used; a second use, by anything without your session,
+  ends `flib ui` with a warning.
+- **Your searches stay out of your history**: they go in the form, never the
+  address; Open and Show in Finder send the file's number in the index, never
+  a path.
+- **Open is for documents only.** An app, a script, an installer, a web
+  location, a legacy `.doc`/`.xls`/`.ppt` or a file set to open with an app of
+  its own gets only Show in Finder.
+- **Nothing is loaded from the internet**: Python's standard library and files
+  shipped with flib only. Every change goes through the same code, lock and
+  journal as the command line.
 
 `--no-browser` prints the key itself, in a link: it stays in the terminal's
-scrollback and, once opened, in the browser's history, and anyone who can see
-your screen or that scrollback could use it before you do. It works only
-once, and a second use ends the server, but prefer the default unless the
-browser cannot be opened for you. [Architecture](architecture.md#the-interface-flib-ui)
-has the details, with the threat model as a table of each threat, its defence
-and the test that proves it: origin and CSRF checks, the content security
-policy, request limits, what each page reads.
+scrollback and the browser's history, and anyone who sees your screen or that
+scrollback could use it first. It works once, and a second use ends the
+server, but prefer the default. The threat model, defence by defence, is in
+the [architecture](architecture.md#the-interface-flib-ui).
 
 ## Bug reports without your data
 
-`flib doctor` writes a report for an issue with the API key left out entirely
-and file names, folders, e-mail addresses, URLs and anything that looks like a
-secret replaced. Read it before you attach it: redaction is careful, not
-infallible. [Troubleshooting](troubleshooting.md#the-doctor-report) lists
-exactly what is redacted.
+`flib doctor` leaves the API key out entirely and replaces file names,
+folders, e-mail addresses, URLs and anything that looks like a secret. Read it
+before you attach it: redaction is careful, not infallible.
+[Troubleshooting](troubleshooting.md#the-doctor-report) lists what is
+redacted.

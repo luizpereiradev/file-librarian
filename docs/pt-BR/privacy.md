@@ -6,40 +6,49 @@ e como ele mantém seus arquivos seguros. A
 [arquitetura](https://luizpereiradev.github.io/file-librarian/architecture/) (em inglês)
 traz o projeto completo.
 
-## O que ele garante { #what-it-promises }
+## Como seus arquivos são mantidos seguros { #how-your-files-are-kept-safe }
 
-**A IA só decide. Quem move os arquivos é código determinístico.** O modelo
-devolve dados (uma categoria, um nome, uma descrição); ele nunca recebe um
-caminho sobre o qual possa agir. Uma categoria fora da sua lista, uma resposta
-malformada ou uma confiança baixa nunca viram ação: o arquivo vai para a pasta
-de revisão. Os comandos que organizam mantêm estas garantias:
+**A IA só decide; quem move os arquivos é código determinístico.** O modelo
+devolve dados (uma categoria, um nome, uma descrição), nunca um caminho sobre o
+qual possa agir. Uma categoria fora da sua lista, uma resposta malformada ou
+uma confiança baixa nunca viram ação: o arquivo vai para a revisão.
 
-- **Nada é apagado e nada é sobrescrito.** A única exceção: quando o destino
-  está em outro volume (um disco externo), o item é copiado, a cópia é
-  conferida com o hash do original e só então o original é removido;
-  atributos estendidos (origem do download, tags do Finder), permissões e
-  datas vão junto. Discos exFAT e FAT não conseguem renomear sem substituir,
-  então o flib não move nada para eles.
+- **Nada é apagado e nada é sobrescrito.** Um nome ocupado ganha o próximo
+  número livre, e a própria renomeação se recusa a substituir um arquivo. As
+  pastas que o flib cria recusam links simbólicos no caminho, então um arquivo
+  nunca é levado para fora da sua pasta organizada. A única remoção: em outro
+  volume, o item é copiado, o SHA-256 da cópia é conferido com o do original,
+  e só então o original é removido (atributos estendidos como a origem do
+  download e as tags do Finder, permissões e datas vão junto); se algo não
+  bater, o original fica. Discos exFAT e FAT não conseguem renomear sem
+  substituir, então o flib não move nada para eles.
+- **Ele anota o que vai fazer antes.** Cada movimentação é registrada como
+  *planejada* antes de acontecer e *feita* depois; depois de um travamento ou
+  queda de energia, a próxima execução a completa ou deixa o arquivo onde
+  estava.
+- **Toda execução pode ser desfeita.** O `flib undo` percorre as
+  movimentações de uma execução de trás para frente, confere o hash de cada
+  arquivo e pula (e lista) os que você editou ou moveu desde então, ou cujo
+  lugar antigo está ocupado.
 - **Nenhuma outra conta consegue levar o flib às suas pastas.** Uma entrada
   alcançada por uma pasta que outra conta possui ou pode alterar não é lida, e
   um desfazer devolve um item só para a mesma pasta de onde ele veio, por um
-  descritor dela, também quando a cópia cruza volumes. Num disco que não
-  guarda donos (FAT, exFAT, NTFS, ou um volume configurado para ignorar a
-  propriedade) toda pasta parece sua, então essa verificação não vale ali e
-  uma pasta trocada num disco assim não é detectada: qualquer conta neste Mac
-  pode mudar o que está nele.
-- **Toda execução é registrada e pode ser desfeita**, exceto arquivos que
-  você alterou ou moveu depois, que são pulados e listados.
-- **Nada é baixado do iCloud.** Arquivos que existem só na nuvem, e pastas
-  com qualquer arquivo assim dentro, são pulados e listados até você
-  baixá-los. `flib reconcile` e `flib inspect` também não os leem, e
-  `flib undo` e `flib fix` deixam um arquivo já organizado onde está, pedindo
-  que você o baixe no Finder antes.
+  descritor dela, também entre volumes. Num disco que não guarda donos (FAT,
+  exFAT, NTFS, ou um volume configurado para ignorar a propriedade) toda pasta
+  parece sua, então essa verificação não vale ali e uma pasta trocada num
+  disco assim não é detectada: qualquer conta neste Mac pode mudar o que está
+  nele ([detalhes](configuration.md#more-than-one-inbox)).
+- **O que ele não consegue ler, ele deixa.** Nada é baixado do iCloud:
+  arquivos só na nuvem, e pastas com algum assim dentro, são pulados e
+  listados até você baixá-los; o `flib reconcile` e o `flib inspect` não os
+  leem, e o `flib undo` e o `flib fix` deixam um já organizado onde está,
+  pedindo que você o baixe no Finder. Arquivos que o Mac protege enquanto está
+  bloqueado e pastas ilegíveis também são pulados e listados.
 - **Segredos ficam onde estão.** Arquivos com nomes de credenciais ou com
   segredos no conteúdo nunca são enviados à IA e nunca são movidos; padrões
   de `never_send` enviam só metadados. A busca por segredos lê [o que o flib
   lê de um arquivo](#what-the-secret-scan-covers); um arquivo que ele não
-  conseguiu ler vai para a pasta de revisão em vez de ser organizado.
+  conseguiu ler vai para a revisão em vez de ser organizado.
 
 ## O que sai do seu Mac { #what-leaves-your-mac }
 
@@ -92,21 +101,16 @@ dele depende do provedor e de dois recursos opcionais.
 | `openai-compat` | o servidor em `provider.base_url` | só com `provider.vision: true` | nunca |
 | `ollama` | o modelo neste Mac (nada sai dele), a menos que `base_url` aponte para outro lugar ou o modelo seja um modelo de nuvem do Ollama (`gpt-oss:120b-cloud`, `…:cloud`): o Ollama envia esses para ollama.com | só com `provider.vision: true` | nunca |
 
-**Em toda requisição**, além do que está acima, o software que a faz se
-identifica nos cabeçalhos. Para `openai-compat`, `ollama` e o servidor de
-embeddings, o flib manda `User-Agent: file-librarian/<versão>`. Para
-`anthropic`, o SDK Python da Anthropic manda `User-Agent: Anthropic/Python
-<versão do SDK>` e seus próprios cabeçalhos `X-Stainless-*`: a linguagem
-(`python`), a versão do SDK, o sistema operacional (`MacOS`), a arquitetura
-do processador (como `arm64`), a implementação e a versão do Python (como
-`CPython`, `3.12.8`) e quantas vezes a requisição foi repetida. Para
-`claude-code`, quem faz a requisição é o CLI `claude`, que manda o que ele
-manda; o flib não define nada ali. Nenhum desses cabeçalhos tem o seu nome,
-um caminho ou o conteúdo de um arquivo.
+**Em toda requisição**, o software que a faz se identifica nos cabeçalhos:
+`User-Agent: file-librarian/<versão>` para `openai-compat`, `ollama` e o
+servidor de embeddings; para `anthropic`, o `User-Agent` e os cabeçalhos
+`X-Stainless-*` do SDK da Anthropic (linguagem, versão do SDK, sistema
+operacional, arquitetura do processador, implementação e versão do Python,
+número de repetições); para `claude-code`, o que a CLI `claude` mandar. Nenhum
+deles tem o seu nome, um caminho ou o conteúdo de um arquivo.
 
-O reconhecimento de texto (OCR) não está nesta tabela porque nunca sai do seu
-Mac: o macOS lê o texto localmente, e só esse texto segue adiante, como
-descrito acima.
+O reconhecimento de texto (OCR) nunca sai do seu Mac: o macOS lê o texto
+localmente, e só esse texto segue, como acima.
 
 **Recursos opcionais:**
 
@@ -141,64 +145,58 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   arquivo, uma pasta no caminho dele, um anexo: `laudos/exame-….pdf` num
   `.zip` com `never_send: ["*exame*"]`) é tratado do mesmo jeito, por inteiro.
   Adicione `"*.eml"` para que mensagens de e-mail enviem só os metadados.
-- **Nomes de credenciais (`id_rsa`, `*.pem`…) ou segredos encontrados no
-  conteúdo:** nada é enviado, o arquivo fica onde está e o índice registra só
-  que ele é sensível, e por quê. Nomes que dizem guardar senhas ou material
-  de recuperação também contam, comparados como palavras inteiras, sem
-  diferenciar maiúsculas de minúsculas:
-  `password(s)`, `passwd`, `2fa`, `senha(s)`, `contraseña(s)`,
-  `mot(s) de passe`, `Passwort`/`Passwörter`, `recovery code(s)`,
-  `backup code(s)`, `seed phrase`, `private key`, `recovery key`,
-  `bitwarden export`, `logins.csv`, `client secret(s)`, `api key(s)`,
-  `access token`, `refresh token`, `secret key`. Uma pasta conta pelo próprio
-  nome e pelos nomes dentro dela, até 100.000 (não só os 100 que seriam
-  enviados); um arquivo compactado pelos nomes da lista dele, até 100.000, e
-  um tarball compactado (`.tar.gz`, `.tar.bz2`…) pelos que aparecem nos
-  primeiros 64 MB descompactados; um e-mail pelos nomes dos anexos. Um `.zip`
-  com `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
-  ficaria. Um arquivo compactado dentro de outro não é aberto. No conteúdo,
-  uma senha escrita como `password: …`, `Gmail password: …`,
-  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
-  `pwd = …`, `pass: …` ou `PIN: 1234` conta quando o que vem depois parece
-  uma senha (uma palavra com um dígito ou um símbolo, não um caminho, um
-  link, código nem uma fileira de `*`) ou tem de quatro a oito dígitos
-  (`senha do cartão: 4821`). As palavras para senha contam em qualquer lugar
-  da linha, depois de um marcador de lista ou de outro campo (`Usuário: maria
-  Senha: …`), com até três palavras antes do `:`; `pass` e `PIN` só no
-  começo de uma linha, porque
-  um cartão de embarque, o "boarding pass", não é uma senha, e nunca `PWD=`,
-  a pasta atual do shell. Uma linha sobre uma senha em vez de uma senha,
-  com uma data ou um número depois do `:` (`Senha expira em: 2026-12-01`,
-  `Tamanho da senha: 12`), não conta, nem uma data inteira como `Senha:
-  2026-12-01`; qualquer outro valor conta (`Senha alterada para: Hunter2!x9`,
-  `Senha: 19850312`). Arquivos de cliente OAuth
-  com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
-  `token.json`, `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` e
-  `*.tfvars` contam como nomes de credenciais, e um segredo sob uma chave
-  entre aspas (`"client_secret": "…"`) é encontrado em qualquer lugar,
-  inclusive num arquivo que é uma única linha longa de JSON.
-  `1Password-8.10.dmg` ou um nome hexadecimal com `2fa` no meio não é pego,
-  e instaladores (`.dmg`, `.pkg`, `.app`…) nunca são pegos só pelo nome. Um
-  inofensivo "password reset guide.pdf" também fica onde está: renomeie-o, ou
-  liste-o em `sensitive.allow_names`, e a próxima execução olha para ele como
-  para qualquer arquivo (um arquivo cujo conteúdo guarda um segredo continua
-  sensível, seja qual for o nome). `flib status --sensitive` lista todo
-  arquivo deixado no lugar e por quê, só no seu terminal (nunca no
-  `flib doctor`, numa notificação ou no servidor MCP), e qualquer cópia de um
-  deles que espera numa pasta de entrada: o flib também deixa essa cópia onde
-  está, e nunca põe de lado como duplicata um arquivo com nome de credencial.
-- **Arquivos organizados antes de uma regra existir:** essas regras crescem
-  de uma versão para outra, e nada relê a biblioteca sozinho depois de uma
-  atualização. O `flib reprocess` lê de novo cada arquivo da biblioteca que
-  examina: um que as regras de hoje chamam de sensível não é enviado, fica
-  onde está na biblioteca e passa a ser marcado como sensível, então o
-  servidor MCP e a busca deixam de listá-lo e o `flib status --sensitive` o
-  mostra (`--simulate` não muda nada). O `flib status` avisa quando há arquivos
-  organizados com regras mais antigas, até um `flib reprocess` da biblioteca
-  inteira ler todos de novo (um só no iCloud, bloqueado, alterado ou sumido
-  mantém o aviso, com quantos são). Para o servidor MCP um arquivo
-  sensível não está no índice: toda ferramenta, de leitura ou de escrita,
-  responde sobre ele como sobre um caminho que o flib nunca viu.
+- **Nomes de credenciais ou segredos no conteúdo:** nada é enviado, o arquivo
+  fica onde está e o índice registra só que ele é sensível, e por quê.
+    - **Nomes.** Arquivos de credenciais (`id_rsa`, `*.pem`, `.env`,
+      `client_secret_<id>.json`, `token.json`, `secrets.json`/`.yaml`,
+      `kubeconfig`, `*.tfstate`, `*.tfvars`...), e nomes que dizem guardar
+      senhas ou material de recuperação, como palavras inteiras, em
+      maiúsculas ou minúsculas: `password(s)`, `passwd`, `2fa`, `senha(s)`,
+      `contraseña(s)`, `mot(s) de passe`, `Passwort`/`Passwörter`,
+      `recovery code(s)`, `backup code(s)`, `seed phrase`, `private key`,
+      `recovery key`, `bitwarden export`, `logins.csv`, `client secret(s)`,
+      `api key(s)`, `access token`, `refresh token`, `secret key`. Não são
+      pegos: `1Password-8.10.dmg`, um nome hexadecimal com `2fa` dentro, e
+      instaladores (`.dmg`, `.pkg`, `.app`…) só pelo nome.
+    - **Dentro de pastas, arquivos compactados e e-mails.** Uma pasta conta
+      pelo próprio nome e por até 100.000 nomes dentro dela (não só os 100 que
+      seriam enviados); um arquivo compactado, por até 100.000 nomes da lista
+      dele, e um tarball comprimido, pelos que os primeiros 64 MB
+      descomprimidos alcançam; um e-mail, pelos nomes dos anexos. Um `.zip` com
+      `id_rsa` fica onde está, como a pasta ficaria. Um arquivo compactado
+      dentro de outro não é aberto.
+    - **Senhas no texto.** `password: …`, `Gmail password: …`,
+      `senha do banco: …`, `contraseña: …`, `Passwort = …`,
+      `mot de passe : …`, `pwd = …`, `pass: …` ou `PIN: 1234` contam quando o
+      que vem depois parece uma senha (uma palavra com um dígito ou um
+      símbolo, não um caminho, um link, código ou uma fileira de `*`) ou tem
+      de quatro a oito dígitos. As palavras contam em qualquer ponto da linha
+      (`User: maria  Password: …`), com até três palavras antes do `:`;
+      `pass` e `PIN` só no começo da linha (um cartão de embarque não é uma
+      senha), e nunca `PWD=`. Uma linha sobre uma senha, com uma data ou um
+      número depois do `:` (`Password expires: 2026-12-01`,
+      `Password length: 12345678`), não conta, nem uma data inteira
+      (`Senha: 2026-12-01`); qualquer outro valor conta (`Senha: 19850312`).
+      Um segredo sob uma chave entre aspas (`"client_secret": "…"`) é achado
+      em qualquer lugar, mesmo numa única linha longa de JSON.
+    - **Um falso alarme** ("password reset guide.pdf") também fica no lugar:
+      renomeie-o, ou ponha-o em `sensitive.allow_names`, e a próxima execução
+      o olha como qualquer arquivo (um segredo no conteúdo o mantém sensível,
+      seja qual for o nome).
+    - O `flib status --sensitive` lista todo arquivo deixado no lugar e por
+      quê, só no seu terminal (nunca no `flib doctor`, numa notificação ou no
+      servidor MCP), e qualquer cópia de um deles esperando numa entrada: o
+      flib deixa essa cópia onde está, e nunca separa como duplicado um
+      arquivo com nome de credencial.
+- **Arquivos organizados antes de uma regra existir.** Essas regras crescem
+  entre versões, e nada relê a biblioteca sozinho depois de uma atualização. O
+  `flib reprocess` lê de novo todo arquivo da biblioteca que examina: um que as
+  regras de hoje consideram sensível não é enviado, fica onde está e passa a
+  ser marcado como sensível, então a busca e o servidor MCP param de listá-lo
+  (`--simulate` não muda nada). O `flib status` avisa quando há arquivos
+  organizados sob regras antigas, até um reprocessamento da biblioteca inteira
+  ler cada arquivo (um só no iCloud, bloqueado, alterado ou sumido mantém o
+  aviso). Para o servidor MCP, um arquivo sensível nem está no índice.
 
 ### O que a busca por segredos cobre { #what-the-secret-scan-covers }
 
@@ -210,7 +208,7 @@ até 512 MB, e os nomes que os primeiros 64 MB descompactados alcançam). Um
 segredo mais adiante, ou num arquivo maior que esses limites, não é visto:
 esse arquivo é organizado como qualquer outro (o conteúdo continua sem ser
 enviado além do trecho do provedor). Um PDF ou um documento do Office
-protegido por senha é organizado pelo nome e pelos metadados, como antes,
+protegido por senha é organizado pelo nome e pelos metadados,
 com a nota "protegido por senha: organizado pelo nome; o flib não conseguiu
 olhar dentro": nada dentro dele pode ser lido, então nada dentro dele é
 enviado. Uma leitura que passa de 15 segundos (muitas vezes um Mac ocupado)
@@ -276,15 +274,12 @@ pessoais de duas formas:
   pessoas e endereços não podem ser distinguidos de outras palavras por um
   padrão: para eles, vale só a instrução à IA.
 
-`privacy.descriptions: verbatim` desliga a segunda etapa e guarda o que a IA
-escreveu (a instrução continua). Descrições guardadas por uma versão anterior
-podem ser limpas sem perguntar à IA de novo, sem custo:
-`flib reprocess --scrub-descriptions` (`--simulate` para ver antes quais
-arquivos). Ele também limpa o cache de classificação, remove os embeddings dos
-arquivos que alterou (a próxima execução os gera de novo) e é desfeito pelo
-`flib undo` no terminal (o servidor MCP se recusa a desfazê-lo); até você
-desfazer, o diário de desfazer no índice guarda o texto
-antigo, que não aparece em lugar nenhum. O `flib doctor` nunca inclui
+`privacy.descriptions: verbatim` desliga a segunda etapa (a instrução
+continua). O `flib reprocess --scrub-descriptions` limpa descrições guardadas
+sem a IA ([como](https://luizpereiradev.github.io/file-librarian/guide/#cleaning-stored-descriptions), em inglês),
+cache de classificação e embeddings incluídos; até você desfazê-lo (só no
+terminal), o diário de desfazer guarda o texto antigo, que não aparece em
+lugar nenhum. O `flib doctor` nunca inclui
 descrições nem tags.
 
 O `flib status`, o item da barra de menus e a notificação periódica não dizem
@@ -391,7 +386,8 @@ fosse esvaziado ou quando as Chaves não puderam ser alteradas (nesse caso,
 feche o `flib ui` e os clientes MCP, desbloqueie as Chaves e rode de novo).
 Desligue também `search.text.enabled`, ou a próxima execução indexa de novo.
 Cópias do `library.db` no Time Machine guardam as marcas até esses backups
-expirarem. Desinstalar remove o `library.db`.
+expirarem. Desinstalar o flib deixa o `library.db` em
+`~/Library/Application Support/file-librarian`; apagar essa pasta o remove.
 
 O `flib inspect` diz quanto de um arquivo está indexado (páginas, caracteres,
 quando), nunca quais palavras; o `flib status` e o `flib doctor` dão só
@@ -403,9 +399,7 @@ contagens. O servidor MCP e a interface ainda não usam o índice de texto.
 flib init --local
 ```
 
-configura o flib para que nenhum arquivo, nome ou busca saia do seu Mac (ele
-usa os dois modelos abaixo, nunca um modelo de nuvem do Ollama; se você
-escolher um depois, o `flib check-config` diz que ele sai):
+configura o flib para que nenhum arquivo, nome ou busca saia do seu Mac:
 
 | O quê | Onde roda |
 | --- | --- |
@@ -414,158 +408,90 @@ escolher um depois, o `flib check-config` diz que ele sai):
 | Busca por significado | `embeddinggemma` no Ollama, neste Mac |
 | O índice, os logs, o histórico de desfazer | a pasta do flib, como sempre |
 
-`flib init --local` confere se o Ollama está instalado e rodando. Se não
-estiver, e o Homebrew estiver neste Mac, ele oferece instalá-lo e depois
-iniciá-lo, cada coisa com sua própria pergunta, cuja resposta padrão é não,
-dizendo antes exatamente o que rodaria:
+Ele nunca usa um modelo de nuvem do Ollama (se você escolher um depois, o
+`flib check-config` avisa que sai). Se o Ollama não estiver instalado ou
+rodando e o Homebrew estiver neste Mac, ele oferece, cada um com uma pergunta
+própria cujo padrão é não e dizendo antes o que rodaria:
 
-- `brew install --formula ollama`: o Ollama, um programa à parte, não feito
-  por este projeto, vindo do Homebrew (remova com `brew uninstall ollama`);
-- `brew services start ollama`: um serviço do Homebrew, então o Ollama
-  continua rodando em segundo plano e inicia a cada login até
-  `brew services stop ollama`. O flib não o inicia só para a sessão: a
-  execução diária precisa dele depois, com o terminal já fechado.
+- `brew install --formula ollama`: o Ollama, um programa separado que não é
+  deste projeto (remova com `brew uninstall ollama`);
+- `brew services start ollama`: um serviço do Homebrew, para o Ollama ficar
+  rodando em segundo plano e abrir em todo login até
+  `brew services stop ollama` (a execução diária precisa dele depois que o
+  terminal fecha).
 
-Ele só roda o `brew` do próprio Homebrew (`/opt/homebrew/bin/brew` ou
-`/usr/local/bin/brew`), deixa que ele escreva direto no terminal (assim o
-Homebrew mostra os downloads e o progresso como quando você digita o comando)
-e depois espera até um minuto o Ollama responder antes de seguir. Se você
-disser não, se um passo falhar, ou se você interromper o `init` nessa hora ou
-em qualquer pergunta seguinte, ele diz o que ficou instalado ou rodando e como
-desfazer, e não grava a configuração local, a não ser que já a tenha gravado.
-Com uma configuração existente, ele pergunta antes de tudo se deve
-substituí-la, então nada é instalado para uma configuração que você mantém.
-Com `--yes`, ou sem um terminal onde
-perguntar, ele nunca instala nem inicia o Ollama: diz o que rodar
-(`brew install ollama` e `brew services start ollama`, ou o app em
-[ollama.com](https://ollama.com/download)) e para. O `--yes` aceita os outros
-padrões, menos três que nunca aceita por você: não envia nenhum arquivo a um
-provedor remoto (o teste só roda com um provedor neste Mac), não agenda
-execuções e não adiciona o item na barra de menus, a não ser que você passe
-também `--schedule` ou `--menu`. Sem o Homebrew, só diz
-isso. O Ollama e os modelos que ele baixa são verificados pelo Homebrew e pelo
-Ollama, não pelo flib: a [quarentena e os hashes travados](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
-cobrem só os pacotes Python do próprio flib.
+Ele roda só o `brew` do próprio Homebrew e espera até um minuto o Ollama
+responder. Se você disser não, uma etapa falhar ou você interromper o `init`,
+ele diz o que ficou instalado ou rodando e como desfazer, e não grava nenhuma
+configuração nova para o modo local. Com `--yes`, ou sem terminal, ele nunca
+instala nem inicia o Ollama: diz o que rodar e para. Depois oferece baixar os
+dois modelos (cerca de 10 GB; padrão não), grava a configuração e roda o teste
+de sempre. O Ollama e os modelos são verificados pelo Homebrew e pelo Ollama,
+não pelo flib: a [quarentena e os hashes travados](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
+(em inglês) cobrem só os pacotes Python do próprio flib.
 
-Depois ele oferece baixar os dois modelos (cerca de 10 GB; mostra os tamanhos
-e pergunta antes, com não como padrão), grava a configuração, faz o teste de sempre em cópias dos
-seus arquivos recentes e diz que qualidade esperar. O `flib init` sem opções
-oferece a mesma configuração como o provedor `local`, e a linha dele na lista
-diz como está o Ollama: pronto, instalado mas parado, ou não instalado.
+**O que esperar.** No corpus sintético de testes do flib
+([qualidade](https://luizpereiradev.github.io/file-librarian/quality/#local-models-92), em inglês),
+o `gemma4:e4b` põe 92% dos itens numa categoria certa em inglês e 97% em
+português, contra 99% e 100% do padrão hospedado, e manda para a revisão 7 dos
+9 itens que precisam de uma pessoa, contra 9 de 9; erra emissores e datas de
+documento com mais frequência. Cerca de 20 arquivos por minuto num M3 Pro, sem
+custo. Espere corrigir mais no começo: `flib simulate` antes da primeira
+execução, e uma olhada na pasta de revisão.
 
-**Que qualidade esperar.** Medido no corpus de teste sintético do flib
-([qualidade](https://luizpereiradev.github.io/file-librarian/quality/#local-models-92) (em inglês)),
-o `gemma4:e4b` coloca 92% dos itens numa categoria certa em inglês e 97% em
-português, contra 99% e 100% do padrão hospedado (Claude Haiku), e manda para
-revisão 7 dos 9 itens que precisam de uma pessoa, contra 9 de 9. Ele mantém
-nomes descritivos com a mesma frequência (e também mantém mais nomes
-genéricos), lê valores, moedas e vencimentos igualmente bem, e erra emissores
-e datas de documentos com mais frequência. Ele processa cerca de 20 arquivos
-por minuto num M3 Pro, e não custa nada. Espere corrigir mais no começo:
-`flib simulate` antes da primeira execução, e uma olhada na pasta de revisão.
-
-**Hardware.** Um Mac com Apple silicon e 16 GB de memória ou mais, e cerca de
-10 GB de disco para os modelos. O modelo precisa de cerca de 9,5 GB depois de
-carregado, e o número que o Ollama mostra cresce para cerca de 17 GB ao longo
-de uma execução longa, antes de ele ser descarregado (10 minutos depois do
-último arquivo); com 16 GB, o macOS vai usar swap durante uma primeira
-execução grande. Dos quatro modelos medidos, o `qwen3.5:4b` (4 GB), menor, é
-menos preciso em inglês (85%) e raramente manda algo para revisão; os maiores
-não são precisos o bastante a mais para compensar serem de 2,5 a 3 vezes mais
-lentos.
-
-O vision fica desligado nesta configuração: nas imagens com texto do corpus,
-ele ganhou um item em doze, com metade da velocidade. O reconhecimento de
-texto as lê no lugar dele.
+**Hardware.** Apple silicon com 16 GB de memória ou mais, e cerca de 10 GB de
+disco. O modelo precisa de uns 9,5 GB carregado, chegando a uns 17 GB numa
+execução longa; com 16 GB o macOS vai usar swap numa primeira execução grande.
+A visão fica desligada neste modo; o reconhecimento de texto lê as imagens.
 
 Ser local não relaxa mais nada: arquivos que casam com `never_send` continuam
-enviando só os metadados, e arquivos com nomes de credenciais ou segredos
-continuam nunca sendo enviados, mesmo com o modelo no seu Mac
+enviando só os metadados, e arquivos com nome de credencial ou segredos
+continuam nunca sendo enviados
 ([Ollama](providers.md#a-local-model-with-ollama-ollama)).
-
-## Como seus arquivos são mantidos seguros { #how-your-files-are-kept-safe }
-
-Em palavras simples, o que acontece quando o flib move um arquivo:
-
-1. **Ele anota primeiro o que vai fazer.** Toda movimentação é registrada no
-   diário do índice como *planejada* antes de acontecer, e marcada como
-   *feita* depois. Se o Mac travar ou ficar sem energia no meio de uma
-   execução, a próxima execução encontra as entradas inacabadas e as conclui
-   ou deixa o arquivo onde estava; nada se perde no meio do caminho.
-2. **Ele nunca substitui nada.** Um nome de destino já ocupado recebe o
-   próximo número livre (`report (2).pdf`); a renomeação em si é atômica e se
-   recusa a substituir um arquivo existente. As pastas que ele cria recusam
-   links simbólicos no caminho, então um arquivo nunca pode ser levado para
-   fora da sua pasta organizada.
-3. **Ele confere antes de desfazer.** O `flib undo` percorre as
-   movimentações de uma execução de trás para frente, confere o hash de cada
-   arquivo e pula (e lista) qualquer arquivo que você editou desde então, ou
-   cujo lugar antigo agora está ocupado.
-4. **Entre volumes, ele copia, confere e só então remove.** Em outro disco, a
-   cópia é gravada por completo, o SHA-256 dela é comparado com o do original
-   e só então o original é removido; se algo for diferente, o original fica.
-5. **O que ele não consegue ler, ele deixa.** Arquivos só no iCloud, arquivos
-   que o Mac protege enquanto está bloqueado, pastas ilegíveis: pulados e
-   listados, nunca forçados.
-
-Os detalhes, incluindo cada caso de travamento, estão nas
-[garantias de segurança](https://luizpereiradev.github.io/file-librarian/architecture/#safety-guarantees)
-da arquitetura (em inglês).
 
 ## A interface (`flib ui`) { #the-interface-flib-ui }
 
-O `flib ui` é um servidor web no seu Mac que só você deve conseguir usar,
-pelo tempo em que você o usar. Ele foi feito para resistir a uma página web
-aberta em qualquer navegador do Mac, a outra máquina na rede, a outras contas
-no mesmo Mac, a outros programas escutando no loopback e a qualquer coisa que
-leia logs, o histórico do shell ou a barra de endereços. Ele não consegue
-resistir a um programa rodando como você, que já pode fazer tudo o que você
-pode. O que ele faz, em palavras simples:
+O `flib ui` é um servidor web no seu Mac que só você deveria conseguir usar,
+enquanto você o usa. Ele é feito para resistir a uma página web aberta em
+qualquer navegador do Mac, a outra máquina na rede, a outras contas do Mac, a
+outros programas escutando no loopback e a qualquer coisa que leia logs,
+histórico do shell ou a barra de endereços; não a um programa rodando como
+você, que já pode fazer tudo o que você pode.
 
-- **Só este Mac consegue acessá-lo.** Ele escuta apenas no endereço de
-  loopback; nada mais na rede consegue se conectar. Ele termina depois de 10
-  minutos sem uso (`ui.idle_minutes`), com **Encerrar sessão** ou com Ctrl-C.
-- **Cada sessão tem um endereço próprio,**
-  `http://flib-<random>.localhost:<port>/`, para que outros programas
+- **Só este Mac o alcança**, no endereço de loopback. Ele termina depois de 10
+  minutos sem uso, com **Encerrar sessão**, ou com Ctrl-C.
+- **Cada sessão tem um endereço próprio**,
+  `http://flib-<aleatório>.localhost:<porta>/`, para que outros programas
   escutando no Mac nunca recebam o cookie dela, mesmo que uma página faça o
-  seu navegador visitá-los (macOS, Safari, Chrome e Firefox resolvem nomes
-  `.localhost` para o próprio Mac; num Mac que não faz isso, o `flib ui`
-  avisa e serve em `127.0.0.1`, onde eles poderiam recebê-lo). Trate esse
-  endereço como a própria sessão enquanto ela durar: ele fica na barra de
-  endereços e no histórico, nunca numa linha de comando, e no terminal só no
-  link do `--no-browser`.
-- **A chave da sessão passa por um arquivo que só você pode ler,** nunca pela
-  linha de comando, onde outras contas no Mac poderiam vê-la. O terminal diz
-  "session started" quando ela é usada. Se a chave for usada uma segunda
-  vez, por qualquer coisa sem a sua sessão, o `flib ui` termina e avisa você.
-- **Suas buscas ficam fora do seu histórico.** A Busca e a exportação em CSV
-  dela vão no formulário, nunca no endereço; **Abrir** e **Mostrar no
-  Finder** enviam o número do arquivo no índice, nunca um caminho.
-- **Abrir é só para documentos** (PDFs, imagens, texto, documentos de
-  escritório modernos, mídia): qualquer coisa que possa rodar um programa ou
-  levar a algum lugar, como um app, um script, um instalador, um atalho para
-  a web, um `.doc`/`.xls`/`.ppt` antigo ou um arquivo configurado para abrir
-  com um app próprio, recebe só **Mostrar no Finder**.
-- **Nada é carregado da internet.** Ele usa só a biblioteca padrão do Python
-  e arquivos que vêm com o flib, e as páginas funcionam sem JavaScript. Toda
-  alteração passa pelo mesmo código, pela mesma trava e pelo mesmo diário da
-  linha de comando, então o `flib undo` também a reverte.
+  navegador visitá-los. Num Mac que não resolve nomes `.localhost` para ele
+  mesmo, o `flib ui` avisa e serve em `127.0.0.1`, onde eles poderiam.
+  Trate esse endereço como a própria sessão enquanto ela durar: ele fica na
+  barra de endereços e no histórico, nunca numa linha de comando, e no
+  terminal só no link do `--no-browser`.
+- **A chave da sessão passa por um arquivo que só você pode ler**, nunca pela
+  linha de comando, que outras contas veem. O terminal diz "session started"
+  quando ela é usada; um segundo uso, por algo sem a sua sessão, encerra o
+  `flib ui` com um aviso.
+- **Suas buscas ficam fora do histórico**: vão no formulário, nunca no
+  endereço; Abrir e Mostrar no Finder enviam o número do arquivo no índice,
+  nunca um caminho.
+- **Abrir é só para documentos.** Um app, um script, um instalador, um local
+  da web, um `.doc`/`.xls`/`.ppt` antigo ou um arquivo configurado para abrir
+  com um app próprio recebe só Mostrar no Finder.
+- **Nada é carregado da internet**: só a biblioteca padrão do Python e
+  arquivos que vêm com o flib. Toda mudança passa pelo mesmo código, trava e
+  registro que a linha de comando.
 
-`--no-browser` imprime a própria chave, num link: ela fica no histórico de
-rolagem do terminal e, depois de aberta, no histórico do navegador, e qualquer
-um que consiga ver sua tela ou esse histórico de rolagem poderia usá-la antes
-de você. Ela funciona uma vez só, e um segundo uso encerra o servidor, mas
-prefira o padrão, a menos que o navegador não possa ser aberto para você. A
-[arquitetura](https://luizpereiradev.github.io/file-librarian/architecture/#the-interface-flib-ui) (em inglês)
-tem os detalhes, com o modelo de ameaças numa tabela de cada ameaça, sua
-defesa e o teste que a comprova: verificações de origem e CSRF, a content
-security policy, limites de requisição, o que cada página lê.
+O `--no-browser` mostra a própria chave, num link: ela fica no histórico do
+terminal e do navegador, e qualquer um que veja sua tela ou esse histórico
+poderia usá-la antes. Ela funciona uma vez, e um segundo uso encerra o
+servidor, mas prefira o padrão. O modelo de ameaças, defesa por defesa, está
+na [arquitetura](https://luizpereiradev.github.io/file-librarian/architecture/#the-interface-flib-ui) (em inglês).
 
 ## Relatórios de bug sem os seus dados { #bug-reports-without-your-data }
 
-O `flib doctor` escreve um relatório para uma issue com a chave de API
-totalmente omitida e com nomes de arquivos, pastas, endereços de e-mail, URLs
-e qualquer coisa que pareça um segredo substituídos. Leia antes de anexar: a
-remoção é cuidadosa, não infalível. A
-[solução de problemas](troubleshooting.md#the-doctor-report) lista exatamente
-o que é removido.
+O `flib doctor` deixa a chave de API totalmente de fora e substitui nomes de
+arquivos, pastas, e-mails, URLs e tudo o que parecer um segredo. Leia antes de
+anexar: a remoção é cuidadosa, não infalível.
+[Solução de problemas](troubleshooting.md#the-doctor-report) lista o que é
+removido.
