@@ -151,6 +151,7 @@ class OpenAICompatProvider:
             key=self._key,
             timeout=config.timeout_seconds,
             opener=opener,
+            allow_key_over_http=config.allow_key_over_http,
         )
         self._mode: Mode = "json_schema"
         self._limit_key: str | None = "max_tokens"

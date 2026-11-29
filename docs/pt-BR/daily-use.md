@@ -306,6 +306,15 @@ que vai ser devolvido, e para onde, antes de fazer.
 [Privacidade e segurança](privacy.md#how-your-files-are-kept-safe) explica como
 o journal torna isso confiável.
 
+Um arquivo só volta para a mesma pasta de onde saiu. O desfazer recusa, e diz
+por quê, quando essa pasta agora é um link simbólico, é outra pasta posta no
+lugar dela, não pode ser lida ou não dá para confirmar que é a mesma (um disco
+externo cujo volume o flib não consegue identificar, depois de montado de
+novo); e, para uma movimentação feita antes de o flib 0.1.0 registrar qual era
+a pasta, quando outra conta poderia ter alterado a pasta ou algo no caminho até
+ela. Cada recusa diz onde o arquivo está agora: se a pasta é sua, devolva o
+arquivo à mão a partir dali.
+
 ## Ensinando o flib { #teaching-it }
 
 Quando um arquivo vai parar no lugar errado, corrija:

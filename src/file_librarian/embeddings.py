@@ -83,6 +83,8 @@ class Embedder:
             key=credentials.resolve_embeddings(config).value,
             timeout=config.timeout_seconds,
             opener=opener,
+            allow_key_over_http=config.allow_key_over_http,
+            option="search.semantic.allow_key_over_http",
         )
 
     def embed(self, texts: Sequence[str]) -> list[array[float]]:

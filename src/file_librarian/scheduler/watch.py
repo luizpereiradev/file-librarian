@@ -77,8 +77,10 @@ from file_librarian.config import Config
 from file_librarian.db.store import Store
 from file_librarian.scanner import (
     FUTURE_SLACK,
+    LINKS_KEY,
     SETTLING_KEY,
     Candidate,
+    LinkPins,
     ScanMemory,
     Settling,
     SkipReason,
@@ -186,8 +188,14 @@ def probe(config: Config, *, now: float | None = None, memory: ScanMemory | None
             memory.hashes.entries.update(_stored_hashes(store))
         if not memory.settling.entries:
             memory.settling.entries.update(Settling.loads(store.meta(SETTLING_KEY)).entries)
+        links = LinkPins.loads(store.meta(LINKS_KEY))
         found = scan(
-            watching, store.file_state, now=now, hashes=memory.hashes, settling=memory.settling
+            watching,
+            store.file_state,
+            now=now,
+            hashes=memory.hashes,
+            settling=memory.settling,
+            links=links,
         )
         handled = handled_keys(store)
     ready = [*found.candidates, *found.left_over, *(d.candidate for d in found.duplicates)]

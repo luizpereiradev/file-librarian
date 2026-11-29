@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from typing import Any
 
 import anthropic
@@ -42,6 +43,7 @@ from file_librarian.providers.base import (
     ProviderError,
     Usage,
 )
+from file_librarian.providers.http import plain_remote
 from file_librarian.providers.prompt import (
     normalize_answer,
     response_schema,
@@ -93,6 +95,24 @@ def user_content(context: FileContext) -> str | list[dict[str, Any]]:
     return [attachment_block(context.attachment), {"type": "text", "text": text}]
 
 
+BASE_URL_ENV = "ANTHROPIC_BASE_URL"
+"""The SDK sends every request to this address instead of Anthropic's API when it is set."""
+
+
+def refuse_plain_base_url(config: ProviderConfig) -> None:
+    """The SDK takes its address from ``ANTHROPIC_BASE_URL`` when that is set: plain
+    ``http://`` to another machine would carry the key (and the files) unencrypted, so
+    it is refused like a ``base_url`` of the other providers, unless
+    ``provider.allow_key_over_http`` says otherwise."""
+    url = os.environ.get(BASE_URL_ENV, "").strip()
+    if url and plain_remote(url) and not config.allow_key_over_http:
+        raise FatalProviderError(
+            f"{BASE_URL_ENV} sends requests over plain http:// to another machine, where "
+            "anyone on the network could read the API key: use https://, or set "
+            "provider.allow_key_over_http: true if you trust every network on the way"
+        )
+
+
 class AnthropicProvider:
     name = "anthropic"
     local = False
@@ -101,6 +121,7 @@ class AnthropicProvider:
     def __init__(self, config: ProviderConfig, client: Any | None = None) -> None:
         self._config = config
         if client is None:
+            refuse_plain_base_url(config)
             key = credentials.resolve(config).value
             # Retries and timeouts are owned by the classifier, so the SDK must not retry too.
             if key:

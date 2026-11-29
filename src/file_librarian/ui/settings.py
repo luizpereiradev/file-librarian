@@ -81,8 +81,11 @@ from file_librarian.config import (
     default_config_path,
     is_cloud_model,
     is_loopback_url,
+    is_package_name,
     is_within,
+    package_names,
     parse_config,
+    plain_folder_name,
     same_place,
     stays_on_this_mac,
 )
@@ -97,6 +100,7 @@ from file_librarian.onboarding import (
     LOCAL_MODEL,
     display_path,
 )
+from file_librarian.scanner import input_folder_risk
 from file_librarian.ui import typed
 from file_librarian.ui.actions import BUSY, Item, Malformed, Outcome, Refused, a_pin, one, stop
 from file_librarian.ui.markup import (
@@ -430,6 +434,23 @@ def prepare(snap: Snapshot, edits: list[Edit], running: Config) -> Prepared:
         raise Unsaved(t("settings.file.invalid", problem=invalid(exc)), sections) from exc
     if config.database != running.database:
         raise Unsaved(OTHER_DATABASE)
+    old = package_names(snap.config) if snap.config is not None else []
+    before = {name for _, name in old}
+    added = [found for found in package_names(config) if found[1] not in before]
+    if added:
+        # A name ending like a package is refused where it is added; one the file
+        # already had only gets a note (it worked before).
+        where, name = added[0]
+        problem = t(
+            "settings.why.package_name",
+            name=shown(name),
+            suffix=name[name.rfind(".") :],
+            example=shown(plain_folder_name(name)),
+        )
+        raise Unsaved(
+            t("settings.file.invalid", problem=problem),
+            (SECTION_OF.get(where.split(".", 1)[0], "file"),),
+        )
     return Prepared(text, raw, config)
 
 
@@ -1438,11 +1459,13 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 class_="button small",
                 aria_label=t("settings.inputs.stop_named", name=name),
             )
+        risk = input_folder_risk(entry.path)
         rows.append(
             el(
                 "li",
                 el("bdi", name, class_="name", dir="ltr"),
                 _rules(config, entry),
+                el("p", t(f"settings.inputs.risk.{risk}"), class_="note") if risk else None,
                 el("div", remove, class_="acts") if remove else None,
                 class_="hit",
             )
@@ -1590,6 +1613,10 @@ def _categories_section(view: _View, config: Config) -> Markup:
             facts.append(t("settings.category.subfolders", layout=layout_words(category.layout)))
         if not category.rename:
             facts.append(t("settings.category.names_kept"))
+        if is_package_name(category.name):
+            suffix = category.name[category.name.rfind(".") :]
+            example = plain_folder_name(category.name)
+            facts.append(t("settings.category.package_name", suffix=suffix, example=example))
         typed_name = view.value(f"{prefix}name", category.name)
         # After a refused Save, open the panel of a category whose fields were changed
         # (the one at fault is among them), and only those.

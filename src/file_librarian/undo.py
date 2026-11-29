@@ -22,7 +22,9 @@ cleared, from the run's ``index_changes``.
 
 from __future__ import annotations
 
+import errno
 import os
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,9 +37,14 @@ from file_librarian.fsops import (
     Journal,
     copy_move,
     ensure_folder,
+    entry_identity,
+    move_into,
     move_no_replace,
     new_copy_key,
+    open_folder,
+    trusted_path,
     volume_of,
+    volume_uuid,
 )
 from file_librarian.hashing import check_content, unit_manifest
 from file_librarian.i18n import t
@@ -176,15 +183,92 @@ def skip_reason(store: Store, op: OperationRow, config: Config | None) -> str | 
         if later is not None:
             return _moved_again(later)
         return "changed since it was moved"
-    if not src.parent.is_dir():
+    if not _in_library(src, config):
+        # An input folder: only the very folder the item was taken from, a real one.
+        problem = folder_problem(op)
+        if problem is not None:
+            return problem
+    elif not src.parent.is_dir():
         # A folder of the library (an emptied category folder deleted since)
         # is made again; any other missing folder is not flib's to create.
-        root = config.output_root if config is not None else None
-        if root is None or not src.parent.is_relative_to(root):
-            return f"original folder is gone: {src.parent}"
-    elif os.path.lexists(src) and not _same_entry(src, dst):
+        return None
+    if os.path.lexists(src) and not _same_entry(src, dst):
         return f"original path is taken: {src}"
     return None
+
+
+def _in_library(src: Path, config: Config | None) -> bool:
+    root = config.output_root if config is not None else None
+    return root is not None and src.parent.is_relative_to(root)
+
+
+def folder_problem(op: OperationRow) -> str | None:
+    """Why the folder an item was taken from cannot take it back, or ``None``.
+
+    It must be a real folder, never a symbolic link, and the very folder the
+    move took it from: the same inode, on the same volume (by its UUID, which
+    survives a remount, else by device), journaled since migration 0021. A
+    folder of another account's can have been replaced, after the move, by a
+    link to one of yours, and the item must never land there. A move
+    journaled before then has no identity to compare: every folder on the way
+    to it must be a real folder (or link) of this account's or the system's.
+    Each refusal says where the file is, to move it back by hand if the
+    folder is yours.
+    """
+    folder = op.src_path.parent
+    try:
+        st = os.lstat(folder)
+    except FileNotFoundError:
+        return f"original folder is gone: {folder}"
+    except OSError as exc:
+        return _by_hand(f"original folder cannot be read ({exc.strerror or exc})", op)
+    if stat.S_ISLNK(st.st_mode):
+        return _by_hand("original folder is now a symbolic link, which flib does not follow", op)
+    if not stat.S_ISDIR(st.st_mode):
+        return f"original folder is gone: {folder}"
+    if op.src_parent is not None:
+        return _identity_problem(st, volume_uuid(folder), op)
+    if not trusted_path(folder):
+        return _by_hand(UNTRUSTED, op)
+    return None
+
+
+UNTRUSTED = (
+    "original folder belongs to, or is reached through a folder or link of, another account, "
+    "and this move is older than the check that it is still the same folder"
+)
+REPLACED = "original folder is not the one the file came from (replaced since the move)"
+UNCONFIRMED = (
+    "original folder cannot be confirmed to be the one the file came from (its volume changed)"
+)
+
+
+def _by_hand(why: str, op: OperationRow) -> str:
+    """A refusal, with where the file is: if the folder is yours, move it back yourself."""
+    return (
+        f"{why}: {op.src_path.parent}; if this folder is yours, move the file back by hand "
+        f"from {op.dst_path}"
+    )
+
+
+def _identity_problem(st: os.stat_result, volume: str | None, op: OperationRow) -> str | None:
+    """``st`` (and its volume's UUID) against the folder journaled with the move."""
+    if op.src_parent is None:
+        return None
+    dev, ino = op.src_parent
+    if st.st_ino != ino:
+        return _by_hand(REPLACED, op)
+    recorded = op.src_parent_volume
+    if st.st_dev == dev and (recorded is None or volume is None or volume == recorded):
+        return None
+    if op.src_parent_volume is not None and volume is not None:
+        if volume != op.src_parent_volume:
+            return _by_hand(REPLACED, op)
+        # Same volume UUID, another device: a remount, or a copy of the volume (a
+        # cloned disk image, a restored backup) mounted in its place. Only a folder no
+        # other account can have arranged is taken for the one the file came from.
+        return None if trusted_path(op.src_path.parent) else _by_hand(UNCONFIRMED, op)
+    return _by_hand(UNCONFIRMED, op)
 
 
 def _same_entry(a: Path, b: Path) -> bool:
@@ -204,7 +288,8 @@ def _undo_one(store: Store, op: OperationRow, report: UndoReport, config: Config
     if reason is not None:
         report.skipped.append((dst, reason))
         return
-    if not src.parent.is_dir() and config is not None:
+    library = _in_library(src, config)
+    if library and config is not None and not src.parent.is_dir():
         # skip_reason let it through: a library folder, emptied and deleted since.
         try:
             ensure_folder(src.parent, inside=config.output_root)
@@ -213,8 +298,14 @@ def _undo_one(store: Store, op: OperationRow, report: UndoReport, config: Config
             return
     try:
         try:
-            move_no_replace(dst, src)
+            if library:
+                move_no_replace(dst, src)
+            else:
+                _move_back(op)
         except CrossVolumeError:
+            if not library and (problem := folder_problem(op)) is not None:
+                report.skipped.append((dst, problem))
+                return
             key = new_copy_key(op.id)
             _, kept = copy_move(
                 dst, [src], key=key, expected=row.sha256, journal=_journal(store, op, key)
@@ -232,6 +323,28 @@ def _undo_one(store: Store, op: OperationRow, report: UndoReport, config: Config
     for warning in record_restored(store, op, config):
         report.warnings.append((src, warning))
     report.restored.append((dst, src))
+
+
+class _FolderChangedError(OSError):
+    """The original folder, once opened, is not the one the move took the item from."""
+
+
+def _move_back(op: OperationRow) -> None:
+    """Rename the item back into the folder it came from, reached through a descriptor
+    of that very folder (opened without following a symlink, its identity checked),
+    so a folder swapped meanwhile cannot send it anywhere else."""
+    if op.src_parent is None and not trusted_path(op.src_path.parent):
+        raise _FolderChangedError(errno.EAGAIN, "the way to the original folder changed")
+    fd = open_folder(op.src_path.parent)
+    try:
+        st = os.fstat(fd)
+        if op.src_parent is not None and _identity_problem(st, volume_uuid(fd), op):
+            raise _FolderChangedError(errno.EAGAIN, "the original folder was replaced meanwhile")
+        if op.src_parent is None and st.st_uid != os.getuid():
+            raise _FolderChangedError(errno.EAGAIN, "the original folder changed owner meanwhile")
+        move_into(op.dst_path, fd, op.src_path.name)
+    finally:
+        os.close(fd)
 
 
 def gone_reason(store: Store, op: OperationRow) -> str:
@@ -262,10 +375,11 @@ def _journal(store: Store, op: OperationRow, key: str) -> Journal:
     """
 
     def journal(phase: CopyPhase, _dst: Path) -> None:
-        volumes = None
+        volumes = item = None
         if phase is CopyPhase.COPYING:
             volumes = (volume_of(op.dst_path.parent), volume_of(op.src_path.parent))
-        store.set_copy_phase(op.id, phase, key, volumes=volumes)
+            item = entry_identity(op.dst_path)
+        store.set_copy_phase(op.id, phase, key, volumes=volumes, item=item)
 
     return journal
 

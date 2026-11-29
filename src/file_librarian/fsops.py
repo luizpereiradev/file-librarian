@@ -33,7 +33,12 @@ after a crash, from the phase and what is on disk, whether to finish the move
 or roll it back. When either folder cannot be listed (an unmounted volume),
 it decides nothing and the entry waits. The only things ever deleted are the
 source of a move whose verified copy is in place, and the staging folder of a
-copy that never got there while its source is still in place.
+copy that never got there while its source is still in place. Each is deleted
+only if the entry under that name is still the very one flib set aside (device
+and inode): the trash by the source's identity (checked moments before, or,
+after a crash, journaled when the copy started), the staging folder by the
+identity it had when it was made, or, after a crash, only while it holds
+nothing but flib's copy.
 """
 
 from __future__ import annotations
@@ -48,10 +53,12 @@ import os
 import secrets
 import stat
 import unicodedata
+import uuid
 from collections.abc import Callable, Iterable
 from functools import cache
 from itertools import chain
 from pathlib import Path
+from typing import Any, ClassVar
 
 from file_librarian.hashing import content_digest, file_sha256, same_content, unit_manifest
 from file_librarian.models import CopyPhase
@@ -103,11 +110,133 @@ def _libc() -> ctypes.CDLL:
     lib = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
     lib.renamex_np.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
     lib.renamex_np.restype = ctypes.c_int
+    lib.renameatx_np.argtypes = [
+        ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint,
+    ]  # fmt: skip
+    lib.renameatx_np.restype = ctypes.c_int
+    lib.getattrlist.argtypes = [
+        ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_ulong,
+    ]  # fmt: skip
+    lib.getattrlist.restype = ctypes.c_int
+    lib.fgetattrlist.argtypes = [
+        ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_ulong,
+    ]  # fmt: skip
+    lib.fgetattrlist.restype = ctypes.c_int
     lib.copyfile.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_uint32]
     lib.copyfile.restype = ctypes.c_int
     lib.fchflags.argtypes = [ctypes.c_int, ctypes.c_uint]
     lib.fchflags.restype = ctypes.c_int
     return lib
+
+
+_AT_FDCWD = -2  # <sys/fcntl.h> on macOS
+
+
+def move_into(src: Path, folder_fd: int, name: str) -> None:
+    """Rename ``src`` to ``name`` inside the open folder ``folder_fd``; never overwrites.
+
+    The item goes into the very folder that was opened (``open_folder``),
+    whatever its path leads to by now: a folder swapped for a symlink
+    meanwhile cannot send it elsewhere.
+    """
+    rc = _libc().renameatx_np(
+        _AT_FDCWD, os.fsencode(src), folder_fd, os.fsencode(name), _RENAME_EXCL
+    )
+    if rc == 0:
+        return
+    err = ctypes.get_errno()
+    if err == errno.EEXIST:
+        raise DestinationExistsError(err, "destination exists", name)
+    if err == errno.EXDEV:
+        raise CrossVolumeError(err, "source and destination are on different volumes", name)
+    raise OSError(err, os.strerror(err), str(src))
+
+
+def open_folder(path: Path) -> int:
+    """A descriptor of the real folder ``path``; ``OSError`` if its last component is a
+    symlink (``ELOOP``) or not a folder."""
+    return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+
+def folder_identity(path: Path) -> tuple[int, int] | None:
+    """``path``'s (device, inode) when it is a real folder, not a symlink; else ``None``."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino) if stat.S_ISDIR(st.st_mode) else None
+
+
+class _AttrList(ctypes.Structure):
+    """``struct attrlist`` of ``getattrlist(2)``."""
+
+    _fields_: ClassVar[list[tuple[str, Any]]] = [
+        ("bitmapcount", ctypes.c_ushort),
+        ("reserved", ctypes.c_uint16),
+        ("commonattr", ctypes.c_uint32),
+        ("volattr", ctypes.c_uint32),
+        ("dirattr", ctypes.c_uint32),
+        ("fileattr", ctypes.c_uint32),
+        ("forkattr", ctypes.c_uint32),
+    ]
+
+
+_ATTR_VOL_INFO = 0x80000000
+_ATTR_VOL_UUID = 0x00040000
+
+
+def volume_uuid(folder: Path | int) -> str | None:
+    """The UUID of the volume ``folder`` (a path, or an open descriptor) is on.
+
+    Unlike ``st_dev``, which macOS hands out again each time a volume is mounted, it
+    stays the same across remounts and restarts. ``None`` when the file system has none
+    (some network shares) or it cannot be read.
+    """
+    attrs = _AttrList(5, 0, 0, _ATTR_VOL_INFO | _ATTR_VOL_UUID, 0, 0, 0)
+    buf = ctypes.create_string_buffer(64)
+    lib = _libc()
+    if isinstance(folder, int):
+        rc = lib.fgetattrlist(folder, ctypes.byref(attrs), buf, len(buf), 0)
+    else:
+        rc = lib.getattrlist(os.fsencode(folder), ctypes.byref(attrs), buf, len(buf), 0)
+    if rc != 0 or int.from_bytes(buf.raw[:4], "little") < 20:
+        return None
+    raw = buf.raw[4:20]
+    return None if raw == bytes(16) else str(uuid.UUID(bytes=raw))
+
+
+def trusted_path(folder: Path) -> bool:
+    """No other account can have swapped anything on the way to ``folder``: every
+    folder and link on the way, as spelled and as resolved, is this account's or the
+    system's (root's), none sits in a folder others can write to (unless it is sticky,
+    where they cannot rename what is not theirs), and ``folder`` itself is a real folder
+    of this account's."""
+    me = os.getuid()
+    real = Path(os.path.realpath(folder))
+    for path in (folder, real):
+        steps = [*reversed(path.parents[:-1]), path]
+        for parent, step in zip([Path("/"), *steps], steps, strict=False):
+            try:
+                st, up = os.lstat(step), os.lstat(parent)
+            except OSError:
+                return False
+            open_to_others = up.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+            if st.st_uid not in (0, me) or (open_to_others and not up.st_mode & stat.S_ISVTX):
+                return False
+    try:
+        st = os.lstat(real)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == me
+
+
+def entry_identity(path: Path) -> tuple[int, int] | None:
+    """``path``'s own (device, inode), never following a symlink; ``None`` if absent."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino
 
 
 def move_no_replace(src: Path, dst: Path) -> None:
@@ -224,11 +353,12 @@ def copy_move(
     stage = staging_folder(first.parent, key)
     journal(CopyPhase.COPYING, first)
     item, before = copy_verified(src, stage, expected)
+    staged = entry_identity(stage)
     journal(CopyPhase.COPIED, first)
     try:
         final = _place(item, chain([first], names), lambda c: journal(CopyPhase.COPIED, c))
     except OSError:
-        _remove_quietly(stage)  # the source is still there
+        _remove_quietly(stage, staged)  # the source is still there
         raise
     journal(CopyPhase.PLACED, final)
     warnings = [_sync_warning(final.parent), _discard(src, trash_path(src, key), expected, before)]
@@ -248,6 +378,7 @@ def copy_verified(src: Path, stage: Path, expected: str) -> tuple[Path, os.stat_
     before = os.lstat(src)
     _refuse_locked(src)
     stage.mkdir()  # fails if a stale one is there: nothing of ours is overwritten
+    made = entry_identity(stage)
     item = stage / _STAGED_NAME
     try:
         require_rename_excl(stage)
@@ -256,7 +387,7 @@ def copy_verified(src: Path, stage: Path, expected: str) -> tuple[Path, os.stat_
         _sync(stage)
         _verify(src, item, before, expected)
     except Exception:
-        _remove_quietly(stage)  # never hide the error that matters behind a cleanup error
+        _remove_quietly(stage, made)  # never hide the error that matters behind a cleanup error
         raise
     return item, before
 
@@ -275,16 +406,21 @@ def resume_copy(
     expected: str,
     journal: Journal,
     volumes: tuple[int | None, int | None] = (None, None),
+    item_identity: tuple[int, int] | None = None,
 ) -> Path | None:
     """Finish or roll back a ``copy_move`` that a crash cut off in ``phase``.
 
     Returns where the item now is when the move was completed, or ``None``
     when it was rolled back, the source left as it is. A copy is deleted only
-    while its source is still in place. ``volumes`` are the devices of the
+    while its source is still in place, and a staging folder only while it
+    holds nothing but flib's copy. ``volumes`` are the devices of the
     source's and the destination's folders when the copy started. If either
     volume is gone (unmounted) it raises ``UnavailableError``, having changed
     nothing: an unmounted volume must not look like a vanished copy. A folder
     removed from a volume that is still there is simply absent.
+    ``item_identity``: the source's (device, inode) journaled when the copy
+    started. A source already moved aside (``.flib-<key>.delete``) is deleted
+    only if it is still that entry; with none journaled it is kept, and logged.
     """
     for folder, volume in zip((src.parent, dst.parent), volumes, strict=True):
         if _volume_missing(folder, volume):
@@ -293,7 +429,7 @@ def resume_copy(
     item = stage / _STAGED_NAME
     if phase is CopyPhase.COPYING:
         if os.path.lexists(src):
-            remove_tree(stage)  # never verified, and the source is still there
+            _remove_stage(stage)  # never verified, and the source is still there
             return None
         # The source is gone: a later phase may have been lost, or it was deleted by hand.
         if not (_holds(dst, expected) or _holds(item, expected)):
@@ -304,7 +440,7 @@ def resume_copy(
             dst = _place(item, [dst], lambda c: journal(CopyPhase.COPIED, c))
         except OSError:
             if os.path.lexists(src):
-                _remove_quietly(stage)
+                _remove_stage_quietly(stage)
             return None
         journal(CopyPhase.PLACED, dst)
     source = src if os.path.lexists(src) else None
@@ -314,39 +450,44 @@ def resume_copy(
         if os.path.lexists(trash) and not os.path.lexists(src):
             move_no_replace(trash, src)
         if os.path.lexists(src):
-            _remove_quietly(stage)
+            _remove_stage_quietly(stage)
         return None
-    _remove_quietly(stage)
-    if warning := _discard(src, trash_path(src, key), expected):
+    _remove_stage_quietly(stage)
+    if warning := _discard(src, trash_path(src, key), expected, trashed=item_identity):
         log.warning("%s: %s", src, warning)
     return dst
 
 
-def remove_tree(path: Path) -> None:
+def remove_tree(path: Path, expected: tuple[int, int] | None = None) -> None:
     """Delete ``path`` (a file, symlink or folder) if it exists, never following symlinks.
 
     Only flib's own staging and trash paths are removed this way. The walk
     goes through open folder descriptors (``O_NOFOLLOW``, names relative to
     them), so a folder swapped for a symlink meanwhile cannot lead it
-    elsewhere. Read-only folders and ``uchg`` entries of flib's own copies
-    are unlocked first; entries that vanish meanwhile (such as the ``._``
-    files some volumes keep beside each file) are skipped.
+    elsewhere. With ``expected`` (a device and inode), the entry at ``path``
+    must be that one, checked before anything is removed and again once a
+    folder is open: another entry put under flib's name is never touched
+    (``OSError`` ``EAGAIN``). Read-only folders and ``uchg`` entries of
+    flib's own copies are unlocked first; entries that vanish meanwhile
+    (such as the ``._`` files some volumes keep beside each file) are skipped.
     """
     try:
         parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
     except FileNotFoundError:
         return
     try:
-        _remove_at(parent, path.name)
+        _remove_at(parent, path.name, expected)
     finally:
         os.close(parent)
 
 
-def _remove_at(dir_fd: int, name: str) -> None:
+def _remove_at(dir_fd: int, name: str, expected: tuple[int, int] | None = None) -> None:
     try:
         st = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
     except FileNotFoundError:
         return
+    if expected is not None and (st.st_dev, st.st_ino) != expected:
+        raise OSError(errno.EAGAIN, "not the item flib set aside, so it was left alone", name)
     if stat.S_ISDIR(st.st_mode):
         _empty_folder_at(dir_fd, name, st)
         with contextlib.suppress(FileNotFoundError):
@@ -406,11 +547,43 @@ def _refuse_locked(src: Path) -> None:
             )
 
 
-def _remove_quietly(path: Path) -> None:
+def _remove_quietly(path: Path, expected: tuple[int, int] | None) -> None:
+    """Remove a staging folder made moments ago, if it is still the one made."""
+    if expected is None:  # never even seen after it was made: leave whatever is there
+        return
     try:
-        remove_tree(path)
+        remove_tree(path, expected)
     except OSError as exc:
         log.warning("could not remove %s: %s", path, exc.strerror or exc)
+
+
+def _remove_stage(stage: Path) -> None:
+    """Remove a staging folder found after a crash, if it holds only flib's copy.
+
+    Its identity was not journaled: a real folder with nothing in it but
+    ``item`` (or a probe folder of ``require_rename_excl``) is taken for
+    flib's, and anything else under that name is left alone, logged.
+    """
+    try:
+        st = os.lstat(stage)
+    except FileNotFoundError:
+        return
+    names: list[str] = []
+    if stat.S_ISDIR(st.st_mode):
+        with os.scandir(stage) as entries:
+            names = [entry.name for entry in entries]
+    ours = all(n == _STAGED_NAME or n.startswith(".flib-probe") for n in names)
+    if not stat.S_ISDIR(st.st_mode) or not ours:
+        log.warning("left %s alone: it does not hold only flib's copy", stage)
+        return
+    remove_tree(stage, (st.st_dev, st.st_ino))
+
+
+def _remove_stage_quietly(stage: Path) -> None:
+    try:
+        _remove_stage(stage)
+    except OSError as exc:
+        log.warning("could not remove %s: %s", stage, exc.strerror or exc)
 
 
 def _volume_missing(folder: Path, volume: int | None) -> bool:
@@ -574,7 +747,12 @@ def _place(item: Path, candidates: Iterable[Path], trying: Callable[[Path], None
 
 
 def _discard(
-    src: Path, trash: Path, expected: str, before: os.stat_result | None = None
+    src: Path,
+    trash: Path,
+    expected: str,
+    before: os.stat_result | None = None,
+    *,
+    trashed: tuple[int, int] | None = None,
 ) -> str | None:
     """Delete the source of a copy now in place, if it is still what was copied.
 
@@ -582,8 +760,11 @@ def _discard(
     copy) is compared by inode, size and modification time; otherwise, and
     for a folder always (its manifest is cheap), by content. It is renamed
     aside first, so its own name never holds a half-deleted item, and put
-    back if what was renamed is not what was checked. Returns a warning
-    instead of raising: by now the move itself stands.
+    back if what was renamed is not what was checked. Then the trash path is
+    deleted only while it is still that entry (device and inode). A source
+    found already moved aside (recovery) is deleted only if it is
+    ``trashed``, the identity journaled for it; without one it is kept.
+    Returns a warning instead of raising: by now the move itself stands.
     """
     try:
         if os.path.lexists(src):
@@ -598,7 +779,12 @@ def _discard(
             if os.lstat(trash).st_ino != st.st_ino:
                 move_no_replace(trash, src)
                 return "the original changed while it was being removed, so it was kept"
-        remove_tree(trash)
+            trashed = (st.st_dev, st.st_ino)
+        elif not os.path.lexists(trash):
+            return _sync_warning(src.parent)
+        if trashed is None:
+            return f"copied; the original was kept, moved aside as {trash.name}"
+        remove_tree(trash, trashed)
     except OSError as exc:
         return f"copied, but the original could not be removed: {exc.strerror or exc}"
     return _sync_warning(src.parent)

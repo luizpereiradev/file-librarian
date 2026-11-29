@@ -292,11 +292,11 @@ def test_recovery_waits_for_an_unmounted_volume(
     config = library_on(volume, downloads)
     real = fsops.remove_tree
 
-    def half_delete(path: Path) -> None:
+    def half_delete(path: Path, expected: tuple[int, int] | None = None) -> None:
         if path.name.endswith(".delete"):
             (path / "a.txt").unlink()
             raise Crash
-        real(path)
+        real(path, expected)
 
     with monkeypatch.context() as patch, pytest.raises(Crash):
         patch.setattr(fsops, "remove_tree", half_delete)

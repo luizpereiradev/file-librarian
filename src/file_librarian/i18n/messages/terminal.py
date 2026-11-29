@@ -433,6 +433,7 @@ EN: dict[str, Entry] = {
     "term.skip.unreadable": "unreadable",
     "term.skip.locked": "protected by macOS while the Mac is locked",
     "term.skip.empty": "empty file",
+    "term.skip.too_large": "too large to identify (limits.max_hash_bytes); left in place",
     "term.skip.duplicate": "same content as another item in this run",
     "term.skip.cloud_only": "in iCloud only, not downloaded",
     "term.skip.not_where_left": (
@@ -556,6 +557,27 @@ EN: dict[str, Entry] = {
     "term.reason.no_space_kind": "not enough space at the destination; retried next run",
     "term.reason.unknown_error": "unknown error",
     "term.reason.folder_gone": "original folder is gone: {path}",
+    "term.reason.folder_unreadable": (
+        "original folder cannot be read ({why}): {folder}; if this folder is yours, move the "
+        "file back by hand from {dst}"
+    ),
+    "term.reason.folder_link": (
+        "original folder is now a symbolic link, which flib does not follow: {folder}; if this "
+        "folder is yours, move the file back by hand from {dst}"
+    ),
+    "term.reason.folder_replaced": (
+        "original folder is not the one the file came from (replaced since the move): {folder}; "
+        "if this folder is yours, move the file back by hand from {dst}"
+    ),
+    "term.reason.folder_unconfirmed": (
+        "original folder cannot be confirmed to be the one the file came from (its volume "
+        "changed): {folder}; if this folder is yours, move the file back by hand from {dst}"
+    ),
+    "term.reason.folder_untrusted": (
+        "original folder belongs to, or is reached through a folder or link of, another "
+        "account, and this move is older than the check that it is still the same folder: "
+        "{folder}; if this folder is yours, move the file back by hand from {dst}"
+    ),
     "term.reason.path_taken": "original path is taken: {path}",
     "term.reason.not_moved_back": "could not move back: {why}",
     "term.reason.changed": "changed since it was moved",
@@ -749,6 +771,11 @@ EN: dict[str, Entry] = {
     "term.config.plain_folder": "must be a plain folder name (no '/', ':' or '\\')",
     "term.config.control_or_invisible": "must not contain control or invisible characters",
     "term.config.leading_dot": "must not start with '.'",
+    "term.check.package_name": (
+        "{option} is {name}, which ends in {suffix}: Finder shows its folder as a single "
+        "item (an application or package) and hides what is filed inside it. Rename it, "
+        "for example to {example}, and its folder to match."
+    ),
     "term.config.absolute": "must be an absolute path or start with '~': {value}",
     "term.config.url_invalid": "{option} is not a valid URL: {error}",
     "term.config.url_scheme": "{option} must be an http:// or https:// URL with a host",
@@ -896,8 +923,30 @@ EN: dict[str, Entry] = {
     "term.check.this_mac_no_limit": "this Mac; no rate limit, never_send still applies",
     "term.check.base_url": "  base_url: {url} ({where})",
     "term.check.http_provider": (
-        "provider.base_url uses http:// to another machine; file content "
-        "would travel unencrypted. Use https://."
+        "provider.base_url uses http:// to another machine; file content, and the API key "
+        "if one is set, would travel unencrypted. flib refuses to send a key there unless "
+        "provider.allow_key_over_http is true. Use https://."
+    ),
+    "term.check.anthropic_base_url": (
+        "ANTHROPIC_BASE_URL is set: the Anthropic SDK sends every request, with the API key "
+        "and the files' text, to {url} instead of Anthropic's API. Unset it unless that is "
+        "what you want; flib refuses a plain http:// address on another machine unless "
+        "provider.allow_key_over_http is true."
+    ),
+    "term.check.input.link": (
+        "input {path} is a symbolic link flib does not follow (it belongs to another account, "
+        "or is in a folder others can change): nothing in it is organized. If the folder it "
+        "leads to is yours, put that in inputs instead ({real})."
+    ),
+    "term.check.input.other_owner": (
+        "input {path} belongs to another account, who can replace it or what is in it at "
+        "any time. flib checks the folder again before each move and each undo, but "
+        "organize only folders that are yours."
+    ),
+    "term.check.input.others_write": (
+        "input {path} can be changed by other accounts (group or world writable): they can "
+        "put files there for flib to read and organize, and rename what is in it. Run "
+        "chmod go-w on it unless it is meant to be shared."
     ),
     "term.check.ollama_cloud": (
         "{option} {model} is an Ollama cloud model: Ollama on this Mac sends what it gets "
@@ -942,8 +991,9 @@ EN: dict[str, Entry] = {
         "not priced; check your server's rates."
     ),
     "term.check.http_semantic": (
-        "search.semantic.base_url uses http:// to another machine; the index "
-        "text would travel unencrypted. Use https://."
+        "search.semantic.base_url uses http:// to another machine; the index text, and the "
+        "embeddings key if one is set, would travel unencrypted. flib refuses to send a key "
+        "there unless search.semantic.allow_key_over_http is true. Use https://."
     ),
     "term.check.embeddings_key": "  embeddings api key: {source} ({hint})",
     "term.check.claude_missing": "  claude: not found",
@@ -1984,6 +2034,7 @@ PT_BR: dict[str, Entry] = {
     "term.skip.unreadable": "ilegível",
     "term.skip.locked": "protegido pelo macOS enquanto o Mac está bloqueado",
     "term.skip.empty": "arquivo vazio",
+    "term.skip.too_large": "grande demais para identificar (limits.max_hash_bytes); fica onde está",
     "term.skip.duplicate": "mesmo conteúdo de outro item desta execução",
     "term.skip.cloud_only": "só no iCloud, não baixado",
     "term.skip.not_where_left": (
@@ -2137,6 +2188,27 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.reason.unknown_error": "erro desconhecido",
     "term.reason.folder_gone": "a pasta de origem não existe mais: {path}",
+    "term.reason.folder_unreadable": (
+        "a pasta de origem não pode ser lida ({why}): {folder}; se a pasta é sua, devolva o "
+        "arquivo à mão, a partir de {dst}"
+    ),
+    "term.reason.folder_link": (
+        "a pasta de origem agora é um link simbólico, que o flib não segue: {folder}; se a "
+        "pasta é sua, devolva o arquivo à mão, a partir de {dst}"
+    ),
+    "term.reason.folder_replaced": (
+        "a pasta de origem não é aquela de onde o arquivo saiu (foi trocada depois da "
+        "movimentação): {folder}; se a pasta é sua, devolva o arquivo à mão, a partir de {dst}"
+    ),
+    "term.reason.folder_unconfirmed": (
+        "não dá para confirmar que a pasta de origem é aquela de onde o arquivo saiu (o volume "
+        "mudou): {folder}; se a pasta é sua, devolva o arquivo à mão, a partir de {dst}"
+    ),
+    "term.reason.folder_untrusted": (
+        "a pasta de origem pertence a outra conta, ou se chega a ela por uma pasta ou link de "
+        "outra conta, e esta movimentação é anterior à verificação de que ela é a mesma pasta: "
+        "{folder}; se a pasta é sua, devolva o arquivo à mão, a partir de {dst}"
+    ),
     "term.reason.path_taken": "o caminho original está ocupado: {path}",
     "term.reason.not_moved_back": "não foi possível devolver: {why}",
     "term.reason.changed": "mudou depois de ser movido",
@@ -2359,6 +2431,11 @@ PT_BR: dict[str, Entry] = {
     "term.config.plain_folder": "precisa ser um nome de pasta simples (sem '/', ':' nem '\\')",
     "term.config.control_or_invisible": "não pode ter caracteres de controle ou invisíveis",
     "term.config.leading_dot": "não pode começar com '.'",
+    "term.check.package_name": (
+        "{option} é {name}, que termina em {suffix}: o Finder mostra a pasta dele como um "
+        "item só (um aplicativo ou pacote) e esconde o que for guardado nela. Renomeie, por "
+        "exemplo para {example}, e renomeie a pasta também."
+    ),
     "term.config.absolute": "precisa ser um caminho absoluto ou começar com '~': {value}",
     "term.config.url_invalid": "{option} não é uma URL válida: {error}",
     "term.config.url_scheme": "{option} precisa ser uma URL http:// ou https:// com um host",
@@ -2515,8 +2592,30 @@ PT_BR: dict[str, Entry] = {
     "term.check.this_mac_no_limit": "este Mac; sem limite de taxa, never_send continua valendo",
     "term.check.base_url": "  base_url: {url} ({where})",
     "term.check.http_provider": (
-        "provider.base_url usa http:// para outra máquina; o conteúdo dos arquivos viajaria "
-        "sem criptografia. Use https://."
+        "provider.base_url usa http:// para outra máquina; o conteúdo dos arquivos, e a chave "
+        "de API se houver uma, viajariam sem criptografia. O flib se recusa a mandar uma chave "
+        "para lá, a não ser que provider.allow_key_over_http seja true. Use https://."
+    ),
+    "term.check.anthropic_base_url": (
+        "ANTHROPIC_BASE_URL está definida: o SDK da Anthropic manda toda requisição, com a "
+        "chave de API e o texto dos arquivos, para {url} em vez da API da Anthropic. Remova-a, "
+        "a não ser que seja isso que você quer; o flib recusa um endereço http:// simples em "
+        "outra máquina, a não ser que provider.allow_key_over_http seja true."
+    ),
+    "term.check.input.link": (
+        "a entrada {path} é um link simbólico que o flib não segue (ele pertence a outra conta, "
+        "ou está numa pasta que outras contas podem alterar): nada nela é organizado. Se a "
+        "pasta para onde ele leva é sua, coloque-a em inputs ({real})."
+    ),
+    "term.check.input.other_owner": (
+        "a entrada {path} pertence a outra conta, que pode trocá-la, ou trocar o que há nela, "
+        "a qualquer momento. O flib confere a pasta de novo antes de cada movimentação e de "
+        "cada desfazer, mas organize só pastas que são suas."
+    ),
+    "term.check.input.others_write": (
+        "a entrada {path} pode ser alterada por outras contas (gravável pelo grupo ou por "
+        "todos): elas podem pôr arquivos lá para o flib ler e organizar, e renomear o que há "
+        "nela. Rode chmod go-w nela, a não ser que ela seja feita para ser compartilhada."
     ),
     "term.check.ollama_cloud": (
         "{option} {model} é um modelo de nuvem do Ollama: o Ollama deste Mac envia o que "
@@ -2566,8 +2665,10 @@ PT_BR: dict[str, Entry] = {
         "as tarifas do seu servidor."
     ),
     "term.check.http_semantic": (
-        "search.semantic.base_url usa http:// para outra máquina; o texto do índice viajaria "
-        "sem criptografia. Use https://."
+        "search.semantic.base_url usa http:// para outra máquina; o texto do índice, e a chave "
+        "dos embeddings se houver uma, viajariam sem criptografia. O flib se recusa a mandar "
+        "uma chave para lá, a não ser que search.semantic.allow_key_over_http seja true. "
+        "Use https://."
     ),
     "term.check.embeddings_key": "  chave de API dos embeddings: {source} ({hint})",
     "term.check.claude_missing": "  claude: não encontrado",

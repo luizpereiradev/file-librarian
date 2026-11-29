@@ -65,6 +65,8 @@ from file_librarian.config import (
     is_loopback_url,
     is_within,
     load_config,
+    package_names,
+    plain_folder_name,
     stays_on_this_mac,
 )
 from file_librarian.context import build_context_safely
@@ -83,10 +85,18 @@ from file_librarian.models import FileStatus, RunTrigger, explain_review
 from file_librarian.planner import Plan
 from file_librarian.providers import PLANNED, ProviderError, get_provider, is_implemented
 from file_librarian.providers.base import Provider
+from file_librarian.providers.http import plain_remote
 from file_librarian.reconcile import in_cloud_only
 from file_librarian.reconcile import reconcile as run_reconcile
 from file_librarian.runlog import append_log, logs_dir, trim, write_log
-from file_librarian.scanner import Candidate, ScanError, ScanMemory, ScanResult, SkipReason
+from file_librarian.scanner import (
+    Candidate,
+    ScanError,
+    ScanMemory,
+    ScanResult,
+    SkipReason,
+    input_folder_risk,
+)
 from file_librarian.scheduler import watch as watch_mod
 from file_librarian.search import (
     SearchError,
@@ -231,6 +241,25 @@ def check_config(config: ConfigOption = None) -> None:
     for entry in cfg.inputs:
         if entry.category is not None and entry.only is None:
             _warn(t("term.check.fixed_no_only", path=str(entry.path), category=entry.category))
+        risk = input_folder_risk(entry.path)
+        if risk is not None:
+            real = os.path.realpath(entry.path)
+            _warn(t(f"term.check.input.{risk}", path=str(entry.path), real=real))
+    for option, name in package_names(cfg):
+        suffix = name[name.rfind(".") :]
+        example = repr(plain_folder_name(name))
+        _warn(
+            t(
+                "term.check.package_name",
+                option=option,
+                name=repr(name),
+                suffix=suffix,
+                example=example,
+            )
+        )
+    anthropic_url = os.environ.get("ANTHROPIC_BASE_URL", "").strip()
+    if cfg.provider.name == "anthropic" and anthropic_url:
+        _warn(t("term.check.anthropic_base_url", url=anthropic_url))
     if cfg.provider.name == "claude-code":
         _report_claude(cfg)
     if cfg.provider.name in COMPAT_PROVIDERS:
@@ -301,7 +330,7 @@ def _report_compat(cfg: Config) -> None:
     _echo(t("term.check.base_url", url=url, where=where))
     if is_loopback_url(url) and is_cloud_model(p.model):
         _warn(t("term.check.ollama_cloud", option="provider.model", model=p.model))
-    if not local and url.startswith("http://"):
+    if plain_remote(url):  # the key goes there too, so it is refused (see the warning)
         _warn(t("term.check.http_provider"))
     if p.name == "ollama" and not is_loopback_url(url):
         _warn(t("term.check.ollama_remote"))
@@ -380,7 +409,7 @@ def _report_semantic(cfg: Config) -> None:
         _warn(t("term.check.ollama_cloud", option="search.semantic.model", model=semantic.model))
     if not local:
         _warn(t("term.check.semantic_remote"))
-        if url.startswith("http://"):
+        if plain_remote(url):
             _warn(t("term.check.http_semantic"))
     found = credentials.resolve_embeddings(semantic)
     if found.value:

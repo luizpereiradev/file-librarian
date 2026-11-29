@@ -899,7 +899,7 @@ def plan_layout(
     else:
         for target in selection.missing:
             result.kept.append((target.context.path, t("term.reprocess.issuer_unknown")))
-    placement = Placement(store.flib_folders())
+    placement = Placement(store.flib_folders(), store.unit_paths())
     for item in sorted(placed, key=lambda p: p.row.id):
         _place_in_layout(item, config, placement, result)
     return result

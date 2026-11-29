@@ -72,7 +72,33 @@ entradas não podem se sobrepor nem ficar dentro de `output_root`. O
 pastas deixadas de lado) e a sua pasta de capturas de tela quando ela não
 guarda mais nada; as duas vêm com "não" como padrão. Uma pasta de entrada que
 não pode ser lida é pulada com um aviso; as outras continuam sendo
-organizadas.
+organizadas. Uma entrada que é um link simbólico só é seguida quando é um link
+seu numa pasta que só você pode alterar (uma pasta Downloads ligada a um disco
+externo). O flib segue só esse link: a pasta que ele nomeia não pode ser
+outro link, e ela e cada pasta no caminho até ela precisam ser suas (ou do
+sistema) e não estar numa pasta em que outras contas podem gravar. A primeira
+execução registra que pasta é essa; se um dia for outra pasta (trocada, ou uma
+pasta no caminho trocada), o flib recusa a entrada até você criar o link de
+novo (`ln -sfn <pasta> <link>`), que é como você aceita uma pasta que você
+mesmo trocou. Um link de outra conta, numa pasta em que outras contas podem
+gravar ou para uma pasta que outra conta pode alterar nunca é lido (outra
+conta poderia apontá-lo para uma pasta privada sua): coloque em `inputs` a
+pasta para onde ele leva, como o `flib check-config` diz. Deixe fora de `inputs` pastas de outras contas ou em que
+elas podem gravar; o `flib check-config`, o `flib doctor` e a página
+Configurações avisam sobre elas. Um arquivo maior que `limits.max_hash_bytes`
+(32 GiB) fica onde está, como "grande demais": identificá-lo exigiria ler tudo
+dele a cada execução; uma pasta maior que isso também não é copiada para outro
+volume.
+
+Um nome de pasta que termina como um pacote ou bundle do macOS (`.app`,
+`.pkg`, `.bundle`, `.framework`, `.plugin`, `.rtfd` e afins) faz o Finder
+mostrar a pasta como um item só, um aplicativo ou pacote, e esconder o que for
+guardado nela. O flib nunca cria uma pasta assim para um emissor (`Acme.app`
+vira `Acme app`), a página Configurações recusa esse nome para uma categoria ou
+pasta nova, e o `flib check-config`, o `flib doctor` e a página Configurações
+avisam sobre um que já está na sua configuração (ele continua funcionando):
+renomeie, por exemplo para `Tools app`, e renomeie a pasta no Finder também.
+Nomes como `Work.pages` ou `Mr.Service` não são pacotes e ficam como estão.
 Cada pasta é uma permissão separada do macOS para a execução diária, que o
 `flib schedule` verifica uma por uma. Os detalhes, inclusive como a idade é
 contada, estão
