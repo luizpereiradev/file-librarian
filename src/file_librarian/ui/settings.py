@@ -214,14 +214,10 @@ def prose(text: str) -> Markup:
     )
 
 
-def message(text: str, *, error: bool = False, **attrs: object) -> Markup:
-    return el(
-        "p",
-        prose(text) if isinstance(text, Msg) else prose(sentence(text)),
-        class_="notice error" if error else "notice",
-        role="status",
-        **attrs,
-    )
+def message(text: str, *, error: bool = False) -> Markup:
+    """A note or a refusal, in the banner every page shares."""
+    body = prose(text) if isinstance(text, Msg) else prose(sentence(text))
+    return banner(body, kind="error" if error else "note")
 
 
 def command(config_path: Path | None, *args: str) -> Msg:
@@ -922,26 +918,32 @@ def menu_bar_note() -> Msg:
 
 
 def _provider_section(view: _View, config: Config) -> Markup:
+    """Who classifies: one radio per provider the file can switch to, each with what it
+    sends under it (the current one first, chosen)."""
     choices = provider_choices(config)
-    options = [el("option", c.label, value=str(i), selected=i == 0) for i, c in enumerate(choices)]
+    radios = [
+        el(
+            "label",
+            el("input", type="radio", name="choice", value=str(i), checked=i == 0),
+            el("span", c.label),
+            el("span", leaves(config) if i == 0 else leaves(config, c.name), class_="help"),
+            class_="check",
+        )
+        for i, c in enumerate(choices)
+    ]
     key = key_state(config.provider)
     return _section(
         view,
         "provider",
-        _help(leaves(config)),
         _help(key) if key else None,
         _form(
             view,
             "provider",
-            _field(t("settings.provider.field"), el("select", *options, name="choice")),
             el(
-                "ul",
-                *(
-                    el("li", el("strong", c.label), ": ", leaves(config, c.name))
-                    for c in choices[1:]
-                ),
-                class_="provider-list",
-                aria_label=t("settings.provider.each"),
+                "fieldset",
+                el("legend", t("settings.provider.field")),
+                *radios,
+                class_="choices",
             ),
             _save(),
         ),
@@ -952,11 +954,7 @@ def _provider_section(view: _View, config: Config) -> Markup:
 
 def _reading_section(view: _View, config: Config) -> Markup:
     semantic = config.search.semantic
-    where = (
-        t("settings.reading.this_mac")
-        if is_loopback_url(semantic.base_url)
-        else host_of(semantic.base_url)
-    )
+    where = host_of(semantic.base_url)
     vision_help = t(
         "settings.reading.vision_help_claude"
         if config.provider.name == "claude-code"
@@ -979,7 +977,9 @@ def _reading_section(view: _View, config: Config) -> Markup:
                 "semantic",
                 t("settings.reading.semantic"),
                 semantic.enabled,
-                t("settings.reading.semantic_help", where=where),
+                t("settings.reading.semantic_help_local")
+                if is_loopback_url(semantic.base_url)
+                else t("settings.reading.semantic_help", where=where),
             ),
             _save(),
         ),
@@ -1146,7 +1146,7 @@ def layout_words(layout: str) -> str:
     as it is in the file when the page offers no such layout."""
     for _, value, text in LAYOUTS:
         if value == layout:
-            words = str(text)
+            words = text.text() if isinstance(text, Msg) else str(text)
             return words[:1].lower() + words[1:]
     return shown(layout)
 

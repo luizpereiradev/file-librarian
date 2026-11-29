@@ -307,7 +307,10 @@ def test_saving_what_is_already_there_writes_nothing(client: UiClient, path: Pat
 
 def test_the_provider_is_a_fixed_choice(client: UiClient, path: Path) -> None:
     text = page(client)
-    labels = re.findall(r'<option value="(\d+)"[^>]*>([^<]+)</option>', text)
+    # One radio per provider, its privacy note under it (#126 pass 2).
+    labels = re.findall(
+        r'<input type="radio" name="choice" value="(\d+)"[^>]*><span>([^<]+)</span>', text
+    )
     offered = dict(labels)
     assert offered["0"] == "The test provider (nothing is sent): x"
     anthropic = next(k for k, v in offered.items() if v.startswith("Anthropic API"))
@@ -696,7 +699,7 @@ def test_a_desktop_that_is_a_link_is_refused(
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (fake_home / "Desktop").symlink_to(elsewhere)
-    assert "Desktop: cannot be added, it is a link" in page(client)
+    assert "Desktop can&#x27;t be organized: it is a link" in page(client)
     before = path.read_bytes()
     assert "was not added: it is a link" in change(client, "input-add", folder="desktop")
     unchanged(path, before)
@@ -813,7 +816,9 @@ def test_the_schedule_warns_about_a_key_only_in_the_environment(
 ) -> None:
     text = page(client)
     anthropic = next(
-        k for k, v in re.findall(r'<option value="(\d+)"[^>]*>([^<]+)<', text) if "Anthropic" in v
+        k
+        for k, v in re.findall(r'name="choice" value="(\d+)"[^>]*><span>([^<]+)<', text)
+        if "Anthropic" in v
     )
     change(client, "provider", choice=anthropic)
     text = change(client, "schedule", route="/settings/schedule", mode="daily", time="09:00")

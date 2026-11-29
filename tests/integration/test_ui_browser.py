@@ -790,6 +790,12 @@ def test_every_page_in_portuguese_in_a_real_browser(
                     )
                     assert tab.evaluate(OVERFLOW.replace("WIDTH", str(width))) == [], (page, width)
                     _shot(tab, f"{width}-{page.split('?')[0].replace('/', '-')}")
+                    # Amounts line up: tabular figures, as the browser applies them.
+                    figures = tab.evaluate(
+                        "[...document.querySelectorAll('td.num, .number')]"
+                        ".map(e => getComputedStyle(e).fontVariantNumeric)"
+                    )
+                    assert all("tabular-nums" in f for f in figures), (page, figures)
             # A few pages in dark mode, for the pictures.
             tab.call(
                 "Emulation.setEmulatedMedia",

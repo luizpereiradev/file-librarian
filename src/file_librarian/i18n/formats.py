@@ -128,6 +128,14 @@ def usd(value: float, places: int = 4, lang: Lang | None = None) -> str:
     return f"US$ {decimal(value, places, lang)}"
 
 
+def page_usd(value: float, places: int = 4, lang: Lang | None = None) -> str:
+    """A cost flib estimated, on a page: ``USD 0.0123`` in English, the same notation as
+    an amount read in a document (``USD 48.00``); ``US$ 0,0123`` in pt-BR. The command
+    line keeps ``usd``."""
+    code = "USD" if _lang(lang) == "en" else "US$"
+    return f"{code} {decimal(value, places, lang)}"
+
+
 def amount(minor: int, currency: str, lang: Lang | None = None) -> str:
     """An amount read in a document: ``BRL 1,234.56`` in English (as ``flib`` prints it),
     ``R$ 1.234,56`` in pt-BR."""
@@ -263,6 +271,7 @@ def for_scripts(lang: Lang | None = None) -> dict[str, object]:
         "decimal": DECIMAL[lang],
         "dateOrder": "ymd" if lang == "en" else "dmy",
         "months": list(SHORT_MONTHS[lang]),
+        "usd": "USD" if lang == "en" else "US$",
     }
 
 

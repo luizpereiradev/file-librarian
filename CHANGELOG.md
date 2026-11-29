@@ -608,6 +608,45 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The interface, polished again** (`flib ui`, second pass after a new round of
+  reviews).
+  - **No English left in Portuguese**: the run kinds ("Execução diária",
+    "Manual") on Activity and Undo were shown in the language the message was
+    made in, not the page's; a test now renders every page of a pt-BR library
+    (confirmations, results, errors and the empty library included) and fails on
+    common English words outside file names and commands.
+  - **Failed files are listed in their run** on Activity (name, a red "failed",
+    the reason in the page's language; never a sensitive file), and Status's
+    "See what happened" lands on them.
+  - **Review**: each file's Accept is a tinted button that stands apart from
+    Open, Show in Finder and Put back (grouped and quieter) without competing
+    with "Accept all"; on a phone the card is shorter (Accept across, the other
+    three in one row, a short line of facts).
+  - **Due**: Mark done is an outlined button with a check mark; file names keep
+    the room to be read (two lines, the date flib put in front left off, the
+    whole name in the tooltip); each total sits on one line with its count;
+    "Only overdue" is a toggle apart from the ranges, which no longer wrap on a
+    phone; the window reads "What fell due in the last 30 days, and what falls
+    due by 5 Dec 2026."
+  - **Status**: counts in ink, red only for what failed or is overdue (a "1
+    overdue" badge); one column and one card pattern on a phone.
+  - **Undo** keeps the page it was started from (Review stays in the menu, "Back
+    to Review" is the primary button), asks a question ("Undo moving 4 files to
+    Work?"), says where each file is now and where it goes back to, in the order
+    they were moved, and leaves "0 skipped" unsaid. Confirmations are a centred
+    card, the list first and the buttons after it.
+  - **One message component** (success, error, note) on every page, error pages
+    included; the ended-session pages are a centred card with the mark.
+  - **One name for one thing**: "not set up" for a category the configuration
+    lacks; "USD" for run costs as for amounts in English; `flib` introduced in
+    the bar as file-librarian's short name; clearer sentences in Search, Due and
+    Settings.
+  - **Settings**: providers are a radio list, each with what it sends under it;
+    the section reached by its link is marked; on a phone the sections are a row
+    of chips; category rows are divided by rules, not cards inside cards.
+  - Empty states say what each page will show; metadata is larger and darker;
+    the dark theme's bar is lighter than the page and its orange calmer.
+
 - **The interface, polished** (`flib ui`): the same pages and actions, worked
   over after three independent design reviews.
   - **Colour has roles.** The filled orange marks only the one primary action

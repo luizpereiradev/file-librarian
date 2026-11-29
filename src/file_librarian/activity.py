@@ -25,7 +25,7 @@ from file_librarian.config import Config
 from file_librarian.db.store import FileRow, OperationRow, RunRow, Store, load_migrations
 from file_librarian.models import FileStatus, OperationStatus, RunTrigger
 from file_librarian.runlog import log_path
-from file_librarian.status import count_skips
+from file_librarian.status import count_skips, error_kind
 
 DAYS = (7, 30, 90)
 """The windows the Activity page offers, in days."""
@@ -93,6 +93,9 @@ class RunActivity:
     unlock: Unlock = Unlock()
     undoable: bool = False
     """``flib undo --run`` has something to revert: a move or index change in effect."""
+    failed: list[tuple[str, str]] = field(default_factory=list)
+    """Files the run failed on, left where they were: each one's name and the kind of
+    error (``status.error_kind``: the words before the first colon, no path)."""
 
     @property
     def duplicates(self) -> int:
@@ -150,7 +153,11 @@ def collect(
             capped = len(runs) > MAX_RUNS
             runs = runs[:MAX_RUNS]
             sensitive = store.sensitive_by_run([r.id for r in runs])
-            found = [_run(store, config, run, sensitive.get(run.id, 0)) for run in runs]
+            failed = store.failed_by_run([r.id for r in runs])
+            found = [
+                _run(store, config, run, sensitive.get(run.id, 0), failed.get(run.id, []))
+                for run in runs
+            ]
     except sqlite3.Error as exc:
         raise ActivityError("cannot read the index") from exc
     grouped: dict[date, list[RunActivity]] = {}
@@ -169,7 +176,13 @@ def check_schema(store: Store) -> None:
         raise ActivityError("the index is from an older flib; the next `flib run` updates it")
 
 
-def _run(store: Store, config: Config, run: RunRow, sensitive: int) -> RunActivity:
+def _run(
+    store: Store,
+    config: Config,
+    run: RunRow,
+    sensitive: int,
+    failed: list[tuple[str, str | None]] | None = None,
+) -> RunActivity:
     operations = store.operations(run_id=run.id)
     files = store.files_by_ids(sorted({op.file_id for op in operations}))
     last = store.last_done_operations(sorted(files))
@@ -198,6 +211,7 @@ def _run(store: Store, config: Config, run: RunRow, sensitive: int) -> RunActivi
         index_changes=len(changes) - settled,
         unlock=read_unlock(config.database, run.id),
         undoable=in_effect and not sensitive_moved,
+        failed=[(name, error_kind(error)) for name, error in failed or []],
     )
 
 

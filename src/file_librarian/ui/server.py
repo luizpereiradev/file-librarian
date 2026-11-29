@@ -1452,11 +1452,18 @@ class _Handler(BaseHTTPRequestHandler):
                     )
                 else:
                     code, body = review.undo_page(
-                        ui.config, session.csrf, query, outcome, gone=gone
+                        ui.config, session.csrf, query, outcome, gone=gone, origin=self._origin()
                     )
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         self._reply(code, body, _HTML)
+
+    def _origin(self) -> str:
+        """The page a link to Undo was followed from, by the path of the referrer this
+        server's own pages send (``Referrer-Policy: same-origin``): Review or Activity.
+        Only that choice is kept; nothing of the address is shown or stored."""
+        path = urlsplit(self.headers.get("Referer", "")).path
+        return "review" if path == "/review" else "activity"
 
     def _status(self) -> None:
         try:
@@ -1634,10 +1641,17 @@ class _Handler(BaseHTTPRequestHandler):
             if (run is None) == (file is None):
                 raise actions.Malformed("run or file")
             pin = actions.a_pin(fields)
+            origin = actions.an_origin(fields)
             config = self.server.ui.config
-            if run is not None:
-                return actions.undo_one_run(config, actions.an_id(fields, "run"), pin)
-            return actions.undo_one_file(config, actions.an_id(fields, "file"), pin)
+            try:
+                if run is not None:
+                    done = actions.undo_one_run(config, actions.an_id(fields, "run"), pin)
+                else:
+                    done = actions.undo_one_file(config, actions.an_id(fields, "file"), pin)
+            except actions.Refused as exc:
+                exc.outcome = dataclasses.replace(exc.outcome, origin=origin)
+                raise
+            return dataclasses.replace(done, origin=origin)
 
         self._act(session, "/undo", do)
 

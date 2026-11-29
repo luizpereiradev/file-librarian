@@ -87,7 +87,7 @@ def test_the_undo_page_offers_a_half_done_move_and_the_undo_restores_it(
     assert "moved again since" not in page and skipped_on_page(page) == {}
     assert "Undoing this run puts 1 file back where it was" in page
     done = act(client, "/undo", **undo_form(client, f"run={run_id}"))  # recovers first
-    assert "1 restored, 0 skipped" in done.text
+    assert "<strong>Undone</strong>: 1 restored." in done.text
     assert row(cfg, "shot-1.png").current_path == before.current_path
 
 

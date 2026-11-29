@@ -652,6 +652,7 @@ def test_the_status_script_gets_the_formats_and_its_messages() -> None:
         "decimal": ",",
         "dateOrder": "dmy",
         "months": months,
+        "usd": "US$",
     }
     # A failure the index keeps in English is shown in the page's words (#126).
     failures = bundle["failures"]
@@ -862,6 +863,7 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             (
                 # "1 organized", "2 to review", "3 would stay", "4 in iCloud only"
                 "activity.organized", "activity.to_review", "activity.failed",
+                "js.overdue_badge",
                 "undo.restored", "undo.skipped_count",
                 "menu.failed", "menu.overdue", "menu.due_soon",
                 "term.left_in_place", "term.run.sensitive",
