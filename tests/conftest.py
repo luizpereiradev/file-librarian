@@ -170,6 +170,27 @@ def no_local_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("file_librarian.homebrew.BREW_LOCATIONS", ())
 
 
+def _real_keyboard() -> tuple[Any, Any]:
+    from file_librarian import cli
+
+    return cli._at_terminal, cli._asking_err
+
+
+REAL_KEYBOARD = _real_keyboard()
+"""``cli._at_terminal`` and ``cli._asking_err`` before ``at_the_keyboard`` patches them,
+for the test of the rule itself."""
+
+
+@pytest.fixture(autouse=True)
+def at_the_keyboard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``CliRunner``'s input stands for a person typing: the questions that send files or
+    change the library are asked (``cli._at_terminal``) and read the test's ``input``.
+    The output counts as the same terminal, so the questions are in ``stdout``
+    (``cli._asking_err``). A test of a pipe or a script sets them back."""
+    monkeypatch.setattr("file_librarian.cli._at_terminal", lambda: True)
+    monkeypatch.setattr("file_librarian.cli._asking_err", lambda: False)
+
+
 @pytest.fixture(autouse=True)
 def no_lock_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Automatic runs give way at once to a held lock unless a test says otherwise; no

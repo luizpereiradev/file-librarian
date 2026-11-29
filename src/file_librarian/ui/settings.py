@@ -101,6 +101,7 @@ from file_librarian.onboarding import (
     display_path,
 )
 from file_librarian.scanner import input_folder_risk
+from file_librarian.setup_hints import example_config
 from file_librarian.ui import typed
 from file_librarian.ui.actions import BUSY, Item, Malformed, Outcome, Refused, a_pin, one, stop
 from file_librarian.ui.markup import (
@@ -1871,6 +1872,7 @@ def _file_section(view: _View, *, inside: bool = True) -> Markup:
             t(
                 "settings.file.where",
                 path=el("bdi", el("code", shown(display_path(view.snap.path))), dir="ltr"),
+                example=el("bdi", el("code", shown(example_config())), dir="ltr"),
             ),
         ),
         el(

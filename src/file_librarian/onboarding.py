@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from file_librarian import hashing, pipeline
-from file_librarian.classifier import Progress
+from file_librarian.classifier import Estimate, Progress
 from file_librarian.config import (
     DEFAULT_EMBEDDING_MODEL,
     Config,
@@ -61,6 +61,7 @@ from file_librarian.models import FileStatus
 from file_librarian.providers.base import Provider
 from file_librarian.scanner import DAY, IN_PROGRESS_PATTERNS, item_age
 from file_librarian.sensitive import sensitive_name, withheld_by_config
+from file_librarian.setup_hints import example_config
 
 MAX_ITEM_BYTES = 20 * 1024 * 1024
 """Larger files and folders are left out of the trial: copying them takes too long."""
@@ -309,27 +310,31 @@ def _flow(prefix: str, items: tuple[str, ...], width: int = 88) -> list[str]:
 
 
 def _categories_block(answers: Answers) -> str:
-    """Only when a screenshots folder needs its category: the language's default
-    categories, written out, with it added."""
-    if answers.screenshots is None:
-        return ""
+    """The categories, written out when the configuration needs them: the language's
+    starters differ from its defaults (English), or a screenshots folder needs its
+    category. Written out, a category added later never drops the others."""
     locale = LOCALES[answers.language]
+    if answers.screenshots is None and locale.starter_categories is None:
+        return ""
+    what = "plus one for screenshots" if answers.screenshots is not None else "written out"
     lines = [
         "",
-        "# The language's default categories, plus one for screenshots. A hint tells",
-        "# the AI what belongs in a category; rename: false keeps file names as they are.",
+        f"# The categories the AI chooses from ({what}). A hint tells the AI what",
+        "# belongs in a category; rename: false keeps file names as they are. Add, rename",
+        "# or remove them here or on the Settings page of `flib ui`.",
         "categories:",
     ]
-    for category in locale.categories:
+    for category in locale.starters:
         lines.append(f"  - name: {_q(category.name)}")
         if category.hint:
             lines.append(f"    hint: {_q(category.hint)}")
         if not category.rename:
             lines.append("    rename: false")
-    lines += [
-        f"  - name: {_q(locale.screenshots_category)}",
-        "    rename: false",
-    ]
+    if answers.screenshots is not None:
+        lines += [
+            f"  - name: {_q(locale.screenshots_category)}",
+            "    rename: false",
+        ]
     return "\n".join(lines) + "\n"
 
 
@@ -365,8 +370,9 @@ def render_config(answers: Answers) -> str:
         )
     return f"""\
 # file-librarian configuration, written by `flib init`.
-# Everything not set here has a default; config.example.yaml in the repository
-# lists every setting. Check a change with: flib check-config
+# Everything not set here has a default. Every setting, with its default and a
+# hint, is in {example_config()}
+# Check a change with: flib check-config
 
 # Language of generated names and descriptions, and of the default folder and
 # category names: en | pt-BR.
@@ -387,6 +393,8 @@ provider:
   # ollama: a local model through Ollama, nothing leaves this Mac
   # openai-compat: any OpenAI-compatible API at base_url
   #   (key: `flib key set --provider openai-compat`)
+  # fake: demo mode, no AI and nothing sent: every file goes to the catch-all
+  #   category under its own name (`flib init` again sets up a real AI)
   name: {answers.provider}
   model: {answers.model}{command}
 
@@ -636,17 +644,28 @@ def trial_config(config: Config, root: Path, inbox: Path, files: int) -> Config:
 
 
 def run_trial(
-    config: Config, provider: Provider, sample: list[Path], *, progress: Progress | None = None
-) -> Trial:
+    config: Config,
+    provider: Provider,
+    sample: list[Path],
+    *,
+    progress: Progress | None = None,
+    before_send: Callable[[Estimate], bool] | None = None,
+) -> Trial | None:
     """Simulate a run over copies of ``sample`` in a temporary folder, then delete it.
-    ``progress`` hears of each copy before it is classified."""
+    ``progress`` hears of each copy before it is classified; ``before_send`` decides
+    whether the copies go to the provider at all, as for ``flib simulate``
+    (``pipeline.run``): ``None`` when it said no, with nothing sent."""
     with tempfile.TemporaryDirectory(prefix="flib-init-") as tmp:
         root = Path(tmp)
         inbox = root / "sample"
         inbox.mkdir()
         copies = copy_sample(sample, inbox)
         cfg = trial_config(config, root, inbox, len(copies))
-        outcome = pipeline.run(cfg, provider, simulate=True, progress=progress)
+        outcome = pipeline.run(
+            cfg, provider, simulate=True, progress=progress, before_send=before_send
+        )
+        if outcome.declined:
+            return None
         items = [
             TrialItem(
                 item.context.path.name,

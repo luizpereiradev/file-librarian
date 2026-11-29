@@ -29,6 +29,7 @@ EN: dict[str, Entry] = {
     "menu.to_review": Plural(one="{count} file to review", other="{count} files to review"),
     "menu.failed": Plural(one="{count} failed", other="{count} failed"),
     "menu.nothing": "Nothing pending",
+    "menu.demo": "Demo mode, no AI",
     "menu.not_scheduled": "Not scheduled",
     "menu.not_active": "Schedule not active (`flib schedule`)",
     "menu.cannot_run": "The schedule cannot run (`flib schedule --refresh`)",
@@ -61,6 +62,7 @@ PT_BR: dict[str, Entry] = {
         zero="nenhum com falha", one="{count} com falha", other="{count} com falha"
     ),
     "menu.nothing": "Nada pendente",
+    "menu.demo": "Modo de demonstração, sem IA",
     "menu.not_scheduled": "Sem agendamento",
     "menu.not_active": "Agendamento inativo (`flib schedule`)",
     "menu.cannot_run": "O agendamento não consegue rodar (`flib schedule --refresh`)",

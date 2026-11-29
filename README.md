@@ -87,8 +87,16 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 ./scripts/install.sh
 ```
 
-Or try it first on a fictional library, offline: `uv sync && uv run python -m
-scripts.demo /tmp/flib-demo`.
+No API key or Claude account yet? Choose `demo` when `flib init` asks which AI
+classifies your files: no AI looks at them and nothing is sent; every file goes
+to `Other` under its own name, so you see how it works (not how well it sorts).
+`flib init` again, or the Settings page of `flib ui`, switches to a real AI.
+From a clone, `uv sync && uv run python -m scripts.demo /tmp/flib-demo` also
+builds a fictional library to look around, offline.
+
+`flib simulate`, `flib reprocess` and `flib retry` ask before they send files or
+change anything whenever their input is a terminal; in a script they stop
+unless given `--yes` ([In scripts](https://luizpereiradev.github.io/file-librarian/daily-use/#in-scripts-questions-and-yes)).
 
 ## What leaves your Mac
 

@@ -7,7 +7,8 @@ the setup tries flib on *copies* of your files first.
 
 - A Mac with Apple silicon, on macOS 15 Sequoia or macOS 26 Tahoe: CI tests
   on macOS 15, and the Homebrew bottles are built and tested on both
-- [Homebrew](https://brew.sh); or, to install from source,
+- [Homebrew](https://brew.sh); or, to install from source, git (the Command
+  Line Tools, which macOS offers to install the first time you run `git`) and
   [uv](https://docs.astral.sh/uv/) 0.13 or newer (`brew install uv`), which
   installs Python 3.11+ for you
 - One AI provider ([Providers](providers.md) compares them):
@@ -18,13 +19,24 @@ the setup tries flib on *copies* of your files first.
       (nothing leaves your Mac);
     - or any OpenAI-compatible API, for `openai-compat`.
 
-To try flib without any of them, set `provider: {name: fake, model: offline}`:
-everything is filed under the last category, offline.
+**No account yet?** Choose `demo` when `flib init` asks which AI classifies
+your files ("just try it: no AI and no account"). It writes `provider: {name:
+fake, model: offline}` into `~/.config/file-librarian/config.yaml`. No AI looks
+at your files and nothing is sent anywhere: every file goes to the catch-all
+category (`Other`, `Outros`) under its own name, so you see how `flib
+simulate`, `flib run`, review and `flib undo` work, not how well flib sorts.
+`flib run` really moves files there (`flib undo` puts them back), so `flib
+init` offers no daily run or menu bar item in demo mode. While it is on, `flib
+status` starts with "demo mode", the menu bar item says "Demo mode, no AI" and
+every page of `flib ui` shows "Demo mode". To switch to a real AI, run `flib
+init` again, or choose one on the Settings page of `flib ui`.
 
 ## Try it on a demo library
 
 Before pointing flib at your own Downloads, you can look around a fictional
-one. From a clone of the repository:
+one. This needs a clone of the repository and uv: the demo library's script is
+not part of the installed package (with Homebrew alone, `demo` in `flib init`
+is the way to try it without an account). From a clone:
 
 ```sh
 uv sync
@@ -141,7 +153,8 @@ question has a default, so pressing Enter all the way gives a working setup
   categories to another language because this shell's locale differs. With no
   configuration, it is the shell's locale (`LANG`): Portuguese gives `pt-BR`,
   anything else `en`.
-- **Provider:** `claude-code` when Claude Code is installed and logged in
+- **Provider:** `demo` is always listed last: no AI, no account, nothing sent
+  ([above](#requirements)). Otherwise `claude-code` when Claude Code is installed and logged in
   (nothing more to set up), then `ollama` when Ollama is running on this Mac
   with a model pulled (it is offered only then, and the trial checks the model
   is there), otherwise `anthropic`, and then it offers to store your API key in
@@ -157,22 +170,35 @@ question has a default, so pressing Enter all the way gives a working setup
   confirm replacing it (`--force` replaces it without asking).
 - **Trial:** your most recent items (30 by default, `--sample N`; `0` skips
   it) are *copied* to a temporary folder and classified there with a
-  throwaway index. You see what would move where, what would go to review and
-  the estimated cost. Nothing in your folders moves, and your real index is
-  not touched; the copies are deleted afterwards. Hidden, sensitive,
+  throwaway index. Before anything is sent it says what `flib simulate` says:
+  how many items, what goes to the provider and to whom, the cost estimate
+  ("about X, at most Y"), then asks "Send N files to …? [y/N]", where Enter
+  means no. With a provider that stays on this Mac (Ollama, demo) it runs
+  without asking and ends saying nothing left the Mac. Without a keyboard to
+  answer (its input is not a terminal), and with `--yes`, nothing is sent and
+  the trial is skipped. You see what would move where, what would go to
+  review and what it cost. Nothing in your folders moves, and your real index
+  is not touched; the copies are deleted afterwards. Hidden, sensitive,
   `never_send`, iCloud-only and large (over 20 MB) items are left out.
-- **Daily run:** it offers to schedule it, as `flib schedule` does, and asks
-  whether to run daily (the default), as files arrive
-  ([watch mode](daily-use.md#or-as-files-arrive-watch-mode)) or both.
+- **Daily run:** once the provider can run, it offers to schedule it, as
+  `flib schedule` does, and asks whether to run daily (the default), as files
+  arrive ([watch mode](daily-use.md#or-as-files-arrive-watch-mode)) or both.
+  With no usable provider yet (no key stored, Ollama not ready) or in demo
+  mode, neither the daily run nor the menu bar item is offered, and it says
+  so: `flib schedule` and `flib menu` add them later.
 
 To set it up by hand instead:
 
 ```sh
 mkdir -p ~/.config/file-librarian
-cp config.example.yaml ~/.config/file-librarian/config.yaml
+cp config.example.yaml ~/.config/file-librarian/config.yaml   # from a clone; or download it
 flib key set              # stores your API key in the macOS Keychain (anthropic, openai-compat)
 flib check-config         # validates the configuration and finds the key
 ```
+
+Without a clone, the example is
+[config.example.yaml](https://github.com/luizpereiradev/file-librarian/blob/main/config.example.yaml); `flib check-config` without a configuration
+names the copy for the version you run.
 
 Then the first run, by hand:
 

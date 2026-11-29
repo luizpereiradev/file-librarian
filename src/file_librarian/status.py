@@ -510,6 +510,8 @@ def render(
     categories that are not configured (model-written text), for ``flib doctor``."""
     now = now or datetime.now(UTC)
     lines: list[str] = []
+    if config.provider.name == "fake":  # never left on by mistake: said first, every time
+        lines.append(warning(demo_line(config)))
     if not status.database_exists:
         lines.append(t("term.status.no_run"))
     else:
@@ -545,6 +547,16 @@ def render(
         else:
             lines.append(t("term.status.month", cost=cost))
     return lines
+
+
+def demo_line(config: Config) -> Msg:
+    """The demo provider is in use: no AI decides anything."""
+    from file_librarian.providers.fake import catch_all
+
+    return t(
+        "term.status.demo",
+        category=catch_all([c.name for c in config.categories], config.language),
+    )
 
 
 def notifier_line(choice: notifier.Choice) -> Msg:

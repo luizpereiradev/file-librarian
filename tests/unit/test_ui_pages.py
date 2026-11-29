@@ -585,8 +585,8 @@ def test_activity_lists_a_bounded_number_of_runs_and_moves(
     found = activity.collect(cfg, 7)
     assert found.capped
     [day] = found.found
-    [run] = day.runs
-    assert run.run.id == 2
+    # The newest run (#2) found nothing new: counted, not listed.
+    assert day.runs == [] and day.quiet == 1
     with monkeypatch.context() as m:
         m.setattr(activity, "MAX_RUNS", 5)
         first = activity.collect(cfg, 7).found[0].runs[-1]

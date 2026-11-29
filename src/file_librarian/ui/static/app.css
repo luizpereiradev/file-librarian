@@ -270,6 +270,18 @@ nav.pages a[aria-current="page"] { border-bottom-color: var(--accent); color: va
   white-space: nowrap;
 }
 
+.demo {
+  flex: none;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);  /* 6.0:1: the demo provider must not go unnoticed */
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 .end { flex: none; margin: 0; }
 
 button.bar-button {

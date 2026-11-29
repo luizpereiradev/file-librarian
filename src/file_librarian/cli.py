@@ -51,6 +51,7 @@ from file_librarian import (
     menubar_state,
     notifier,
     scheduler,
+    setup_hints,
 )
 from file_librarian import status as status_mod
 from file_librarian._lazy import lazy
@@ -126,6 +127,8 @@ LOCK_WAIT_SECONDS = 600.0
 """How long an automatic run (daily or watch) waits for another run to finish."""
 INIT_SAMPLE = 30
 """Recent items ``flib init`` tries its configuration on, unless ``--sample`` says."""
+SIMULATE, RETRY, REPROCESS = "flib simulate", "flib retry", "flib reprocess"
+"""The commands ``term.needs_yes`` names when one cannot ask and was not given ``--yes``."""
 LISTED_ROWS = 50
 """Rows of each list ``flib undo`` and ``flib reprocess`` print, then a count of the
 rest; ``--all`` prints every one. A run over a whole library has tens of thousands."""
@@ -173,7 +176,22 @@ def _echo(text: str, *, err: bool = False) -> None:
     hold that a terminal acts on (ESC, CR, BEL, a right-to-left override) is shown as an
     escape (``formats.printable``). ``--json`` goes out with ``typer.echo``, as it is."""
     said = text.text() if isinstance(text, Msg) else text
-    typer.echo(formats.printable(said, lines=True), err=err)
+    try:
+        typer.echo(formats.printable(said, lines=True), err=err)
+    except BrokenPipeError:
+        _reader_gone(sys.stderr if err else sys.stdout)
+
+
+def _reader_gone(stream: Any) -> None:
+    """Whoever read the output went away (``flib run | head``): the rest of it goes
+    nowhere, quietly, and the command finishes its work (a run still writes its log). Not
+    an error: the person asked for the first lines only."""
+    with contextlib.suppress(OSError, ValueError):
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, stream.fileno())
+        finally:
+            os.close(devnull)
 
 
 def _echo_rows(rows: list[Msg], *, every: bool, logged: bool = False) -> None:
@@ -324,7 +342,14 @@ def _report_own_categories(cfg: Config) -> None:
     names = {c.name.casefold() for c in cfg.categories}
     missing = [c.name for c in LOCALES[cfg.language].categories if c.name.casefold() not in names]
     if missing:
-        _echo(t("term.check.categories_replaced", count=len(missing), missing=", ".join(missing)))
+        _echo(
+            t(
+                "term.check.categories_replaced",
+                count=len(missing),
+                missing=", ".join(missing),
+                example=setup_hints.example_config(),
+            )
+        )
 
 
 def _report_watch(cfg: Config, path: Path) -> None:
@@ -814,10 +839,13 @@ def simulate(
     To plan, it sends each new file (its name, details and up to
     provider.max_chars_per_file characters of its text) to the AI provider,
     which costs what classifying costs; `flib run` then reuses the answers.
-    Before sending, it says what goes where and the estimated cost, and on a
-    terminal asks first (the default is no). With a local provider nothing
-    leaves the Mac and it does not ask. --yes, or output that is not a
-    terminal, sends without asking.
+    Before sending, it says what goes where and the estimated cost, and asks
+    first (the default is no). With a local provider nothing leaves the Mac
+    and it does not ask. It asks whenever its input is a terminal, even with
+    the output in a pipe or a file (`flib simulate | less`); when its input is
+    not a terminal (a script, cron), it sends nothing and stops unless --yes
+    says to send without asking. While a run is going on it stops before
+    sending: that run is sending the same files.
     """
     _pipeline(config, simulate=True, yes=yes)
 
@@ -882,7 +910,8 @@ def _pipeline(
         if problem is not None:
             raise pipeline.LibraryUnavailableError(problem)
         provider = get_provider(cfg.provider)
-        before = _before_send(cfg, provider, yes=yes) if simulate else None
+        consent = _Consent()
+        before = _before_send(cfg, provider, yes=yes, consent=consent) if simulate else None
         try:
             outcome = pipeline.run(
                 cfg, provider, simulate=simulate, trigger=trigger, lock_wait=lock_wait,
@@ -908,6 +937,8 @@ def _pipeline(
             _fatal_tail(t("term.run.untouched", count=untouched))
         _fatal(_said(exc))
     if outcome.declined:
+        if consent.unasked:
+            _fatal(t("term.needs_yes", command=SIMULATE))
         _echo(t("term.reprocess.nothing_sent"))
         return outcome
     if outcome.recovered:
@@ -968,6 +999,7 @@ def _pipeline(
             summary,
             watch=trigger is RunTrigger.WATCH,
             outage=outcome.outage is not None,
+            left=_shown_skips(outcome.scan),
         )
     if outcome.cached:
         _echo(t("term.cached", count=outcome.cached))
@@ -1018,8 +1050,28 @@ def _progress() -> _Progress | None:
 
 
 def _at_terminal() -> bool:
-    """A person can answer a question: input and output are a terminal."""
-    return sys.stdin.isatty() and sys.stdout.isatty()
+    """A person can answer a question: standard input is a terminal (the keyboard),
+    wherever the output goes (``| less``, ``| head``, ``> plan.txt``). The one rule for
+    every question that sends files or changes the library (``simulate``, ``init``'s
+    trial, ``reprocess``, ``retry``): without a keyboard, and without ``--yes``, the
+    command refuses and says to add ``--yes``."""
+    return sys.stdin.isatty()
+
+
+def _asking_err() -> bool:
+    """Questions, and what they are about, go to stderr when the output is not a
+    terminal: the person still sees them, and a pipe or a file gets only the plan."""
+    return not sys.stdout.isatty()
+
+
+def _agreed(question: str, *, yes: bool, command: str) -> bool:
+    """A yes/no question with no as the default, under the rule of ``_at_terminal``:
+    ``yes`` answers it; without a keyboard ``command`` refuses (``term.needs_yes``)."""
+    if yes:
+        return True
+    if not _at_terminal():
+        _fatal(t("term.needs_yes", command=command))
+    return _confirm(question, default=False, err=_asking_err())
 
 
 def _provider_label(cfg: Config) -> str:
@@ -1046,10 +1098,29 @@ def _destination(cfg: Config) -> Msg:
     return t("term.simulate.where.server", host=host)
 
 
-def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Estimate], bool]:
-    """For ``flib simulate``: say what would go where and what it may cost, and on a
-    terminal ask first (default no, as ``flib reprocess`` does); a local provider sends
-    nothing off this Mac and is not asked about."""
+@dataclasses.dataclass(slots=True)
+class _Consent:
+    """What ``_before_send`` decided: ``unasked`` when files would have gone to the
+    provider but nobody at the keyboard could be asked (and no ``--yes``)."""
+
+    unasked: bool = False
+
+
+def _before_send(
+    cfg: Config,
+    provider: Provider,
+    *,
+    yes: bool,
+    consent: _Consent | None = None,
+    may_ask: bool = True,
+) -> Callable[[Estimate], bool]:
+    """Before anything is sent, for ``flib simulate`` and ``flib init``'s trial alike (one
+    path, so the two never say different things): what would go where and what it may
+    cost, then a question with no as the default (as ``flib reprocess`` asks). A local
+    provider sends nothing off this Mac and is not asked about. ``yes`` sends without
+    asking; with no keyboard (``_at_terminal``), or ``may_ask=False`` (``init --yes``),
+    nothing is sent and ``consent.unasked`` says why."""
+    err = _asking_err()
 
     def before(estimate: Estimate) -> bool:
         if provider.local:
@@ -1063,12 +1134,15 @@ def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Est
                 about=formats.later(formats.usd, estimate.cost_usd, 4),
                 most=formats.later(formats.usd, estimate.cost_max, 4),
             )
+        parts["rest"] = _estimate_rest(estimate)
         cap = cfg.limits.max_cost_usd_per_run
         if cap is not None:
             limit = formats.later(formats.usd, cap, 2)
-            _echo(t("term.simulate.estimate_cap", count=estimate.files, cap=limit, **parts))
+            _echo(
+                t("term.simulate.estimate_cap", count=estimate.items, cap=limit, **parts), err=err
+            )
         else:
-            _echo(t("term.simulate.estimate", count=estimate.files, **parts))
+            _echo(t("term.simulate.estimate", count=estimate.items, **parts), err=err)
         if not estimate.to_ask:
             return True
         _echo(
@@ -1077,13 +1151,29 @@ def _before_send(cfg: Config, provider: Provider, *, yes: bool) -> Callable[[Est
                 where=_destination(cfg),
                 chars=formats.later(formats.grouped, Decimal(cfg.provider.max_chars_per_file), 0),
                 extra=_what_else(cfg, provider),
-            )
+            ),
+            err=err,
         )
-        if yes or not _at_terminal():
+        if yes:
             return True
-        return _confirm(_send_question(estimate.to_ask, provider.name), default=False)
+        if not (may_ask and _at_terminal()):
+            if consent is not None:
+                consent.unasked = True
+            return False
+        return _confirm(_send_question(estimate.to_ask, provider.name), default=False, err=err)
 
     return before
+
+
+def _estimate_rest(estimate: Estimate) -> str:
+    """The items of an estimate that are not sent, so its numbers add up to the run's:
+    sensitive ones, and those that need no AI (duplicates, a fixed category)."""
+    rest = ""
+    if estimate.sensitive:
+        rest += t("term.simulate.rest_sensitive", count=estimate.sensitive)
+    if estimate.others:
+        rest += t("term.simulate.rest_no_ai", count=estimate.others)
+    return rest
 
 
 def _what_else(cfg: Config, provider: Provider) -> str:
@@ -1105,13 +1195,25 @@ def _sent_line(cfg: Config, provider: Provider | None, outcome: pipeline.Outcome
         cost = t("term.simulate.cost", cost=formats.later(formats.usd, outcome.cost_usd, 4))
     else:
         cost = t("term.simulate.cost_unknown")
-    return t("term.simulate.sent", count=outcome.sent, where=_destination(cfg), cost=cost)
+    where = _destination(cfg)
+    if outcome.answered >= outcome.sent:
+        return t("term.simulate.sent", count=outcome.sent, where=where, cost=cost)
+    # Refused (throttled, or failing): only the answers that came back are reused.
+    reused = (
+        t("term.simulate.answers_back", count=outcome.answered)
+        if outcome.answered
+        else t("term.simulate.no_answers")
+    )
+    return t("term.simulate.sent_partly", count=outcome.sent, where=where, cost=cost, reused=reused)
 
 
 def _outage_line(cfg: Config, outcome: pipeline.Outcome) -> Msg:
     """One line for a provider outage that stopped the sending."""
-    kind, error = outcome.outage or ("failing", "")
+    outage, error = outcome.outage or ("failing", "")
     detail = error.removeprefix("temporary API error: ").removeprefix("temporary error: ")
+    kind: str = outage
+    if outage == "throttled" and _overloaded(error):
+        kind = "overloaded"  # the provider's own load: a lower rate would not help
     return t(
         f"term.run.outage.{kind}",
         provider=_provider_label(cfg),
@@ -1119,6 +1221,16 @@ def _outage_line(cfg: Config, outcome: pipeline.Outcome) -> Msg:
         count=outcome.deferred,
         streak=str(classifier.OUTAGE_STREAK),
     )
+
+
+OVERLOAD_SIGNS = ("529", "overload", "internalservererror", "high load", "busy")
+"""What a throttled error says when the provider is overloaded (Anthropic's 529, a
+server busy) rather than limiting this account's rate (429)."""
+
+
+def _overloaded(error: str) -> bool:
+    said = error.casefold()
+    return "429" not in said and "ratelimit" not in said and any(s in said for s in OVERLOAD_SIGNS)
 
 
 def _old_library_notes(scan: ScanResult, cfg: Config) -> list[str]:
@@ -1326,6 +1438,13 @@ def skip_reason(reason: SkipReason) -> Msg:
     return t(f"term.skip.{reason.name.lower()}")
 
 
+def _shown_skips(scan: ScanResult) -> int:
+    """The items ``_skipped_lines`` names one by one (an unreadable input folder is not
+    an item), for the run's summary: its "skipped" counts them too."""
+    hidden = (*_QUIET_SKIPS, SkipReason.KNOWN, SkipReason.NOT_ONLY, SkipReason.INPUT_UNREADABLE)
+    return sum(1 for _, reason in scan.skipped if reason not in hidden)
+
+
 def _skipped_lines(scan: ScanResult, cfg: Config) -> list[str]:
     """Why items were left alone. Already-processed ones are only counted."""
     skipped = scan.skipped
@@ -1340,6 +1459,9 @@ def _skipped_lines(scan: ScanResult, cfg: Config) -> list[str]:
         if reason is SkipReason.TOO_RECENT:
             left = t("term.skip.days_left", count=scan.days_left.get(path, 1))
             why = t("term.skip.too_recent_left", reason=why, left=left)
+        elif reason is SkipReason.UNSTABLE:
+            seconds = cfg.limits.stable_seconds
+            why = t("term.skip.unstable_left", reason=why, seconds=str(seconds))
         where = str(path) if reason is SkipReason.INPUT_UNREADABLE else _short(path, cfg)
         lines.append(t("term.row.skip", where=where, why=why))
     known = sum(1 for _, reason in skipped if reason is SkipReason.KNOWN)
@@ -1443,18 +1565,28 @@ def _print_report(
     *,
     watch: bool = False,
     outage: bool = False,
+    left: int = 0,
 ) -> None:
     """``outage``: the summary says why files wait (a provider outage), so the
-    count of files left for the next run is not said twice."""
+    count of files left for the next run is not said twice. ``left``: items the scan
+    skipped and named (``_shown_skips``), counted in the summary's "skipped"."""
     lines: list[str] = []
+    raw: dict[int, str] = {}
+    """Rows the log keeps in the words they were recorded in (a provider's own error),
+    where the terminal says them plainly (``i18n.core.detail``)."""
+    gave_up = _given_up(report, cfg)
     for item in report.items:
         source = _short(item.source, cfg)
         if item.destination is not None:
             lines.append(_moved_line(source, item, cfg))
             if item.warning:
                 lines.append(_warning_row(_short(item.destination, cfg), item.warning))
-        else:
-            lines.append(_status_row(item.status, source, item.note))
+            continue
+        if item.status is FileStatus.FAILED:
+            raw[len(lines)] = t("term.row.failed", source=source, why=item.note)
+        lines.append(_status_row(item.status, source, item.note))
+        if item.source in gave_up:
+            lines.append(t("term.run.gave_up_row", count=cfg.limits.max_attempts))
     lines.extend(skipped)
     lines.append(
         t(
@@ -1467,9 +1599,13 @@ def _print_report(
             ),
             sensitive=t("term.run.sensitive", count=report.count(FileStatus.SENSITIVE)),
             failed=t("activity.failed", count=report.errors),
-            skipped=t("undo.skipped_count", count=report.count(FileStatus.SKIPPED)),
+            skipped=t("undo.skipped_count", count=report.count(FileStatus.SKIPPED) + left),
         )
     )
+    if gave_up:
+        lines.append(
+            t("term.run.gave_up", count=len(gave_up), attempts=str(cfg.limits.max_attempts))
+        )
     if report.deferred and not outage:
         lines.append(t("term.run.deferred", count=report.deferred))
     if cost:
@@ -1477,14 +1613,40 @@ def _print_report(
     if hint:
         lines.append(hint)
     lines.extend(summary or ())
+    logged: Path | OSError | None = None
+    if report.run_id is not None:
+        # The log first: a reader that goes away (`| head`) never costs the run its log.
+        log_lines = [raw.get(i, line) for i, line in enumerate(lines)]
+        try:
+            logged = write_log(cfg.database, report.run_id, log_lines, watch=watch)  # English
+        except OSError as exc:
+            logged = exc
     for line in lines:
         _echo(line)
-    if report.run_id is not None:
-        try:
-            log = write_log(cfg.database, report.run_id, lines, watch=watch)  # in English
-            _echo(t("term.log", path=str(log)))
-        except OSError as exc:
-            _warn(t("term.log_failed", error=str(exc)))
+    if isinstance(logged, Path):
+        _echo(t("term.log", path=str(logged)))
+    elif logged is not None:
+        _warn(t("term.log_failed", error=str(logged)))
+
+
+def _given_up(report: RunReport, cfg: Config) -> set[Path]:
+    """The files this run failed on for the last time (``limits.max_attempts``): later
+    runs leave them alone until ``flib retry``."""
+    failed = [item.source for item in report.items if item.status is FileStatus.FAILED]
+    if not failed:
+        return set()
+    try:
+        with Store.open(cfg.database) as store:
+            rows = {path: store.file_by_current_path(path) for path in failed}
+    except (sqlite3.Error, MigrationError, OSError):
+        return set()
+    return {
+        path
+        for path, row in rows.items()
+        if row is not None
+        and row.status is FileStatus.FAILED
+        and row.attempts >= cfg.limits.max_attempts
+    }
 
 
 def _search_filters(
@@ -1895,7 +2057,8 @@ def retry(
     that failed limits.max_attempts times. Nothing moves now: the next
     `flib run` takes them like new files (a failed one gets its attempts
     back), and `flib undo` reverts that run as usual. Lists them and asks
-    first; --simulate only lists them.
+    first; --simulate only lists them. When its input is not a terminal (a
+    script), it stops instead of asking unless --yes.
     """
     cfg = _load(config)
     try:
@@ -1925,12 +2088,9 @@ def retry(
     if simulate:
         _echo(t("term.retry.simulation"))
         return
-    if not yes:
-        if not _at_terminal():
-            _fatal(t("term.retry.needs_yes"))
-        if not _confirm(t("term.retry.question", count=len(rows)), default=False):
-            _echo(t("term.retry.nothing_changed"))
-            return
+    if not _agreed(t("term.retry.question", count=len(rows)), yes=yes, command=RETRY):
+        _echo(t("term.retry.nothing_changed"))
+        return
     try:
         with instance_lock(cfg.database), Store.open(cfg.database) as store, store.transaction():
             marked = store.request_retry([r.id for r in rows], cfg.limits.max_attempts)
@@ -2520,7 +2680,12 @@ def _init_steps(
         _echo(t("term.init.wrote", path=str(path)))
     cfg = _load(path)
     _echo("")
-    ready = _provider_ready(cfg, ask)
+    demo = cfg.provider.name == "fake" and is_implemented("fake")
+    if demo:
+        _echo(t("term.init.demo_explained", category=demo_category(cfg)))
+        ready = True
+    else:
+        ready = _provider_ready(cfg, ask)
     if ready and sample:
         _trial(cfg, sample, ask)
     else:
@@ -2528,10 +2693,17 @@ def _init_steps(
     if cfg.provider.name == "ollama" and cfg.provider.model == onboarding.LOCAL_MODEL:
         _echo(onboarding.LOCAL_QUALITY)
     _echo("")
-    _offer_schedule(path, cfg, ask)
-    _offer_menu(path, cfg, ask)
+    if ready and not demo:
+        _offer_schedule(path, cfg, ask)
+        _offer_menu(path, cfg, ask)
+    else:
+        # A daily run or a menu bar item that cannot work (or would file every new
+        # download into one folder, in demo mode) is never offered.
+        _echo(t("term.init.later_demo" if demo else "term.init.later_not_ready"))
     _echo("")
-    if ready:
+    if demo:
+        _echo(t("term.init.next_demo"))
+    elif ready:
         _echo(t("term.init.next"))
     elif cfg.provider.name == "anthropic":
         from file_librarian.providers.anthropic import CONSOLE_KEYS
@@ -2541,6 +2713,7 @@ def _init_steps(
     else:
         _echo(t("term.init.first_fix"))
         _echo(t("term.init.then"))
+    _echo(setup_hints.mcp_line())
 
 
 def _ask_answers(
@@ -2566,6 +2739,8 @@ def _ask_answers(
         if not local:
             _echo(t("term.init.other_provider"))
             choice = _ask_provider(ask)
+    if choice.provider == DEMO:
+        return dataclasses.replace(answers, provider="fake", model_name="offline")
     if choice.provider == "local":
         return dataclasses.replace(
             answers,
@@ -2770,7 +2945,7 @@ def _ask_more_inboxes(ask: _Asker, answers: onboarding.Answers) -> onboarding.An
     where = onboarding.display_path(shots)
     if onboarding.shared_folder(shots):
         _echo("")
-        _echo(t("term.init.shots_shared", where=where))
+        _echo(t("term.init.shots_shared", where=where, example=setup_hints.example_config()))
         return answers
     found = onboarding.count_matching(shots, onboarding.SCREENSHOT_ONLY)
     _echo("")
@@ -2804,6 +2979,18 @@ def _ask_folders(ask: _Asker, language: Language) -> onboarding.Answers:
     )
     review = ask.text(t("term.init.review"), LOCALES[language].review_folder)
     return onboarding.Answers(language, folder, _user_path(out), review, "anthropic")
+
+
+DEMO = "demo"
+"""``flib init``'s "just try it" answer: the offline demo provider (``provider.name:
+fake``), no AI and no account."""
+
+
+def demo_category(cfg: Config) -> str:
+    """The category the demo provider files everything into (``fake.demo_category``)."""
+    from file_librarian.providers.fake import catch_all
+
+    return catch_all([c.name for c in cfg.categories], cfg.language)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -2845,6 +3032,8 @@ def _ask_provider(ask: _Asker) -> _ProviderChoice:
     lines.append(
         t("term.init.option.local", model=onboarding.LOCAL_MODEL, state=_local_label(ask, local))
     )
+    options.append(DEMO)
+    lines.append(t("term.init.option.demo"))
     _echo("")
     _echo(t("term.init.which_ai"))
     for line in lines:
@@ -2948,19 +3137,26 @@ def _provider_ready(cfg: Config, ask: _Asker) -> bool:
 
 
 def _trial(cfg: Config, size: int, ask: _Asker) -> None:
+    """The trial on copies. Before anything is sent it says and asks exactly what
+    ``flib simulate`` says and asks (``_before_send``): what goes where, how many files,
+    the cost, then a question whose default is no. A provider that stays on this Mac
+    is not asked about, and the trial ends saying nothing left it."""
     picked = onboarding.pick_sample(cfg, size)
     where = ", ".join(onboarding.display_path(p) for p in cfg.input_paths)
     if not picked:
         _echo(t("term.init.nothing_to_try", where=where))
         return
-    question = t("term.init.try_question", count=len(picked), provider=cfg.provider.name,
-                 where=where)  # fmt: skip
-    if not ask.confirm(question, default=True):
+    try:
+        provider = get_provider(cfg.provider)
+    except ProviderError as exc:
+        _warn(t("term.init.trial_stopped", error=_said(exc)))
         return
-    _echo(t("term.init.classifying", count=len(picked)))
+    _echo(t("term.init.trial_intro", count=len(picked), where=where))
+    consent = _Consent()
+    before = _before_send(cfg, provider, yes=False, consent=consent, may_ask=not ask.yes)
     progress = _progress()
     try:
-        result = onboarding.run_trial(cfg, get_provider(cfg.provider), picked, progress=progress)
+        result = onboarding.run_trial(cfg, provider, picked, progress=progress, before_send=before)
     except (ProviderError, ScanError) as exc:
         if progress is not None:
             progress.clear()
@@ -2968,10 +3164,13 @@ def _trial(cfg: Config, size: int, ask: _Asker) -> None:
         return
     if progress is not None:
         progress.clear()
-    _print_trial(result, cfg)
+    if result is None:
+        _echo(t("term.init.trial_unasked" if consent.unasked else "term.init.trial_declined"))
+        return
+    _print_trial(result, cfg, local=provider.local)
 
 
-def _print_trial(trial: onboarding.Trial, cfg: Config) -> None:
+def _print_trial(trial: onboarding.Trial, cfg: Config, *, local: bool = False) -> None:
     root = onboarding.display_path(cfg.output_root)
     _echo("")
     _echo(t("term.init.trial", count=trial.sampled, root=root))
@@ -3006,7 +3205,10 @@ def _print_trial(trial: onboarding.Trial, cfg: Config) -> None:
         _echo("  " + ", ".join(f"{name}: {n}" for name, n in sorted(categories.items())))
     if trial.deferred:
         _echo(t("term.init.not_tried", count=trial.deferred))
-    _echo(t("term.init.trial_cost", cost=formats.usd(trial.cost_usd)))
+    if local:
+        _echo(t("term.init.trial_local"))
+    else:
+        _echo(t("term.init.trial_cost", cost=formats.usd(trial.cost_usd)))
 
 
 def _offer_schedule(path: Path, cfg: Config, ask: _Asker) -> None:
@@ -3067,8 +3269,8 @@ def mcp(config: ConfigOption = None) -> None:
         from file_librarian.mcp_server import mode_line, serve
     except ImportError as exc:
         _fatal(
-            f"the MCP server is optional and is not installed ({exc}). Enable it with "
-            "`./scripts/install.sh --with-mcp` from the file-librarian folder."
+            f"the MCP server is optional and is not installed ({exc}). Add it with "
+            f"{english(setup_hints.mcp_enable())}."
         )
     # stdout is the protocol; the client shows stderr in its log.
     typer.echo(mode_line(cfg, config or default_config_path()), err=True)
@@ -3360,7 +3562,8 @@ def reprocess(
     """Reclassify organized files after the rules change (categories, hints, names, model).
 
     Shows the estimated cost and asks before sending anything, then shows the
-    plan and asks before moving. File names are kept unless --rename. Files
+    plan and asks before moving; when its input is not a terminal (a script),
+    it stops instead of asking unless --yes. File names are kept unless --rename. Files
     you corrected keep your choice. It is one run: `flib undo` reverts all of
     it. A category renamed or removed in the configuration needs
     --rename-category or --remove-category first. --scrub-descriptions only
@@ -3463,9 +3666,9 @@ def _scrub_descriptions(cfg: Config, *, simulate: bool, yes: bool) -> None:
             if simulate:
                 _echo(t("term.reprocess.scrub_simulation", count=len(planned)))
                 return
-            if planned and not yes:
+            if planned:
                 question = t("term.reprocess.scrub_question", count=len(planned))
-                if not _confirm(question, default=False):
+                if not _agreed(question, yes=yes, command=REPROCESS):
                     _echo(t("term.reprocess.nothing_changed"))
                     return
             with instance_lock(cfg.database), Store.open(cfg.database) as store:
@@ -3531,10 +3734,8 @@ def _fill_fields(
                         **_estimate_parts(estimate, provider.name),
                     )
                 )
-                if (
-                    estimate.to_ask
-                    and not yes
-                    and not _confirm(_send_question(estimate.to_ask, provider.name), default=False)
+                if estimate.to_ask and not _agreed(
+                    _send_question(estimate.to_ask, provider.name), yes=yes, command=REPROCESS
                 ):
                     _echo(t("term.reprocess.nothing_sent"))
                     return
@@ -3555,7 +3756,7 @@ def _fill_fields(
                 _echo(t("term.reprocess.nothing_to_record"))
                 return
             question = t("term.reprocess.fields_question", count=len(planned.learned))
-            if not yes and not _confirm(question, default=False):
+            if not _agreed(question, yes=yes, command=REPROCESS):
                 _echo(t("term.reprocess.nothing_changed"))
                 return
             with instance_lock(cfg.database), Store.open(cfg.database) as store:
@@ -3625,10 +3826,8 @@ def _layout_run(
                     **_estimate_parts(estimate, provider.name),
                 )
             )
-            if (
-                estimate.to_ask
-                and not yes
-                and not _confirm(_send_question(estimate.to_ask, provider.name), default=False)
+            if estimate.to_ask and not _agreed(
+                _send_question(estimate.to_ask, provider.name), yes=yes, command=REPROCESS
             ):
                 _echo(t("term.reprocess.nothing_sent_issuer"))
                 provider = None
@@ -3646,7 +3845,7 @@ def _layout_run(
     if not planned.moves():
         count = len(planned.learned.keys() | planned.respelled.keys())
         question = t("term.reprocess.layout_record_question", count=count)
-    if not yes and not _confirm(question, default=False):
+    if not _agreed(question, yes=yes, command=REPROCESS):
         _echo(t("term.reprocess.nothing_changed"))
         return None, planned
     with instance_lock(cfg.database), Store.open(cfg.database) as store:
@@ -3708,7 +3907,7 @@ def _reprocess(
     question = t("term.reprocess.move_question", count=len(planned.moves()))
     if planned.same_folder:
         question = t("term.reprocess.rename_question")
-    if not yes and not _confirm(question, default=False):
+    if not _agreed(question, yes=yes, command=REPROCESS):
         _echo(t("term.reprocess.nothing_changed"))
         return None, planned
     # Each item is checked again under the lock (index row and file).
@@ -3766,10 +3965,8 @@ def _reprocess_plan(
         _echo(t("term.reprocess.estimate_cap", count=estimate.files, cap=limit, **parts))
     else:
         _echo(t("term.reprocess.estimate", count=estimate.files, **parts))
-    if (
-        estimate.to_ask
-        and not yes
-        and not _confirm(_send_question(estimate.to_ask, provider.name), default=False)
+    if estimate.to_ask and not _agreed(
+        _send_question(estimate.to_ask, provider.name), yes=yes, command=REPROCESS
     ):
         _echo(t("term.reprocess.nothing_sent"))
         return None

@@ -506,11 +506,12 @@ def test_remove_category_refuses_a_configured_one(downloads: Path) -> None:
 
 
 def cli_config(tmp_path: Path, downloads: Path) -> Path:
-    """The configured fake provider files everything under the last category, Archive."""
+    """The configured fake provider files everything under the language's catch-all
+    category when there is one (``fake.demo_category``), else the last: here Archive."""
     return write_config(
         tmp_path,
         downloads,
-        extra="categories: [{name: Finance}, {name: Contracts}, {name: Other}, {name: Archive}]\n",
+        extra="categories: [{name: Finance}, {name: Contracts}, {name: Archive}]\n",
     )
 
 

@@ -7,7 +7,9 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
 
 - Um Mac com Apple silicon, no macOS 15 Sequoia ou no macOS 26 Tahoe: a CI
   testa no macOS 15, e os bottles do Homebrew são gerados e testados nos dois
-- O [Homebrew](https://brew.sh); ou, para instalar a partir do código-fonte,
+- O [Homebrew](https://brew.sh); ou, para instalar a partir do código-fonte, o
+  git (as Command Line Tools, que o macOS oferece instalar na primeira vez que
+  você roda `git`) e
   o [uv](https://docs.astral.sh/uv/) 0.13 ou mais recente (`brew install uv`),
   que instala o Python 3.11+ para você
 - Um provedor de IA ([Provedores](providers.md) compara as opções):
@@ -18,13 +20,27 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
       (nada sai do seu Mac);
     - ou qualquer API compatível com a da OpenAI, para `openai-compat`.
 
-Para experimentar o flib sem nenhum deles, use `provider: {name: fake, model: offline}`:
-tudo é arquivado na última categoria, offline.
+**Ainda sem conta?** Escolha `demo` quando o `flib init` perguntar qual IA
+classifica os seus arquivos ("só experimentar: sem IA e sem conta"). Ele grava
+`provider: {name: fake, model: offline}` em `~/.config/file-librarian/config.yaml`.
+Nenhuma IA olha os seus arquivos e nada é enviado para lugar nenhum: todo
+arquivo vai para a categoria geral (`Outros`, `Other`) com o próprio nome, para
+você ver como `flib simulate`, `flib run`, a revisão e `flib undo` funcionam, e
+não o quanto o flib acerta. O `flib run` move os arquivos para lá de verdade
+(`flib undo` os devolve), então no modo de demonstração o `flib init` não
+oferece execução diária nem item na barra de menus. Enquanto ele estiver
+ligado, o `flib status` começa com "modo de demonstração", o item da barra de
+menus diz "Modo de demonstração, sem IA" e toda página do `flib ui` mostra
+"Modo de demonstração". Para trocar por uma IA de verdade, rode `flib init` de
+novo, ou escolha uma na página Configurações do `flib ui`.
 
 ## Experimente numa biblioteca de demonstração { #try-it-on-a-demo-library }
 
 Antes de apontar o flib para a sua pasta Downloads, você pode explorar uma
-fictícia. Num clone do repositório:
+fictícia. Isso precisa de um clone do repositório e do uv: o script da
+biblioteca de demonstração não faz parte do pacote instalado (só com o
+Homebrew, o `demo` do `flib init` é o jeito de experimentar sem conta). Num
+clone:
 
 ```sh
 uv sync
@@ -145,7 +161,8 @@ que funciona (`flib init --yes` aceita todos sem perguntar):
   ler: substituí-la nunca troca o idioma das pastas e categorias da sua
   biblioteca só porque o idioma deste shell é outro. Sem configuração, é o
   idioma do shell (`LANG`): português dá `pt-BR`, qualquer outro dá `en`.
-- **Provedor:** `claude-code` quando o Claude Code está instalado e logado
+- **Provedor:** `demo` aparece sempre por último: sem IA, sem conta, nada
+  enviado ([acima](#requirements)). Fora isso, `claude-code` quando o Claude Code está instalado e logado
   (nada mais a configurar); depois `ollama` quando o Ollama está rodando neste
   Mac com um modelo baixado (só é oferecido nesse caso, e o teste confere se o
   modelo está lá); senão `anthropic`, e aí ele oferece guardar a sua chave de
@@ -162,23 +179,38 @@ que funciona (`flib init --yes` aceita todos sem perguntar):
   menos que você confirme a substituição (`--force` substitui sem perguntar).
 - **Teste:** os seus itens mais recentes (30 por padrão, `--sample N`; `0`
   pula o teste) são *copiados* para uma pasta temporária e classificados lá,
-  com um índice descartável. Você vê o que iria para onde, o que iria para a
-  revisão e o custo estimado. Nada nas suas pastas se move, e o seu índice de
-  verdade não é tocado; as cópias são apagadas no final. Itens ocultos,
-  sensíveis, `never_send`, que estão só no iCloud ou grandes (mais de 20 MB)
-  ficam de fora.
-- **Execução diária:** ele oferece agendá-la, como faz o `flib schedule`, e
-  pergunta se deve rodar diariamente (o padrão), quando chegarem arquivos
-  ([modo watch](daily-use.md#or-as-files-arrive-watch-mode)) ou os dois.
+  com um índice descartável. Antes de enviar qualquer coisa ele diz o que o
+  `flib simulate` diz: quantos itens, o que vai para o provedor e para quem, o
+  custo estimado ("cerca de X, no máximo Y"), e pergunta "Enviar N arquivos
+  para …? [s/N]", em que Enter quer dizer não. Com um provedor que fica neste
+  Mac (Ollama, demo) ele roda sem perguntar e termina dizendo que nada saiu do
+  Mac. Sem teclado para responder (a entrada não é um terminal), e com
+  `--yes`, nada é enviado e o teste é pulado. Você vê o que iria para onde, o
+  que iria para a revisão e quanto custou. Nada nas suas pastas se move, e o
+  seu índice de verdade não é tocado; as cópias são apagadas no final. Itens
+  ocultos, sensíveis, `never_send`, que estão só no iCloud ou grandes (mais de
+  20 MB) ficam de fora.
+- **Execução diária:** quando o provedor pode rodar, ele oferece agendá-la,
+  como faz o `flib schedule`, e pergunta se deve rodar diariamente (o padrão),
+  quando chegarem arquivos
+  ([modo watch](daily-use.md#or-as-files-arrive-watch-mode)) ou os dois. Sem
+  um provedor utilizável ainda (nenhuma chave guardada, Ollama não pronto) ou
+  no modo de demonstração, nem a execução diária nem o item da barra de menus
+  são oferecidos, e ele diz isso: `flib schedule` e `flib menu` os adicionam
+  depois.
 
 Para configurar à mão:
 
 ```sh
 mkdir -p ~/.config/file-librarian
-cp config.example.yaml ~/.config/file-librarian/config.yaml
+cp config.example.yaml ~/.config/file-librarian/config.yaml   # de um clone; ou baixe-o
 flib key set              # guarda a sua chave de API no Keychain do macOS (anthropic, openai-compat)
 flib check-config         # valida a configuração e encontra a chave
 ```
+
+Sem um clone, o exemplo é o
+[config.example.yaml](https://github.com/luizpereiradev/file-librarian/blob/main/config.example.yaml); o `flib check-config` sem configuração mostra
+a cópia da versão que você roda.
 
 Depois, a primeira execução, à mão:
 

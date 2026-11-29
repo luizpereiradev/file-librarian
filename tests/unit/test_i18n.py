@@ -778,7 +778,7 @@ def test_the_state_line_follows_the_configuration(cfg: Config, tmp_path: Path) -
         f"inputs: [{cfg.input_paths[0]}]\nprovider: {{name: fake, model: x}}\n"
     )
     shown = menubar_state.view(cfg.database, config)
-    assert shown.line == "Nada pendente"
+    assert shown.line == "Modo de demonstração, sem IA"  # the offline provider
 
 
 def test_the_state_file_stays_ascii_in_portuguese(cfg: Config) -> None:
@@ -869,7 +869,7 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
                 "term.reprocess.cached", "term.reprocess.to_ask", "term.reprocess.plan",
                 "term.reprocess.in_place", "term.reprocess.filed",
                 "term.init.option.ollama", "term.init.to_categories", "term.init.to_review",
-                "term.init.stay", "term.init.not_tried",
+                "term.init.stay", "term.init.not_tried", "term.simulate.rest_sensitive",
             ),
             _INVARIANT,
         ),
@@ -968,12 +968,12 @@ def test_the_bracket_check_catches_what_it_should() -> None:
             "Record in the index what 2 files are filed by? Nothing moves",
         ),
         (
-            "term.init.try_question",
-            {"provider": "p", "where": "w"},
-            "Try it on a copy of your 1 most recent item? It is copied to a temporary folder "
-            "and classified with p; nothing in w moves.",
-            "Try it on copies of your 2 most recent items? They are copied to a temporary "
-            "folder and classified with p; nothing in w moves.",
+            "term.init.trial_intro",
+            {"where": "w"},
+            "The trial copies your 1 most recent item to a temporary folder and classifies "
+            "the copy; nothing in w moves.",
+            "The trial copies your 2 most recent items to a temporary folder and classifies "
+            "the copies; nothing in w moves.",
         ),
         ("notify.reconcile", {}, "1 waits for `flib reconcile`", "2 wait for `flib reconcile`"),
         ("term.reprocess.kept", {}, "1 kept as it is", "2 kept as they are"),

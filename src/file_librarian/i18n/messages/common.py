@@ -71,6 +71,10 @@ EN: dict[str, Entry] = {
     "nav.menu": "Menu",
     "frame.local": "Local only",
     "frame.local_title": "Served by this Mac only, while flib ui runs",
+    "frame.demo": "Demo mode",
+    "frame.demo_title": (
+        "No AI classifies anything: every file goes to one category. Settings sets up a real AI."
+    ),
     "frame.in_terminal": "In Terminal",
     "frame.privacy": (
         "This interface is served by this Mac only, while `flib ui` runs: no other "
@@ -161,6 +165,11 @@ PT_BR: dict[str, Entry] = {
     "nav.menu": "Menu",
     "frame.local": "Só neste Mac",
     "frame.local_title": "Servido só por este Mac, enquanto o flib ui estiver rodando",
+    "frame.demo": "Modo de demonstração",
+    "frame.demo_title": (
+        "Nenhuma IA classifica nada: todo arquivo vai para uma categoria só. As "
+        "Configurações escolhem uma IA de verdade."
+    ),
     "frame.in_terminal": "No Terminal",
     "frame.privacy": (
         "Esta interface é servida só por este Mac, enquanto o `flib ui` estiver "

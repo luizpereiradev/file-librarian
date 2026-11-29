@@ -105,6 +105,9 @@ class Day:
     day: date
     """Local date."""
     runs: list[RunActivity]
+    quiet: int = 0
+    """Runs of the day that found nothing new and did nothing (``did_nothing``): only
+    counted, so a day of watch runs does not bury the ones that filed something."""
 
     @property
     def cost_usd(self) -> float:
@@ -159,9 +162,29 @@ def collect(
     except sqlite3.Error as exc:
         raise ActivityError("cannot read the index") from exc
     grouped: dict[date, list[RunActivity]] = {}
+    quiet: dict[date, int] = {}
     for item in found:
-        grouped.setdefault(local_day(item.run.started_at), []).append(item)
-    return Activity(days, [Day(d, items) for d, items in grouped.items()], capped)
+        day = local_day(item.run.started_at)
+        shown = grouped.setdefault(day, [])
+        if did_nothing(item):
+            quiet[day] = quiet.get(day, 0) + 1
+        else:
+            shown.append(item)
+    return Activity(days, [Day(d, items, quiet.get(d, 0)) for d, items in grouped.items()], capped)
+
+
+def did_nothing(item: RunActivity) -> bool:
+    """A finished run that saw no file and changed, cost and waited for nothing."""
+    run = item.run
+    return (
+        run.finished_at is not None
+        and not run.files_seen
+        and not (run.files_moved or run.files_review or run.files_duplicates or run.errors)
+        and not run.cost_usd
+        and not (item.moves or item.index_changes or item.failed or item.sensitive)
+        and not item.undoable
+        and item.unlock == Unlock()
+    )
 
 
 def check_schema(store: Store) -> None:

@@ -171,7 +171,7 @@ def test_a_fatal_error_stops_at_the_first_file_and_counts_no_attempt(
 
 
 def test_undo_says_files_are_left_alone_and_retry_takes_them_again(
-    tmp_path: Path, downloads: Path
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = write_config(tmp_path, downloads)
     put(downloads, "notes.txt", b"lecture notes")
@@ -185,8 +185,10 @@ def test_undo_says_files_are_left_alone_and_retry_takes_them_again(
     assert "notes.txt  (put back by `flib undo` or by hand)" in listed.stdout
     assert "Simulation: nothing changed." in listed.stdout
     assert "already processed" in flib("simulate", "-c", str(path)).stdout
-    refused = flib("retry", "-c", str(path))  # no terminal, no --yes
-    assert refused.exit_code == 1 and "add --yes" in refused.stderr
+    monkeypatch.setattr(cli, "_at_terminal", lambda: False)  # a script: no keyboard
+    refused = flib("retry", "-c", str(path))  # and no --yes
+    assert refused.exit_code == 1 and "`flib retry` asks before" in refused.stderr
+    assert "Add --yes to go ahead without asking." in refused.stderr
     done = flib("retry", "--yes", "-c", str(path))
     assert done.exit_code == 0 and "Done: the next run takes it" in done.stdout
     assert (downloads / "notes.txt").exists()  # nothing moved yet
@@ -274,7 +276,7 @@ def test_simulate_says_what_it_sends_and_asks_first(
     monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
     declined = flib("simulate", "-c", str(anthropic_cfg), input="\n")  # the default: no
     out = declined.stdout
-    assert "2 new files to classify: 0 answered by the cache, 2 to send to anthropic" in out
+    assert "2 new items: 0 answered by the cache, 2 to send to anthropic" in out
     assert "(about US$ 0.0" in out and ", at most US$ 0." in out
     assert "to Anthropic (api.anthropic.com): its name, size and download date" in out
     assert "up to 4,000 characters of its text" in out
@@ -293,18 +295,79 @@ def test_simulate_says_what_it_sends_and_asks_first(
     assert "Nothing was moved, and nothing was sent." in cached.stdout
 
 
-def test_simulate_does_not_ask_with_yes_or_without_a_terminal(
+def test_simulate_without_a_keyboard_refuses_and_yes_sends(
     anthropic_cfg: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     put(downloads, "invoice.txt", b"an invoice")
     provider = Remote()
     use(monkeypatch, provider)
-    result = flib("simulate", "-c", str(anthropic_cfg))  # a script: no terminal
-    assert "Send " not in result.stdout and len(provider.calls) == 1
-    put(downloads, "notes.txt", b"notes")
-    monkeypatch.setattr(cli, "_at_terminal", lambda: True)
+    monkeypatch.setattr(cli, "_at_terminal", lambda: False)  # a script: no keyboard
+    result = flib("simulate", "-c", str(anthropic_cfg))
+    assert result.exit_code == 1 and provider.calls == []
+    assert "Send " not in result.stdout
+    assert "`flib simulate` asks before it sends files" in result.stderr
+    assert "Add --yes to go ahead without asking." in result.stderr
     result = flib("simulate", "--yes", "-c", str(anthropic_cfg))
-    assert "Send " not in result.stdout and len(provider.calls) == 2
+    assert result.exit_code == 0 and "Send " not in result.stdout and len(provider.calls) == 1
+
+
+def test_simulate_into_a_pipe_still_asks_at_the_keyboard(
+    anthropic_cfg: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``flib simulate | less``: the output is a pipe, the keyboard is still there. The
+    question and what it is about go to stderr, where the person sees them; the pipe
+    gets the plan."""
+    put(downloads, "invoice.txt", b"an invoice")
+    provider = Remote()
+    use(monkeypatch, provider)
+    monkeypatch.setattr(cli, "_asking_err", lambda: True)
+    declined = flib("simulate", "-c", str(anthropic_cfg), input="\n")
+    assert declined.exit_code == 0 and provider.calls == []
+    assert "Send 1 file to anthropic? [y/N]" in declined.stderr
+    assert "To plan them, a simulation sends" in declined.stderr
+    assert "Send " not in declined.stdout and "To plan them" not in declined.stdout
+    accepted = flib("simulate", "-c", str(anthropic_cfg), input="y\n")
+    assert len(provider.calls) == 1
+    assert "  move    invoice.txt  ->  " in accepted.stdout
+
+
+def test_the_keyboard_is_standard_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    class End:
+        def __init__(self, tty: bool) -> None:
+            self.tty = tty
+
+        def isatty(self) -> bool:
+            return self.tty
+
+    from tests.conftest import REAL_KEYBOARD
+
+    at_terminal, asking_err = REAL_KEYBOARD  # the real rule, not the test-wide keyboard
+    for stdin, stdout, asks in ((True, False, True), (True, True, True), (False, True, False)):
+        with monkeypatch.context() as m:
+            m.setattr("sys.stdin", End(stdin))
+            m.setattr("sys.stdout", End(stdout))
+            assert at_terminal() is asks
+            assert asking_err() is (not stdout)
+
+
+def test_simulate_gives_way_to_a_run_going_on(
+    anthropic_cfg: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A simulation while a run holds the lock would send (and pay for) the same files."""
+    from file_librarian.lock import instance_lock
+
+    put(downloads, "invoice.txt", b"an invoice")
+    provider = Remote()
+    use(monkeypatch, provider)
+    cfg = load_config(anthropic_cfg)
+    cfg.database.parent.mkdir(parents=True, exist_ok=True)
+    with instance_lock(cfg.database):
+        result = flib("simulate", "--yes", "-c", str(anthropic_cfg))
+    assert result.exit_code == 1 and provider.calls == []
+    assert "another flib process" in result.stderr and "is running" in result.stderr
+    assert len(provider.calls) == 0
+    assert flib("simulate", "--yes", "-c", str(anthropic_cfg)).exit_code == 0
+    assert len(provider.calls) == 1
 
 
 def test_simulate_in_portuguese_says_what_it_sends(
@@ -314,8 +377,9 @@ def test_simulate_in_portuguese_says_what_it_sends(
     put(downloads, "fatura.txt", b"uma fatura")
     use(monkeypatch, Remote())
     monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
-    out = flib("simulate", "-c", str(path)).stdout
-    assert "1 arquivo novo para classificar" in out
+    out = flib("simulate", "-c", str(path), input="s\n").stdout
+    assert "1 item novo" in out
+    assert "Enviar 1 arquivo para anthropic? [s/N]" in out
     assert "envia cada um para a Anthropic (api.anthropic.com)" in out
     assert "até 4.000 caracteres do texto" in out
     assert "Nada foi movido. 1 arquivo foi enviado para a Anthropic" in out
@@ -559,7 +623,7 @@ def test_retry_never_marks_a_row_that_changed_while_it_asked(
     flib("undo", "-c", str(path))
     monkeypatch.setattr(cli, "_at_terminal", lambda: True)
 
-    def meanwhile(_question: str, *, default: bool) -> bool:
+    def meanwhile(_question: str, *, default: bool, **_said: object) -> bool:
         flib("run", "-c", str(path))  # nothing to take: the row stays skipped
         with Store.open(load_config(path).database) as store:
             store.conn.execute("UPDATE files SET status = 'organized'")

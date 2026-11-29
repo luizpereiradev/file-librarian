@@ -87,13 +87,14 @@ def test_defaults_all_the_way_give_a_working_setup(
     assert cfg.provider.command == fake_claude.executable
     assert "will not find" not in result.stderr
 
-    # The trial classified copies of the three eligible items, newest first.
-    assert "Trial on 3 copies" in result.stdout
-    sent = classifications(fake_claude)
-    assert len(sent) == 3
-    assert all(Path(str(c["cwd"])).name.startswith("flib-claude-") for c in sent)
-    assert "Summary: 3 to categories" in result.stdout
-    assert "Estimated cost of the trial: US$ 0.0369" in result.stdout
+    # --yes never sends a file to a remote provider: the trial says what it would send,
+    # and that only a yes typed at the keyboard lets it.
+    assert "To plan them, a simulation sends each one to Anthropic, through Claude Code" in (
+        result.stdout
+    )
+    assert "Skipping the trial; nothing was sent." in result.stdout
+    assert "`flib simulate --yes` sends without asking" in result.stdout
+    assert classifications(fake_claude) == []
 
     # Nothing real was touched: the files, their dates, the real index.
     assert snapshot(downloads) == before
@@ -105,11 +106,12 @@ def test_defaults_all_the_way_give_a_working_setup(
     assert data["StartCalendarInterval"] == {"Hour": 12, "Minute": 30}
     assert data["EnvironmentVariables"]["FLIB_CONFIG"] == str(path.resolve())
     assert "Access OK" in result.stdout
-    assert "./scripts/install.sh --with-mcp" in result.stdout
 
 
 def test_running_it_again_keeps_the_config(downloads: Path, tmp_path: Path) -> None:
-    path = write_config(tmp_path, downloads, extra="# my own settings\n")
+    path = write_config(
+        tmp_path, downloads, "{name: claude-code, model: haiku}", extra="# my own settings\n"
+    )
     original = path.read_text(encoding="utf-8")
 
     result = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
@@ -173,7 +175,13 @@ def test_anthropic_without_a_key_under_yes(
     assert load_config(path).provider.name == "anthropic"
     assert "run `flib key set`" in result.stderr
     assert "Skipping the trial" in result.stdout
-    assert "no API key found; the daily run will fail" in result.stderr
+    # Neither the daily run nor the menu bar item is offered for a setup that cannot run.
+    assert "every day at" not in result.stdout and "menu bar (what needs you" not in result.stdout
+    assert "The daily run and the menu bar item are not offered yet" in result.stdout
+    assert "`flib schedule` sets up the daily run and `flib menu` the menu bar item" in (
+        result.stdout
+    )
+    assert not scheduler.plist_path().exists()
 
 
 def test_anthropic_with_a_key_already_in_the_keychain_runs_the_trial(
@@ -236,11 +244,62 @@ def test_tiny_downloads_and_a_declined_trial(
 ) -> None:
     put(downloads, "only.txt", b"just one")
     path = tmp_path / "c.yaml"
-    answers = "\n" * 5 + "n\n" + "n\n"  # questions, decline the trial, decline the schedule
+    answers = "\n" * 5 + "\n" + "n\n"  # questions, Enter: no to sending, decline the schedule
     result = runner.invoke(app, ["init", "-c", str(path)], input=answers + MENU_NO)
     assert result.exit_code == 0, result.stdout + result.stderr
-    assert "Try it on a copy of your 1 most recent item? It is copied" in result.stdout
+    out = result.stdout
+    assert "The trial copies your 1 most recent item to a temporary folder" in out
+    # The same disclosure and question as `flib simulate`, before anything is sent.
+    assert "1 new item: 0 answered by the cache, 1 to send to claude-code" in out
+    assert "To plan them, a simulation sends each one to Anthropic, through Claude Code" in out
+    assert "Send 1 file to claude-code? [y/N]" in out
+    assert out.index("Send 1 file") < out.index("Skipping the trial; nothing was sent.")
     assert classifications(fake_claude) == []
+
+
+def test_a_trial_sends_only_after_a_yes(
+    downloads: Path, tmp_path: Path, fake_claude: FakeClaude
+) -> None:
+    fill(downloads)
+    before = snapshot(downloads)
+    path = write_config(tmp_path, downloads, "{name: claude-code, model: haiku}")
+    # Keep the configuration (Enter), send: y, no schedule, no menu.
+    result = runner.invoke(app, ["init", "-c", str(path)], input="\ny\nn\n" + MENU_NO)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    out = result.stdout
+    assert "Send 3 files to claude-code? [y/N]: y" in out or "Send 3 files to claude-code?" in out
+    assert out.index("Send 3 files") < out.index("Trial on 3 copies")
+    sent = classifications(fake_claude)
+    assert len(sent) == 3
+    assert all(Path(str(c["cwd"])).name.startswith("flib-claude-") for c in sent)
+    assert "Summary: 3 to categories" in out
+    assert "Estimated cost of the trial: US$ 0.0369" in out
+    assert snapshot(downloads) == before
+
+
+def test_a_trial_without_a_keyboard_sends_nothing(
+    downloads: Path, tmp_path: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("file_librarian.cli._at_terminal", lambda: False)
+    put(downloads, "only.txt", b"just one")
+    path = write_config(tmp_path, downloads, "{name: claude-code, model: haiku}")
+    result = runner.invoke(app, ["init", "-c", str(path)], input="\nn\n" + MENU_NO)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Send 1 file" not in result.stdout
+    assert "Skipping the trial; nothing was sent. It would send files" in result.stdout
+    assert classifications(fake_claude) == []
+
+
+def test_a_local_trial_runs_without_asking_and_says_nothing_left(
+    downloads: Path, tmp_path: Path
+) -> None:
+    put(downloads, "only.txt", b"just one")
+    path = write_config(tmp_path, downloads)  # the offline provider: nothing to send
+    result = runner.invoke(app, ["init", "-c", str(path)], input="\n")
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Send " not in result.stdout and "To plan them" not in result.stdout
+    assert "Trial on 1 copy" in result.stdout
+    assert "Nothing left this Mac, and nothing in your folders moved" in result.stdout
 
 
 def test_a_failed_trial_does_not_stop_the_setup(
@@ -248,8 +307,11 @@ def test_a_failed_trial_does_not_stop_the_setup(
 ) -> None:
     put(downloads, "only.txt", b"just one")
     fake_claude.reply(stderr="Invalid API key · Please run /login", exit=1)
-    result = runner.invoke(app, ["init", "--yes", "-c", str(tmp_path / "c.yaml")])
-    assert result.exit_code == 0, result.stderr
+    path = write_config(tmp_path, downloads, "{name: claude-code, model: haiku}")
+    # Keep the configuration, send: y, schedule: y, daily (Enter), no menu.
+    answers = "\ny\ny\n\n" + MENU_NO
+    result = runner.invoke(app, ["init", "-c", str(path)], input=answers)
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert "the trial stopped" in result.stderr
     assert "Daily run scheduled" in result.stdout
 
@@ -479,7 +541,8 @@ def test_trial_stops_at_the_cost_cap(downloads: Path, tmp_path: Path) -> None:
         "{name: claude-code, model: haiku}",
         "limits: {max_cost_usd_per_run: 0.02}\n",
     )
-    result = runner.invoke(app, ["init", "--yes", "-c", str(path)])
+    # Keep the configuration, send: y, no schedule, no menu.
+    result = runner.invoke(app, ["init", "-c", str(path)], input="\ny\nn\n" + MENU_NO)
     assert result.exit_code == 0, result.stderr
     assert "not tried: the cost cap was reached" in result.stdout
 
@@ -518,7 +581,7 @@ def test_init_asks_the_mode_and_keeps_it_in_the_config(
 
 
 def test_init_under_yes_keeps_the_daily_default(downloads: Path, tmp_path: Path) -> None:
-    path = write_config(tmp_path, downloads)
+    path = write_config(tmp_path, downloads, "{name: claude-code, model: haiku}")
     result = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
     assert "Run daily, on arrival (watch), or both? [daily]: daily" in (result.stdout)
     assert scheduler.status().mode == "daily"
@@ -540,7 +603,12 @@ def test_the_chosen_mode_goes_only_into_a_schedule_section_init_wrote(tmp_path: 
 def test_a_kept_config_without_room_for_the_mode_gets_a_hint(
     downloads: Path, tmp_path: Path, fake_launchd: Path
 ) -> None:
-    path = write_config(tmp_path, downloads, extra="schedule: {time: '12:30'}\n")
+    path = write_config(
+        tmp_path,
+        downloads,
+        "{name: claude-code, model: haiku}",
+        extra="schedule: {time: '12:30'}\n",
+    )
     answers = "n\n" + "y\n" + "both\n"
     result = runner.invoke(app, ["init", "-c", str(path), "--sample", "0"], input=answers + MENU_NO)
     assert result.exit_code == 0, result.stdout + result.stderr
