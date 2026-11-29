@@ -47,7 +47,6 @@ from file_librarian.ui.views import (
     BadRequest,
     Page,
     Unreadable,
-    capital,
     file_actions,
     filename,
     folder,
@@ -59,7 +58,6 @@ from file_librarian.ui.views import (
     read_index,
     sentence,
     shown,
-    trigger_label,
     unreadable,
 )
 
@@ -120,23 +118,6 @@ def _confidence(value: float) -> Msg:
     percent = round(value * 100)
     level = "low" if value < 0.6 else "medium" if value < 0.8 else "high"
     return t(f"review.confidence.{level}", percent=percent)
-
-
-def _both(full: object, short: object) -> Markup:
-    """A fact in full, and in short for a phone: ``in review for 2 days`` / ``2 days``."""
-    return join(el("span", full, class_="long"), el("span", short, class_="short"))
-
-
-def _waited(processed_at: str, now: datetime) -> Msg:
-    """How long a file has waited, in short: ``2 days``, ``today``."""
-    try:
-        moment = datetime.fromisoformat(processed_at)
-    except ValueError:
-        return t("due.today")
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
-    days = (now - moment).days
-    return t("due.today") if days <= 0 else t("js.days", count=days)
 
 
 def _title(group: Group) -> Msg:
@@ -263,14 +244,13 @@ def _file(
     (no "Accept all" above it)."""
     name = shown(row.current_name)
     exists = row.current_path.exists() or row.current_path.is_symlink()
-    # Each fact in full, and in short for a phone (app.css shows one of the two).
-    where = folder(row.original_path, config)
-    facts: list[Markup] = [
-        _both(t("review.from", folder=where), where),
-        _both(_in_review(row.processed_at, now), _waited(row.processed_at, now)),
+    # Each fact in words, on a phone too (the line wraps): a bare "55%" means nothing.
+    facts: list[Msg] = [
+        t("review.from", folder=folder(row.original_path, config)),
+        _in_review(row.processed_at, now),
     ]
     if row.confidence is not None:
-        facts.append(_both(_confidence(row.confidence), f"{round(row.confidence * 100)}%"))
+        facts.append(_confidence(row.confidence))
     parts: list[Markup | None] = [
         el("div", el("strong", filename(row.current_name)), class_="hit-head"),
         el(
@@ -313,8 +293,7 @@ def _file(
         )
     put_back = el(
         "a",
-        el("span", t("review.put_back"), class_="long"),
-        el("span", t("review.put_back_short"), class_="short"),
+        t("review.put_back"),
         href=f"/undo?file={row.id}",
         class_="button small",
     )
@@ -331,8 +310,15 @@ def _file(
 def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: bool) -> Markup:
     """Another category or a new name. It starts on "Keep in review": a new name typed
     alone only renames (#115 review), never files. The button says which it does
-    (``app.css`` reads the choice), and a line under it says so too."""
-    options = [el("option", t("review.keep"), value="", selected=True)]
+    (``app.css`` reads the choice), and a line under it says so too.
+
+    ``open_``: a file with no suggestion to accept (its category is not set up), for
+    which this form is the way: it starts on "Choose a category…", which must be
+    changed (``required``), since keeping it in review does nothing for it."""
+    if open_:
+        options = [el("option", t("review.choose"), value="", selected=True, disabled=True)]
+    else:
+        options = [el("option", t("review.keep"), value="", selected=True)]
     options += [
         el("option", t("review.move_to", category=c.name), value=c.name) for c in config.categories
     ]
@@ -349,6 +335,7 @@ def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: boo
                     "select",
                     *options,
                     name="category",
+                    required=open_,
                     aria_label=t("review.category_named", name=name),
                 ),
                 class_="field",
@@ -379,10 +366,10 @@ def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, open_: boo
                 ),
                 type="submit",
             ),
-            el("p", t("review.move_help"), class_="help"),
+            el("p", t("review.move_help_choose" if open_ else "review.move_help"), class_="help"),
             method="post",
             action="/review/file",
-            class_="move",
+            class_="move must-choose" if open_ else "move",
         ),
         class_="fold other",
         open=open_,  # without a suggestion to accept, this is the way
@@ -477,8 +464,9 @@ ORIGINS = ("review", "activity")
 
 
 def _onward(origin: str = "activity") -> Markup:
-    """Where to go from an Undo page: back where the undo started (the primary button),
-    or the other page."""
+    """Where to go from an Undo page: back where the undo started (the primary button,
+    last: on every confirmation and result the main button is on the right), or the
+    other page."""
     review = el(
         "a",
         t("common.back_to_review"),
@@ -491,8 +479,8 @@ def _onward(origin: str = "activity") -> Markup:
         href="/activity",
         class_="button primary" if origin != "review" else "button",
     )
-    first, then = (review, activity) if origin == "review" else (activity, review)
-    return el("p", first, then, class_="confirm")
+    other, main = (activity, review) if origin == "review" else (review, activity)
+    return el("p", other, main, class_="confirm")
 
 
 def undo_page(
@@ -544,22 +532,28 @@ def undo_page(
     return HTTPStatus.OK, layout(title, origin, card(el("h1", title), body), csrf)
 
 
-def _which_run(plan: actions.RunPlan) -> Markup:
-    """The run by what it was and when (``By hand · 28 Nov 2026, 14:02``), its number
-    as a detail."""
+TRIGGERS = ("schedule", "manual", "mcp", "watch", "reprocess")
+
+
+def _which_run(plan: actions.RunPlan) -> Markup | None:
+    """Who did it and when, as a sentence: ``You did this on 28 Nov 2026, 14:02.``"""
     run = plan.run
     if run is None:
-        return el("p", t("activity.run_number", run=plan.run_id), class_="meta")
-    return el(
-        "p",
-        t(
-            "undo.which_run",
-            what=capital(trigger_label(run.trigger)),
-            when=local_moment(run.started_at),
-            run=t("activity.run_number", run=run.id),
-        ),
-        class_="meta",
-    )
+        return None
+    trigger = str(getattr(run.trigger, "value", run.trigger))
+    if trigger not in TRIGGERS:
+        return None
+    return el("p", t(f"undo.by.{trigger}", when=local_moment(run.started_at)), class_="meta")
+
+
+def _put_back(ops: list[OperationRow], config: Config, count: int) -> Msg:
+    """The button, saying what happens: ``Put these 4 files back in review``."""
+    where, name = actions.back_to([op.src_path for op in ops], config)
+    if where == "review":
+        return t("undo.put_back_review", count=count)
+    if where == "folder":
+        return t("undo.put_back_in", count=count, folder=(name or "").rstrip("/"))
+    return t("undo.put_back_where", count=count)
 
 
 def _back(
@@ -657,12 +651,14 @@ def _run_plan(
         lead = t(key, count=can, skipped=skipped) if can < count else t(key, count=can)
     else:
         lead = t("undo.run_index_only")
+    going = [op for op in plan.ops if op.id not in plan.blocked]
+    label = _put_back(going, config, can) if going else t("undo.records_button")
     return title, join(
         which,
         el("p", lead, class_="lead"),
         listing,
         _inputs_note(plan.ops, config),
-        _form("run", plan.run_id, plan.pin, t("undo.run_button"), csrf, origin),
+        _form("run", plan.run_id, plan.pin, label, csrf, origin),
     )
 
 
@@ -703,5 +699,5 @@ def _file_plan(
         el("p", t("undo.file_lead"), class_="lead"),
         el("ul", _back(plan.op, config, row, row.current_name), class_="moves"),
         _inputs_note([plan.op], config),
-        _form("file", row.id, plan.pin, t("undo.file_button"), csrf, origin),
+        _form("file", row.id, plan.pin, _put_back([plan.op], config, 1), csrf, origin),
     )

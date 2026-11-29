@@ -115,7 +115,7 @@ def test_an_index_error_mid_batch_says_what_moved_and_offers_undo(
     # The undo (an action: it recovers the planned entry first) puts everything back.
     monkeypatch.setattr(fix_mod, "_complete", real)
     done = act(client, "/undo", **undo_form(client, link.group(1)))
-    assert "2 restored" in done.text
+    assert "2 files are back" in done.text
     for name, content in contents.items():
         back = row(cfg, name)
         assert back.status is FileStatus.REVIEW and digest(back.current_path) == content
@@ -234,7 +234,7 @@ def test_two_rows_on_one_path_the_page_acts_on_the_named_one(
     assert by_id(cfg, old.id).current_path == old.current_path  # the stale row is left
     # Undo by id too: the named row's last move, not the other row's.
     page = act(c, "/undo", **undo_form(c, f"file={new.id}"))
-    assert "<strong>Undone</strong>: 1 restored" in page.text
+    assert "1 file is back in" in page.text
     assert by_id(cfg, new.id).status is FileStatus.REVIEW
 
 
@@ -243,7 +243,7 @@ def test_mark_done_acts_on_the_named_row(serve: list[Ui], cfg: Config, downloads
     c = start(serve, cfg)
     r = row(cfg, "power.pdf")
     page = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(c.get("/due").text, r.id), done="1")
-    assert "is marked done" in page.text and by_id(cfg, r.id).settled_at is not None
+    assert "is marked paid" in page.text and by_id(cfg, r.id).settled_at is not None
 
 
 # --- R4: the model's words, and groups in addresses -------------------------------------
@@ -342,8 +342,8 @@ def test_undo_of_a_run_whose_files_moved_on_says_nothing_can_go_back(
 ) -> None:
     act(client, "/review/accept", **accept_all_form(client))  # run 2 moves the shots on
     page = client.get(f"/undo?run={seeded}").text
-    assert "Undoing this run puts 3 files back where they were; 3 are skipped" in page
-    assert f" · #{seeded}</p>" in page  # the run by what and when, its number aside
+    assert "This puts 3 files back where they were; 3 are skipped" in page
+    assert "did this on" in page  # who did it, and when, as a sentence
     assert page.count("moved again since, by run") == 3 and "(undo that first)" in page
     assert "moved or deleted by hand" not in page
     activity = client.get("/activity").text
@@ -367,11 +367,11 @@ def test_undo_of_a_run_counts_what_goes_back_and_flags_an_edited_file(
     accept(client, cfg, "shot-1.png")  # moved on by another run
     row(cfg, "shot-2.png").current_path.write_bytes(b"edited by hand")
     page = client.get(f"/undo?run={seeded}").text
-    assert "Undoing this run puts 4 files back where they were; 2 are skipped" in page
+    assert "This puts 4 files back where they were; 2 are skipped" in page
     assert "moved again since, by run" in page
     assert "it changed since it was moved (edited by hand?)" in page
     done = act(client, "/undo", **undo_form(client, f"run={seeded}"))
-    assert "4 restored, 2 skipped" in done.text
+    assert "4 files are back" in done.text and "</strong>; 2 skipped." in done.text
 
 
 def test_cli_undo_says_a_file_moved_on_rather_than_blaming_the_user(
@@ -476,7 +476,7 @@ def test_a_name_typed_alone_only_renames(client: UiClient, cfg: Config) -> None:
 def test_accept_all_lists_files_renamed_for_a_taken_name(client: UiClient, cfg: Config) -> None:
     put(cfg.output_root / "Images", "shot-2.png", b"already here")
     page = act(client, "/review/accept", **accept_all_form(client))
-    assert "<strong>Moved 3 files to Images</strong>, as one run." in page.text
+    assert "<strong>Moved 3 files to Images.</strong>" in page.text
     assert "shot-2-2.png</bdi> <span>is its new name: shot-2.png was taken in Images/.</span>" in (
         page.text
     )
@@ -490,7 +490,7 @@ def test_accept_all_leaves_out_files_missing_on_disk(client: UiClient, cfg: Conf
     assert "Move 2 files to Images" in page and "1 file of this group is missing" in page
     assert "shot-2.png" not in page.split("<ol")[1]
     done = act(client, "/review/accept", **accept_all_form(client))
-    assert "<strong>Moved 2 files to Images</strong>, as one run." in done.text
+    assert "<strong>Moved 2 files to Images.</strong>" in done.text
 
 
 def test_accept_all_of_only_missing_files_is_not_offered(client: UiClient, cfg: Config) -> None:
@@ -528,7 +528,7 @@ def test_due_keeps_its_window_across_mark_done(
     reply = c.post_form("/due/settle", fields | {"within": "2w", "all": "1"})
     assert re.fullmatch(r"/due\?within=2w&all=1&n=[\w-]{16}", reply.headers["Location"])
     shown = c.get(reply.headers["Location"]).text
-    assert "is marked done" in shown and 'aria-current="true">2 weeks' in shown.replace(
+    assert "is marked paid" in shown and 'aria-current="true">2 weeks' in shown.replace(
         'href="/due?within=2w&amp;all=1" ', ""
     )
     for bad in ({"within": "9y"}, {"within": "2w", "overdue": "1"}, {"all": "2"}):

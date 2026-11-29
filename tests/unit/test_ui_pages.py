@@ -385,7 +385,7 @@ def test_semantic_search_falls_back_with_a_notice(
     text = search(c, q="power", semantic="1").text
     assert "No file has an embedding" in text
     assert "power.pdf" in text
-    assert "not by meaning" in text  # the totals match the words only
+    assert "not the meaning" in text  # the totals match the words only
 
 
 def test_search_on_an_index_from_an_older_flib(client: UiClient, cfg: Config) -> None:
@@ -463,7 +463,7 @@ def test_due_lists_the_window_with_totals(client: UiClient) -> None:
     assert "USD 170.50" in text  # the three bills; the receipt is not a kind `flib due` lists
     assert "refund.pdf" not in text
     assert '<a href="/due?within=7d" aria-current="true">7 days' in text
-    assert '<nav class="segmented" aria-label="Window">' in text
+    assert '<nav class="segmented" aria-label="Due within:">' in text
     assert "Total open" in text and "<tfoot>" in text  # the totals under Amount
 
 
@@ -477,7 +477,8 @@ def test_due_choices_go_in_the_address(client: UiClient) -> None:
     assert "power.pdf" not in client.get("/due?overdue=1").text
     assert "water.pdf" in client.get("/due?overdue=1").text
     assert client.get("/due?within=1m&all=1").status == 200
-    assert "Hide those marked done" in client.get("/due?within=1m&all=1").text
+    shown = client.get("/due?within=1m&all=1").text  # the toggle, on
+    assert re.search(r'<a href="/due\?within=1m" class="toggle" aria-current="true">', shown)
 
 
 @pytest.mark.parametrize(
@@ -706,7 +707,7 @@ def test_a_run_in_words(cfg: Config, downloads: Path) -> None:
     assert "&lt;a&gt;.pdf" in text and "<a>" not in text
     day = activity.Day(date(2026, 1, 2), [item, activity.RunActivity(run_row(cost_usd=None))])
     assert day.cost_usd == 0.5 and day.unpriced == 1
-    assert "USD 0.5000 (and 1 run without a cost)" in views._day(day, cfg)
+    assert "USD 0.50 (and 1 run without a cost)" in views._day(day, cfg)  # to the cent
 
 
 def test_a_run_that_did_not_finish_says_so(filled: int, cfg: Config) -> None:
@@ -744,8 +745,9 @@ def test_activity_never_shows_a_database_error(
 # --- Open and Show in Finder -----------------------------------------------------------
 
 KEPT = r"[A-Za-z0-9_-]{16}"
-NOTICE = re.compile(r'<div class="banner note" role="status"><p class="banner-text">(.*?)</p>')
-"""What a refusal page says (in the note banner: the title says what went wrong)."""
+NOTICE = re.compile(r'<section class="session-card">.*?<p class="lead">(.*?)</p>', re.S)
+"""What a refusal page says (its one sentence, in the centred card: the title says what
+went wrong)."""
 TAGS = re.compile(r"<[^>]+>")
 
 
@@ -1851,10 +1853,10 @@ def test_a_file_in_review_has_one_review_badge(client: UiClient) -> None:
 
 def test_due_says_how_far_back_the_window_reaches(client: UiClient) -> None:
     text = client.get("/due").text
-    assert f"in the last {due.LOOKBACK_DAYS} days" in text
+    assert f"overdue from the last {due.LOOKBACK_DAYS} days" in text
     assert "Everything overdue, however long ago" in client.get("/due?overdue=1").text
     # "Only overdue" is a toggle of its own, beside the ranges, not one of them.
-    assert '<a href="/due?overdue=1" class="toggle">Only overdue</a>' in text
+    assert '<a href="/due?overdue=1" class="toggle danger">Only overdue</a>' in text
     assert "Only overdue" not in text.split('class="segmented"', 1)[1].split("</nav>", 1)[0]
 
 
@@ -1961,14 +1963,14 @@ def test_the_totals_say_what_they_add_up(many: None, cfg: Config, serve: list[Ui
     match of the filters."""
     c = start(serve, cfg)
     words = search(c, q="bulk").text
-    assert "Totals cover all matches by words, including any not listed" in words
+    assert "These add up every file that matches the words, also those not listed" in words
     filters = search(c, category=["Other"]).text
-    assert "Totals cover all matches, including any not listed" in filters
-    assert "by words" not in filters
+    assert "These add up every matching file, also those not listed" in filters
+    assert "matches the words" not in filters
     with i18n.using("pt-BR"):
         pt = views.search_page(cfg, "t", {"category": ["Other"]})[1].decode()
-    assert "Os totais cobrem todos os resultados, inclusive os não listados" in pt
-    assert "por palavras" not in pt
+    assert "Somam todos os arquivos encontrados, também os não listados" in pt
+    assert "batem com as palavras" not in pt
 
 
 def test_the_csv_cut_over_a_library_of_more_than_5000_matches(
@@ -2013,7 +2015,7 @@ def test_a_search_by_meaning_in_the_interface(
     text = search(c, q="bill", semantic="1").text
     assert "scan_0042.pdf" in text.split("<ol", 1)[1]
     assert "No file has an embedding" not in text and "searched by words only" not in text
-    assert "by words (not by meaning), including any not listed" in text
+    assert "matches the words (not the meaning), also those not listed" in text
     assert fake_openai.requests[-1].body == {"model": "embed-a", "input": ["bill"]}
 
 
@@ -2097,3 +2099,100 @@ def test_who_owns_a_handoff_folder(tmp_path: Path) -> None:
 def test_prose_marks_commands_and_leaves_a_stray_backtick() -> None:
     assert markup.prose("run `flib run` now") == "run <code>flib run</code> now"
     assert markup.prose("a ` b <") == "a ` b &lt;"
+
+
+# --- the third polish pass ----------------------------------------------------------------
+
+
+def test_a_refusal_page_is_the_centred_card_with_one_way_back() -> None:
+    """Not found, a bad address: the session-ended card, one sentence of what to do,
+    and the way back; never a strip on an empty page repeating its title."""
+    from file_librarian.i18n import t
+
+    _, body = views.problem_page(404, t("problem.not_found"), "tok")
+    text = body.decode()
+    card = text[text.index('<section class="session-card">') :].split("</section>", 1)[0]
+    assert "<h1>Page not found</h1>" in card
+    assert '<p class="lead">There is no page at this address: start again from Status.</p>' in card
+    assert card.count('class="button primary"') == 1 and 'href="/status"' in card
+    assert "banner" not in card
+
+
+def test_the_menu_keeps_its_width_and_the_phone_menu_says_local_only() -> None:
+    """Each page's label is also in ``data-text`` (a hidden bold copy reserves its width:
+    the page in view turns bold without moving its neighbours); the phone menu has
+    "Local only" above End session."""
+    header = markup.header("due", "tok")
+    assert '<a href="/due" aria-current="page" data-text="Due">Due</a>' in header
+    panel = header[header.index('class="menu-panel"') :]
+    assert panel.index('class="local"') < panel.index("End session")
+    assert 'class="local"' not in markup.header("due", None).split('class="menu-panel"')[1]
+
+
+def test_an_empty_page_has_its_own_line_and_no_lede(serve: list[Ui], cfg: Config) -> None:
+    """Every empty page the same: the empty state alone (no lede describing a page with
+    nothing on it), each with a line of its own and no shared paragraph; the Status
+    page's is the same markup."""
+    c = start(serve, cfg)
+    lines = set()
+    for page in ("review", "search", "activity", "due"):
+        text = c.get(f"/{page}").text
+        assert 'class="lead"' not in text, page
+        assert text.count('class="empty-line"') == 1
+        lines.add(re.search(r'class="empty-line">([^<]+)<', text).group(1))  # type: ignore[union-attr]
+        assert "To start, run flib once in Terminal:" in text
+    assert len(lines) == 4  # one line each
+    status = c.get("/status").text
+    assert '<div class="empty-body">' in status and 'class="empty-line"' in status
+
+
+def test_due_names_files_as_finder_does_and_lines_totals_up(client: UiClient) -> None:
+    """The name on screen is the one in Finder (with the date flib put in front); a
+    bill is "Mark paid"; each total sits in the Amount column, its count beside it."""
+    text = client.get("/due").text
+    # Whole, as on disk: no shortened name with the whole one only in a tooltip.
+    assert '<bdi class="name" dir="ltr">power.pdf</bdi>' in text
+    assert not hasattr(views, "without_date")
+    assert "Mark paid" in text and "Mark done" not in text  # every one is a bill here
+    foot = text[text.index("<tfoot>") :]
+    assert re.search(r'<td></td><td class="num amount">USD [\d.,]+</td><td class="meta"', foot)
+    assert '<span class="label" aria-hidden="true">Due within:</span>' in text
+    assert "Include done and other kinds" in text and "Also show those marked done" not in text
+
+
+def test_activity_says_a_kept_name_the_failure_in_words_and_costs_to_the_cent(
+    cfg: Config, downloads: Path
+) -> None:
+    kept = activity.Move(
+        file_id=1,
+        source=downloads / "a.png",
+        destination=library(downloads) / "Images" / "a.png",
+        status=OperationStatus.DONE,
+        file_status=FileStatus.ORGANIZED,
+        category="Images",
+        fix=False,
+        last=True,
+    )
+    item = activity.RunActivity(run_row(cost_usd=0.0067), [kept], undoable=True)
+    item.failed.append(("b.csv", "classification failed"))
+    item.failed.append(("c.csv", "something the index never said"))
+    text = views._run(item, cfg)
+    assert "Images/</bdi>" in text and "(name kept)" in text
+    assert '<span class="why">The AI could not classify it</span>' in text  # a fixed list
+    assert '<span class="why">Something unexpected went wrong</span>' in text  # anything else
+    assert 'class="button small quiet"' in text  # Undo on every run: there, never loud
+    assert "&lt; USD 0.01" in text and "0.0067" not in text
+
+
+@pytest.mark.parametrize(
+    ("value", "en", "pt"),
+    [
+        (0.0067, "< USD 0.01", "< US$ 0,01"),
+        (0.0127, "USD 0.01", "US$ 0,01"),
+        (2.5, "USD 2.50", "US$ 2,50"),
+    ],
+)
+def test_a_run_or_day_cost_is_to_the_cent(value: float, en: str, pt: str) -> None:
+    from file_librarian.i18n import formats
+
+    assert formats.page_cost(value, "en") == en and formats.page_cost(value, "pt-BR") == pt

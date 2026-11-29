@@ -1856,6 +1856,12 @@ def _open_form(view: _View, *, ident: str | None = None) -> Markup:
     )
 
 
+def _card(parts: list[Markup | None]) -> Markup:
+    """A confirmation of this page (stop organizing a folder, restore): the centred card
+    every confirmation uses."""
+    return el("section", *parts, class_="confirm-card")
+
+
 # --- stopping organizing a folder: a confirmation first --------------------------------
 
 
@@ -1872,7 +1878,7 @@ def input_remove_page(path: Path | None, csrf: str, query: str) -> Page:
     config = snap.config if snap is not None else None
     if snap is None or config is None or index >= len(config.inputs) or len(config.inputs) < 2:
         parts += [message(t("settings.remove.cannot"), error=True), back]
-        return HTTPStatus.OK, layout(t("settings.remove.short"), "settings", join(parts), csrf)
+        return HTTPStatus.OK, layout(t("settings.remove.short"), "settings", _card(parts), csrf)
     entry = config.inputs[index]
     view = _View(snap, csrf, None)
     parts += [
@@ -1897,7 +1903,7 @@ def input_remove_page(path: Path | None, csrf: str, query: str) -> Page:
             action="/settings/input-remove",
         ),
     ]
-    return HTTPStatus.OK, layout(t("settings.remove.short"), "settings", join(parts), csrf)
+    return HTTPStatus.OK, layout(t("settings.remove.short"), "settings", _card(parts), csrf)
 
 
 # --- the changes -----------------------------------------------------------------------
@@ -2634,17 +2640,17 @@ def restore_page(path: Path | None, csrf: str, query: str) -> Page:
     title = t("settings.restore.short")
     if path is None:
         parts += [message(NO_PATH), back]
-        return HTTPStatus.OK, layout(title, "settings", join(parts), csrf)
+        return HTTPStatus.OK, layout(title, "settings", _card(parts), csrf)
     found = config_edit.backups(path)
     if not found:
         parts += [message(t("settings.restore.none")), back]
-        return HTTPStatus.OK, layout(title, "settings", join(parts), csrf)
+        return HTTPStatus.OK, layout(title, "settings", _card(parts), csrf)
     latest = found[0]
     now, then = read(path), read(latest)
     if then.config is None:
         problem = _value(then.problem)
         parts += [message(t("settings.restore.unusable", problem=problem), error=True), back]
-        return HTTPStatus.OK, layout(title, "settings", join(parts), csrf)
+        return HTTPStatus.OK, layout(title, "settings", _card(parts), csrf)
     changes = diff(now.raw or {}, then.raw or {}, now.config, then.config)
     parts += [
         el("p", t("settings.restore.lead", stamp=_stamp(latest, path)), class_="lead"),
@@ -2662,14 +2668,14 @@ def restore_page(path: Path | None, csrf: str, query: str) -> Page:
             csrf_field(csrf),
             el("input", type="hidden", name="pin", value=now.pin),
             el("input", type="hidden", name="backup", value=config_edit.pin(then.data)),
-            el("button", t("settings.restore.button"), type="submit", class_="primary"),
             el("a", t("common.cancel"), href="/settings", class_="button"),
+            el("button", t("settings.restore.button"), type="submit", class_="primary"),
             method="post",
             action="/settings/restore",
             class_="confirm",
         ),
     ]
-    return HTTPStatus.OK, layout(title, "settings", join(parts), csrf)
+    return HTTPStatus.OK, layout(title, "settings", _card(parts), csrf)
 
 
 def _stamp(backup: Path, path: Path) -> Msg | str:

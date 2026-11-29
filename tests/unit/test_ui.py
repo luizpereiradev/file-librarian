@@ -2521,4 +2521,6 @@ def test_the_navigation_has_no_disabled_item_left() -> None:
     parser = _Collector()
     parser.feed(load_pages()["status"])
     assert parser.disabled == []
-    assert '<a href="/settings">Settings</a>' in markup.page(load_pages()["status"])
+    assert '<a href="/settings" data-text="Settings">Settings</a>' in markup.page(
+        load_pages()["status"]
+    )

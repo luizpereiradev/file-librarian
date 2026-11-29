@@ -260,7 +260,7 @@ def test_accept_moves_the_file_journals_it_and_undo_restores_it(
     form = undo_form(client, link.group(1).split("?", 1)[1])
     assert "shot-1.png" in client.get(link.group(1)).text
     done = act(client, "/undo", **form)
-    assert "<strong>Undone</strong>: 1 restored." in done.text  # nothing skipped: not said
+    assert "<strong>1 file is back in review.</strong>" in done.text  # none skipped: unsaid
     back = row(cfg, "shot-1.png")
     assert back.current_path == before.current_path and digest(back.current_path) == content
     assert back.status is FileStatus.REVIEW
@@ -542,7 +542,7 @@ def test_accept_all_lists_the_files_first_then_moves_them_as_one_run(
     assert "Move 3 files to Images" in confirm
     contents = {n: digest(row(cfg, n).current_path) for n in ("shot-1.png", "shot-2.png")}
     page = act(client, "/review/accept", **accept_all_form(client))
-    assert "<strong>Moved 3 files to Images</strong>, as one run." in page.text
+    assert "<strong>Moved 3 files to Images.</strong>" in page.text
     rows = [row(cfg, f"shot-{i}.png") for i in (1, 2, 3)]
     assert all(r.status is FileStatus.ORGANIZED and r.category == "Images" for r in rows)
     with Store.open(cfg.database) as store:
@@ -556,7 +556,7 @@ def test_accept_all_lists_the_files_first_then_moves_them_as_one_run(
     # One undo puts all three back in review.
     form = undo_form(client, f"run={run_id}")
     assert "puts 3 files back where they were" in client.get(f"/undo?run={run_id}").text
-    assert "3 restored" in act(client, "/undo", **form).text
+    assert "3 files are back in review" in act(client, "/undo", **form).text
     for name, content in contents.items():
         back = row(cfg, name)
         assert back.status is FileStatus.REVIEW and digest(back.current_path) == content
@@ -694,7 +694,7 @@ def test_put_back_returns_a_file_to_downloads_and_it_stays(
     confirm = client.get(f"/undo?file={r.id}").text
     assert "Downloads/" in confirm and "stays there" in confirm
     page = act(client, "/undo", **undo_form(client, f"file={r.id}"))
-    assert "<strong>Undone</strong>: 1 restored" in page.text
+    assert "1 file is back in Downloads/" in page.text
     assert "is back in Downloads/." in page.text
     back = row(cfg, "shot-1.png")
     assert back.current_path == downloads / "shot-1.png" and digest(back.current_path) == content
@@ -746,7 +746,7 @@ def test_undo_lists_what_it_cannot_put_back(client: UiClient, cfg: Config) -> No
     form = undo_form(client, link.group(1))
     put(review_folder(cfg), "shot-1.png", b"someone else")  # its old place is taken
     done = act(client, "/undo", **form)
-    assert "0 restored, 1 skipped" in done.text
+    assert "0 files are back where they were</strong>; 1 skipped." in done.text
     assert "something else has its original name now" in done.text
     assert str(cfg.output_root) not in done.text
 
@@ -801,9 +801,9 @@ def test_mark_done_and_open_again_from_due(serve: list[Ui], cfg: Config, downloa
     c = start(serve, cfg)
     r = row(cfg, "power.pdf")
     page = c.get("/due").text
-    assert "Mark done" in page
+    assert "Mark paid" in page  # a bill: paid, not done
     done = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(page, r.id), done="1")
-    assert "is marked done</strong>: it leaves the Due list." in done.text
+    assert "is marked paid</strong>: it leaves the Due list." in done.text
     assert row(cfg, "power.pdf").settled_at is not None
     shown = c.get("/due?within=7d&all=1").text
     assert "Open again" in shown
@@ -1121,4 +1121,46 @@ def test_names_in_an_outcome_lose_format_characters(
     act(c, "/undo", **undo_form(c, f"file={r.id}"))
     done = act(c, "/undo", **undo_form(c, f"file={r.id}"))
     assert "‮" in row(cfg, tricky).current_name
-    assert "1 restored" in done.text and "‮" not in done.text
+    assert "1 file is back in" in done.text and "‮" not in done.text
+
+
+# --- the third polish pass ----------------------------------------------------------------
+
+
+def test_a_file_whose_category_is_not_set_up_must_have_one_chosen(client: UiClient) -> None:
+    """Keeping such a file in review does nothing for it: its form starts on "Choose a
+    category…", which must be changed (``required``); other files keep "Keep in review"."""
+    text = client.get("/review").text
+    recipe = text[text.index("recipe.txt") :].split("</li>", 1)[0]
+    assert '<option value="" selected disabled>Choose a category…</option>' in recipe
+    assert re.search(r'<select name="category" required', recipe)
+    assert "Keep in review (only rename it)" not in recipe
+    assert 'class="move must-choose"' in recipe
+    shot = text[text.index("shot-1.png") :].split("</li>", 1)[0]
+    assert '<option value="" selected>Keep in review (only rename it)</option>' in shot
+
+
+def test_a_review_card_says_its_facts_in_words(client: UiClient) -> None:
+    """On a phone too: never a bare "55%"; Put back says where, whole."""
+    text = client.get("/review").text
+    shot = text[text.index("shot-1.png") :].split("</li>", 1)[0]
+    assert "low confidence (30%)" in shot and "from Downloads/" in shot
+    assert 'class="short"' not in shot and "Put back where it was…" in shot
+
+
+def test_undo_says_what_the_person_did_and_what_happens(client: UiClient, cfg: Config) -> None:
+    """Not a log ("Undo this run", "By hand · … · #6", "4 restored"): who did it and
+    when, a button that says what it does, a result that says where the files are. On
+    the result, as on every confirmation, the main button is the last one."""
+    page = act(client, "/review/accept", **accept_all_form(client))
+    assert "<strong>Moved 3 files to Images.</strong>" in page.text
+    link = re.search(r'href="(/undo\?run=\d+)"', page.text)
+    assert link is not None
+    confirm = client.get(link.group(1)).text
+    assert "You did this on " in confirm and " · #" not in confirm
+    assert ">Put these 3 files back in review</button>" in confirm
+    assert "Undo this run" not in confirm
+    done = act(client, "/undo", **undo_form(client, link.group(1).split("?", 1)[1]))
+    assert "<strong>3 files are back in review.</strong>" in done.text
+    buttons = re.findall(r'<a href="/(\w+)" class="button( primary)?">', done.text)
+    assert buttons[-1][1] == " primary"  # the main one, on the right

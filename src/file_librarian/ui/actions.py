@@ -599,10 +599,24 @@ def undo_one_file(config: Config, file_id: int, pin: str) -> Outcome:
     return _undone(report, config)
 
 
+def back_to(paths: list[Path], config: Config) -> tuple[str, str | None]:
+    """Where files go back to, in the person's terms: ``("review", None)`` when every
+    one goes back to the review folder, ``("folder", "Downloads/")`` when they share
+    another folder, ``("many", None)`` otherwise (``paths``: where each goes back to)."""
+    from file_librarian.ui.views import folder  # the page's way of showing a folder
+
+    parents = {path.parent for path in paths}
+    if len(parents) != 1:
+        return "many", None
+    if parents == {config.output_root / config.review_folder}:
+        return "review", None
+    return "folder", folder(paths[0], config)
+
+
 def _undone(report: UndoReport, config: Config) -> Outcome:
-    """What an undo did, of a run or of one file: what came back, what was skipped;
-    a change to flib's records only is not counted on the page (the command line
-    counts it)."""
+    """What an undo did, of a run or of one file, as what the person sees: ``4 files are
+    back in review``, then what could not go back; a change to flib's records only is
+    not counted on the page (the command line counts it)."""
     from file_librarian.ui.views import folder  # the page's way of showing a folder
 
     items = [
@@ -616,12 +630,19 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
         Item(path.name, t("undo.warning", why=_undo_reason(w))) for path, w in report.warnings
     ]
     if report.restored or report.skipped or not report.reverted:
-        restored = t("undo.restored", count=len(report.restored))
+        count = len(report.restored)
+        where, name = back_to([src for _, src in report.restored], config)
+        if where == "review":
+            back = t("undo.back_review", count=count)
+        elif where == "folder":
+            back = t("undo.back_folder", count=count, folder=name)
+        else:
+            back = t("undo.back_where", count=count)
         if report.skipped:
             skipped = t("undo.skipped_count", count=len(report.skipped))
-            text = t("undo.done", restored=restored, skipped=skipped)
+            text = t("undo.done", back=back, skipped=skipped)
         else:  # nothing skipped: not said
-            text = t("undo.done_all", restored=restored)
+            text = t("undo.done_all", back=back)
     else:  # only flib's records changed back: nothing moved
         text = t("undo.done_records")
     return Outcome(text, error=not report.restored and not report.reverted, items=tuple(items))
@@ -645,7 +666,8 @@ def settle_one(config: Config, file_id: int, pin: str, *, done: bool) -> Outcome
         except due_mod.DueError as exc:
             raise Refused(said(without_path(english(exc), row.current_path))) from exc
     if done:
-        text, label = t("due.marked_done"), t("due.undo_reopen")
+        paid = row.kind in ("bill", "invoice")  # paid, not done: as the button said
+        text, label = t("due.marked_paid" if paid else "due.marked_done"), t("due.undo_reopen")
     else:
         text, label = t("due.reopened"), t("due.undo_mark_done")
     return Outcome(text, undo_run=report.run_id, undo_label=label, name=row.current_name)

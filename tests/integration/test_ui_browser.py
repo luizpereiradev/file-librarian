@@ -305,7 +305,7 @@ def test_review_and_undo_in_a_real_browser(
             assert "shot.png" in tab.text() and filed.exists()  # nothing undone yet
             tab.click("form.confirm button")
             tab.wait_for(lambda: "/undo?n=" in tab.url() and tab.ready())
-            assert "1 restored" in tab.text()
+            assert "1 file is back in review." in tab.text()
             assert in_review.read_bytes() == b"pixels" and not filed.exists()
             tab.evaluate("location.reload()")
             tab.wait_for(lambda: "/undo?n=" in tab.url() and tab.ready())
