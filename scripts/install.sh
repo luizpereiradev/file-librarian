@@ -38,8 +38,10 @@ wheels=$(mktemp -d)
 check=$(mktemp -d)
 env_dir=""
 previous=""
+copying=""
 cleanup() {
   status=$?
+  trap '' INT TERM HUP  # a second Ctrl-C must not stop the restore halfway
   set +e  # put things back as far as possible, whatever fails here
   if [ -n "$previous" ]; then
     # Steps 3-4 did not finish: put the flib that was installed back, whole.
@@ -53,6 +55,7 @@ cleanup() {
   elif [ -n "$env_dir" ] && [ "$status" -ne 0 ]; then
     echo "The install did not finish: run ./scripts/install.sh again." >&2
   fi
+  [ -z "$copying" ] || rm -rf "$copying"
   rm -rf "$locked" "$drop" "$wheels" "$check"
   exit "$status"
 }
@@ -107,9 +110,30 @@ uv build --quiet --wheel --out-dir "$wheels" \
 # Steps 3 and 4 replace the tool environment: keep the current one aside (an APFS
 # clone, instant, or a copy) to put it back if they do not finish.
 env_dir="$(uv tool dir)/file-librarian"
+# What an earlier run of this script left when it was killed: an unfinished copy
+# goes; a kept environment goes back if the installed one is gone, else it goes.
+for stale in "$env_dir".copying-* "$env_dir".previous-*; do
+  [ -d "$stale" ] || continue
+  case "$stale" in
+    *.previous-*) if [ ! -e "$env_dir" ]; then mv "$stale" "$env_dir"; continue; fi ;;
+  esac
+  rm -rf "$stale"
+done
 if [ -d "$env_dir" ]; then
+  # Copied under a temporary name; only a whole copy becomes the one put back.
+  copying="$env_dir.copying-$$"
+  if ! cp -cpR "$env_dir" "$copying" 2>/dev/null; then
+    rm -rf "$copying"  # a failed clone may leave a folder the next copy would nest into
+    if ! cp -pR "$env_dir" "$copying"; then
+      rm -rf "$copying"
+      copying=""
+      echo "Could not keep a copy of the installed flib (is the disk full?): nothing changed." >&2
+      exit 1
+    fi
+  fi
+  mv "$copying" "$env_dir.previous-$$"
+  copying=""
   previous="$env_dir.previous-$$"
-  cp -cpR "$env_dir" "$previous" 2>/dev/null || cp -pR "$env_dir" "$previous"
 fi
 # 3. The tool environment with flib alone: each locked dependency is overridden
 #    by a marker that never matches, so nothing is resolved or downloaded here.

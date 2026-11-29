@@ -47,10 +47,14 @@ elif args[0] == "export":
 
 
 def run_install(
-    tmp_path: Path, *flags: str, path: str = "", fail: bool = False
+    tmp_path: Path, *flags: str, path: str = "", fail: bool = False, cp_fails: bool = False
 ) -> tuple[list[list[str]], str]:
     fake = tmp_path / "fakebin"
     fake.mkdir()
+    if cp_fails:  # a full disk: the copy starts, writes part of it, and fails
+        cp = fake / "cp"
+        cp.write_text('#!/bin/sh\nfor last; do :; done\nmkdir -p "$last/bin"\nexit 1\n', "utf-8")
+        cp.chmod(0o755)
     uv = fake / "uv"
     uv.write_text(FAKE_UV.format(python=sys.executable), encoding="utf-8")
     uv.chmod(0o755)
@@ -190,3 +194,38 @@ def test_flib_says_when_its_installation_is_incomplete(
     err = capsys.readouterr().err
     assert "installation is incomplete" in err and "'typer'" in err
     assert "./scripts/install.sh" in err
+
+
+def test_a_failing_backup_copy_leaves_the_installed_flib_untouched(tmp_path: Path) -> None:
+    env = tmp_path / "uv" / "tools" / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    calls, shown = run_install(tmp_path, "--without-mcp", fail=True, cp_fails=True)
+    assert "Could not keep a copy of the installed flib" in shown
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert [p.name for p in env.parent.iterdir()] == ["file-librarian"]
+    assert not any(c[:2] == ["tool", "install"] for c in calls)  # never replaced
+
+
+def test_what_an_interrupted_run_left_is_cleaned_up_or_put_back(tmp_path: Path) -> None:
+    tools = tmp_path / "uv" / "tools"
+    kept = tools / "file-librarian.previous-123"
+    (kept / "bin").mkdir(parents=True)
+    (kept / "uv-receipt.toml").write_text("kept", encoding="utf-8")
+    (tools / "file-librarian.copying-456").mkdir()
+    # The installed environment is gone (killed between removing it and putting the
+    # kept one back): the kept one is put back before anything else, then updated.
+    run_install(tmp_path, "--without-mcp", fail=True)
+    assert (tools / "file-librarian" / "uv-receipt.toml").read_text(encoding="utf-8") == "kept"
+    assert [p.name for p in tools.iterdir()] == ["file-librarian"]
+
+
+def test_only_a_missing_dependency_is_called_an_incomplete_installation() -> None:
+    from file_librarian import _entry
+
+    assert _entry.is_dependency("typer")  # direct
+    assert _entry.is_dependency("pydantic_core._pydantic_core")  # through pydantic
+    assert _entry.is_dependency("yaml")  # PyYAML
+    assert not _entry.is_dependency("file_librarian.nowhere")  # a bug of ours
+    assert not _entry.is_dependency("not_a_dependency_of_flib")  # a typo, say
+    assert not _entry.is_dependency("")
