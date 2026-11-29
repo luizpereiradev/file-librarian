@@ -77,6 +77,7 @@ def test_a_session_in_a_real_browser(
     try:
         handoff = ui.write_handoff()
         with headless(BROWSER, profile) as (tab, browser):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
             browser(
                 "Browser.setDownloadBehavior",
                 {"behavior": "allow", "downloadPath": str(downloads_to)},
@@ -127,6 +128,8 @@ def _opened(log: Path) -> list[list[str]]:
     return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
 
 
+DESKTOP = {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False}
+"""A desktop window: the whole menu in the bar (below 960 px it folds into a disclosure)."""
 WIDE = "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
 """How far a page reaches past a 390 px phone screen (a phone widens to fit)."""
 
@@ -233,8 +236,10 @@ def test_before_the_link_and_after_a_theft_in_a_real_browser(
                 conn.close()
             assert reply.status == 403 and reply.getheader("Set-Cookie") is None
             assert "ended because its link was opened twice" in body
-            # The rightful tab, on its next click: told why, styled.
-            tab.click("nav a[href='/search']")
+            # The rightful tab, on its next click (on a phone, in the folded menu): told
+            # why, styled.
+            tab.click("details.menu > summary")
+            tab.click("nav.pages-menu a[href='/search']")
             tab.wait_for(lambda: "opened twice" in tab.text() and tab.ready())
             tab.wait_for(lambda: bool(tab.evaluate(styled)))
             assert tab.evaluate(WIDE) <= 0
@@ -323,11 +328,21 @@ def test_review_and_undo_in_a_real_browser(
                     "Math.max(window.innerWidth, document.documentElement.scrollWidth) - 390"
                 )
                 assert wide <= 0, (page, wide)
-                hidden = tab.evaluate(
-                    "[...document.querySelectorAll('nav[aria-label=Pages] > *')]"
-                    ".filter(e => e.getBoundingClientRect().right > 390).length"
+                # One row of bar: the name, and the menu folded into a button.
+                bar = tab.evaluate("document.querySelector('header.top').offsetHeight")
+                assert bar <= 57, (page, bar)
+                assert tab.evaluate("document.querySelector('.brand span').offsetWidth") > 0
+                tab.click("details.menu > summary")
+                items = tab.evaluate(
+                    "[...document.querySelectorAll('nav.pages-menu > a, .menu-panel button')]"
+                    ".map(e => e.getBoundingClientRect())"
+                    ".map(r => [r.left, r.right, r.width])"
                 )
-                assert hidden == 0, (page, hidden)
+                assert len(items) == 7, (page, items)  # six pages and End session
+                assert all(w > 0 and left >= 0 and right <= 390 for left, right, w in items)
+            # A page from the menu (still open from the last page), by a click.
+            tab.click("nav.pages-menu a[href='/due']")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/due" and tab.ready())
     finally:
         ui.close()
         shutil.rmtree(profile, ignore_errors=True)
@@ -354,6 +369,7 @@ def test_settings_in_a_real_browser(
     try:
         handoff = ui.write_handoff()
         with headless(BROWSER, profile) as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
             tab.call("Page.navigate", {"url": handoff.as_uri()})
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.click("nav a[href='/settings']")

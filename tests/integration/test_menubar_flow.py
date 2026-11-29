@@ -1115,9 +1115,9 @@ def test_an_app_path_that_is_a_link_is_unlinked(installed: Config, tmp_path: Pat
 def test_the_settings_page_says_whether_it_is_installed(config_file: Path) -> None:
     from file_librarian.ui import settings
 
-    assert "`flib menu` puts the cat there" in settings.menu_bar_note()
+    assert "`flib menu` puts the cat in the menu bar" in settings.menu_bar_note()
     assert runner.invoke(app, ["menu", "-c", str(config_file)]).exit_code == 0
-    assert "`flib menu --remove` takes it away" in settings.menu_bar_note()
+    assert "`flib menu --remove` takes the cat out" in settings.menu_bar_note()
 
 
 def test_a_page_not_in_the_table_never_reaches_an_address(cfg: Config, fake_browser: Path) -> None:

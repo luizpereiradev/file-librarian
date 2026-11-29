@@ -27,7 +27,7 @@ from file_librarian.ui import actions, review
 from file_librarian.ui import server as ui_server
 from file_librarian.ui.server import Ui
 from file_librarian.undo import undo_run
-from tests._helpers import UiClient, UiResponse, answer, put
+from tests._helpers import UiClient, UiResponse, answer, put, text_of
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     _Collector,
     events,
@@ -91,7 +91,8 @@ def digest(path: Path) -> str:
 def group_of(c: UiClient, suggested: str) -> str:
     """A review group's key as the page names it (keyed with the session's secret)."""
     match = re.search(
-        rf'id="g-([0-9a-f]{{16}})"><h2>[^<]*: suggested {suggested} ', c.get("/review").text
+        rf'id="g-([0-9a-f]{{16}})"><div class="group-head"><h2>[^<]*: suggested {suggested}<',
+        c.get("/review").text,
     )
     assert match is not None, suggested
     return match.group(1)
@@ -184,10 +185,10 @@ def test_review_needs_the_session(client: UiClient) -> None:
 
 def test_an_empty_library_creates_nothing(serve: list[Ui], cfg: Config) -> None:
     c = start(serve, cfg)
-    assert "No run yet" in c.get("/review").text
+    assert "Nothing filed yet" in c.get("/review").text
     page = act(c, "/review/file", id="1", pin="0" * 20, category="Finance")
-    assert "No run yet" in page.text
-    assert "No run yet" in c.get("/undo?run=1").text
+    assert "Nothing filed yet" in page.text
+    assert "Nothing filed yet" in c.get("/undo?run=1").text
     assert not cfg.database.exists()
 
 
@@ -279,7 +280,7 @@ def test_move_to_another_category_with_a_new_name_is_learned(client: UiClient, c
 
 def test_a_rename_alone_stays_in_review(client: UiClient, cfg: Config) -> None:
     page = accept(client, cfg, "shot-3.png", category="", name="renamed")
-    assert "is its new name; it stays in review." in page.text
+    assert "is its new name</strong>; it stays in review." in page.text  # what happened, bold
     after = row(cfg, "shot-3.png")
     assert after.status is FileStatus.REVIEW
     assert after.current_path == review_folder(cfg) / "renamed.png"
@@ -370,13 +371,13 @@ def test_a_run_in_progress_holds_everything(client: UiClient, cfg: Config) -> No
     with instance_lock(cfg.database):  # a run holds the lock
         before = snapshot(cfg)
         page = act(client, "/review/file", id=str(r.id), pin=pin, category="Images")
-        assert actions.BUSY in page.text and f"{os.getpid()}" not in page.text
+        assert str(actions.BUSY) in text_of(page.text) and f"{os.getpid()}" not in page.text
         assert "Nothing was done" in page.text
         form = dict(
             re.findall(r'name="(g|ids|pin)" value="([^"]+)"', client.get(
                 f"/review/accept?g={group}").text)
         )  # fmt: skip
-        assert actions.BUSY in act(client, "/review/accept", **form).text
+        assert str(actions.BUSY) in text_of(act(client, "/review/accept", **form).text)
         assert snapshot(cfg)[1] == before[1]
     assert (
         "is now in Images."
@@ -541,7 +542,7 @@ def test_accept_all_lists_the_files_first_then_moves_them_as_one_run(
     assert "Move 3 files to Images" in confirm
     contents = {n: digest(row(cfg, n).current_path) for n in ("shot-1.png", "shot-2.png")}
     page = act(client, "/review/accept", **accept_all_form(client))
-    assert "Moved 3 files to Images, as one run." in page.text
+    assert "<strong>Moved 3 files to Images</strong>, as one run." in page.text
     rows = [row(cfg, f"shot-{i}.png") for i in (1, 2, 3)]
     assert all(r.status is FileStatus.ORGANIZED and r.category == "Images" for r in rows)
     with Store.open(cfg.database) as store:
@@ -693,7 +694,8 @@ def test_put_back_returns_a_file_to_downloads_and_it_stays(
     confirm = client.get(f"/undo?file={r.id}").text
     assert "Downloads/" in confirm and "stays there" in confirm
     page = act(client, "/undo", **undo_form(client, f"file={r.id}"))
-    assert "Undone: 1 restored" in page.text and "is back in Downloads/." in page.text
+    assert "<strong>Undone</strong>: 1 restored" in page.text
+    assert "is back in Downloads/." in page.text
     back = row(cfg, "shot-1.png")
     assert back.current_path == downloads / "shot-1.png" and digest(back.current_path) == content
     assert back.status is FileStatus.SKIPPED
@@ -801,12 +803,12 @@ def test_mark_done_and_open_again_from_due(serve: list[Ui], cfg: Config, downloa
     page = c.get("/due").text
     assert "Mark done" in page
     done = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(page, r.id), done="1")
-    assert "is marked done: it leaves the Due list." in done.text
+    assert "is marked done</strong>: it leaves the Due list." in done.text
     assert row(cfg, "power.pdf").settled_at is not None
     shown = c.get("/due?within=7d&all=1").text
     assert "Open again" in shown
     again = act(c, "/due/settle", id=str(r.id), pin=pin_on_page(shown, r.id), done="0")
-    assert "is open again: it is back on the Due list." in again.text
+    assert "is open again</strong>: it is back on the Due list." in again.text
     assert row(cfg, "power.pdf").settled_at is None
 
 
@@ -1014,7 +1016,7 @@ def test_undoing_a_run_that_only_changed_the_index(
     confirm = c.get(f"/undo?{link.group(1)}").text
     assert "power.pdf</bdi> is open again." in confirm and "run " not in confirm.split("<main")[1]
     page = act(c, "/undo", **undo_form(c, link.group(1)))
-    assert "power.pdf</bdi> is open again: it is back on the Due list." in page.text
+    assert "power.pdf</bdi> is open again</strong>: it is back on the Due list." in page.text
     assert row(cfg, "power.pdf").settled_at is None
 
 

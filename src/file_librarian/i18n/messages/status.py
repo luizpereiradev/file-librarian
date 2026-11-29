@@ -11,21 +11,24 @@ from __future__ import annotations
 from file_librarian.i18n import Entry, Lang, Plural, entry
 
 EN: dict[str, Entry] = {
-    "js.waiting": Plural(one="{count} file waits for you.", other="{count} files wait for you."),
-    "js.nothing_waits": "Nothing waits for you.",
+    "js.waiting": Plural(one="{count} file needs you.", other="{count} files need you."),
+    "js.nothing_waits": "Nothing needs you right now.",
     "js.nothing_to_review": "Nothing to review.",
-    "js.oldest_today": "The oldest since today.",
+    "js.oldest_today": "The oldest arrived today.",
     "js.oldest_days": Plural(
-        one="The oldest for {count} day.", other="The oldest for {count} days."
+        one="The oldest has waited {count} day.", other="The oldest has waited {count} days."
     ),
-    "js.reason_line": "{reason}: {parts}",
-    "js.suggested_count": "{suggested} {count}",
-    "js.no_suggestion": "no suggestion {count}",
-    "js.failed_retried": "{count}: {error} (tried again next run)",
-    "js.failed_given_up": "{count}: {error} (given up)",
+    "js.failed_retried": Plural(
+        one="{count} file: {error}. Tried again on the next run.",
+        other="{count} files: {error}. Tried again on the next run.",
+    ),
+    "js.failed_given_up": Plural(
+        one="{count} file: {error}. Not tried again.",
+        other="{count} files: {error}. Not tried again.",
+    ),
     "js.due_note": "{overdue} overdue, {upcoming} in the next {days}.",
     "js.days": Plural(one="{count} day", other="{count} days"),
-    "js.due_after_run": "After the next run.",
+    "js.due_after_run": "After the first run.",
     "js.sensitive_note": Plural(
         one="Sensitive file, never moved or sent anywhere.",
         other="Sensitive files, never moved or sent anywhere.",
@@ -37,17 +40,35 @@ EN: dict[str, Entry] = {
     "js.trigger.mcp": "from an assistant",
     "js.trigger.watch": "on arrival",
     "js.trigger.reprocess": "reprocess",
-    "js.not_scheduled": "None scheduled (`flib schedule` sets one up)",
-    "js.watching": "As files arrive (watch mode)",
-    "js.watch_not_loaded": "Watch mode installed but not loaded",
+    "js.not_scheduled": "Not scheduled",
+    "js.watching": "As files arrive",
+    "js.watch_not_loaded": "As files arrive: set up, but not running",
     "js.next_and_watch": "{when}, and as files arrive",
-    "js.not_loaded": "Installed but not loaded (run `flib schedule` again)",
+    "js.not_loaded": "Set up, but not running",
     "js.today": "Automatic runs: {cost}",
     "js.today_cap": "Automatic runs: {cost} (daily cap {cap})",
     "js.today_cap_reached": "Automatic runs: {cost} (daily cap {cap}), cap reached",
     "js.month_unpriced": "{cost} (plus {runs} without a cost)",
     "js.runs": Plural(one="{count} run", other="{count} runs"),
     "js.unreadable": "Could not read the status: {error}",
+    "js.reason.low_confidence": Plural(one="{count} unsure file", other="{count} unsure files"),
+    "js.reason.unknown_category": Plural(
+        one="{count} file with a category that is not set up",
+        other="{count} files with a category that is not set up",
+    ),
+    "js.reason.category_removed": Plural(
+        one="{count} file whose category was removed",
+        other="{count} files whose category was removed",
+    ),
+    "js.reason.moved_by_hand": Plural(
+        one="{count} file moved there by hand", other="{count} files moved there by hand"
+    ),
+    "js.reason.none": Plural(
+        one="{count} file filed before flib kept a reason",
+        other="{count} files filed before flib kept a reason",
+    ),
+    "js.suggested": "{line}, suggested {suggested}",
+    "js.nothing_failed": "Nothing failed.",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -56,7 +77,7 @@ PT_BR: dict[str, Entry] = {
         one="{count} arquivo espera por você.",
         other="{count} arquivos esperam por você.",
     ),
-    "js.nothing_waits": "Nada espera por você.",
+    "js.nothing_waits": "Nada espera por você agora.",
     "js.nothing_to_review": "Nada para revisar.",
     "js.oldest_today": "O mais antigo chegou hoje.",
     "js.oldest_days": Plural(
@@ -64,14 +85,19 @@ PT_BR: dict[str, Entry] = {
         one="O mais antigo espera há {count} dia.",
         other="O mais antigo espera há {count} dias.",
     ),
-    "js.reason_line": "{reason}: {parts}",
-    "js.suggested_count": "{suggested} {count}",
-    "js.no_suggestion": "sem sugestão: {count}",
-    "js.failed_retried": "{count}: {error} (nova tentativa na próxima execução)",
-    "js.failed_given_up": "{count}: {error} (sem nova tentativa)",
+    "js.failed_retried": Plural(
+        zero="Nenhum arquivo com falha.",
+        one="{count} arquivo: {error}. Nova tentativa na próxima execução.",
+        other="{count} arquivos: {error}. Nova tentativa na próxima execução.",
+    ),
+    "js.failed_given_up": Plural(
+        zero="Nenhum arquivo com falha.",
+        one="{count} arquivo: {error}. Sem nova tentativa.",
+        other="{count} arquivos: {error}. Sem nova tentativa.",
+    ),
     "js.due_note": "Vencidos: {overdue}; a vencer nos próximos {days}: {upcoming}.",
     "js.days": Plural(zero="nenhum dia", one="{count} dia", other="{count} dias"),
-    "js.due_after_run": "Depois da próxima execução.",
+    "js.due_after_run": "Depois da primeira execução.",
     "js.sensitive_note": Plural(
         one="Arquivo sensível, nunca movido nem enviado a lugar nenhum.",
         other="Arquivos sensíveis, nunca movidos nem enviados a lugar nenhum.",
@@ -83,11 +109,11 @@ PT_BR: dict[str, Entry] = {
     "js.trigger.mcp": "por um assistente",
     "js.trigger.watch": "na chegada (observação)",
     "js.trigger.reprocess": "reclassificação",
-    "js.not_scheduled": "Nenhuma agendada (`flib schedule` agenda uma)",
-    "js.watching": "Quando chegarem arquivos (modo de observação)",
-    "js.watch_not_loaded": "Modo de observação instalado, mas não carregado",
+    "js.not_scheduled": "Nada agendado",
+    "js.watching": "Quando chegarem arquivos",
+    "js.watch_not_loaded": "Quando chegarem arquivos: configurado, mas não está rodando",
     "js.next_and_watch": "{when}, e quando chegarem arquivos",
-    "js.not_loaded": "Instalado, mas não carregado (rode `flib schedule` de novo)",
+    "js.not_loaded": "Configurado, mas não está rodando",
     "js.today": "Execuções automáticas: {cost}",
     "js.today_cap": "Execuções automáticas: {cost} (limite diário de {cap})",
     "js.today_cap_reached": (
@@ -96,18 +122,39 @@ PT_BR: dict[str, Entry] = {
     "js.month_unpriced": "{cost} (mais {runs} sem custo registrado)",
     "js.runs": Plural(zero="nenhuma execução", one="{count} execução", other="{count} execuções"),
     "js.unreadable": "Não foi possível ler o status: {error}",
+    "js.reason.low_confidence": Plural(
+        zero="nenhum arquivo com dúvida",
+        one="{count} arquivo com dúvida",
+        other="{count} arquivos com dúvida",
+    ),
+    "js.reason.unknown_category": Plural(
+        zero="nenhum arquivo com uma categoria que não existe",
+        one="{count} arquivo com uma categoria que não existe",
+        other="{count} arquivos com uma categoria que não existe",
+    ),
+    "js.reason.category_removed": Plural(
+        zero="nenhum arquivo cuja categoria foi removida",
+        one="{count} arquivo cuja categoria foi removida",
+        other="{count} arquivos cuja categoria foi removida",
+    ),
+    "js.reason.moved_by_hand": Plural(
+        zero="nenhum arquivo movido para lá à mão",
+        one="{count} arquivo movido para lá à mão",
+        other="{count} arquivos movidos para lá à mão",
+    ),
+    "js.reason.none": Plural(
+        zero="nenhum arquivo organizado antes de o flib guardar o motivo",
+        one="{count} arquivo organizado antes de o flib guardar o motivo",
+        other="{count} arquivos organizados antes de o flib guardar o motivo",
+    ),
+    "js.suggested": "{line}, sugestão: {suggested}",
+    "js.nothing_failed": "Nenhuma falha.",
 }
 
 SCRIPT_IDS: tuple[str, ...] = (
     *EN,
-    "common.no_index",
     "common.no_cost",
     "common.no_cost_recorded",
-    "review.reason.low_confidence",
-    "review.reason.unknown_category",
-    "review.reason.category_removed",
-    "review.reason.moved_by_hand",
-    "review.reason.none",
     "activity.organized",
     "activity.to_review",
     "activity.failed",
@@ -127,4 +174,25 @@ def bundle(lang: Lang) -> dict[str, object]:
         else:
             forms = {"one": found.one, "other": found.other, "by": found.by}
             messages[msg_id] = forms if found.zero is None else {**forms, "zero": found.zero}
-    return {"formats": formats.for_scripts(lang), "m": messages}
+    return {"formats": formats.for_scripts(lang), "m": messages, "failures": failures(lang)}
+
+
+FAILURE_KINDS = (
+    "cannot plan",
+    "classification failed",
+    "invalid answer",
+    "move failed",
+    "not enough space at the destination; retried next run",
+    "unknown error",
+)
+"""What a failed file's error starts with (``status.error_kind``), as the index keeps it."""
+
+
+def failures(lang: Lang) -> dict[str, str]:
+    """Each kind of failure in ``lang``'s words (``i18n.core.detail``): the script shows a
+    failure the catalogue knows in the page's language, never in the index's English."""
+    from file_librarian import i18n
+    from file_librarian.i18n.core import detail
+
+    with i18n.using(lang):
+        return {kind: str(detail(kind)) for kind in FAILURE_KINDS}

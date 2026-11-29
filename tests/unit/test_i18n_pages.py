@@ -96,11 +96,11 @@ def test_due_in_portuguese(downloads: Path, cfg: Config) -> None:
     with i18n.using(PT):
         text = page(views.due_page(cfg, "tok", "within=7d"))
     assert "<h1>Vencimentos</h1>" in text
-    assert f">{first:%d/%m/%Y}</time>" in text and f'datetime="{first.isoformat()}"' in text
+    assert f'datetime="{first.isoformat()}" class="date">{first:%d/%m/%Y}</time>' in text
     assert "amanhã" in text and "em 3 dias" in text
     assert 'data-label="Vencimento"' in text and "Marcar como concluído" in text
     assert "R$ 1.234,56" in text and "US$ 12,34" in text
-    assert "Total em aberto, por moeda" in text
+    assert "Total em aberto" in text and "1 documento" in text
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_review_in_portuguese(downloads: Path, cfg: Config) -> None:
     assert "Sem certeza: sugestão Images" in text
     assert "A IA não teve certeza suficiente; ela sugeriu Images." in text
     assert "Aceitar Images para os 3…" in text
-    assert "em revisão desde hoje" in text and "confiança 0,30" in text
+    assert "em revisão desde hoje" in text and "confiança baixa (30%)" in text
     assert "Devolver para onde estava…" in text and "Abrir" in text
 
 
@@ -148,8 +148,9 @@ def test_the_undo_confirmation_in_portuguese(downloads: Path, cfg: Config) -> No
     with i18n.using(PT):
         text = page(review.undo_page(cfg, "tok", f"run={run_id}", None, gone=False))
     assert "<h1>Desfazer</h1>" in text
-    assert f"Desfazer a execução {run_id} devolve 3 arquivos para onde eles estavam" in text
-    assert f"Desfazer a execução {run_id}</button>" in text and "Cancelar" in text
+    assert "Desfazer esta execução devolve 3 arquivos para onde eles estavam" in text
+    assert "Desfazer esta execução</button>" in text and "Cancelar" in text
+    assert f" · nº {run_id}</p>" in text  # the run by what and when, its number aside
 
 
 def test_an_undo_of_one_file_in_portuguese(downloads: Path, cfg: Config) -> None:
@@ -164,19 +165,26 @@ def test_an_undo_of_one_file_in_portuguese(downloads: Path, cfg: Config) -> None
 
 @pytest.mark.parametrize(
     ("code", "title"),
-    [(400, "Pedido inválido"), (403, "Acesso negado"), (404, "Página não encontrada")],
+    [
+        (400, "Esse link não funcionou"),
+        (403, "Esta página está desatualizada"),
+        (404, "Página não encontrada"),
+    ],
 )
 def test_problem_pages_in_portuguese(code: int, title: str) -> None:
     with i18n.using(PT):
         status, body = views.problem_page(code, t("problem.not_found"), None)
     text = body.decode()
     assert status == code and f"<h1>{title}</h1>" in text
-    assert "Esta página não existe. Use o menu acima." in text
+    assert "Não há nenhuma página neste endereço." in text
+    assert '<a href="/status" class="button primary">Ir para o Status</a>' in text
 
 
-def test_problem_pages_keep_their_english_titles() -> None:
+def test_problem_pages_have_titles_in_plain_words() -> None:
     _, body = views.problem_page(404, t("problem.not_found"), None)
-    assert "<h1>Not Found</h1>" in body.decode()
+    assert "<h1>Page not found</h1>" in body.decode()
+    _, body = views.problem_page(400, t("problem.bad_request"), None)
+    assert "<h1>That link didn&#x27;t work</h1>" in body.decode()
     assert views.problem_title(418).text("en") == "Error 418"
 
 

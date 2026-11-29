@@ -53,7 +53,7 @@ def client(serve: list[Ui], cfg: Config, seeded: int) -> UiClient:
 def skipped_on_page(page: str) -> dict[str, str]:
     """The files an undo confirmation lists as skipped, with why."""
     found = re.findall(
-        r'<bdi class="name" dir="ltr">([^<]+)</bdi> <span class="note">skipped: ([^<]+)</span>',
+        r'<bdi class="name" dir="ltr">([^<]+)</bdi> <span class="meta">skipped: ([^<]+)</span>',
         page,
     )
     return dict(found)
@@ -85,7 +85,7 @@ def test_the_undo_page_offers_a_half_done_move_and_the_undo_restores_it(
     run_id = half_done_fix(cfg, "shot-1.png", monkeypatch)
     page = client.get(f"/undo?run={run_id}").text
     assert "moved again since" not in page and skipped_on_page(page) == {}
-    assert f"Undoing run {run_id} puts 1 file back where it was" in page
+    assert "Undoing this run puts 1 file back where it was" in page
     done = act(client, "/undo", **undo_form(client, f"run={run_id}"))  # recovers first
     assert "1 restored, 0 skipped" in done.text
     assert row(cfg, "shot-1.png").current_path == before.current_path
@@ -301,9 +301,9 @@ def test_activity_offers_undo_only_on_a_files_last_move(
         back = fix_file(cfg, store, row(cfg, "one.png").current_path, name="one", file_id=r.id)
     page = start(serve, cfg).get("/activity").text
     assert page.count(f'href="/undo?file={r.id}"') == 1
-    last_run = page.split(f"run {back.run_id}<", 1)[1].split("</article>", 1)[0]
+    last_run = page.split(f">#{back.run_id}<", 1)[1].split("</article>", 1)[0]
     assert f'href="/undo?file={r.id}"' in last_run
-    first_run = page.split(f"run {run_id}<", 1)[1].split("</article>", 1)[0]
+    first_run = page.split(f">#{run_id}<", 1)[1].split("</article>", 1)[0]
     assert f'href="/undo?file={r.id}"' not in first_run
 
 

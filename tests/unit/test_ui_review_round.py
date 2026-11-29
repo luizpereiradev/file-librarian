@@ -104,7 +104,7 @@ def test_an_index_error_mid_batch_says_what_moved_and_offers_undo(
     assert "See Activity" in text
     assert "nothing was done" not in text.lower()
     assert "/some/path" not in text and "disk I/O" not in text
-    link = re.search(r'href="/undo\?(run=\d+)">Undo this run…', text)
+    link = re.search(r'href="/undo\?(run=\d+)" class="button small">Undo this run…', text)
     assert link is not None
     with Store.open_read_only(cfg.database) as store:
         run_id = int(link.group(1).split("=")[1])
@@ -234,7 +234,7 @@ def test_two_rows_on_one_path_the_page_acts_on_the_named_one(
     assert by_id(cfg, old.id).current_path == old.current_path  # the stale row is left
     # Undo by id too: the named row's last move, not the other row's.
     page = act(c, "/undo", **undo_form(c, f"file={new.id}"))
-    assert "Undone: 1 restored" in page.text
+    assert "<strong>Undone</strong>: 1 restored" in page.text
     assert by_id(cfg, new.id).status is FileStatus.REVIEW
 
 
@@ -342,7 +342,8 @@ def test_undo_of_a_run_whose_files_moved_on_says_nothing_can_go_back(
 ) -> None:
     act(client, "/review/accept", **accept_all_form(client))  # run 2 moves the shots on
     page = client.get(f"/undo?run={seeded}").text
-    assert f"Undoing run {seeded} puts 3 files back where they were; 3 are skipped" in page
+    assert "Undoing this run puts 3 files back where they were; 3 are skipped" in page
+    assert f" · #{seeded}</p>" in page  # the run by what and when, its number aside
     assert page.count("moved again since, by run") == 3 and "(undo that first)" in page
     assert "moved or deleted by hand" not in page
     activity = client.get("/activity").text
@@ -366,7 +367,7 @@ def test_undo_of_a_run_counts_what_goes_back_and_flags_an_edited_file(
     accept(client, cfg, "shot-1.png")  # moved on by another run
     row(cfg, "shot-2.png").current_path.write_bytes(b"edited by hand")
     page = client.get(f"/undo?run={seeded}").text
-    assert f"Undoing run {seeded} puts 4 files back where they were; 2 are skipped" in page
+    assert "Undoing this run puts 4 files back where they were; 2 are skipped" in page
     assert "moved again since, by run" in page
     assert "it changed since it was moved (edited by hand?)" in page
     done = act(client, "/undo", **undo_form(client, f"run={seeded}"))
@@ -455,8 +456,12 @@ def test_a_batch_is_one_example_for_the_classifier(client: UiClient, cfg: Config
 def test_a_name_typed_alone_only_renames(client: UiClient, cfg: Config) -> None:
     page = client.get("/review").text
     assert '<option value="" selected>Keep in review (only rename it)</option>' in page
-    assert "Move or rename as chosen" in page
-    assert 'name="name" value="" placeholder="New name (optional)" maxlength="255"' in page
+    # The button says what it does: rename while "Keep in review" is chosen, move once a
+    # category is (app.css shows one of the two), and a line under it says so too.
+    assert '<span class="when-renaming">Rename, keep in review</span>' in page
+    assert '<span class="when-moving">Move to this category</span>' in page
+    assert "only renames the file" in page
+    assert '<span>New name (optional)</span><input type="text" name="name" value=""' in page
     assert 'autocomplete="off"' in page
     r = row(cfg, "shot-1.png")
     pin = pin_on_page(page, r.id)
@@ -471,7 +476,7 @@ def test_a_name_typed_alone_only_renames(client: UiClient, cfg: Config) -> None:
 def test_accept_all_lists_files_renamed_for_a_taken_name(client: UiClient, cfg: Config) -> None:
     put(cfg.output_root / "Images", "shot-2.png", b"already here")
     page = act(client, "/review/accept", **accept_all_form(client))
-    assert "Moved 3 files to Images, as one run." in page.text
+    assert "<strong>Moved 3 files to Images</strong>, as one run." in page.text
     assert "shot-2-2.png</bdi> <span>is its new name: shot-2.png was taken in Images/.</span>" in (
         page.text
     )
@@ -485,7 +490,7 @@ def test_accept_all_leaves_out_files_missing_on_disk(client: UiClient, cfg: Conf
     assert "Move 2 files to Images" in page and "1 file of this group is missing" in page
     assert "shot-2.png" not in page.split("<ol")[1]
     done = act(client, "/review/accept", **accept_all_form(client))
-    assert "Moved 2 files to Images, as one run." in done.text
+    assert "<strong>Moved 2 files to Images</strong>, as one run." in done.text
 
 
 def test_accept_all_of_only_missing_files_is_not_offered(client: UiClient, cfg: Config) -> None:
@@ -573,7 +578,7 @@ def test_an_undo_outcome_no_longer_kept_says_how_to_go_on(client: UiClient) -> N
 
 def test_the_status_card_hides_its_link_when_nothing_waits(client: UiClient) -> None:
     page = client.get("/status").text
-    assert '<p class="note" id="review-go" hidden><a href="/review">Go through them</a></p>' in page
+    assert '<p class="foot" id="review-go" hidden><a href="/review">Go through them</a></p>' in page
     script = client.get("/static/status.js").text
     assert '$("review-go").hidden = data.review.total === 0;' in script
 
@@ -611,8 +616,14 @@ def test_a_skipped_file_in_a_batch_says_stays(
 # --- B5: the page never scrolls sideways at 390 px -------------------------------------
 
 
-def test_the_phone_menu_wraps_instead_of_overflowing(client: UiClient) -> None:
+def test_the_phone_menu_folds_instead_of_overflowing(client: UiClient) -> None:
+    """On a phone the bar stays one row: the menu folds into a disclosure (no script)."""
     css = client.get("/static/app.css").text
-    phone = css.split("@media (max-width: 640px)", 1)[1].split("}\n}", 1)[0]
-    assert "flex-wrap: wrap" in phone and "flex: 1 1 100%" in phone
+    phone = css.split("@media (max-width: 960px)", 1)[1].split("}\n}", 1)[0]
+    assert "nav.pages, .top > .end { display: none; }" in phone
+    assert "details.menu { display: block;" in phone
+    page = client.get("/review").text
+    assert (
+        '<details class="menu"><summary><span class="sr-only">Menu </span>Review</summary>' in page
+    )
     assert "nav .soon" not in css  # no greyed-out item is left (#117)
