@@ -1707,6 +1707,14 @@ EN: dict[str, Entry] = {
     "term.init.menu_not_with_yes": (
         "No menu bar item: --yes never adds one (add --menu, or run `flib menu` later)."
     ),
+    "term.init.menu_no_keyboard": (
+        "No menu bar item: with no keyboard to answer, flib init adds none (add --menu, or "
+        "run `flib menu` later)."
+    ),
+    "term.init.schedule_no_keyboard": (
+        "Not scheduled: with no keyboard to answer, flib init schedules nothing (add "
+        "--schedule, or run `flib schedule` later)."
+    ),
     "term.init.schedule_not_with_yes": (
         "Not scheduled: --yes never schedules runs (add --schedule, or run `flib schedule` later)."
     ),
@@ -3896,6 +3904,14 @@ PT_BR: dict[str, Entry] = {
     "term.init.menu_not_with_yes": (
         "Sem item na barra de menus: --yes nunca o adiciona (use --menu, ou rode `flib menu` "
         "depois)."
+    ),
+    "term.init.menu_no_keyboard": (
+        "Sem item na barra de menus: sem um teclado para responder, o flib init não "
+        "adiciona nenhum (use --menu, ou rode `flib menu` depois)."
+    ),
+    "term.init.schedule_no_keyboard": (
+        "Nada agendado: sem um teclado para responder, o flib init não agenda nada (use "
+        "--schedule, ou rode `flib schedule` depois)."
     ),
     "term.init.schedule_not_with_yes": (
         "Nada agendado: --yes nunca agenda execuções (use --schedule, ou rode "

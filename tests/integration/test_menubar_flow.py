@@ -275,6 +275,27 @@ def test_init_adds_it_with_menu_never_with_yes_alone(tmp_path: Path, downloads: 
     assert "flib is already in the menu bar" in again.stdout
 
 
+def test_init_with_no_keyboard_installs_nothing_unless_asked_by_flag(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Enter presses piped in are nobody's yes: without a keyboard (and without --yes),
+    neither the daily run nor the menu bar item is installed, as the trial sends nothing;
+    --schedule and --menu still ask for them explicitly."""
+    monkeypatch.setattr("file_librarian.cli._at_terminal", lambda: False)
+    path = tmp_path / "config.yaml"
+    result = runner.invoke(app, ["init", "-c", str(path), "--sample", "0"], input="\n" * 20)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Not scheduled: with no keyboard to answer" in result.stdout
+    assert "No menu bar item: with no keyboard to answer" in result.stdout
+    assert not scheduler.plist_path().exists()
+    assert not menubar.installed()
+    flags = ["init", "-c", str(path), "--sample", "0", "--schedule", "--menu"]
+    result = runner.invoke(app, flags, input="\n" * 20)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert scheduler.plist_path().exists()
+    assert menubar.installed()
+
+
 def test_init_says_nothing_about_it_where_it_cannot_be_built(
     tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

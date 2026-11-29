@@ -3400,6 +3400,11 @@ def _offer_schedule(path: Path, cfg: Config, ask: _Asker) -> None:
     if ask.yes and not ask.schedule:
         _echo(t("term.init.schedule_not_with_yes"))
         return
+    if not ask.schedule and not _at_terminal():
+        # Enter presses piped in are nobody's yes: installing a launchd agent needs a
+        # keyboard, or the explicit flag (as the trial's sending does).
+        _echo(t("term.init.schedule_no_keyboard"))
+        return
     question = t("term.init.schedule_question", time=cfg.schedule.time)
     if not ask.schedule and not ask.confirm(question, default=True):
         _echo(t("term.init.schedule_later"))
@@ -3431,6 +3436,9 @@ def _offer_menu(path: Path, cfg: Config, ask: _Asker) -> None:
         return
     if ask.yes and not ask.menu:
         _echo(t("term.init.menu_not_with_yes"))
+        return
+    if not ask.menu and not _at_terminal():
+        _echo(t("term.init.menu_no_keyboard"))
         return
     if not ask.menu and not ask.confirm(t("term.init.menu_question"), default=True):
         _echo(t("term.init.menu_later"))

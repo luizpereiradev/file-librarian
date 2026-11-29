@@ -168,7 +168,8 @@ question has a default, so pressing Enter all the way gives a working setup.
 `flib init --yes` takes them without asking, except the trial with a provider
 that is not on this Mac (it sends nothing unasked), the daily run and the menu
 bar item: add `--schedule` and `--menu` for those two (they do nothing in demo
-mode or before the provider is ready). Step by step:
+mode or before the provider is ready). The same holds without a keyboard to
+answer (answers piped in): those two need the flags. Step by step:
 
 - **Language:** the one suggested, and the one `flib init` speaks until you
   answer, is the language of the configuration it would replace, when there is

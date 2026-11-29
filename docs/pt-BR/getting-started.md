@@ -181,7 +181,9 @@ que funciona. O `flib init --yes` aceita os padrões sem perguntar, menos o
 teste com um provedor que não está neste Mac (ele não envia nada sem
 perguntar), a execução diária e o item na barra de menus: acrescente
 `--schedule` e `--menu` para esses dois (eles não fazem nada no modo de
-demonstração nem antes de o provedor estar pronto). Passo a passo:
+demonstração nem antes de o provedor estar pronto). O mesmo vale sem um teclado
+para responder (respostas vindas de um pipe): esses dois precisam das opções.
+Passo a passo:
 
 - **Idioma:** o sugerido, e o que o `flib init` fala até você responder, é o
   idioma da configuração que ele substituiria, quando há uma que ele consegue
