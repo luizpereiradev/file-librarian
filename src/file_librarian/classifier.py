@@ -82,6 +82,7 @@ import logging
 import os
 import re
 import time
+import traceback
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Protocol
@@ -275,6 +276,9 @@ class Classified:
     """Files the provider classified in this run (not from the cache)."""
     sent: int = 0
     """Files sent to the provider (at least one call each)."""
+    internal_errors: list[str] = field(default_factory=list)
+    """The tracebacks of what providers raised that they should not have (``_Unexpected``),
+    for the run's log: such a failure is flib's to fix, not the model's."""
 
     @property
     def run_cost(self) -> float | None:
@@ -376,11 +380,16 @@ def classify_all(
                     raise
                 _bill(result, provider)
                 log.warning(
-                    "%s raised %s for one file; counted as an invalid answer",
+                    "%s raised %s for one file; counted as a failed answer",
                     provider.name,
                     type(exc).__name__,
+                    exc_info=exc,
                 )
-                return _Unexpected(f"invalid answer: unexpected {type(exc).__name__}")
+                trace = "".join(traceback.format_exception(exc)).rstrip()
+                result.internal_errors.append(f"{sent.path.name}: {trace}"[:20_000])
+                return _Unexpected(
+                    f"flib could not use the answer (internal error: {type(exc).__name__})"
+                )
             _bill(result, provider)
             return answer
         return error  # pragma: no cover - the loop always returns
@@ -430,10 +439,19 @@ def classify_all(
             result.decisions.append(Decision(replace(ctx, vision_used=vision), got))
             if cache is not None:
                 cache.cache_answer(ctx.sha256, key, got.model_dump_json())
-        elif isinstance(got, _CapAfterFailure | _Unexpected):
+        elif isinstance(got, _CapAfterFailure):
             # Counted and backed off, but no sign of the server's state: the streak
             # neither grows nor resets.
             result.decisions.append(Decision(ctx, error=got[:500], backoff=True))
+        elif isinstance(got, _Unexpected):
+            # flib's own trouble with the answer: the file fails with the backoff, and the
+            # same trouble three times in a row stops the run like a failing server.
+            streak.append(len(result.decisions))
+            result.decisions.append(Decision(ctx, error=got[:500], backoff=True))
+            if len(streak) >= OUTAGE_STREAK:
+                result.outage = ("failing", str(got))
+                for at in streak:
+                    result.decisions[at] = replace(result.decisions[at], pause=True)
         elif isinstance(got, str):
             streak.clear()  # the provider answered: the file's own failure
             result.decisions.append(Decision(ctx, error=got))

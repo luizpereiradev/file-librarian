@@ -72,6 +72,7 @@ from file_librarian.providers.base import (
     FatalProviderError,
     ProviderError,
     Usage,
+    tokens,
 )
 from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail, temporary
 from file_librarian.providers.prompt import (
@@ -358,7 +359,7 @@ def _dict(value: object) -> dict[str, Any]:
 
 
 def _int(value: object) -> int:
-    return value if isinstance(value, int) and value > 0 else 0
+    return tokens(value)
 
 
 def _text(content: object) -> str:

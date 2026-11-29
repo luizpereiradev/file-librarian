@@ -347,7 +347,13 @@ def _text(value: object, limit: int) -> str:
 
 def _confidence(value: object) -> float:
     """A confidence from 0 to 1. Not a number, or a number not finite or so large it has
-    no float (``10**400`` is valid JSON), is no confidence: ``InvalidAnswer``."""
+    no float (``10**400`` is valid JSON), is no confidence: ``InvalidAnswer``. A short
+    numeric string (``"0.9"``, as weak local models write it) is read as its number."""
+    if isinstance(value, str) and len(value.strip()) <= 12:
+        try:
+            value = float(value.strip())
+        except ValueError:
+            raise InvalidAnswer("confidence is not a number") from None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise InvalidAnswer("confidence is not a number")
     try:

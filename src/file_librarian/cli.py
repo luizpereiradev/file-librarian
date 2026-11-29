@@ -982,6 +982,7 @@ def _pipeline(
             watch=trigger is RunTrigger.WATCH,
             outage=outcome.outage is not None,
         )
+        _log_internal_errors(cfg, outcome)
     if outcome.cached:
         _echo(t("term.cached", count=outcome.cached))
     if outcome.embedding is not None and outcome.embedding.error:
@@ -1469,6 +1470,17 @@ def _warning_row(destination: str, warning: str) -> Msg:
 def _status_row(status: FileStatus, source: str, note: str | None) -> Msg:
     """An item left where it was, under its status (``sensitive``, ``failed``...)."""
     return t(f"term.row.{status.value}", source=source, why=detail(note or ""))
+
+
+def _log_internal_errors(cfg: Config, outcome: pipeline.Outcome) -> None:
+    """The tracebacks of a provider's unexpected exceptions, in the run's log only: such
+    a failure is flib's to fix, and its report needs them."""
+    if not outcome.internal_errors or outcome.report is None or outcome.report.run_id is None:
+        return
+    lines = ["", "Internal errors (flib could not use these answers; please report them):"]
+    lines += [f"  {line}" for trace in outcome.internal_errors for line in trace.splitlines()]
+    with contextlib.suppress(OSError):
+        append_log(cfg.database, outcome.report.run_id, lines)
 
 
 def _print_report(

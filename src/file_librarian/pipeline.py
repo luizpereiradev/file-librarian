@@ -121,6 +121,8 @@ class Outcome:
     """Files sent to the provider."""
     declined: bool = False
     """``before_send`` said not to send: nothing was classified, planned or moved."""
+    internal_errors: tuple[str, ...] = ()
+    """Tracebacks of providers' unexpected exceptions, for the run's log only."""
 
 
 log = logging.getLogger(__name__)
@@ -350,6 +352,7 @@ def _run(
         day_cap_reached,
         classified.outage,
         classified.sent,
+        internal_errors=tuple(classified.internal_errors),
     )
 
 

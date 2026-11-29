@@ -49,6 +49,7 @@ from file_librarian.providers.base import (
     ProviderError,
     Usage,
     retry_after,
+    tokens,
 )
 from file_librarian.providers.http import plain_remote
 from file_librarian.providers.prompt import (
@@ -305,8 +306,8 @@ def _usage(response: Any) -> Usage:
     iterations = getattr(response.usage, "iterations", None) or []
     if iterations:
         return Usage(
-            sum(getattr(i, "input_tokens", 0) or 0 for i in iterations),
-            sum(getattr(i, "output_tokens", 0) or 0 for i in iterations),
+            sum(tokens(getattr(i, "input_tokens", 0)) for i in iterations),
+            sum(tokens(getattr(i, "output_tokens", 0)) for i in iterations),
             [str(getattr(i, "model", "") or "") for i in iterations],
         )
-    return Usage(response.usage.input_tokens or 0, response.usage.output_tokens or 0, [])
+    return Usage(tokens(response.usage.input_tokens), tokens(response.usage.output_tokens), [])

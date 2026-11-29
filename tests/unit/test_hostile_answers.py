@@ -115,7 +115,15 @@ def test_lone_surrogates_and_long_strings_are_made_safe() -> None:
 
 def test_wrong_types_never_raise_anything_but_invalid_answer() -> None:
     assert parse_answer(good() | {"tags": {"a": 1}, "suggested_name": ["x"]}).tags == []
-    for bad in ({"confidence": "0.9"}, {"confidence": True}, {"confidence": None}):
+    assert parse_answer(good() | {"confidence": " 0.9 "}).confidence == 0.9  # weak models
+    assert parse_answer(good() | {"confidence": "1.5"}).confidence == 1.0
+    for bad in (
+        {"confidence": "high"},
+        {"confidence": "nan"},
+        {"confidence": "1" + "0" * 400},
+        {"confidence": True},
+        {"confidence": None},
+    ):
         with pytest.raises(InvalidAnswer):
             parse_answer(good() | bad)
     with pytest.raises(InvalidAnswer):
@@ -294,11 +302,57 @@ def test_any_other_exception_from_a_provider_fails_only_that_file(
     with caplog.at_level("WARNING"):
         result = classify_all(contexts, provider, rules_for(cfg), cfg, sleep=lambda _s: None)
     boom, fine = result.decisions
-    assert boom.error == "invalid answer: unexpected OverflowError"
+    assert boom.error == "flib could not use the answer (internal error: OverflowError)"
     assert boom.backoff and not boom.pause  # may be flib's fault: tried again later
     assert fine.classification is not None
     assert result.outage is None
     assert "OverflowError" in caplog.text
+    (trace,) = result.internal_errors
+    assert trace.startswith("boom.txt: Traceback") and "OverflowError" in trace
+
+
+def test_the_same_internal_error_three_times_in_a_row_stops_the_run(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FLIB_RAISE_UNEXPECTED")
+    cfg = fake_config(downloads)
+
+    class AlwaysExplodes(FakeProvider):
+        def classify(self, context: FileContext, rules: Rules) -> Classification:
+            raise OverflowError("int too large to convert to float")
+
+    contexts = [
+        context_for(put(downloads, f"f{i}.txt", f"{i}".encode(), mtime=OLD + i), cfg)
+        for i in range(5)
+    ]
+    result = classify_all(contexts, AlwaysExplodes(), rules_for(cfg), cfg, sleep=lambda _s: None)
+    assert result.outage is not None and result.outage[0] == "failing"
+    assert [d.context.path.name for d in result.decisions if d.pause] == [
+        "f0.txt",
+        "f1.txt",
+        "f2.txt",
+    ]
+    assert [c.path.name for c in result.deferred] == ["f3.txt", "f4.txt"]
+
+
+def test_the_traceback_goes_to_the_run_log(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from file_librarian import cli
+    from file_librarian.config import load_config
+    from file_librarian.runlog import log_path
+    from tests._helpers import write_config
+
+    monkeypatch.delenv("FLIB_RAISE_UNEXPECTED")
+    path = write_config(tmp_path, downloads)
+    put(downloads, "boom.txt", b"x", mtime=OLD)
+    monkeypatch.setattr(cli, "get_provider", lambda _config: Explodes())
+    result = CliRunner().invoke(cli.app, ["run", "-c", str(path)])
+    assert result.exit_code == 0, result.output
+    log = log_path(load_config(path).database, 1).read_text(encoding="utf-8")
+    assert "Internal errors" in log and "Traceback" in log and "OverflowError" in log
 
 
 def test_under_the_test_flag_a_programming_error_still_shows(downloads: Path) -> None:
@@ -306,3 +360,82 @@ def test_under_the_test_flag_a_programming_error_still_shows(downloads: Path) ->
     ctx = context_for(put(downloads, "boom.txt", b"x"), cfg)
     with pytest.raises(OverflowError):
         classify_all([ctx], Explodes(), rules_for(cfg), cfg, sleep=lambda _s: None)
+
+
+# --- the other numbers a provider or a server sends back ----------------------------
+
+
+def _hostile_numbers() -> list[object]:
+    return [HUGE, -HUGE, float("inf"), float("nan"), "12", "x", [], {}, None, True, 1e308, -5]
+
+
+def test_fuzz_the_claude_code_usage_fields() -> None:
+    from file_librarian.providers.claude_code import _usage
+
+    rng = random.Random(7)
+    keys = ("input_tokens", "output_tokens", "cache_read_input_tokens")
+    for _ in range(300):
+        usage = {k: rng.choice(_hostile_numbers()) for k in keys}
+        models = {"m": {"inputTokens": rng.choice(_hostile_numbers())}}
+        result = {
+            "total_cost_usd": rng.choice(_hostile_numbers()),
+            "usage": usage,
+            "modelUsage": models if rng.random() < 0.5 else None,
+        }
+        got = _usage(result)
+        assert 0 <= got.input_tokens <= 10**9 and 0 <= got.output_tokens <= 10**9
+        assert got.cost_usd is None or 0 <= got.cost_usd <= 1000
+        ClaudeCodeProvider(
+            ProviderConfig.model_validate({"name": "claude-code", "model": "claude-haiku-5-5"})
+        ).cost_usd(got)  # prices it without an OverflowError
+
+
+def test_fuzz_the_openai_compat_and_ollama_usage_fields() -> None:
+    from file_librarian.providers.base import Usage
+    from file_librarian.providers.ollama import _count
+    from file_librarian.providers.openai_compat import _int
+
+    priced = OpenAICompatProvider(
+        ProviderConfig.model_validate(
+            {
+                "name": "openai-compat",
+                "model": "m",
+                "base_url": "http://127.0.0.1:9/v1",
+                "price_input_per_mtok": 1.0,
+                "price_output_per_mtok": 2.0,
+            }
+        )
+    )
+    for value in _hostile_numbers():
+        for read in (_int, _count):
+            got = read(value)
+            assert isinstance(got, int) and 0 <= got <= 10**9
+            priced.cost_usd(Usage(got, got))  # never an OverflowError
+
+
+def test_fuzz_the_embeddings_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    from file_librarian.config import SemanticConfig
+    from file_librarian.embeddings import Embedder, EmbeddingError, _vector
+
+    rng = random.Random(13)
+    for _ in range(300):
+        vector = [rng.choice([*_hostile_numbers(), 0.5, 1, -2]) for _ in range(rng.randint(0, 5))]
+        got = _vector(vector)
+        assert got is None or all(abs(x) <= 1.0001 for x in got)
+    embedder = Embedder(
+        SemanticConfig.model_validate(
+            {"enabled": True, "model": "m", "base_url": "http://127.0.0.1:9/v1"}
+        )
+    )
+    for payload in (
+        {"data": [{"embedding": [HUGE, 1.0]}]},
+        {"data": [{"embedding": [float("inf")]}]},
+        {"data": "x"},
+        {},
+    ):
+        monkeypatch.setattr(embedder._http, "request", lambda *_a, _p=payload, **_k: _p)
+        with pytest.raises(EmbeddingError):
+            embedder.embed(["one"])
+    huge_index = {"data": [{"embedding": [1.0, 2.0], "index": HUGE}]}
+    monkeypatch.setattr(embedder._http, "request", lambda *_a, **_k: huge_index)
+    assert len(embedder.embed(["one"])[0]) == 2  # an odd index is only an order

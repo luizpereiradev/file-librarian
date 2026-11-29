@@ -51,7 +51,13 @@ from typing import Any
 
 from file_librarian.config import ProviderConfig
 from file_librarian.models import Classification, FileContext, Rules
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import (
+    FatalProviderError,
+    ProviderError,
+    Usage,
+    reported_cost,
+    tokens,
+)
 from file_librarian.providers.prompt import (
     InvalidAnswer,
     parse_answer,
@@ -327,16 +333,16 @@ def _usage(result: dict[str, Any]) -> Usage:
     """Tokens summed over every model the call used, with Claude Code's cost estimate."""
     per_model = result.get("modelUsage")
     cost = result.get("total_cost_usd")
-    reported = float(cost) if isinstance(cost, int | float) else None
+    reported = reported_cost(cost)
     if isinstance(per_model, dict) and per_model:
         counts = [m for m in per_model.values() if isinstance(m, dict)]
         return Usage(
             sum(
-                int(m.get(k) or 0)
+                tokens(m.get(k))
                 for m in counts
                 for k in ("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
             ),
-            sum(int(m.get("outputTokens") or 0) for m in counts),
+            sum(tokens(m.get("outputTokens")) for m in counts),
             [str(name) for name in per_model],
             reported,
         )
@@ -345,10 +351,10 @@ def _usage(result: dict[str, Any]) -> Usage:
         usage = {}
     return Usage(
         sum(
-            int(usage.get(k) or 0)
+            tokens(usage.get(k))
             for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
         ),
-        int(usage.get("output_tokens") or 0),
+        tokens(usage.get("output_tokens")),
         [],
         reported,
     )

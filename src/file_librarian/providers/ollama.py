@@ -68,7 +68,7 @@ from typing import Any
 from file_librarian.config import OLLAMA_BASE_URL, ProviderConfig
 from file_librarian.i18n import t
 from file_librarian.models import Classification, FileContext, Rules
-from file_librarian.providers.base import FatalProviderError, ProviderError, Usage
+from file_librarian.providers.base import FatalProviderError, ProviderError, Usage, tokens
 from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail, temporary
 from file_librarian.providers.openai_compat import (
     OpenAICompatProvider,
@@ -342,7 +342,7 @@ class OllamaProvider(OpenAICompatProvider):
 
 
 def _count(value: object) -> int:
-    return value if isinstance(value, int) and value > 0 else 0
+    return tokens(value)
 
 
 # --- Setup checks ------------------------------------------------------------------------
