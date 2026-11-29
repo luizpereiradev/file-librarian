@@ -906,7 +906,9 @@ def test_the_launch_exchange_is_the_only_post_outside_the_route_table() -> None:
         "/undo",
         "/due/settle",
         "/settings/save",
-        "/settings/schedule",
+        "/settings/category-remove",
+        "/settings/input-add",
+        "/settings/input-remove",
         "/settings/restore",
         "/settings/open",
     }
@@ -1063,7 +1065,7 @@ def test_a_failing_helper_ends_flib_ui_instead_of_hanging(
 def test_a_large_body_is_refused_before_it_is_read(client: UiClient, ui: Ui) -> None:
     head = (
         f"POST /session/end HTTP/1.1\r\nHost: {ui.host_name}:{ui.port}\r\n"
-        f"Origin: {client.origin}\r\nContent-Length: 20000\r\n\r\n"
+        f"Origin: {client.origin}\r\nContent-Length: {ui_server.MAX_BODY + 1}\r\n\r\n"
     )
     assert client.raw(head.encode()).startswith(b"HTTP/1.0 413 ")
 
@@ -2489,6 +2491,16 @@ def test_the_script_calls_only_served_routes(client: UiClient) -> None:
     assert paths == ["/api/v1/status"]
     for path in paths:
         assert client.get(path).status == 200
+
+
+def test_the_scripts_are_known_and_the_policy_is_unchanged() -> None:
+    """Every script the interface serves, by name: the Status page's, the opening page's
+    and the Settings page's (#117: unsaved changes). Adding one is a decision this test
+    records; the policy that serves them does not loosen for them."""
+    scripts = {name for name in load_assets() if name.endswith(".js")}
+    assert scripts == {"/static/status.js", "/static/opening.js", "/static/settings.js"}
+    assert "script-src 'self';" in CSP and "require-trusted-types-for 'script'" in CSP
+    assert "'unsafe-inline'" not in CSP and "'unsafe-eval'" not in CSP
 
 
 def test_every_packaged_static_file_is_served() -> None:

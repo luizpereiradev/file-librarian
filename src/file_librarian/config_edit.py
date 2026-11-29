@@ -123,9 +123,40 @@ def _apply_one(data: Any, edit: Edit) -> None:
 # --- the text --------------------------------------------------------------------------
 
 
+def collide(edits: list[Edit]) -> bool:
+    """Whether two of ``edits`` change the same setting, so that applying them in order
+    would let one silently undo the other: the same key set or deleted twice, a key and
+    something under it, or an item deleted from a list another edit reaches into by
+    index (the indices shift). Appends to one list, and an append beside an edit of an
+    item already there, do not collide."""
+    for i, a in enumerate(edits):
+        for b in edits[i + 1 :]:
+            if _collide(a, b) or _collide(b, a):
+                return True
+    return False
+
+
+def _collide(a: Edit, b: Edit) -> bool:
+    if a.path == b.path:
+        return not (isinstance(a, Append) and isinstance(b, Append))
+    if b.path[: len(a.path)] == a.path:  # b is under a
+        return not isinstance(a, Append)
+    if isinstance(a, Delete) and isinstance(a.path[-1], int):
+        parent = a.path[:-1]
+        return (
+            len(b.path) > len(parent)
+            and b.path[: len(parent)] == parent
+            and (isinstance(b.path[len(parent)], int))
+        )
+    return False
+
+
 def edit_text(text: str, edits: list[Edit]) -> str:
     """``text`` with ``edits`` made in place; raises ``EditError`` when that cannot be
-    done exactly (the check: the result parses to ``apply_data`` of the old data)."""
+    done exactly (the check: the result parses to ``apply_data`` of the old data), or
+    when two of them change the same setting (``collide``)."""
+    if collide(edits):
+        raise EditError("two changes to the same setting in one save")
     raw = load(text)
     expected = apply_data(raw, edits)
     done: list[Edit] = []

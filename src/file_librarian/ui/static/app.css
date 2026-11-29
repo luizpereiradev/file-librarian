@@ -151,8 +151,12 @@ main:focus, .outcome:focus { outline: none; }
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
@@ -1216,7 +1220,10 @@ nav.toc { margin: 0 0 var(--s4); }
 
 nav.toc ol { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--text-help); }
 
-nav.toc a { color: var(--ink-2); text-decoration: none; }
+/* The link holds its "changed" mark (and the mark's hidden words, positioned inside the
+   link, so inside the list that scrolls on a phone: never widening the page). The dot
+   stays at the end of the link's last line, never alone on a line of its own. */
+nav.toc a { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); color: var(--ink-2); text-decoration: none; }
 
 nav.toc a:hover { color: var(--link); text-decoration: underline; }
 
@@ -1236,18 +1243,20 @@ nav.toc a:hover { color: var(--link); text-decoration: underline; }
   font-weight: 600;
 }
 
-/* On a phone: one row of chips that scrolls */
+/* On a phone: one row of chips that scrolls, on a solid strip with a line under it; the
+   row fades at its right edge, so a chip cut there reads as "more this way". */
 @media (max-width: 959px) {
-  nav.toc { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); }
-  nav.toc ol { flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
-  nav.toc a { display: block; padding: 0.35rem 0.8rem; border: 1px solid var(--control); border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
+  nav.toc { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--s4)) var(--s4); padding: var(--s2) var(--s4); background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav.toc ol { flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+  nav.toc ol::after { content: ""; flex: none; width: 2rem; }  /* the last chip clears the fade */
+  nav.toc a { display: inline-flex; padding: 0.35rem 0.8rem; border: 1px solid var(--control); border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; }
 }
 
 @media (min-width: 960px) {
   .settings-layout { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: var(--s6); align-items: start; }
   nav.toc { position: sticky; top: var(--s4); margin: 0; }
   nav.toc ol { flex-direction: column; gap: 0; }
-  nav.toc a { display: block; padding: 0.35rem var(--s3); border-left: 2px solid var(--line); }
+  nav.toc a { padding: 0.35rem var(--s3); border-left: 2px solid var(--line); }
   nav.toc a:hover { border-left-color: var(--accent-line); }
 }
 
@@ -1256,6 +1265,12 @@ section.settings {
   padding: 1.15rem 1.3rem;
   scroll-margin-top: var(--s4);
   overflow-wrap: anywhere;
+}
+
+/* On a phone a section reached by its chip clears the sticky strip (after the rule
+   above, which it overrides). */
+@media (max-width: 959px) {
+  section.settings { scroll-margin-top: 4.5rem; }
 }
 
 section.settings > h2 { margin-bottom: var(--s2); }
@@ -1296,3 +1311,64 @@ section.settings .facts { margin: var(--s4) 0; }
 
 /* After a change the browser lands on its outcome: keep the section heading in view. */
 .outcome[id] { scroll-margin-top: 4rem; }
+
+/* Settings: one Save for the page, in a bar that stays at the bottom of the window
+   while the form is in view (sticky: in the flow, so at the end it covers nothing),
+   and a field brought into view by Tab or Enter is never left under it. */
+html { scroll-padding-bottom: 6rem; }
+
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin: var(--s4) 0 var(--s5);
+  padding: var(--s3) var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+}
+
+.save-bar .meta { margin: 0; flex: 1 1 16rem; }
+
+.save-bar .acts { margin: 0; }
+
+/* With settings.js: Save is the filled button only while something is unsaved, and the
+   changed sections are marked in the list (the mark has words for a screen reader). */
+.save-bar.is-clean button[type="submit"] {
+  background: var(--surface);
+  border-color: var(--control);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.save-bar.is-dirty { border-color: var(--accent-line); }
+
+.save-bar.is-dirty .meta { color: var(--ink); font-weight: 600; }
+
+.changed-mark { flex: none; }
+
+.changed-mark::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: var(--s2);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 0.1em;
+}
+
+/* On a phone: the words on one line above (they are the live region: always there),
+   Discard and Save side by side across the bar's width. */
+@media (max-width: 480px) {
+  .save-bar { margin-bottom: var(--s3); padding: 0.4rem var(--s3) var(--s2); gap: 0.3rem; border-radius: var(--r); }
+  .save-bar .meta { flex-basis: 100%; font-size: 0.8125rem; line-height: 1.3; }
+  .save-bar .acts { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s2); width: 100%; }
+  .save-bar .acts > * { width: 100%; min-height: var(--control-h-sm); }
+}
