@@ -153,6 +153,10 @@ _known(
     "core.fix.locked",
 )
 _known(
+    r"This file is only in iCloud; download it in Finder and try again",
+    "core.fix.cloud_only",
+)
+_known(
     r"This file changed or moved since it was indexed; run `flib reconcile` first",
     "core.fix.changed",
 )
@@ -174,6 +178,7 @@ _known(
     lambda g: {"run": int(g["run"])},
 )
 _known(r"protected by macOS while the Mac is locked; unlock it and try again", "core.undo.locked")
+_known(r"only in iCloud; download it in Finder and try again", "core.undo.cloud_only")
 # Finder tags (warnings of a fix or an undo)
 _known(r"Finder tag " + _QUOTED + r" not set: (?P<why>.*)", "core.tag.not_set")
 _known(r"Finder tag " + _QUOTED + r" not removed: (?P<why>.*)", "core.tag.not_removed")

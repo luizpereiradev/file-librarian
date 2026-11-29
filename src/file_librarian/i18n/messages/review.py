@@ -258,6 +258,7 @@ EN: dict[str, Entry] = {
     "core.fix.locked": (
         "This file is protected by macOS while the Mac is locked; unlock it and try again."
     ),
+    "core.fix.cloud_only": "This file is only in iCloud; download it in Finder and try again.",
     "core.fix.changed": (
         "This file changed or moved since it was indexed; run `flib reconcile` first."
     ),
@@ -270,6 +271,7 @@ EN: dict[str, Entry] = {
     "core.undo.gone": "no longer there (moved or deleted by hand)",
     "core.undo.moved_again": "moved again since, by run {run} (undo that first)",
     "core.undo.locked": "protected by macOS while the Mac is locked; unlock it and try again",
+    "core.undo.cloud_only": "only in iCloud; download it in Finder and try again",
     "core.tag.not_set": "Finder tag {value} not set: {why}",
     "core.tag.not_removed": "Finder tag {value} not removed: {why}",
     "review.jump": "Go to:",
@@ -746,6 +748,7 @@ PT_BR: dict[str, Entry] = {
         "Este arquivo está protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e "
         "tente de novo."
     ),
+    "core.fix.cloud_only": "Este arquivo está só no iCloud; baixe-o no Finder e tente de novo.",
     "core.fix.changed": (
         "Este arquivo mudou ou foi movido depois de indexado; rode `flib reconcile` antes."
     ),
@@ -760,6 +763,7 @@ PT_BR: dict[str, Entry] = {
     "core.undo.locked": (
         "protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e tente de novo"
     ),
+    "core.undo.cloud_only": "só no iCloud; baixe-o no Finder e tente de novo",
     "core.tag.not_set": "Tag do Finder {value} não aplicada: {why}",
     "core.tag.not_removed": "Tag do Finder {value} não removida: {why}",
     "review.jump": "Ir para:",

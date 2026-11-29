@@ -102,7 +102,7 @@ from file_librarian.context import build_context_safely
 from file_librarian.db.store import FIELD_COLUMNS, FileRow, Store
 from file_librarian.executor import Relocation, RunReport, answer_fields, relocate
 from file_librarian.finder_tags import tag_moved, untag_restored
-from file_librarian.hashing import check_content, unit_manifest
+from file_librarian.hashing import check_content
 from file_librarian.i18n import t
 from file_librarian.i18n.core import detail
 from file_librarian.models import (
@@ -119,7 +119,7 @@ from file_librarian.privacy import scrub, scrub_name, scrub_tags
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.providers.base import Provider
 from file_librarian.providers.prompt import clean_issuer
-from file_librarian.reconcile import in_cloud_only
+from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
 
@@ -403,7 +403,7 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
         st = os.lstat(path)
     except OSError:
         return None, t("term.reprocess.not_there")
-    if row.is_unit and _partly_in_cloud(path):
+    if row.is_unit and partly_in_cloud(path):
         return None, t("term.reprocess.partly_cloud")
     same = check_content(path, row.sha256)
     if same is None:
@@ -433,13 +433,6 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
         )
         return context, ""
     return build_context_safely(candidate, config, also_named=(row.original_name,)), ""
-
-
-def _partly_in_cloud(path: Path) -> bool:
-    try:
-        return unit_manifest(path).dataless
-    except OSError:
-        return False
 
 
 # --- 2. estimating ------------------------------------------------------------------

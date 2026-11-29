@@ -24,7 +24,9 @@ de revisão. Os comandos que organizam mantêm estas garantias:
   você alterou ou moveu depois, que são pulados e listados.
 - **Nada é baixado do iCloud.** Arquivos que existem só na nuvem, e pastas
   com qualquer arquivo assim dentro, são pulados e listados até você
-  baixá-los. `flib reconcile` e `flib inspect` também não os leem.
+  baixá-los. `flib reconcile` e `flib inspect` também não os leem, e
+  `flib undo` e `flib fix` deixam um arquivo já organizado onde está, pedindo
+  que você o baixe no Finder antes.
 - **Segredos ficam onde estão.** Arquivos com nomes de credenciais ou com
   segredos no conteúdo nunca são enviados à IA e nunca são movidos; padrões
   de `never_send` enviam só metadados.

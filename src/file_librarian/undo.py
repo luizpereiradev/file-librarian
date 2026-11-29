@@ -50,7 +50,11 @@ from file_librarian.hashing import check_content, unit_manifest
 from file_librarian.i18n import t
 from file_librarian.models import CopyPhase, FileStatus, OperationStatus
 from file_librarian.protection import LOCKED_NOW
-from file_librarian.reconcile import place
+from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
+
+CLOUD_ONLY_NOW = "only in iCloud; download it in Finder and try again"
+"""Why undo leaves a filed item macOS evicted to iCloud: checking its content before
+moving it back would read it, and reading it makes macOS download it."""
 
 
 class NothingToUndoError(LookupError):
@@ -207,11 +211,14 @@ def skip_reason(store: Store, op: OperationRow, config: Config | None) -> str | 
     """
     src, dst = op.src_path, op.dst_path
     row = store.file_by_id(op.file_id)
+    if in_cloud_only(dst):  # it, or a folder above it: looked up from the top, lstat only
+        return CLOUD_ONLY_NOW
     if not os.path.lexists(dst):
         return gone_reason(store, op)
     same = check_content(dst, row.sha256)
     if same is None:
-        return LOCKED_NOW
+        # A folder unit with something inside only in iCloud, or the Mac is locked.
+        return CLOUD_ONLY_NOW if partly_in_cloud(dst) else LOCKED_NOW
     if not same:
         later = _later_move(store, op)
         if later is not None:

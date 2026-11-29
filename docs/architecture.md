@@ -165,6 +165,10 @@ under.
   a match, does not walk into a cloud-only folder, and leaves the row of an
   indexed item that is at its recorded path but only in iCloud unchanged
   (it is there, so not `missing`); `inspect` reports it instead of hashing it.
+  `hashing.check_content` answers "can't tell" (`None`) for such an item, so
+  undo (`flib undo`, the interface, MCP) and `flib fix` skip a filed item
+  only in iCloud, or a unit with anything inside only in iCloud, with "only in
+  iCloud; download it in Finder and try again" instead of hashing it.
 - Files readable only while the Mac is unlocked (Data Protection class A or
   B; `protection.py`) are never taken for broken, changed or gone. When a
   read fails with `EPERM`/`EACCES`, `protection.is_locked_out` reads the

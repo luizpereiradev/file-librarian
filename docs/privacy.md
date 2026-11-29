@@ -23,7 +23,9 @@ keep these guarantees:
   moved afterwards, which are skipped and listed.
 - **Nothing is downloaded from iCloud.** Files that exist only in the cloud,
   and folders with any such file inside, are skipped and listed until you
-  download them. `flib reconcile` and `flib inspect` do not read them either.
+  download them. `flib reconcile` and `flib inspect` do not read them either,
+  and `flib undo` and `flib fix` leave a filed one where it is, asking you to
+  download it in Finder first.
 - **Secrets stay put.** Files with credential names or secrets in their
   content are never sent to the AI and never moved; `never_send` patterns
   send only metadata.

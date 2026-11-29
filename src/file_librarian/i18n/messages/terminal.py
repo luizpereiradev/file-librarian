@@ -380,6 +380,7 @@ EN: dict[str, Entry] = {
     "term.fix.locked": (
         "{path} is protected by macOS while the Mac is locked; unlock it and try again"
     ),
+    "term.fix.cloud_only": "{path} is only in iCloud; download it in Finder and try again",
     "term.fix.changed": (
         "{path} changed or moved since it was indexed; run `flib reconcile` first"
     ),
@@ -2227,6 +2228,7 @@ PT_BR: dict[str, Entry] = {
         "{path} está protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e tente "
         "de novo"
     ),
+    "term.fix.cloud_only": "{path} está só no iCloud; baixe-o no Finder e tente de novo",
     "term.fix.changed": (
         "{path} mudou ou foi movido desde que foi indexado; rode `flib reconcile` antes"
     ),
