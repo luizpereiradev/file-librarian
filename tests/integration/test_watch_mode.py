@@ -1246,15 +1246,15 @@ def _code_before_0019(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _retry_column(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Today's code reads ``files.retry_requested_at`` and ``retry_after`` (0022): an index
-    kept at an older schema gets those columns too, added as 0022 adds them, so the runs
-    can write them."""
+    """Today's code reads ``files.retry_requested_at`` and ``retry_after`` (0022) and
+    ``review_note`` (0023): an index kept at an older schema gets those columns too,
+    added as those migrations add them, so the runs can write them."""
     migrate = Store.migrate
 
     def with_column(self: Store) -> int:
         version = migrate(self)
         columns = {r[1] for r in self.conn.execute("PRAGMA table_info(files)")}
-        for name in ("retry_requested_at", "retry_after"):
+        for name in ("retry_requested_at", "retry_after", "review_note"):
             if name not in columns:
                 self.conn.execute(f"ALTER TABLE files ADD COLUMN {name} TEXT")
         return version
