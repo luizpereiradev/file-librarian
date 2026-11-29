@@ -8,7 +8,11 @@ ones whose answer now differs, in four steps the command line runs in order:
 1. ``select`` picks the files: index rows inside ``output_root``, narrowed by
    the search filters, each still at its recorded path with the same content
    (a file only in iCloud is not read: that would download it). Sensitive
-   files are never selected: they were never sent and are not sent now.
+   files are never selected: they were never sent and are not sent now. A
+   library file today's sensitive rules catch (filed by an earlier flib, before
+   a rule existed) is marked ``sensitive`` where it is (``flag_sensitive``):
+   nothing moves, the MCP server and search stop listing it, and ``flib
+   status --sensitive`` names it.
 2. ``estimate`` counts what the classification cache already answers and
    prices the rest, before anything is sent.
 3. ``plan_reprocess`` classifies (the cost cap and the cache apply as in a
@@ -148,6 +152,9 @@ class Selection:
     targets: list[Target] = field(default_factory=list)
     left: list[tuple[Path, str]] = field(default_factory=list)
     """Files of the library left out, and why."""
+    sensitive: list[tuple[FileRow, FileContext]] = field(default_factory=list)
+    """Library files filed before today's sensitive rules that the rules now catch
+    (audit 2, L6): never sent, never moved; ``flag_sensitive`` marks them so."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,8 +288,23 @@ def select(
         if context is None:
             selection.left.append((row.current_path, problem))
             continue
+        if context.sensitive:
+            selection.sensitive.append((row, context))
+            selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
+            continue
         selection.targets.append(Target(row, context, keep_category, keep_name, nested))
     return selection
+
+
+def flag_sensitive(store: Store, selection: Selection) -> int:
+    """Mark the files ``select`` found sensitive by today's rules as ``sensitive``, where
+    they are: hidden from the MCP server and search, listed by ``flib status
+    --sensitive``. How many were marked."""
+    return sum(
+        store.flag_sensitive(row.id, row.sha256, ctx.metadata.sensitive_by,
+                             ctx.metadata.sensitive or "content")
+        for row, ctx in selection.sensitive
+    )  # fmt: skip
 
 
 RULE_FILED = t("term.reprocess.rule_filed")
@@ -956,6 +978,10 @@ def select_fields(
         context, problem = _check(row, config)
         if context is None:
             selection.left.append((row.current_path, problem))
+            continue
+        if context.sensitive:
+            selection.sensitive.append((row, context))
+            selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
             continue
         selection.targets.append(Target(row, context, keep_category=True, keep_name=True))
     return selection

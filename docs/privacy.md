@@ -38,8 +38,9 @@ leaves it depends on the provider and on two optional features.
 - its name, extension, size, download date and the address it was
   downloaded from, without the part after `?` or `#`, without a user name,
   and with anything in the path that looks like a token or an identifier
-  replaced (`[token]`, `[email]`...): a presigned download link is a key to
-  the file itself. For a link of a file-sharing site (Dropbox, Box, Google
+  replaced (`[token]`, `[email]`, `[id number]`...), also one that is a whole
+  part of the path between slashes or is percent-encoded twice: a presigned
+  download link is a key to the file itself. For a link of a file-sharing site (Dropbox, Box, Google
   Drive, OneDrive, WeTransfer, iCloud…), and for a file matching
   `never_send`, only the site (`https://bank.example`);
 - at most `provider.max_chars_per_file` characters of its text (4,000 by
@@ -115,7 +116,10 @@ Two kinds of files are treated differently, with every provider:
 
 - **Matching `never_send`:** only the metadata above is sent, never the
   content, and of the download address only the site. A folder moved as one
-  item that matches sends its name and size, not the names inside. Add
+  item that matches sends its name and size, not the names inside. A folder,
+  an archive or an e-mail with a name inside it that matches (a file, a folder
+  on its way, an attachment: `laudos/exame-….pdf` in a `.zip` for
+  `never_send: ["*exame*"]`) is treated the same way, as a whole. Add
   `"*.eml"` to keep e-mail messages to their metadata.
 - **Credential names (`id_rsa`, `*.pem`…) or secrets found in the content:**
   nothing at all is sent, the file stays where it is, and the index records
@@ -132,12 +136,15 @@ Two kinds of files are treated differently, with every provider:
   first 64 MB once inflated; an e-mail by its attachments' names. A `.zip`
   holding `id_rsa`, `.env` or `client_secret_….json` stays where it is like
   the folder would. An archive inside an archive is not opened. In the
-  content, a password written as `password: …`, `senha do banco: …`,
-  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` or `PIN: 1234` counts when what follows looks like a password
-  (one word with a digit or a symbol, not a path, a link, code or a row of
-  `*`); `pass` and `PIN` only at the start of a line, since a boarding pass
-  is not a password, and never `PWD=`, the shell's current folder.
+  content, a password written as `password: …`, `Gmail password: …`,
+  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` or `PIN: 1234` counts when what follows looks like a
+  password (one word with a digit or a symbol, not a path, a link, code or a
+  row of `*`) or is four to eight digits (`senha do cartão: 4821`). The words
+  for a password count anywhere on a line, after a list marker or another
+  field (`User: maria  Password: …`), with up to three words before the `:`;
+  `pass` and `PIN` only at the start of a line, since a boarding pass is not a
+  password, and never `PWD=`, the shell's current folder.
   OAuth client files as the
   cloud consoles name them (`client_secret_<id>.json`), `token.json`,
   `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as
@@ -151,6 +158,14 @@ Two kinds of files are treated differently, with every provider:
   secret stays sensitive whatever its name). `flib status --sensitive` lists
   every file left in place and why, in your terminal only (never in `flib
   doctor`, a notification or the MCP server).
+- **Files filed before a rule existed:** these rules grow between versions,
+  and nothing re-reads the library on its own after an upgrade. `flib
+  reprocess` reads every library file it looks at again: one that today's
+  rules call sensitive is not sent, stays where it is in the library, and is
+  marked sensitive from then on, so the MCP server and search stop listing it
+  and `flib status --sensitive` names it (`--simulate` changes nothing). To
+  the MCP server a sensitive file is not in the index at all: every tool,
+  reading or writing, answers about it as about a path flib never saw.
 
 A screenshot of a password or an API key counts too: the text
 [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises in an

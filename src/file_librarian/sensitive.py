@@ -125,7 +125,8 @@ def sensitive_reason(name: str, allow: Iterable[str] = ()) -> str | None:
 # Words for a password in the languages flib speaks and its neighbours', matched as
 # whole words only, never inside another one.
 _PASSWORD_WORDS = (
-    r"senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"  # noqa: S105
+    r"passwords?|passwd|passcodes?"  # noqa: S105 - English since audit 2 (M3)
+    r"|senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"
     r"|mots?[ \t]+de[ \t]+passe"
 )
 # "pwd", "pass" and "pin" as a key: alone, after a prefix (db_pass, user.pwd) or in the
@@ -172,13 +173,16 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
-        # Passwords named in other languages (#audit M4), anywhere on a line and with up
-        # to three words before the separator: "senha do banco: …", "contraseña: …",
-        # "mot de passe du compte = …", followed by something that looks like a secret.
+        # A password named in any of flib's languages (#audit M4; English since audit 2),
+        # anywhere on a line (after a list marker, "User: maria  Password: …") and with
+        # up to three words before the separator: "senha do banco: …", "Gmail password:
+        # …", "mot de passe du compte = …", followed by something that looks like a
+        # secret, or by four to eight digits (a card's "senha do cartão: 4821").
         "password or secret assignment",
         re.compile(
             r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])"
-            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*['\"]?" + _SECRET_VALUE
+            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*['\"]?"
+            r"(?:" + _SECRET_VALUE + r"|\d{4,8}(?![\w.,/-]))"
         ),
     ),
     (

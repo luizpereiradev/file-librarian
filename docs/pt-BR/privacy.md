@@ -39,8 +39,9 @@ dele depende do provedor e de dois recursos opcionais.
 - o nome, a extensão, o tamanho, a data do download e o endereço de onde
   ele foi baixado, sem a parte depois de `?` ou `#`, sem nome de usuário, e
   com o que no caminho parecer um token ou um identificador substituído
-  (`[token]`, `[email]`...): um link de download pré-assinado é uma chave
-  para o próprio arquivo. Para um link de um site de compartilhamento
+  (`[token]`, `[email]`, `[id number]`...), também um que ocupa uma parte
+  inteira do caminho entre barras ou vem codificado duas vezes com `%`: um
+  link de download pré-assinado é uma chave para o próprio arquivo. Para um link de um site de compartilhamento
   (Dropbox, Box, Google Drive, OneDrive, WeTransfer, iCloud…), e para um
   arquivo que casa com `never_send`, só o site (`https://banco.example`);
 - no máximo `provider.max_chars_per_file` caracteres do texto (4.000 por
@@ -123,8 +124,11 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
 
 - **Que casam com `never_send`:** só os metadados acima são enviados, nunca o
   conteúdo, e do endereço de download só o site. Uma pasta movida como um item
-  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Adicione `"*.eml"` para que mensagens de e-mail enviem só os
-  metadados.
+  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Uma
+  pasta, um arquivo compactado ou um e-mail com um nome dentro que casa (um
+  arquivo, uma pasta no caminho dele, um anexo: `laudos/exame-….pdf` num
+  `.zip` com `never_send: ["*exame*"]`) é tratado do mesmo jeito, por inteiro.
+  Adicione `"*.eml"` para que mensagens de e-mail enviem só os metadados.
 - **Nomes de credenciais (`id_rsa`, `*.pem`…) ou segredos encontrados no
   conteúdo:** nada é enviado, o arquivo fica onde está e o índice registra só
   que ele é sensível, e por quê. Nomes que dizem guardar senhas ou material
@@ -141,11 +145,15 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   primeiros 64 MB descompactados; um e-mail pelos nomes dos anexos. Um `.zip`
   com `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
   ficaria. Um arquivo compactado dentro de outro não é aberto. No conteúdo,
-  uma senha escrita como `password: …`, `senha do banco: …`,
-  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` ou `PIN: 1234` conta quando o que vem depois parece uma senha
-  (uma palavra com um dígito ou um símbolo, não um caminho, um link, código
-  nem uma fileira de `*`); `pass` e `PIN` só no começo de uma linha, porque
+  uma senha escrita como `password: …`, `Gmail password: …`,
+  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` ou `PIN: 1234` conta quando o que vem depois parece
+  uma senha (uma palavra com um dígito ou um símbolo, não um caminho, um
+  link, código nem uma fileira de `*`) ou tem de quatro a oito dígitos
+  (`senha do cartão: 4821`). As palavras para senha contam em qualquer lugar
+  da linha, depois de um marcador de lista ou de outro campo (`Usuário: maria
+  Senha: …`), com até três palavras antes do `:`; `pass` e `PIN` só no
+  começo de uma linha, porque
   um cartão de embarque, o "boarding pass", não é uma senha, e nunca `PWD=`,
   a pasta atual do shell. Arquivos de cliente OAuth
   com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
@@ -161,6 +169,15 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   sensível, seja qual for o nome). `flib status --sensitive` lista todo
   arquivo deixado no lugar e por quê, só no seu terminal (nunca no
   `flib doctor`, numa notificação ou no servidor MCP).
+- **Arquivos organizados antes de uma regra existir:** essas regras crescem
+  de uma versão para outra, e nada relê a biblioteca sozinho depois de uma
+  atualização. O `flib reprocess` lê de novo cada arquivo da biblioteca que
+  examina: um que as regras de hoje chamam de sensível não é enviado, fica
+  onde está na biblioteca e passa a ser marcado como sensível, então o
+  servidor MCP e a busca deixam de listá-lo e o `flib status --sensitive` o
+  mostra (`--simulate` não muda nada). Para o servidor MCP um arquivo
+  sensível não está no índice: toda ferramenta, de leitura ou de escrita,
+  responde sobre ele como sobre um caminho que o flib nunca viu.
 
 Uma captura de tela de uma senha ou de uma chave de API também conta: o texto
 que o [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) reconhece

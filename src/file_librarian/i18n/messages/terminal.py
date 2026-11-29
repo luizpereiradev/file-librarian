@@ -1114,6 +1114,10 @@ EN: dict[str, Entry] = {
     "term.reprocess.no_files_in": "no organized file has the category {name}; nothing to migrate",
     "term.reprocess.correction_kept": "your correction is kept",
     "term.reprocess.rule_filed": "filed by its input's fixed category; no AI is asked about it",
+    "term.reprocess.now_sensitive": (
+        "sensitive by today's rules: not sent, it stays where it is, hidden from the MCP "
+        "server (`flib status --sensitive` lists it)"
+    ),
     "term.reprocess.cloud_only": "only in iCloud; download it to reprocess it",
     "term.reprocess.not_there": "not at its recorded place; run `flib reconcile`",
     "term.reprocess.partly_cloud": (
@@ -1266,6 +1270,12 @@ EN: dict[str, Entry] = {
         one="{count} already in place", other="{count} already in place"
     ),
     "term.reprocess.kept": Plural(one="{count} kept as it is", other="{count} kept as they are"),
+    "term.reprocess.flagged_sensitive": Plural(
+        one="{count} file in the library is now marked sensitive; `flib status --sensitive` "
+        "lists it.",
+        other="{count} files in the library are now marked sensitive; `flib status "
+        "--sensitive` lists them.",
+    ),
     "term.reprocess.deferred": Plural(
         one="{count} file was not sent: the cost limit was reached. Run `flib reprocess` again to "
         "go on.",
@@ -3051,6 +3061,10 @@ PT_BR: dict[str, Entry] = {
     "term.reprocess.rule_filed": (
         "organizado pela categoria fixa da entrada; a IA não é consultada sobre ele"
     ),
+    "term.reprocess.now_sensitive": (
+        "sensível pelas regras de hoje: não é enviado, fica onde está e some do servidor "
+        "MCP (`flib status --sensitive` o lista)"
+    ),
     "term.reprocess.cloud_only": "só no iCloud; baixe-o para reclassificá-lo",
     "term.reprocess.not_there": "não está no lugar registrado; rode `flib reconcile`",
     "term.reprocess.partly_cloud": (
@@ -3226,6 +3240,13 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.reprocess.in_place": Plural(
         zero="nenhum já no lugar", one="{count} já no lugar", other="{count} já no lugar"
+    ),
+    "term.reprocess.flagged_sensitive": Plural(
+        zero="Nenhum arquivo da biblioteca foi marcado como sensível.",
+        one="{count} arquivo da biblioteca agora está marcado como sensível; `flib status "
+        "--sensitive` o lista.",
+        other="{count} arquivos da biblioteca agora estão marcados como sensíveis; `flib "
+        "status --sensitive` os lista.",
     ),
     "term.reprocess.kept": Plural(
         zero="nenhum mantido como está",

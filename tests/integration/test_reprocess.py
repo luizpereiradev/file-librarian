@@ -84,6 +84,7 @@ def reprocess(
             rename=rename,
             override_corrections=override_corrections,
         )
+        rp.flag_sensitive(store, selection)  # as `flib reprocess` does
         planned = rp.plan_reprocess(selection.targets, provider, cfg, store)
         applied = rp.apply(planned, cfg, store, provider="fake", model="x")
     return planned, applied.report
@@ -734,8 +735,12 @@ def test_never_send_and_sensitive_names_apply_to_the_original_name(downloads: Pa
     provider = FakeProvider(default=answer("Contracts", "statement", 0.95))
     planned, _ = reprocess(cfg, provider)
     assert [(c.path.name, c.text) for c in provider.calls] == [("statement.txt", None)]
-    assert any(p.name == "notes.txt" and "sensitive" in why for p, why in planned.kept)
-    assert where(cfg, "id_rsa-old.txt")[1] == "Other"
+    # Sensitive by today's rules: marked so where it is, never sent, never moved.
+    assert where(cfg, "id_rsa-old.txt") == (
+        FileStatus.SENSITIVE,
+        "Other",
+        lib / "Other" / "notes.txt",
+    )
 
 
 def test_undo_makes_a_deleted_category_folder_again(downloads: Path, tmp_path: Path) -> None:

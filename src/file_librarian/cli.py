@@ -3700,6 +3700,7 @@ def _reprocess(
             rename=rename,
             remove=remove,
             yes=yes,
+            simulate=simulate,
         )
     if planned is None:
         return None, None
@@ -3742,6 +3743,7 @@ def _reprocess_plan(
     rename: tuple[str, str] | None,
     remove: str | None,
     yes: bool,
+    simulate: bool = False,
 ) -> reprocess_mod.ReprocessPlan | None:
     """The plan, after the cost question; ``None`` when there is nothing to do."""
     if rename is not None:
@@ -3758,6 +3760,10 @@ def _reprocess_plan(
     )
     for path, reason in selection.left:
         _echo(_leave_row(path, reason, cfg))
+    if selection.sensitive and not simulate:
+        flagged = reprocess_mod.flag_sensitive(store, selection)
+        if flagged:
+            _echo(t("term.reprocess.flagged_sensitive", count=flagged))
     if not selection.targets:
         _echo(t("term.reprocess.nothing"))
         return None

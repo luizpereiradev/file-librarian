@@ -65,7 +65,7 @@ def normalize(text: str) -> str:
 URLS_CLEANED_AT = 20
 """From this schema on (0020, ``meta``), stored URLs are cleaned by ``clean_stored_urls``."""
 URL_CLEANING_KEY = "source_urls_cleaned"
-URL_CLEANING = "1"
+URL_CLEANING = "2"  # 2: identifiers that are a whole path segment, %-encoded twice (audit 2)
 """Bump when ``privacy.safe_url`` cleans more, to clean the stored URLs again."""
 
 
@@ -551,6 +551,13 @@ class Store:
         for migration in migrations[current:]:
             try:
                 self.conn.execute("BEGIN IMMEDIATE")
+                # Read again under the write lock: another process (the watcher, the UI,
+                # the menu bar, started together after an upgrade) may have applied it
+                # since the version was read above (audit 2, L9).
+                applied = int(self.conn.execute("PRAGMA user_version").fetchone()[0])
+                if applied >= migration.version:
+                    self.conn.execute("COMMIT")
+                    continue
                 for statement in _split_sql(migration.sql):
                     self.conn.execute(statement)
                 self.conn.execute(f"PRAGMA user_version = {migration.version}")
@@ -877,6 +884,21 @@ class Store:
 
     def set_file_status(self, file_id: int, status: FileStatus) -> None:
         self.conn.execute("UPDATE files SET status = ? WHERE id = ?", (status.value, file_id))
+
+    def flag_sensitive(self, file_id: int, sha256: str, by: str | None, reason: str) -> bool:
+        """A library file today's rules call sensitive (``flib reprocess``, audit 2 L6):
+        ``sensitive`` from now on, where it is (nothing moves), so the MCP server and
+        search hide it and ``flib status --sensitive`` lists it; its embeddings go.
+        Only while the row is still that content in the library; whether it changed."""
+        with self.transaction():
+            cur = self.conn.execute(
+                """UPDATE files SET status = 'sensitive', sensitive_by = ?, sensitive_reason = ?
+                   WHERE id = ? AND sha256 = ? AND status IN ('organized', 'review')""",
+                (by, reason, file_id, sha256),
+            )
+            if cur.rowcount:
+                self.conn.execute("DELETE FROM embeddings WHERE file_id = ?", (file_id,))
+        return cur.rowcount > 0
 
     def sensitive_files(self) -> list[tuple[Path, str | None]]:
         """Files left in place as sensitive: where each is and why (``flib status

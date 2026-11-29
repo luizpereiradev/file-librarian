@@ -206,7 +206,8 @@ def url_origin(url: str) -> str | None:
     except ValueError:
         return None
     scheme = parts.scheme.lower()
-    if scheme not in WEB_SCHEMES or not host:
+    # "user:/rest@host" (a password with a bare "/") reads as host "user", empty port.
+    if scheme not in WEB_SCHEMES or not host or parts.netloc.endswith(":"):
         return None
     return f"{scheme}://{host}" + (f":{port}" if port else "")
 
@@ -228,17 +229,42 @@ def safe_url(url: str) -> str | None:
     host = origin.split("://", 1)[1].split(":", 1)[0]
     if any(host == site or host.endswith("." + site) for site in SHARE_HOSTS):
         return origin
-    path = _UNPRINTABLE.sub("", unquote(urlsplit(url.strip()).path))
+    path = _decoded(urlsplit(url.strip()).path)
+    if path is None:
+        return origin
     path = "/".join(
         TOKEN if part != TOKEN and _PARAMETER_SEGMENT.fullmatch(part) else part
         for part in path.split("/")
     )
     path = _LONG_RUN_TOKEN.sub(TOKEN, path)
     path = _MIXED_RUN.sub(_token, path)
-    text = scrub(origin + path)
+    # Scrubbed whole (a CNPJ holds a "/"), then each segment on its own: an identifier
+    # that is a whole segment ("/529.982.247-25/") sits between slashes, which ``scrub``
+    # reads as part of a longer token (audit 2, M4).
+    path = _CNPJ_IN_PATH.sub(ID_NUMBER, path)
+    text = origin + "/".join(scrub(part) for part in scrub(path).split("/"))
     if find_secrets(text) or not text.startswith(origin):  # pragma: no cover - defensive
         return origin
     return text
+
+
+_MAX_DECODES = 4
+# A CNPJ (00.000.000/0000-00) as path segments: its own "/" splits it in two.
+_CNPJ_IN_PATH = re.compile(
+    r"(?<![\w.,+-])[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}/[0-9A-Z]{4}-\d{2}(?!\w|[.,-]\d)"
+)
+
+
+def _decoded(path: str) -> str | None:
+    """``path`` percent-decoded until it stops changing (``%2540`` is an ``@`` encoded
+    twice), with anything unprintable removed each round; ``None`` when it is still
+    changing after ``_MAX_DECODES`` rounds, which no real link needs."""
+    for _ in range(_MAX_DECODES):
+        decoded = _UNPRINTABLE.sub("", unquote(path))
+        if decoded == path:
+            return path
+        path = decoded
+    return None
 
 
 def _token(match: re.Match[str]) -> str:

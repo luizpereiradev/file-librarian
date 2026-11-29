@@ -150,13 +150,11 @@ def build_context(
     if candidate.is_unit and detect and (inside := _sensitive_inside(path, allow)) is not None:
         return _holds(base, inside, allow)
     if any(withheld_by_config(n, config.never_send) for n in known_as):
-        return replace(
-            base,
-            source_urls=safe_urls(origin, origin_only=True),
-            metadata=FileMetadata(content="withheld (never_send)"),
-        )
+        return _withheld(base, origin)
     if candidate.is_unit:
         names, bundle = _unit_listing(path)
+        if _never_send_inside(names, config.never_send):
+            return _withheld(base, origin)
         return replace(
             base, text=_describe_unit(names, bundle, config), metadata=FileMetadata(bundle=bundle)
         )
@@ -192,6 +190,8 @@ def build_context(
         inside = next((n for n in inner if _sensitive_entry(n, allow)), None)
         if inside is not None:
             return _holds(base, inside, allow)
+    if _never_send_inside(inner, config.never_send):
+        return _withheld(base, origin)
 
     recognized: ocr.Recognized | None = None
     ocr_error: str | None = None
@@ -265,6 +265,27 @@ def _sniff_text(path: Path) -> str | None:
     if b"\0" in raw[:8192]:
         return None
     return raw.decode("utf-8", errors="replace")
+
+
+def _withheld(base: FileContext, origin: Sequence[str]) -> FileContext:
+    """``base`` classified from its metadata only, its origin as ``scheme://host``:
+    a ``never_send`` match on its name or on a name inside it."""
+    return replace(
+        base,
+        source_urls=safe_urls(origin, origin_only=True),
+        metadata=FileMetadata(content="withheld (never_send)"),
+    )
+
+
+def _never_send_inside(names: Sequence[str], never_send: Sequence[str]) -> bool:
+    """A name inside an archive, a folder unit or a message's attachments matches
+    ``never_send`` (audit 2, M5): the entry's whole path, or any folder or file on it.
+    The listing would send that name, so the whole item is withheld."""
+    if not never_send:
+        return False
+    return any(
+        withheld_by_config(part, never_send) for name in names for part in (name, *_parts(name))
+    )
 
 
 def _sensitive_entry(name: str, allow: Sequence[str]) -> bool:
