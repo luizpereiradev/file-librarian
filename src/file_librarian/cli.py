@@ -2426,8 +2426,12 @@ VISION_NOTE = t("term.init.vision_note")
 class _Asker:
     """Typer prompts or, with ``--yes``, their defaults, printed so the transcript reads alike."""
 
-    def __init__(self, yes: bool) -> None:
+    def __init__(self, yes: bool, *, schedule: bool = False, menu: bool = False) -> None:
         self.yes = yes
+        self.schedule = schedule
+        """``--schedule``: schedule the runs without asking (with ``--yes``, the only way)."""
+        self.menu = menu
+        """``--menu``: add the menu bar item without asking (with ``--yes``, the only way)."""
         self.ollama: Literal["installed", "service"] | None = None
         """What this ``init`` did to Ollama with Homebrew, said if it is stopped later."""
         self.local_written = False
@@ -2485,7 +2489,26 @@ def _init_language(path: Path) -> Language:
 def init(
     config: ConfigOption = None,
     yes: Annotated[
-        bool, typer.Option("--yes", "-y", help="Accept every default without asking.")
+        bool,
+        typer.Option(
+            "--yes",
+            "-y",
+            help="Accept every default without asking, except that it sends no file to a "
+            "remote provider (no trial), schedules nothing and adds no menu bar item.",
+        ),
+    ] = False,
+    schedule: Annotated[
+        bool,
+        typer.Option(
+            "--schedule", help="Schedule the runs without asking (with --yes, the only way)."
+        ),
+    ] = False,
+    menu: Annotated[
+        bool,
+        typer.Option(
+            "--menu",
+            help="Add the menu bar item at login without asking (with --yes, the only way).",
+        ),
     ] = False,
     force: Annotated[
         bool, typer.Option("--force", help="Replace an existing configuration without asking.")
@@ -2513,8 +2536,12 @@ def init(
     install or start it with Homebrew, and does so only if you say yes (never
     with --yes or without a terminal). It then offers to download the
     recommended models, and says what quality to expect.
+
+    --yes never sends a file to a remote provider (the trial runs only with a
+    provider on this Mac), never installs a launchd agent and never adds the menu
+    bar item: --schedule and --menu ask for those.
     """
-    ask = _Asker(yes)
+    ask = _Asker(yes, schedule=schedule, menu=menu)
     path = config or default_config_path()
     suggested = _init_language(path)
     _echo(t("term.init.welcome"))
@@ -2989,6 +3016,10 @@ def _provider_ready(cfg: Config, ask: _Asker) -> bool:
 
 
 def _trial(cfg: Config, size: int, ask: _Asker) -> None:
+    if ask.yes and not _classifies_here(cfg):
+        # Unasked, no file goes to a remote provider: --yes is not consent to send.
+        _echo(t("term.init.trial_not_with_yes"))
+        return
     picked = onboarding.pick_sample(cfg, size)
     where = ", ".join(onboarding.display_path(p) for p in cfg.input_paths)
     if not picked:
@@ -3010,6 +3041,18 @@ def _trial(cfg: Config, size: int, ask: _Asker) -> None:
     if progress is not None:
         progress.clear()
     _print_trial(result, cfg)
+
+
+def _classifies_here(cfg: Config) -> bool:
+    """The provider classifies on this Mac: the offline one, or a server on this Mac
+    with a model it runs here (not an Ollama cloud model, by name or as Ollama says)."""
+    p = cfg.provider
+    if p.name == "fake":
+        return True
+    if p.name not in COMPAT_PROVIDERS:
+        return False
+    url = p.base_url or ""
+    return locality.remote_host(url, p.model) is None and locality.forwarded_host(cfg) is None
 
 
 def _print_trial(trial: onboarding.Trial, cfg: Config) -> None:
@@ -3064,8 +3107,11 @@ def _offer_schedule(path: Path, cfg: Config, ask: _Asker) -> None:
         else:
             _echo(t("term.init.daily_already", time=str(state.time)))
         return
+    if ask.yes and not ask.schedule:
+        _echo(t("term.init.schedule_not_with_yes"))
+        return
     question = t("term.init.schedule_question", time=cfg.schedule.time)
-    if not ask.confirm(question, default=True):
+    if not ask.schedule and not ask.confirm(question, default=True):
         _echo(t("term.init.schedule_later"))
         return
     _echo(t("term.init.watch_explained"))
@@ -3093,7 +3139,10 @@ def _offer_menu(path: Path, cfg: Config, ask: _Asker) -> None:
     if menubar.installed():
         _echo(t("term.init.menu_already"))
         return
-    if not ask.confirm(t("term.init.menu_question"), default=True):
+    if ask.yes and not ask.menu:
+        _echo(t("term.init.menu_not_with_yes"))
+        return
+    if not ask.menu and not ask.confirm(t("term.init.menu_question"), default=True):
         _echo(t("term.init.menu_later"))
         return
     _install_menu(path, cfg)

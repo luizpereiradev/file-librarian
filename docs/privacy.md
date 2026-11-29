@@ -271,9 +271,13 @@ what is installed or running and how to undo it, and writes no
 configuration for the local setup unless it already had. With an existing
 configuration, it asks whether to replace it before anything else, so
 nothing is installed for a configuration you keep. With `--yes`, or without a terminal to ask
-in, it never installs or starts anything: it says what to run (`brew install
+in, it never installs or starts Ollama: it says what to run (`brew install
 ollama` and `brew services start ollama`, or the app from
-[ollama.com](https://ollama.com/download)) and stops. Without Homebrew it only
+[ollama.com](https://ollama.com/download)) and stops. `--yes` takes the
+other defaults, except three it never takes for you: it sends no file to a
+remote provider (the trial runs only with a provider on this Mac), schedules
+no run and adds no menu bar item, unless you also pass `--schedule` or
+`--menu`. Without Homebrew it only
 says that. Ollama and the models it downloads are checked by Homebrew and
 Ollama, not by flib: the [quarantine and locked hashes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cover flib's own Python packages only.

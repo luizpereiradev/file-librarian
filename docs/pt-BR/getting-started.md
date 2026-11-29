@@ -67,7 +67,8 @@ arquivo iria, e nada se move. Mas ele classifica de verdade: o nome, os
 metadados e o trecho de texto de cada arquivo novo vão para o provedor que
 você configurou, e custa o que custa a classificação de uma execução (nada
 com o Ollama ou o provedor offline; uma execução depois reaproveita essas
-respostas). O `flib init` pergunta antes de agendar qualquer coisa.
+respostas). O `flib init` pergunta antes de agendar qualquer coisa, e o
+`flib init --yes` não agenda nada a não ser que você acrescente `--schedule`.
 
 A instalação pelo Homebrew é o comando `flib` num ambiente só dele, no Python
 do Homebrew, com:
@@ -144,7 +145,10 @@ O `flib init` pergunta o idioma, a pasta a organizar e para onde vão os
 arquivos organizados, o provedor e, com `anthropic`, se deve ativar a
 [visão](configuration.md#images-and-scanned-pdfs-vision) (padrão: não). Toda
 pergunta tem um padrão, então apertar Enter até o fim já dá uma configuração
-que funciona (`flib init --yes` aceita todos sem perguntar):
+que funciona. O `flib init --yes` aceita os padrões sem perguntar, menos o
+teste com um provedor que não está neste Mac (ele não envia nada sem
+perguntar), a execução diária e o item na barra de menus: acrescente
+`--schedule` e `--menu` para esses dois. Passo a passo:
 
 - **Idioma:** o sugerido, e o que o `flib init` fala até você responder, é o
   idioma da configuração que ele substituiria, quando há uma que ele consegue

@@ -1588,6 +1588,16 @@ EN: dict[str, Entry] = {
         "Show flib in the menu bar (what needs you, and a menu that opens flib)?"
     ),
     "term.init.menu_later": "You can add it later with `flib menu`.",
+    "term.init.menu_not_with_yes": (
+        "No menu bar item: --yes never adds one (add --menu, or run `flib menu` later)."
+    ),
+    "term.init.schedule_not_with_yes": (
+        "Not scheduled: --yes never schedules runs (add --schedule, or run `flib schedule` later)."
+    ),
+    "term.init.trial_not_with_yes": (
+        "No trial: --yes never sends files to a remote provider. `flib simulate` shows the "
+        "plan, and asks before it sends anything."
+    ),
     # flib ui
     "term.ui.started": "flib ui: session started in the browser.",
     "term.ui.stolen": (
@@ -3613,6 +3623,18 @@ PT_BR: dict[str, Entry] = {
         "Mostrar o flib na barra de menus (o que precisa de você, e um menu que abre o flib)?"
     ),
     "term.init.menu_later": "Você pode adicioná-lo depois com `flib menu`.",
+    "term.init.menu_not_with_yes": (
+        "Sem item na barra de menus: --yes nunca o adiciona (use --menu, ou rode `flib menu` "
+        "depois)."
+    ),
+    "term.init.schedule_not_with_yes": (
+        "Nada agendado: --yes nunca agenda execuções (use --schedule, ou rode "
+        "`flib schedule` depois)."
+    ),
+    "term.init.trial_not_with_yes": (
+        "Sem teste: --yes nunca envia arquivos a um provedor remoto. O `flib simulate` mostra "
+        "o plano e pergunta antes de enviar qualquer coisa."
+    ),
     # flib ui
     "term.ui.started": "flib ui: sessão iniciada no navegador.",
     "term.ui.stolen": (

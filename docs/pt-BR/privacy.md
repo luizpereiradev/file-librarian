@@ -287,9 +287,13 @@ desfazer, e não grava a configuração local, a não ser que já a tenha gravad
 Com uma configuração existente, ele pergunta antes de tudo se deve
 substituí-la, então nada é instalado para uma configuração que você mantém.
 Com `--yes`, ou sem um terminal onde
-perguntar, ele nunca instala nem inicia nada: diz o que rodar
+perguntar, ele nunca instala nem inicia o Ollama: diz o que rodar
 (`brew install ollama` e `brew services start ollama`, ou o app em
-[ollama.com](https://ollama.com/download)) e para. Sem o Homebrew, só diz
+[ollama.com](https://ollama.com/download)) e para. O `--yes` aceita os outros
+padrões, menos três que nunca aceita por você: não envia nenhum arquivo a um
+provedor remoto (o teste só roda com um provedor neste Mac), não agenda
+execuções e não adiciona o item na barra de menus, a não ser que você passe
+também `--schedule` ou `--menu`. Sem o Homebrew, só diz
 isso. O Ollama e os modelos que ele baixa são verificados pelo Homebrew e pelo
 Ollama, não pelo flib: a [quarentena e os hashes travados](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cobrem só os pacotes Python do próprio flib.

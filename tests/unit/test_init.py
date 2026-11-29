@@ -68,7 +68,8 @@ def test_defaults_all_the_way_give_a_working_setup(
     fill(downloads)
     before = snapshot(downloads)
 
-    result = runner.invoke(app, ["init", "--yes"])
+    # Enter at every question: the trial and the daily run are yes; no menu bar item.
+    result = runner.invoke(app, ["init"], input="\n" * 8 + MENU_NO)
 
     assert result.exit_code == 0, result.stdout + result.stderr
     path = default_config_path()
@@ -112,7 +113,7 @@ def test_running_it_again_keeps_the_config(downloads: Path, tmp_path: Path) -> N
     path = write_config(tmp_path, downloads, extra="# my own settings\n")
     original = path.read_text(encoding="utf-8")
 
-    result = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
+    result = runner.invoke(app, ["init", "--yes", "--schedule", "-c", str(path), "--sample", "0"])
 
     assert result.exit_code == 0, result.stderr
     assert "Replace it? [y/N]: n" in result.stdout
@@ -121,6 +122,30 @@ def test_running_it_again_keeps_the_config(downloads: Path, tmp_path: Path) -> N
     # A second run finds the schedule the first one installed.
     again = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
     assert "A daily run is already scheduled at 12:30" in again.stdout
+
+
+def test_yes_sends_nothing_remote_and_installs_nothing(
+    downloads: Path, fake_claude: FakeClaude, fake_launchd: Path
+) -> None:
+    """``--yes`` is no consent to send files to a remote provider, nor to install a
+    launchd agent or a login item (audit 2, D3): those need a person, or a flag."""
+    fill(downloads)
+    result = runner.invoke(app, ["init", "--yes"])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert load_config(default_config_path()).provider.name == "claude-code"
+    assert "No trial: --yes never sends files to a remote provider" in result.stdout
+    assert classifications(fake_claude) == []
+    assert "Not scheduled: --yes never schedules runs" in result.stdout
+    assert not scheduler.plist_path().exists()
+    assert "No menu bar item: --yes never adds one" in result.stdout
+
+
+def test_yes_runs_the_trial_with_a_provider_on_this_mac(downloads: Path, tmp_path: Path) -> None:
+    put(downloads, "invoice.txt", b"electricity invoice")
+    path = write_config(tmp_path, downloads)  # the offline provider
+    result = runner.invoke(app, ["init", "--yes", "-c", str(path)])
+    assert result.exit_code == 0, result.stderr
+    assert "Trial on 1 copy " in result.stdout
 
 
 def test_overwrite_when_confirmed(downloads: Path, tmp_path: Path) -> None:
@@ -168,7 +193,7 @@ def test_anthropic_without_a_key_under_yes(
 ) -> None:
     fake_claude.log_out()
     path = tmp_path / "config.yaml"
-    result = runner.invoke(app, ["init", "--yes", "-c", str(path)])
+    result = runner.invoke(app, ["init", "--yes", "--schedule", "-c", str(path)])
     assert result.exit_code == 0, result.stderr
     assert load_config(path).provider.name == "anthropic"
     assert "run `flib key set`" in result.stderr
@@ -192,7 +217,8 @@ def test_anthropic_with_a_key_already_in_the_keychain_runs_the_trial(
 
     monkeypatch.setattr("file_librarian.cli.get_provider", provider)
     path = tmp_path / "config.yaml"
-    result = runner.invoke(app, ["init", "--yes", "-c", str(path)])
+    # Enter for the questions and the trial; no schedule, no menu bar item.
+    result = runner.invoke(app, ["init", "-c", str(path)], input="\n" * 7 + "n\n" + MENU_NO)
     assert result.exit_code == 0, result.stderr
     assert "API key: found in the keychain" in result.stdout
     assert KEY not in result.stdout
@@ -225,7 +251,8 @@ def test_claude_code_chosen_but_logged_out(
 
 
 def test_empty_downloads(downloads: Path, tmp_path: Path, fake_claude: FakeClaude) -> None:
-    result = runner.invoke(app, ["init", "--yes", "-c", str(tmp_path / "c.yaml")])
+    answers = "\n" * 5 + "n\n" + MENU_NO  # the questions; no schedule, no menu bar item
+    result = runner.invoke(app, ["init", "-c", str(tmp_path / "c.yaml")], input=answers)
     assert result.exit_code == 0, result.stderr
     assert "No files to try it on in ~/Downloads" in result.stdout
     assert classifications(fake_claude) == []
@@ -248,7 +275,8 @@ def test_a_failed_trial_does_not_stop_the_setup(
 ) -> None:
     put(downloads, "only.txt", b"just one")
     fake_claude.reply(stderr="Invalid API key · Please run /login", exit=1)
-    result = runner.invoke(app, ["init", "--yes", "-c", str(tmp_path / "c.yaml")])
+    answers = "\n" * 5 + "\n" + "\n" * 2 + MENU_NO  # the trial, then the daily run: yes
+    result = runner.invoke(app, ["init", "-c", str(tmp_path / "c.yaml")], input=answers)
     assert result.exit_code == 0, result.stderr
     assert "the trial stopped" in result.stderr
     assert "Daily run scheduled" in result.stdout
@@ -306,7 +334,9 @@ def test_schedule_errors_are_reported(
     downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FAKE_LAUNCHD_FAIL", "bootstrap")
-    result = runner.invoke(app, ["init", "--yes", "-c", str(tmp_path / "c.yaml"), "--sample", "0"])
+    result = runner.invoke(
+        app, ["init", "--yes", "--schedule", "-c", str(tmp_path / "c.yaml"), "--sample", "0"]
+    )
     assert result.exit_code == 0, result.stderr
     assert "could not schedule the daily run" in result.stderr
 
@@ -479,7 +509,8 @@ def test_trial_stops_at_the_cost_cap(downloads: Path, tmp_path: Path) -> None:
         "{name: claude-code, model: haiku}",
         "limits: {max_cost_usd_per_run: 0.02}\n",
     )
-    result = runner.invoke(app, ["init", "--yes", "-c", str(path)])
+    # Keep the configuration, try it (Enter), no schedule, no menu bar item.
+    result = runner.invoke(app, ["init", "-c", str(path)], input="\n\nn\n" + MENU_NO)
     assert result.exit_code == 0, result.stderr
     assert "not tried: the cost cap was reached" in result.stdout
 
@@ -519,7 +550,7 @@ def test_init_asks_the_mode_and_keeps_it_in_the_config(
 
 def test_init_under_yes_keeps_the_daily_default(downloads: Path, tmp_path: Path) -> None:
     path = write_config(tmp_path, downloads)
-    result = runner.invoke(app, ["init", "--yes", "-c", str(path), "--sample", "0"])
+    result = runner.invoke(app, ["init", "--yes", "--schedule", "-c", str(path), "--sample", "0"])
     assert "Run daily, on arrival (watch), or both? [daily]: daily" in (result.stdout)
     assert scheduler.status().mode == "daily"
 

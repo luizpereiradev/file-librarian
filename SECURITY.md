@@ -56,8 +56,11 @@ so they are treated as part of the attack surface:
 - **Audited.** `uv audit` checks the lock against OSV on every pull request, on
   `main` and weekly; dependency review blocks pull requests that add a
   vulnerable package.
-- **Pinned actions.** Workflows reference actions by full commit SHA, run with
-  read-only permissions, and are linted by zizmor.
+- **Pinned actions.** Workflows reference actions by full commit SHA and are
+  linted by zizmor. Every job runs with read-only permissions (`contents:
+  read`, or none) except the documentation's deploy job, which runs only on
+  `main` after the build and holds `pages: write` and `id-token: write`, the
+  two GitHub Pages needs to publish the site; it checks out no code.
 
 These cover flib's own Python packages and CI. They do not cover Ollama or the
 models it downloads: flib does not ship or pin them. `flib init --local` can
@@ -65,8 +68,11 @@ install Ollama only when you answer yes to a question that names the command,
 and only through Homebrew (`brew install --formula ollama`, then, after a
 second yes, `brew services start ollama`), run as a fixed command with no
 shell; Homebrew's own checks apply to what it installs. With `--yes` or
-without a terminal it never installs or starts anything. The models are
-downloaded by Ollama, again only after a yes.
+without a terminal it never installs or starts Ollama. `--yes` also never
+sends a file to a remote provider (the trial runs only with a provider on
+this Mac), never schedules runs and never adds the menu bar item: `--schedule`
+and `--menu` ask for those. The models are downloaded by Ollama, again only
+after a yes.
 
 ## Homebrew and other accounts
 

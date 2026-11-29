@@ -64,7 +64,8 @@ and nothing moves. It does classify for real, though: each new file's name,
 metadata and text excerpt go to the provider you configured, and it costs
 what a run's classification costs (nothing with Ollama or the offline
 provider; a later run reuses those answers). `flib init` asks before it
-schedules anything.
+schedules anything, and `flib init --yes` schedules nothing unless you add
+`--schedule`.
 
 The Homebrew install is the `flib` command in its own environment, on
 Homebrew's Python, with:
@@ -137,8 +138,10 @@ belong to whichever install ran `flib schedule` (or `flib menu`) last.
 `flib init` asks for the language, the folder to organize and where organized
 files go, the provider and, with `anthropic`, whether to turn on
 [vision](configuration.md#images-and-scanned-pdfs-vision) (default no). Every
-question has a default, so pressing Enter all the way gives a working setup
-(`flib init --yes` takes them all without asking):
+question has a default, so pressing Enter all the way gives a working setup.
+`flib init --yes` takes them without asking, except the trial with a provider
+that is not on this Mac (it sends nothing unasked), the daily run and the menu
+bar item: add `--schedule` and `--menu` for those two. Step by step:
 
 - **Language:** the one suggested, and the one `flib init` speaks until you
   answer, is the language of the configuration it would replace, when there is

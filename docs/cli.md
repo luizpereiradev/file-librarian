@@ -36,13 +36,17 @@ Set flib up step by step, then try it on copies of your recent files.
 
 Nothing in your folders moves: the trial runs on copies in a temporary folder, with a throwaway index. With --local, nothing leaves this Mac: it checks that Ollama is installed and running; if it is not, it offers to install or start it with Homebrew, and does so only if you say yes (never with --yes or without a terminal). It then offers to download the recommended models, and says what quality to expect.
 
+--yes never sends a file to a remote provider (the trial runs only with a provider on this Mac), never installs a launchd agent and never adds the menu bar item: --schedule and --menu ask for those.
+
 ```text
 flib init [OPTIONS]
 ```
 
 | Option | Value | Default | Description |
 | --- | --- | --- | --- |
-| `--yes / -y` | flag |  | Accept every default without asking. |
+| `--yes / -y` | flag |  | Accept every default without asking, except that it sends no file to a remote provider (no trial), schedules nothing and adds no menu bar item. |
+| `--schedule` | flag |  | Schedule the runs without asking (with --yes, the only way). |
+| `--menu` | flag |  | Add the menu bar item at login without asking (with --yes, the only way). |
 | `--force` | flag |  | Replace an existing configuration without asking. |
 | `--sample` | integer | `30` | Recent items to try it on; 0 skips the trial. |
 | `--local` | flag |  | Keep everything on this Mac: a local model through Ollama, local text recognition and local semantic search. |
