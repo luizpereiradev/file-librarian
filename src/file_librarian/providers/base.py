@@ -9,7 +9,7 @@ docs/adding-a-provider.md for the full list.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from file_librarian.models import Classification, FileContext, Rules
 
@@ -17,22 +17,69 @@ MAX_OUTPUT_TOKENS = 4096
 """The most an answer may use (``max_tokens``); thinking models need room beyond the
 ~300 tokens of the answer itself. Also what a timed-out call is assumed to have cost."""
 
+Outage = Literal["throttled", "unreachable", "failing", "failing_down"]
+"""Why a run stopped sending (``classifier``): the provider kept refusing for load
+(``throttled``) or no connection to it could be made (``unreachable``), neither of
+which is a file's fault; or several files in a row failed in a way that is the
+server's or the file's (``failing``; ``failing_down`` when its probe says it no
+longer answers)."""
+
 
 class ProviderError(Exception):
     """The provider failed to produce a usable answer for one file.
 
-    ``timed_out``: no answer came in time. The request may still have been billed,
-    so the classifier counts it at an estimate (``classifier.timed_out_usage``).
+    Three groups, which the classifier treats differently:
+
+    - account errors (a rejected key, no credit) are ``FatalProviderError``: the
+      run stops at once;
+    - ``throttled``: the provider refuses for load (HTTP 429, Anthropic's 529,
+      a 503 with ``Retry-After``), and ``unreachable``: no connection could be made
+      at all (refused, a name that does not resolve, no route, a TLS handshake that
+      failed, a connect timeout). Never the file's fault: retried, and if that
+      persists the run stops sending, with no attempt counted;
+    - ``retryable`` and neither: what can be the server's fault or the file's
+      (HTTP 5xx, a connection that dropped once made, a timeout after the request
+      was sent). Retried; then the file fails with an attempt counted, as any
+      failure does.
+
+    Anything else fails only this file. ``timed_out``: no answer came in time; the
+    request may still have been billed.
     """
 
-    def __init__(self, message: str, *, retryable: bool = False, timed_out: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = False,
+        throttled: bool = False,
+        unreachable: bool = False,
+        timed_out: bool = False,
+        retry_after: float | None = None,
+    ) -> None:
         super().__init__(message)
-        self.retryable = retryable
+        self.throttled = throttled
+        self.unreachable = unreachable
+        self.retryable = retryable or throttled or unreachable or timed_out
         self.timed_out = timed_out
+        self.retry_after = retry_after
+        """Seconds the provider asked to wait before the next request, if it said."""
+
+
+def retry_after(value: object) -> float | None:
+    """A ``Retry-After`` header's seconds (a number; an HTTP date is not used)."""
+    try:
+        seconds = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return seconds if seconds >= 0 else None
 
 
 class FatalProviderError(ProviderError):
-    """The provider cannot work at all (credentials, unknown model): stop the run."""
+    """The provider cannot work at all (no or a rejected key, no credit, an unknown
+    model): stop the run before anything moves. ``untouched`` is set by the run to the
+    number of items it left where they were."""
+
+    untouched: int | None = None
 
 
 @dataclass(slots=True)

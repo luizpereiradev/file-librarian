@@ -1,7 +1,7 @@
 # Daily use
 
 ```sh
-flib simulate             # the plan for your real folder; nothing moves
+flib simulate             # the plan for your real folder; nothing moves, files go to the AI to plan
 flib run                  # organize now
 flib undo                 # revert the last run (--run ID for another, --file PATH for one file)
 flib search "lease"       # find a file again by what it is about
@@ -143,8 +143,12 @@ you can change or remove it in Settings. The name is always the AI's
 suggestion, never typed on that page, and it is offered only when it is made of
 letters from a to z (with accents or not), digits, single spaces and `- & ' + ( ) ,`,
 and is not too close to one of your categories or to flib's own folders; else
-the card says why, and you can still add a category of your own in Settings. From the terminal, the same is: add the category under
-`categories:` in the configuration file, then `flib fix FILE --category Recipes`.
+the card says why, and you can still add a category of your own in Settings. From the terminal, the same is: add the category to
+the `categories:` list in the configuration file, then `flib fix FILE --category Recipes`.
+A configuration written by `flib init` has no such list (it uses your language's
+defaults), and a list you write replaces the defaults entirely: copy them in
+first (`config.example.yaml` has them, with their hints) and add yours below.
+`flib check-config` shows the resulting list and names any default it no longer has.
 
 At the left of each file is a small picture of it: an image, or the first page
 of a PDF, drawn on your Mac by Quick Look, so a "photo, possibly of a
@@ -298,6 +302,79 @@ again); and, for a move made before flib 0.1.0 recorded which folder it was,
 when another account could have changed the folder or anything on the way to
 it. Each refusal says where the file is now: if the folder is yours, move the
 file back by hand from there.
+
+### Letting flib take a file again
+
+Files `flib undo` put back stay where you put them: later runs leave them
+alone, and `flib undo` says so. The same goes for a file that failed
+`limits.max_attempts` times (3 by default; `flib status` lists it as "gave
+up"). To let flib file them after all, for example once you have fixed the
+settings:
+
+```sh
+flib retry --simulate          # list the files flib leaves alone; change nothing
+flib retry                     # list them, ask, and let the next run take them
+flib retry PATH...             # only these files
+```
+
+`flib retry` moves nothing itself and changes only flib's index: the next
+`flib run` (or `flib simulate`) takes those files like new ones, and a failed
+one gets its attempts back. What that run moves, `flib undo` puts back as
+usual. Without a terminal it asks nothing and refuses; add `--yes`.
+
+When the provider is in trouble:
+
+- **It refuses for load** (a rate limit, "overloaded", "busy, come back
+  later"), **or cannot be reached at all** (Ollama not started, the Mac
+  offline): flib waits and tries again; if that goes on, the run stops
+  sending, says so in one line and leaves the rest for the next run, with no
+  attempt counted. That is never a file's fault.
+- **A server error, a connection that drops once made, or a timeout** can be
+  the server's
+  fault or the file's (an image a local model cannot read, for example): that
+  file fails, with an attempt counted, and the run goes on with the others. One
+  or two such files never hold up the rest.
+- **Three files in a row** failing that way, with no answer between them, stop
+  the run: the files not sent yet are left as they are, and those three wait a
+  day, so the next run starts with others.
+- A file out of attempts on such errors is not given up on at once: it waits
+  1 day, then 3, then 7 (plus a few hours, so files that failed together come
+  back apart), skipped without a word until then, and when it comes back it is
+  tried after the files that never failed, never stopping a run. If it still
+  fails after the 7-day wait, it is left alone, as a file the AI could not
+  answer for is. `flib status` says when it is tried next, or that it was
+  given up on; `flib retry` tries it now.
+- After a stop, `flib status`, the Status page and the menu bar item say the
+  provider could not be used, until a file is classified again.
+
+A rejected key or an account without credit stops the run before anything
+moves.
+
+### What `flib simulate` sends
+
+To make its plan, `flib simulate` classifies the new files the way `flib run`
+does, and it costs what classifying costs. Each file's name, size and download
+date go to the provider, with the address it came from (without what follows
+`?` or `#`, anything that looks like a token replaced) and up to
+`provider.max_chars_per_file` characters of its text (4,000 by default; for a
+folder, the names inside it; with vision, the image or first scanned pages).
+Your earlier category corrections go along as examples (a file's kind and
+extension, and the categories before and after). A file matching `never_send`
+goes without its text and with only the site it came from; a sensitive file is
+never sent. Before sending, it says how many files go where and what that
+costs, about and at most (every answer as long as allowed and every retry
+billed), and in a terminal asks first, with no as the default (as `flib
+reprocess` does). At the end it says what was sent. The answers are kept for 7
+days, so the `flib run` that follows pays nothing for them. With a provider on
+this Mac (Ollama with a local model, or a server on this Mac) nothing leaves
+the Mac and it does not ask; an Ollama cloud model (`…:cloud`) is not local.
+`flib simulate --yes`, or output that is not a terminal (a script), sends
+without asking.
+
+`flib run` sends without asking: running it is the decision to classify, and
+by then `flib simulate` (or `flib check-config`, which says what leaves the Mac)
+has shown what goes where. Simulate asks because it is the look before that
+decision.
 
 ## Teaching it
 

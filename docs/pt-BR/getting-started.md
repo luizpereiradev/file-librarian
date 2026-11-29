@@ -182,7 +182,7 @@ flib check-config         # valida a configuração e encontra a chave
 Depois, a primeira execução, à mão:
 
 ```sh
-flib simulate             # o plano para a sua pasta de verdade; nada se move
+flib simulate             # o plano para a sua pasta de verdade; nada se move, os arquivos vão para a IA para planejar
 flib run                  # organiza agora
 flib undo                 # mudou de ideia? desfaz a execução inteira
 ```
@@ -300,5 +300,12 @@ estão; o índice e os logs ficam em
 configuração, na pasta de cache privada da sua conta; o macOS também a limpa, e
 ela só guarda imagens de arquivos em revisão). Apague
 `$(getconf DARWIN_USER_CACHE_DIR)file-librarian` para remover todas.
+
+Por último, remova o próprio comando (o pacote se chama `file-librarian`, não
+`flib`):
+
+```sh
+uv tool uninstall file-librarian
+```
 
 Próximo: [Uso diário](daily-use.md).

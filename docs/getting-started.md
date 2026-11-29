@@ -176,7 +176,7 @@ flib check-config         # validates the configuration and finds the key
 Then the first run, by hand:
 
 ```sh
-flib simulate             # the plan for your real folder; nothing moves
+flib simulate             # the plan for your real folder; nothing moves, files go to the AI to plan
 flib run                  # organize now
 flib undo                 # changed your mind? revert the whole run
 ```
@@ -288,5 +288,12 @@ where they are; the index and logs are in
 configuration, in your account's private cache folder; macOS clears it too, and it
 holds pictures of files in review only). Remove
 `$(getconf DARWIN_USER_CACHE_DIR)file-librarian` to remove them all.
+
+Last, remove the command itself (the package is named `file-librarian`, not
+`flib`):
+
+```sh
+uv tool uninstall file-librarian
+```
 
 Next: [Daily use](daily-use.md).

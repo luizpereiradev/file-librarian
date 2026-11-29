@@ -58,6 +58,9 @@ SUMMARY_KEY = "summary.last_at"
 BACKLOG_KEY = "watch.backlog"
 """The ``meta`` key holding what the last watch start left in the inputs (a count)."""
 DAY_CAP_KEY = "limits.day_cap_reached_on"
+OUTAGE_KEY = "provider.outage"
+"""Runs in a row that ended in a provider outage (``classifier``), since when, and its
+kind; ``{}`` once a run reached the provider again."""
 """The ``meta`` key holding the local date automatic runs last reached the daily cost cap."""
 
 # The first schema with what status reads (review reasons, run costs).
@@ -111,6 +114,9 @@ class FailedGroup:
     retried: bool
     """Fewer than ``limits.max_attempts``: the next run tries them again."""
     oldest: datetime
+    next_try: datetime | None = None
+    """Out of attempts on an error that may be the server's: when the first of them is
+    tried again (``Store.set_backoff``); ``None`` when they are not."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +158,17 @@ class NextRun:
 
 
 @dataclass(frozen=True, slots=True)
+class Outage:
+    """Runs in a row that ended in a provider outage: they filed nothing new."""
+
+    runs: int
+    since: str
+    """When the first of them ran (UTC, ISO 8601)."""
+    kind: str
+    """``unreachable``, ``overloaded`` or ``rate_limited`` (``ProviderError.outage``)."""
+
+
+@dataclass(frozen=True, slots=True)
 class Status:
     database_exists: bool
     review: list[ReviewGroup]
@@ -185,6 +202,8 @@ class Status:
     """How a summary would be posted; ``None`` with ``summary.notify`` off."""
     menu_bar: str | None = None
     """The line about the menu bar item (#116); ``None`` when it is not installed."""
+    outage: Outage | None = None
+    """The provider could not be used in the last runs (``note_outage``)."""
 
     @property
     def review_total(self) -> int:
@@ -251,6 +270,7 @@ def _collect(
         files_today = store.automatic_files_today()
         cost_today = store.automatic_cost_today()
         capped = version >= _META_SCHEMA and store.meta(DAY_CAP_KEY) == _today()
+        outage = read_outage(store) if version >= _META_SCHEMA else None
     last = stats.last_run
     return Status(
         database_exists=True,
@@ -273,6 +293,7 @@ def _collect(
         day_cap_reached=capped,
         notifier=posting,
         menu_bar=menu_line,
+        outage=outage,
     )
 
 
@@ -382,11 +403,13 @@ def review_groups(rows: Iterable[WaitingRow]) -> list[ReviewGroup]:
 
 
 def failed_groups(rows: Iterable[WaitingRow], max_attempts: int) -> list[FailedGroup]:
-    groups: dict[tuple[str, bool], list[WaitingRow]] = {}
+    groups: dict[tuple[str, bool, bool], list[WaitingRow]] = {}
     for row in rows:
         # A ``missing`` row in ``waiting`` is a copy that failed to take it over (RF-21).
         if row.status in (FileStatus.FAILED, FileStatus.MISSING):
-            key = (error_kind(row.last_error), row.attempts < max_attempts)
+            waits = bool(row.retry_after)
+            retried = row.attempts < max_attempts and not waits
+            key = (error_kind(row.last_error), retried, waits)
             groups.setdefault(key, []).append(row)
     found = [
         FailedGroup(
@@ -395,8 +418,9 @@ def failed_groups(rows: Iterable[WaitingRow], max_attempts: int) -> list[FailedG
             attempts=max(m.attempts for m in members),
             retried=retried,
             oldest=min(_when(m.processed_at) for m in members),
+            next_try=min(_when(m.retry_after) for m in members if m.retry_after) if waits else None,
         )
-        for (kind, retried), members in groups.items()
+        for (kind, retried, waits), members in groups.items()
     ]
     return sorted(found, key=lambda g: (-g.count, g.oldest))
 
@@ -489,6 +513,8 @@ def render(
     if not status.database_exists:
         lines.append(t("term.status.no_run"))
     else:
+        if status.outage is not None:
+            lines.append(outage_line(status.outage))
         lines.extend(_review_lines(status, config, now, private=private))
         lines.extend(_failed_lines(status, config, now))
         if status.sensitive:
@@ -580,6 +606,38 @@ def _watch_lines(status: Status, config: Config) -> list[str]:
         else:
             lines.append(t("term.status.backlog", count=count))
     return lines
+
+
+def note_outage(store: Store, kind: str | None) -> None:
+    """After a run: one more run in a row that ended in a provider outage (``kind``), or,
+    with ``None``, a run that reached the provider, which clears the record."""
+    if kind is None:
+        if store.meta(OUTAGE_KEY) not in (None, "{}"):
+            store.set_meta(OUTAGE_KEY, "{}")
+        return
+    old = read_outage(store)
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    runs, since = (old.runs + 1, old.since) if old is not None else (1, now)
+    store.set_meta(OUTAGE_KEY, json.dumps({"runs": runs, "since": since, "kind": kind}))
+
+
+def read_outage(store: Store) -> Outage | None:
+    try:
+        value = json.loads(store.meta(OUTAGE_KEY) or "{}")
+    except (ValueError, sqlite3.OperationalError):
+        return None
+    if not isinstance(value, dict) or not value.get("runs"):
+        return None
+    return Outage(int(value["runs"]), str(value.get("since", "")), str(value.get("kind", "")))
+
+
+def outage_line(outage: Outage) -> Msg:
+    """``flib status``'s line about a provider that could not be used lately."""
+    try:
+        since = formats.moment(datetime.fromisoformat(outage.since).astimezone())
+    except ValueError:
+        since = outage.since
+    return warning(t("term.status.outage", count=outage.runs, since=since))
 
 
 def note_backlog(store: Store, count: int, reason: str | None) -> None:
@@ -700,7 +758,10 @@ def _failed_lines(status: Status, config: Config, now: datetime) -> list[str]:
     lines: list[str] = [t("term.status.failed", files=_files(status.failed_total))]
     limit = config.limits.max_attempts
     for group in status.failed:
-        if group.retried:
+        if group.next_try is not None:
+            when = formats.moment(group.next_try.astimezone())
+            note = t("term.status.next_try", attempts=group.attempts, when=when)
+        elif group.retried:
             note = t("term.status.retried", attempts=group.attempts, limit=limit)
         else:
             note = t("term.status.given_up", attempts=group.attempts)

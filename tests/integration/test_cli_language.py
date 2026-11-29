@@ -211,7 +211,8 @@ def test_simulate_in_portuguese(pt: Path, downloads: Path) -> None:
     shown = lines(flib("simulate", "-c", str(pt)))
     assert shown[0].startswith("  mover      only.txt  ->  ")
     assert shown[0].endswith("(categoria Outros, nome original mantido)")
-    assert shown[-1] == "Simulação: 1 seria movido, nenhum ficaria. Nada mudou."
+    assert shown[-2] == "Simulação: 1 seria movido, nenhum ficaria. Nada mudou."
+    assert shown[-1] == "Nada foi movido, e nada saiu deste Mac."
 
 
 def test_the_rows_of_a_run_line_up_in_each_language() -> None:

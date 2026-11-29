@@ -283,7 +283,12 @@ def _apply(
                     store.count_attempt(takeover, item.reason)
             return ItemResult(ctx.path, item.status, None, item.reason)
         error = item.reason if item.status is FileStatus.FAILED else None
-        store.upsert_file(file_record(item, item.status, provider, model, error), run_id=run_id)
+        with store.transaction():
+            file_id = store.upsert_file(
+                file_record(item, item.status, provider, model, error), run_id=run_id
+            )
+            if item.status is FileStatus.FAILED and item.backoff:
+                store.set_backoff(file_id, config.limits.max_attempts, pause=item.pause)
         return ItemResult(ctx.path, item.status, None, item.reason)
 
     record = file_record(item, item.status, provider, model)

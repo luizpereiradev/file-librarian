@@ -123,6 +123,10 @@ class PlannedItem:
     come from; the index keeps it so the file never changes folders on its own."""
     by_rule: bool = False
     """Filed into its input's fixed category, with no AI (#89)."""
+    backoff: bool = False
+    """A failure that may be the server's: once out of attempts, tried again later."""
+    pause: bool = False
+    """One of the failures that stopped the run: tried again a day later."""
 
     @property
     def review_category(self) -> str | None:
@@ -562,7 +566,10 @@ def _plan_one(
         return PlannedItem(ctx, FileStatus.SENSITIVE, None, f"sensitive: {reason}")
     answer = decision.classification
     if answer is None:
-        return PlannedItem(ctx, FileStatus.FAILED, None, decision.error or "not classified")
+        reason = decision.error or "not classified"
+        return PlannedItem(
+            ctx, FileStatus.FAILED, None, reason, backoff=decision.backoff, pause=decision.pause
+        )
 
     limits = config.limits
     category = config.category(answer.category)

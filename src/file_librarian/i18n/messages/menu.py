@@ -25,6 +25,7 @@ EN: dict[str, Entry] = {
     "menu.unreadable": "Cannot read flib's index (`flib doctor`)",
     "menu.problem.run_failed": "flib could not run (`flib doctor` says why)",
     "menu.problem.no_access": "macOS denied a folder (`flib doctor`)",
+    "menu.problem.provider_unreachable": "the AI provider is not answering; files wait",
     "menu.to_review": Plural(one="{count} file to review", other="{count} files to review"),
     "menu.failed": Plural(one="{count} failed", other="{count} failed"),
     "menu.nothing": "Nothing pending",
@@ -48,6 +49,9 @@ PT_BR: dict[str, Entry] = {
     "menu.unreadable": "Não foi possível ler o índice do flib (`flib doctor`)",
     "menu.problem.run_failed": "O flib não conseguiu rodar (`flib doctor` diz por quê)",
     "menu.problem.no_access": "O macOS negou acesso a uma pasta (`flib doctor`)",
+    "menu.problem.provider_unreachable": (
+        "O provedor de IA não está respondendo; os arquivos esperam"
+    ),
     "menu.to_review": Plural(
         zero="nenhum arquivo para revisar",
         one="{count} arquivo para revisar",

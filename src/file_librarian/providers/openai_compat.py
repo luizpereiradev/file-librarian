@@ -27,9 +27,14 @@ Ollama's own API.)
   server that finds the cap too large for its context (vLLM with a small
   ``--max-model-len`` counts prompt plus cap) is asked again without one. Either
   choice holds for the rest of the run.
-- Errors: 401 and 403 (credentials), 404 (model or URL) and redirects are
-  ``FatalProviderError``; 408, 409, 429 and 5xx, timeouts and connection
-  errors are retryable; anything else fails only this file.
+- Errors: 401 and 403 (credentials), 402 (no credit), 404 (model or URL) and
+  redirects are ``FatalProviderError``; 429, 529 and a 503 with ``Retry-After``
+  are ``throttled``, and a connection that cannot be made is ``unreachable``
+  (retried, then the run stops sending, nothing counted); 408, 409, other 5xx,
+  timeouts and connections dropped once made are retryable, and then fail the
+  file; anything else fails only this file. A 400 about the cap is handled
+  before any of this (asked again with the other name, or without a cap) and
+  never counts against the file.
 - Cost: ``usage.prompt_tokens`` and ``completion_tokens`` times
   ``provider.price_input_per_mtok`` and ``price_output_per_mtok``. Both default
   to 0 (unknown): then every file costs US$ 0 and ``limits.max_cost_usd_per_run``
@@ -42,8 +47,9 @@ Ollama's own API.)
 - ``local``: true when ``base_url`` is a loopback address and the model is not
   an Ollama cloud model (``*:cloud``, ``*-cloud``, which the local daemon sends
   on to ollama.com). That only drops the requests-per-minute spacing and makes
-  the cost known to be 0; ``never_send`` and sensitive files are withheld
-  exactly as with a remote provider.
+  the cost known to be 0, and lets ``flib simulate`` say nothing leaves this Mac;
+  ``never_send`` and sensitive files are withheld exactly as with a remote
+  provider.
 
 HTTP goes through the standard library (``urllib``), so this provider adds no
 dependency.
@@ -69,7 +75,7 @@ from file_librarian.providers.base import (
     ProviderError,
     Usage,
 )
-from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail
+from file_librarian.providers.http import RETRYABLE_STATUS, JsonClient, error_detail, temporary
 from file_librarian.providers.prompt import (
     normalize_answer,
     response_schema,
@@ -312,10 +318,13 @@ class OpenAICompatProvider:
                 f"{self.label} answered 404: check provider.base_url ({self._base_url}) and "
                 f"that model {self._config.model!r} exists{detail}"
             )
-        elif status in RETRYABLE_STATUS:
-            error = ProviderError(
-                f"temporary error from {self.label}: HTTP {status}", retryable=True
+        elif status == 402:
+            error = FatalProviderError(
+                f"{self.label} refused the request: payment required (HTTP 402){detail}; "
+                "add credit to the account this key belongs to"
             )
+        elif status in RETRYABLE_STATUS:
+            error = temporary(self.label, exc)
         else:
             error = ProviderError(f"{self.label} answered HTTP {status}{detail}"[:300])
         return error
@@ -325,6 +334,15 @@ class OpenAICompatProvider:
         if spec is None:
             return "this provider sends no key"
         return f"run `flib key set --provider {spec.provider}`, or set {spec.env_var}"
+
+    def reachable(self) -> bool:
+        """Whether the server answers at all (its model list, no file content): tells a
+        file the server cannot handle from the server being down (``classifier``)."""
+        try:
+            self.list_models()
+        except ProviderError:
+            return False
+        return True
 
     def list_models(self, *, timeout: float = 5.0) -> list[str]:
         """The model ids ``GET {base_url}/models`` lists. Sends no file content."""

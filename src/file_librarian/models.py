@@ -132,6 +132,12 @@ class FileState:
     duplicate moved back by hand is left where the user wanted it."""
     sensitive_by: str | None = None
     """For a sensitive content: ``name`` (looked at again on every scan) or ``content``."""
+    retry: bool = False
+    """``flib retry`` let it go: the next run takes it like a new file, although it was
+    put back by ``flib undo`` or failed ``limits.max_attempts`` times."""
+    retry_after: str | None = None
+    """For a file out of attempts on an error that may be the server's: when it may be
+    tried again (UTC, ISO 8601; ``Store.set_backoff``)."""
 
 
 NameChoice = Literal["original", "proposed"]
@@ -293,6 +299,12 @@ class Decision:
     error: str | None = None
     by_rule: bool = False
     """The classification is its input's fixed category, made here without any AI (#89)."""
+    backoff: bool = False
+    """The error may be the server's as much as the file's (a 5xx, a dropped connection, a
+    timeout): once out of attempts, the file waits and is tried again later, not never."""
+    pause: bool = False
+    """One of the files in a row whose failures stopped the run: it waits a day before
+    its next try, so the next run starts with other files."""
 
 
 @dataclass(frozen=True, slots=True)

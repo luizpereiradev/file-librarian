@@ -1,7 +1,7 @@
 # Uso diário
 
 ```sh
-flib simulate             # o plano para a sua pasta de verdade; nada se move
+flib simulate             # o plano para a sua pasta de verdade; nada se move, os arquivos vão para a IA para planejar
 flib run                  # organiza agora
 flib undo                 # desfaz a última execução (--run ID para outra, --file PATH para um arquivo)
 flib search "aluguel"     # encontra um arquivo de novo pelo assunto
@@ -151,8 +151,12 @@ removê-la nas Configurações. O nome é sempre o que a IA sugeriu, nunca digit
 nessa página, e ela só é oferecida quando tem letras de a a z (com ou sem acento),
 algarismos, espaços simples e `- & ' + ( ) ,`, e não se parece demais com uma
 categoria sua nem com as pastas do próprio flib; senão o cartão diz por quê, e
-você ainda pode adicionar uma categoria sua nas Configurações. No terminal, o mesmo é: adicionar a categoria em `categories:` no
-arquivo de configuração e depois `flib fix ARQUIVO --category Receitas`.
+você ainda pode adicionar uma categoria sua nas Configurações. No terminal, o mesmo é: adicionar a categoria à
+lista `categories:` no arquivo de configuração e depois `flib fix ARQUIVO --category Receitas`.
+Uma configuração escrita pelo `flib init` não tem essa lista (usa as padrão do seu
+idioma), e uma lista que você escreve substitui as padrão por completo: copie-as
+antes (o `config.example.yaml` as traz, com as dicas) e acrescente a sua embaixo.
+O `flib check-config` mostra a lista resultante e diz qual padrão ficou de fora.
 
 À esquerda de cada arquivo há uma pequena imagem dele: uma imagem, ou a
 primeira página de um PDF, desenhada no seu Mac pelo Quick Look, para julgar
@@ -314,6 +318,81 @@ novo); e, para uma movimentação feita antes de o flib 0.1.0 registrar qual era
 a pasta, quando outra conta poderia ter alterado a pasta ou algo no caminho até
 ela. Cada recusa diz onde o arquivo está agora: se a pasta é sua, devolva o
 arquivo à mão a partir dali.
+
+### Deixando o flib pegar um arquivo de novo { #letting-flib-take-a-file-again }
+
+Os arquivos que o `flib undo` devolveu ficam onde você os deixou: as próximas
+execuções não mexem neles, e o `flib undo` avisa. O mesmo vale para um arquivo
+que falhou `limits.max_attempts` vezes (3 por padrão; o `flib status` o lista
+como "desistiu"). Para o flib organizá-los afinal, por exemplo depois de
+ajustar as configurações:
+
+```sh
+flib retry --simulate          # lista os arquivos que o flib deixa de lado; não muda nada
+flib retry                     # lista, pergunta e deixa a próxima execução pegá-los
+flib retry PATH...             # só estes arquivos
+```
+
+O `flib retry` não move nada e só muda o índice do flib: o próximo `flib run`
+(ou `flib simulate`) pega esses arquivos como novos, e um que falhou recebe as
+tentativas de volta. O que essa execução mover, o `flib undo` devolve como
+sempre. Sem um terminal ele não pergunta e recusa; acrescente `--yes`.
+
+Quando o provedor está com problemas:
+
+- **Ele recusa por carga** (um limite de velocidade, "sobrecarregado",
+  "ocupado, volte depois") **ou nem pode ser alcançado** (o Ollama não foi
+  iniciado, o Mac está sem rede): o flib espera e tenta de novo; se isso
+  continuar, a execução para de enviar, diz isso em uma linha e deixa o resto
+  para a próxima, sem contar tentativa. Isso nunca é culpa de um arquivo.
+- **Um erro do servidor, uma conexão que cai depois de feita ou um tempo
+  esgotado** podem ser
+  culpa do servidor ou do arquivo (uma imagem que um modelo local não consegue
+  ler, por exemplo): esse arquivo falha, com uma tentativa contada, e a
+  execução segue com os outros. Um ou dois arquivos assim nunca seguram o resto.
+- **Três arquivos seguidos** falhando desse jeito, sem nenhuma resposta entre
+  eles, param a execução: os arquivos ainda não enviados ficam como estão, e
+  esses três esperam um dia, para a próxima execução começar com outros.
+- Um arquivo que esgotou as tentativas com esses erros não é abandonado de
+  imediato: ele espera 1 dia, depois 3, depois 7 (mais algumas horas, para que
+  arquivos que falharam juntos voltem separados), é pulado em silêncio até lá
+  e, quando volta, é tentado depois dos arquivos que nunca falharam, sem nunca
+  parar uma execução. Se ainda falhar depois da espera de 7 dias, fica de lado,
+  como um arquivo para o qual a IA não conseguiu responder. O `flib status` diz
+  quando ele é tentado de novo, ou que foi deixado de lado; o `flib retry` tenta
+  agora.
+- Depois de uma parada, o `flib status`, a página Status e o item da barra de
+  menus avisam que o provedor não pôde ser usado, até um arquivo ser
+  classificado de novo.
+
+Uma chave recusada ou uma conta sem crédito para a execução antes de qualquer
+coisa ser movida.
+
+### O que o `flib simulate` envia { #what-flib-simulate-sends }
+
+Para montar o plano, o `flib simulate` classifica os arquivos novos como o
+`flib run` faz, e isso custa o mesmo que classificar. O nome, o tamanho e a
+data do download de cada arquivo vão para o provedor, com o endereço de onde
+veio (sem o que vem depois de `?` ou `#`, com o que parece um token
+substituído) e até `provider.max_chars_per_file` caracteres do texto (4.000
+por padrão; para uma pasta, os nomes que estão nela; com visão, a imagem ou as
+primeiras páginas escaneadas). As suas correções de categoria anteriores vão
+junto como exemplos (o tipo e a extensão do arquivo, e as categorias antes e
+depois). Um arquivo que casa com `never_send` vai sem o texto e só com o site
+de onde veio; um arquivo sensível nunca é enviado. Antes de enviar, ele diz
+quantos arquivos vão para onde e quanto isso custa, cerca de e no máximo (toda
+resposta do tamanho permitido e toda nova tentativa cobrada) e, num terminal,
+pergunta antes, com não como padrão (como o `flib reprocess`). No fim, ele diz
+o que foi enviado. As respostas ficam guardadas por 7 dias, então o `flib run`
+seguinte não paga por elas. Com um provedor neste Mac (Ollama com um modelo
+local, ou um servidor neste Mac) nada sai do Mac e ele não pergunta; um modelo
+de nuvem do Ollama (`…:cloud`) não é local. O `flib simulate --yes`, ou uma
+saída que não é um terminal (um script), envia sem perguntar.
+
+O `flib run` envia sem perguntar: rodá-lo é a decisão de classificar, e até lá
+o `flib simulate` (ou o `flib check-config`, que diz o que sai do Mac) já
+mostrou o que vai para onde. O simulate pergunta porque é a olhada antes dessa
+decisão.
 
 ## Ensinando o flib { #teaching-it }
 

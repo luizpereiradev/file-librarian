@@ -59,6 +59,32 @@ All notable changes to this project are documented here. The format follows
   --status` and `flib doctor` (`program current: no`) say so with `flib
   schedule --refresh`, the Status page says it cannot run, and the menu bar
   cat shows trouble.
+- **`flib retry`**: lets the next run take again files flib otherwise leaves
+  alone for good, those `flib undo` (or you) put back in an input folder and
+  those that failed `limits.max_attempts` times. It lists them, asks (no by
+  default; `--yes` for scripts, refused without a terminal otherwise) and
+  changes only the index (`files.retry_requested_at`, migration 0022; a
+  failed file gets its attempts back); nothing moves until the next run, which
+  `flib undo` reverts as usual. `--simulate` only lists, `PATH...` narrows it;
+  a mark applies only to the file at the path it names (a copy put back
+  follows its own, and only while or once its original is filed), and a row
+  that changed while it asked is never marked.
+  `flib undo` now ends by saying the files it put back are left alone and
+  naming `flib retry`, and so does the interface's Undo result; `flib status` names it
+  next to failures it gave up on.
+- **`flib simulate` says what it sends**: before sending, how many new files
+  go to which provider and host (their name, size, download date, origin and
+  up to `provider.max_chars_per_file` characters of text, and images with
+  vision), what the cache answers and the cost, about and at most (every
+  answer as long as allowed, every retry billed); on a terminal it
+  asks first, no by default, as `flib reprocess` does (`--yes`, or output
+  that is not a terminal, sends without asking). It ends by saying nothing
+  was moved and what was sent, or that nothing left the Mac with a provider
+  on this Mac (an Ollama cloud model is not one).
+- **Progress while classifying**: on a terminal, `flib run`, `flib simulate`
+  and the `flib init` trial show one line updated in place ("Classifying 3 of
+  27: invoice.pdf"); nothing in a log, a pipe or a launchd run.
+
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
   Recipes") can be filed there from `flib ui`: "Add Recipes as a category and
@@ -1013,6 +1039,50 @@ All notable changes to this project are documented here. The format follows
     keeps working with the new state file, its Due entry hidden.
 
 ### Fixed
+
+- **No API key is a guided stop, not "This is a bug"**: with the anthropic
+  provider and no key anywhere (environment, Keychain, `env_file`, or the
+  SDK's own token or profile), every run, simulation, reprocess and eval stops
+  before reading a file with what is missing, `flib key set`, where keys come
+  from (platform.claude.com) and `flib init --local`. `flib init` no longer
+  ends with "Next: flib simulate" when no key was stored, or when the
+  provider is not ready: it says what to do first.
+- **Provider errors are one plain line, and never burn through the files**: a
+  rejected key names where it came from and says to replace it with `flib
+  key set` (no more `ant auth login`); an account without credit (HTTP 402,
+  or Anthropic's "credit balance is too low") stops the run at the first file
+  with where to add credit, instead of failing every file with the raw JSON.
+  Both stop before anything moves, count no attempt and say how many items
+  were left. Throttling (429, 529, a 503 with `Retry-After`) and a connection
+  that cannot be made at all (refused, DNS, no route, TLS handshake) are
+  waited out within the run; if they persist the run stops sending, with no
+  attempt counted. A server error (5xx), a connection that drops once made or
+  a timeout fails that file with an attempt counted, and the run goes on, so
+  one or two files the provider cannot handle never hold up the others; three
+  such files in a row stop the run, leaving the rest untouched, and those
+  three wait a day. A file out of attempts on such errors waits 1, 3, then 7
+  days (plus a few hours) between tries (`files.retry_after`, migration 0022),
+  and comes back after the files that never failed, never stopping a run;
+  failing after the last wait, it is left alone until `flib retry`. `flib
+  status` says when it is tried next. claude-code's errors are read from the
+  status code, and from the message only when the model wrote nothing. After a stop, `flib
+  status`, the Status page and the menu bar item say the provider could not
+  be used, until a file is classified again. An openai-compatible server's
+  402 is fatal too.
+- **A library on a disk that is not connected** stops a run or simulation at
+  once ("The library folder /Volumes/X/Organized is not available … is the
+  disk connected?"), before any file is read, sent or moved and with no
+  attempt counted. Missing folders above a library on this Mac's own disk
+  are created, as before.
+- **An earlier library is never filed as an item**: after `output_root`
+  changes, a folder at the top of an input that holds files the index has
+  filed (or that flib made) is skipped as "an earlier library folder", with a
+  note on how to move the library (`flib reconcile`) or set it back.
+- **`flib check-config` says when a `categories:` list replaced the
+  defaults**, naming the defaults it no longer has; the docs say a list you
+  write replaces them entirely.
+- The uninstall steps end with `uv tool uninstall file-librarian`.
+
 
 - The test worker that "crashed" on CI was a stalled test ended by its own
   guard (#148). The fake embeddings server was a stock `ThreadingHTTPServer`,

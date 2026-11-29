@@ -181,7 +181,9 @@ def test_errors_reported_in_the_result(
     kind: type[ProviderError] | None,
     retryable: bool,
 ) -> None:
-    fake_claude.reply(result(is_error=True, **fields), exit=1)
+    # An error the CLI reports: the model wrote nothing.
+    silent = {"usage": {"input_tokens": 10, "output_tokens": 0}}
+    fake_claude.reply(result(is_error=True, **(silent | fields)), exit=1)
     p = provider()
     with pytest.raises(ProviderError) as info:
         p.classify(CTX, RULES)
@@ -340,3 +342,33 @@ def test_a_run_files_through_claude_code(
     assert outcome.cost_usd == pytest.approx(0.0123)
     assert len(fake_claude.calls()) == 1
     assert len(outcome.plan.moves()) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "API Error: Repeated 529 Overloaded errors",
+        "Not logged in · Please run /login",
+        "You've hit your session limit · resets 5pm",
+    ],
+)
+def test_words_the_model_may_have_written_never_stop_a_run(
+    fake_claude: FakeClaude, text: str
+) -> None:
+    """The model wrote something (output tokens): the result's words may be its own,
+    steered by a file. They decide nothing: the file fails like any other, with an
+    attempt counted, and the run goes on."""
+    spoke = {"usage": {"input_tokens": 10, "output_tokens": 40}}
+    fake_claude.reply(result(is_error=True, result=text, **spoke), exit=1)
+    with pytest.raises(ProviderError) as info:
+        provider().classify(CTX, RULES)
+    assert not isinstance(info.value, FatalProviderError)
+    assert not info.value.throttled and not info.value.retryable
+
+
+def test_the_status_code_decides_even_when_the_model_spoke(fake_claude: FakeClaude) -> None:
+    spoke = {"usage": {"input_tokens": 10, "output_tokens": 40}}
+    fake_claude.reply(result(is_error=True, result="x", api_error_status=529, **spoke), exit=1)
+    with pytest.raises(ProviderError) as info:
+        provider().classify(CTX, RULES)
+    assert info.value.throttled

@@ -10,16 +10,18 @@
   before anything leaves.
 - Answers are read up to ``MAX_RESPONSE_BYTES`` and must be a JSON object.
 - An HTTP status error is raised as the ``urllib.error.HTTPError`` itself, for
-  the caller to word; transport failures (timeouts, refused connections) become
-  a retryable ``ProviderError`` naming ``label``. TLS certificate failures are
-  fatal.
+  the caller to word (``status_error`` sorts the usual ones); transport
+  failures become a retryable ``ProviderError`` naming ``label`` (``unreachable``
+  when the connection could not be made). TLS certificate failures are fatal.
 
 Only the standard library (``urllib``) is used, so this adds no dependency.
 """
 
 from __future__ import annotations
 
+import errno
 import json
+import socket
 import ssl
 import urllib.error
 import urllib.request
@@ -28,7 +30,7 @@ from typing import Any
 
 from file_librarian import __version__
 from file_librarian.config import is_loopback_url
-from file_librarian.providers.base import FatalProviderError, ProviderError
+from file_librarian.providers.base import FatalProviderError, ProviderError, retry_after
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
@@ -111,6 +113,7 @@ class JsonClient:
         except TimeoutError as exc:
             raise ProviderError(f"{self.label} timed out", retryable=True, timed_out=True) from exc
         except (HTTPException, OSError) as exc:
+            # The connection was made, then dropped or broke mid-request.
             raise ProviderError(
                 f"connection to {self.label} failed: {type(exc).__name__}", retryable=True
             ) from exc
@@ -129,14 +132,49 @@ class JsonClient:
             return FatalProviderError(
                 f"{self.label}'s TLS certificate could not be verified: {reason.verify_message}"
             )
-        if isinstance(reason, TimeoutError):
-            return ProviderError(f"{self.label} timed out", retryable=True, timed_out=True)
-        return ProviderError(
+        message = (
             f"cannot reach {self.label} at {self.base_url}: {type(reason).__name__}"
             if isinstance(reason, BaseException)
-            else f"cannot reach {self.label} at {self.base_url}",
-            retryable=True,
+            else f"cannot reach {self.label} at {self.base_url}"
         )
+        if never_connected(reason):
+            return ProviderError(message, unreachable=True)
+        # Made, then reset or broken while the request was being sent.
+        return ProviderError(message, retryable=True)
+
+
+NO_CONNECTION_ERRNOS = frozenset(
+    {
+        errno.ECONNREFUSED, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN,
+        errno.EHOSTDOWN, errno.EADDRNOTAVAIL,
+    }
+)  # fmt: skip
+
+
+def never_connected(reason: object) -> bool:
+    """``urllib``'s reason for a ``URLError``: the connection was never made (refused, a
+    name that does not resolve, no route, a TLS handshake that failed, a connect
+    timeout). A reset or a broken pipe means it was made and then lost."""
+    if isinstance(reason, str):
+        return True  # urllib's own words, before any connection
+    if isinstance(reason, ConnectionResetError | BrokenPipeError | ConnectionAbortedError):
+        return False
+    if isinstance(reason, ConnectionRefusedError | socket.gaierror | TimeoutError | ssl.SSLError):
+        return True
+    return isinstance(reason, OSError) and reason.errno in NO_CONNECTION_ERRNOS
+
+
+def temporary(label: str, exc: urllib.error.HTTPError) -> ProviderError:
+    """The error for a status in ``RETRYABLE_STATUS``: 429, 529 and a 503 that says when
+    to come back (``Retry-After``, Ollama's "server busy") are ``throttled`` (load, never
+    the file's fault), the others (408, 409, 5xx) retryable, and then the file's
+    failure (``ProviderError``)."""
+    status = exc.code
+    message = f"temporary error from {label}: HTTP {status}"
+    wait = retry_after(exc.headers.get("Retry-After") if exc.headers else None)
+    if status in (429, 529) or (status == 503 and wait is not None):
+        return ProviderError(message, throttled=True, retry_after=wait)
+    return ProviderError(message, retryable=True)
 
 
 def error_detail(exc: urllib.error.HTTPError) -> str:

@@ -55,7 +55,7 @@ SEE_ALSO: dict[str, str] = {
 """Where the rest of the site covers each command (both languages use the same files)."""
 
 ORDER = [
-    "init", "check-config", "key", "simulate", "run", "undo", "status", "search", "fix",
+    "init", "check-config", "key", "simulate", "run", "undo", "retry", "status", "search", "fix",
     "reconcile", "reprocess", "schedule", "ui", "menu", "inspect", "mcp", "eval",
     "doctor",
 ]  # fmt: skip

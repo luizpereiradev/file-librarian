@@ -44,7 +44,13 @@ def status(config: Config, *, now: datetime | None = None) -> dict[str, Any]:
         "failed": {
             "total": state.failed_total,
             "groups": [
-                {"error": g.error, "count": g.count, "retried": g.retried} for g in state.failed
+                {
+                    "error": g.error,
+                    "count": g.count,
+                    "retried": g.retried,
+                    "next_try": None if g.next_try is None else g.next_try.isoformat(),
+                }
+                for g in state.failed
             ],
         },
         "sensitive": state.sensitive,
@@ -77,6 +83,9 @@ def status(config: Config, *, now: datetime | None = None) -> dict[str, Any]:
             "cost_usd": state.month_cost_usd,
             "runs_without_cost": state.month_unpriced_runs,
         },
+        "provider_outage": None
+        if state.outage is None
+        else {"runs": state.outage.runs, "since": state.outage.since, "kind": state.outage.kind},
     }
 
 

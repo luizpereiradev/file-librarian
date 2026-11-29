@@ -40,7 +40,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from file_librarian.config import Config, folder_key
+from file_librarian.config import Config, folder_key, is_within
 from file_librarian.db.store import (
     FileRow,
     IndexChange,
@@ -663,7 +663,7 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
                 said = t("undo.named_review", more=more)
             else:
                 said = t("undo.named_folder", more=more, folder=name)
-            return Outcome(said, name=first)
+            return Outcome(_with_retry(said, report, config), name=first)
     if report.restored or report.skipped or not report.reverted:
         count = len(report.restored)
         where, name = back_to([src for _, src in report.restored], config)
@@ -680,4 +680,17 @@ def _undone(report: UndoReport, config: Config) -> Outcome:
             text = t("undo.done_all", back=back)
     else:  # only flib's records changed back: nothing moved
         text = t("undo.done_records")
-    return Outcome(text, error=not report.restored and not report.reverted, items=tuple(items))
+    return Outcome(
+        _with_retry(text, report, config),
+        error=not report.restored and not report.reverted,
+        items=tuple(items),
+    )
+
+
+def _with_retry(text: str, report: UndoReport, config: Config) -> str:
+    """``text``, and, when files went back to an input folder, that later runs leave
+    them there and how to have flib file them again (``flib retry``)."""
+    back = sum(1 for _, src in report.restored if not is_within(src, config.output_root))
+    if not back:
+        return text
+    return t("undo.with_retry", text=text, count=back)

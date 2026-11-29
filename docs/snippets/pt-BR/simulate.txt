@@ -4,4 +4,5 @@
   mover      untitled.docx  ->  Contratos/2026-11-29_escopo-de-trabalho-northbeam.docx  (categoria Contratos)
   (2 itens já processados antes ficaram de fora)
 Simulação: 4 seriam movidos, nenhum ficaria. Nada mudou.
+Nada foi movido, e nada saiu deste Mac.
 3 classificações reaproveitadas do cache, sem custo.

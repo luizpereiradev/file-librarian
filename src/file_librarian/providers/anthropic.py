@@ -14,14 +14,21 @@
   block and a scanned PDF's first pages as a ``document`` block, both base64,
   before the text, which then says they are the file's content and equally
   untrusted. Their tokens are part of the billed usage like any other input.
-- Errors are split: authentication, permission and unknown-model errors are
-  ``FatalProviderError`` (stop the run, mark nothing failed); rate limits,
-  overload, timeouts and connection errors are retryable; anything else fails
-  only this file.
+- Errors are split: a rejected key, a refused permission, an account without
+  credit and an unknown model are ``FatalProviderError`` (stop the run, mark
+  nothing failed), each saying in one line what to do; a rate limit (429) and
+  an overload (529) are ``throttled`` (retried after the wait asked for, then
+  the run stops sending, nothing counted); a server error (5xx), a timeout and
+  a connection that cannot be made are retryable, and then fail the file with
+  an attempt counted; anything else fails only this file, with the API's own
+  message.
 
 The API key comes from ``credentials.resolve``: the environment, the macOS
 Keychain or a configured ``.env`` file (``provider.api_key_source``), falling
-back to the SDK's own resolution. It is never stored in the config file.
+back to the SDK's own resolution (``ANTHROPIC_AUTH_TOKEN``, a credentials
+profile). When none of them has anything, building the provider fails at once
+with a ``FatalProviderError`` that says how to add a key (``no_key``), before
+any file is read. The key is never stored in the config file.
 """
 
 from __future__ import annotations
@@ -32,16 +39,19 @@ import os
 from typing import Any
 
 import anthropic
+import httpx2
 from pydantic import ValidationError
 
 from file_librarian import credentials
 from file_librarian.config import ProviderConfig
+from file_librarian.i18n import Msg, t
 from file_librarian.models import Attachment, Classification, FileContext, Rules
 from file_librarian.providers.base import (
     MAX_OUTPUT_TOKENS,
     FatalProviderError,
     ProviderError,
     Usage,
+    retry_after,
 )
 from file_librarian.providers.http import plain_remote
 from file_librarian.providers.prompt import (
@@ -69,6 +79,10 @@ PRICES: dict[str, tuple[float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 UNKNOWN_PRICE = (10.0, 50.0)  # assume the most expensive when unsure
+
+CONSOLE_KEYS = "https://platform.claude.com/settings/keys"
+CONSOLE_BILLING = "https://platform.claude.com/settings/billing"
+"""Where an Anthropic API key, and the credit it spends, come from."""
 
 # What arrives in ``FileContext.attachment``: images are sent as JPEG, scanned PDFs as PDF.
 ATTACHMENTS = frozenset({"image/jpeg", "application/pdf"})
@@ -120,17 +134,11 @@ class AnthropicProvider:
 
     def __init__(self, config: ProviderConfig, client: Any | None = None) -> None:
         self._config = config
+        self._key = credentials.ResolvedKey(None, "none")
         if client is None:
             refuse_plain_base_url(config)
-            key = credentials.resolve(config).value
-            # Retries and timeouts are owned by the classifier, so the SDK must not retry too.
-            if key:
-                client = anthropic.Anthropic(
-                    api_key=key, timeout=config.timeout_seconds, max_retries=0
-                )
-            else:
-                # No key found: the SDK's own resolution still applies (e.g. `ant auth login`).
-                client = anthropic.Anthropic(timeout=config.timeout_seconds, max_retries=0)
+            self._key = credentials.resolve(config)
+            client = _client(config, self._key.value)
         self._client = client
         self.last_usage = Usage()
 
@@ -158,28 +166,45 @@ class AnthropicProvider:
         try:
             response = self._client.beta.messages.create(**request)
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            raise FatalProviderError(
-                "Anthropic rejected the credentials; set ANTHROPIC_API_KEY or run `ant auth login`"
-            ) from exc
+            raise FatalProviderError(rejected(self._key)) from exc
         except anthropic.NotFoundError as exc:
             raise FatalProviderError(f"model {cfg.model!r} was not found") from exc
-        except anthropic.APITimeoutError as exc:
+        except (anthropic.RateLimitError, anthropic.InternalServerError) as exc:
+            name = type(exc).__name__
+            wait = retry_after(exc.response.headers.get("retry-after"))
+            if exc.status_code in (429, 529) or (exc.status_code == 503 and wait is not None):
+                # Rate limited, overloaded, or busy and saying when: load only.
+                raise ProviderError(
+                    f"temporary API error: {name}", throttled=True, retry_after=wait
+                ) from exc
+            # 500, 502, 503, 504: the server's trouble, or this request's.
+            raise ProviderError(f"temporary API error: {name}", retryable=True) from exc
+        except anthropic.APIConnectionError as exc:  # APITimeoutError too
+            name = type(exc).__name__
+            if _never_connected(exc):
+                raise ProviderError(f"temporary API error: {name}", unreachable=True) from exc
+            # Made, then dropped, or sent and not answered in time.
+            timed_out = isinstance(exc, anthropic.APITimeoutError)
             raise ProviderError(
-                f"temporary API error: {type(exc).__name__}", retryable=True, timed_out=True
-            ) from exc
-        except (
-            anthropic.RateLimitError,
-            anthropic.InternalServerError,
-            anthropic.APIConnectionError,
-        ) as exc:
-            raise ProviderError(
-                f"temporary API error: {type(exc).__name__}", retryable=True
+                f"temporary API error: {name}", retryable=True, timed_out=timed_out
             ) from exc
         except anthropic.APIStatusError as exc:
-            raise ProviderError(f"API error {exc.status_code}: {exc.message}"[:300]) from exc
+            said = api_message(exc)
+            if no_credit(exc, said):
+                raise FatalProviderError(
+                    t("term.anthropic.no_credit", detail=said, billing=CONSOLE_BILLING)
+                ) from exc
+            raise ProviderError(f"API error {exc.status_code}: {said}"[:300]) from exc
         except anthropic.AnthropicError as exc:
-            # Raised before any request was made, e.g. no credentials could be resolved.
+            # Raised before any request was made, e.g. a credentials profile that fails.
             raise FatalProviderError(f"Anthropic client error: {exc}"[:300]) from exc
+        except TypeError as exc:
+            # The SDK's own words when it found no credentials at all ("Could not resolve
+            # authentication method"): a client made without checking them (``_client``).
+            # Any other TypeError is a bug, and is reported as one.
+            if "could not resolve authentication method" not in str(exc).casefold():
+                raise
+            raise FatalProviderError(no_key()) from exc
 
         self.last_usage = _usage(response)
         if response.stop_reason == "refusal":
@@ -196,6 +221,82 @@ class AnthropicProvider:
             return Classification.model_validate(normalize_answer(data))
         except (ValueError, ValidationError) as exc:
             raise ProviderError(f"invalid answer: {exc}"[:300]) from exc
+
+
+def _client(config: ProviderConfig, key: str | None) -> Any:
+    """The SDK's client, with ``key`` or, without one, whatever credentials the SDK finds
+    itself (``ANTHROPIC_AUTH_TOKEN``, a profile). With none at all, ``no_key``: the SDK
+    would only fail at the first file, with a ``TypeError``."""
+    # Retries and timeouts are owned by the classifier, so the SDK must not retry too.
+    try:
+        if key:
+            return anthropic.Anthropic(api_key=key, timeout=config.timeout_seconds, max_retries=0)
+        client = anthropic.Anthropic(timeout=config.timeout_seconds, max_retries=0)
+    except (anthropic.AnthropicError, TypeError, ValueError, OSError) as exc:
+        raise FatalProviderError(f"Anthropic client error: {exc}"[:300]) from exc
+    found = (getattr(client, name, None) for name in ("api_key", "auth_token", "credentials"))
+    if not any(found):
+        raise FatalProviderError(no_key())
+    return client
+
+
+def _never_connected(exc: BaseException) -> bool:
+    """The SDK's connection error came from a connection that was never made (httpx's
+    ``ConnectError``, ``ConnectTimeout``), not from one that dropped or timed out after
+    the request was sent."""
+    seen: BaseException | None = exc
+    for _ in range(8):  # the chain of causes is short; never loop on a cycle
+        seen = seen.__cause__ or seen.__context__ if seen is not None else None
+        if seen is None:
+            return False
+        if isinstance(seen, httpx2.ConnectError | httpx2.ConnectTimeout):
+            return True
+    return False
+
+
+def no_key() -> Msg:
+    """No Anthropic API key anywhere: what is missing, how to add one, where keys come
+    from, and the way to keep everything on this Mac instead."""
+    return t("term.anthropic.no_key", keys=CONSOLE_KEYS)
+
+
+def rejected(key: credentials.ResolvedKey) -> Msg:
+    """Anthropic refused the key (HTTP 401 or 403): which key, and how to replace it."""
+    if key.source == "environment":
+        return t("term.anthropic.rejected_env", hint=key.hint)
+    if key.value is None:
+        return t("term.anthropic.rejected_sdk", keys=CONSOLE_KEYS)
+    return t(
+        "term.anthropic.rejected",
+        source=t(f"term.anthropic.source.{key.source}"),
+        hint=key.hint,
+        keys=CONSOLE_KEYS,
+    )
+
+
+def api_message(exc: Any) -> str:
+    """The API's own error message (``error.message`` of the body), else the SDK's."""
+    said = getattr(exc, "api_message", None)
+    if not said:
+        body = getattr(exc, "body", None)
+        error = body.get("error") if isinstance(body, dict) else None
+        said = error.get("message") if isinstance(error, dict) else None
+    return str(said or getattr(exc, "message", "") or type(exc).__name__)[:300]
+
+
+def no_credit(exc: Any, said: str) -> bool:
+    """The account has no credit, or billing refused the request (HTTP 402, a
+    ``billing_error``, or the 400 Anthropic sends when the credit balance is too low)."""
+    kind = getattr(exc, "type", None)
+    if kind is None:
+        body = getattr(exc, "body", None)
+        error = body.get("error") if isinstance(body, dict) else None
+        kind = error.get("type") if isinstance(error, dict) else None
+    return (
+        getattr(exc, "status_code", None) == 402
+        or kind == "billing_error"
+        or "credit balance" in said.casefold()
+    )
 
 
 def _usage(response: Any) -> Usage:
