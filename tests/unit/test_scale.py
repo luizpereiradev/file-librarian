@@ -6,7 +6,10 @@ printed, imports), never wall time: a count is the same on a loaded machine.
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -146,3 +149,62 @@ def test_no_free_name_says_what_happened_and_what_to_do(tmp_path: Path) -> None:
     assert "no free name for photo.png" in item.reason
     assert "rename or move some of the 999 or more files of that name" in item.reason
     assert "then run flib again" in item.reason
+
+
+# --- start-up ---------------------------------------------------------------------------
+
+HEAVY = (
+    "pypdf",
+    "file_librarian.ui.server",
+    "file_librarian.embeddings",
+    "file_librarian.pipeline",
+    "file_librarian.onboarding",
+    "file_librarian.reprocess",
+    "file_librarian.search",
+    "file_librarian.context",
+    "file_librarian.classifier",
+    "file_librarian.mcp_server",
+    "mcp",
+)
+"""Imported only by the commands that use them: `flib --version` and a run with
+nothing to do start a fresh process every time (the daily agent, the watcher)."""
+
+PROBE = """
+import json, sys
+sys.argv = ["flib", "--version"]
+from file_librarian._entry import main
+try:
+    main()
+except SystemExit:
+    pass
+print(json.dumps(sorted(m for m in sys.modules if m in HEAVY or m.startswith("pypdf."))))
+"""
+
+
+def test_flib_version_imports_none_of_the_heavy_modules() -> None:
+    code = f"HEAVY = {HEAVY!r}\n" + PROBE
+    done = subprocess.run(  # noqa: S603 - this interpreter, fixed code
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    version, imported = done.stdout.splitlines()
+    assert version.startswith("flib ")
+    assert json.loads(imported) == []
+
+
+def test_a_lazy_module_imports_on_first_use_and_forwards_writes() -> None:
+    code = """
+import sys
+from file_librarian._lazy import lazy
+m = lazy("file_librarian.naming")
+assert "file_librarian.naming" not in sys.modules, "imported too early"
+assert m.MAX_COUNTER == 999 and "file_librarian.naming" in sys.modules
+m.SOMETHING = 1
+assert sys.modules["file_librarian.naming"].SOMETHING == 1
+del m.SOMETHING
+assert not hasattr(sys.modules["file_librarian.naming"], "SOMETHING")
+print(repr(m))
+"""
+    done = subprocess.run(  # noqa: S603 - this interpreter, fixed code
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == "<lazy module 'file_librarian.naming'>"

@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from file_librarian import fsops, undo
 from file_librarian import reprocess as rp
+from file_librarian import undo
 from file_librarian.config import Config
 from file_librarian.db.store import IndexChange, Store
 from file_librarian.executor import recover
@@ -151,17 +151,18 @@ def test_a_crash_between_moves_back_leaves_each_file_done_or_not(
     organize(downloads, cfg, {f"g{n}.txt": (f"g {n}".encode(), "Finance") for n in range(5)})
     lib = library(downloads)
     calls = 0
-    real = fsops.move_no_replace
+    real = undo.skip_reason
 
-    def cut(src: Path, dst: Path) -> None:
+    def cut(*args: Any, **kwargs: Any) -> str | None:
+        # Just before the third file is looked at, so before it is moved back.
         nonlocal calls
         calls += 1
         if calls == 3:
             raise Crash
-        real(src, dst)
+        return real(*args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr("file_librarian.undo.move_no_replace", cut)
+        patch.setattr(undo, "skip_reason", cut)
         with Store.open(cfg.database) as store, pytest.raises(Crash):
             undo_run(store, config=cfg)
     with sqlite3.connect(cfg.database) as conn:
