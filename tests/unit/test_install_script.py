@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -298,6 +299,58 @@ def test_one_run_at_a_time(tmp_path: Path) -> None:
     run_install(again, "--without-mcp")
     assert not lock.exists()
     assert (env / MARKER).is_file()
+
+
+def _locked_tools(tmp_path: Path) -> tuple[Path, Path]:
+    tools = tmp_path / "uv" / "tools"
+    env = tools / "file-librarian"
+    (env / "bin").mkdir(parents=True)
+    (env / "uv-receipt.toml").write_text("old", encoding="utf-8")
+    lock = tools / "file-librarian.install-lock"
+    lock.mkdir()
+    return env, lock
+
+
+def test_a_lock_with_no_pid_is_stale_only_after_a_minute(tmp_path: Path) -> None:
+    """A run killed between making the lock and writing its pid leaves a lock with no
+    pid: a fresh one may be a run just starting, one over a minute old is a dead one's."""
+    env, lock = _locked_tools(tmp_path)
+    _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "Another ./scripts/install.sh is running" in shown
+    assert lock.is_dir()
+    old = time.time() - 120
+    os.utime(lock, (old, old))
+    again = tmp_path / "again"
+    again.mkdir()
+    (again / "uv").symlink_to(tmp_path / "uv")
+    run_install(again, "--without-mcp")
+    assert not lock.exists()
+    assert (env / MARKER).is_file()
+
+
+def test_two_runs_never_both_take_over_a_stale_lock(tmp_path: Path) -> None:
+    """Taking over is itself one at a time: a run that finds another taking over says so
+    and touches nothing."""
+    env, lock = _locked_tools(tmp_path)
+    (lock / "pid").write_text("99999999\n", encoding="utf-8")  # a dead run's
+    (lock.parent / "file-librarian.install-lock.takeover").mkdir()  # another run, mid-way
+    calls, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    assert "taking over a stale lock" in shown
+    assert not any(c[0] in ("export", "build", "venv", "pip") for c in calls)
+    assert (env / "uv-receipt.toml").read_text(encoding="utf-8") == "old"
+    assert (lock / "pid").read_text(encoding="utf-8") == "99999999\n"
+
+
+def test_a_tool_folder_that_cannot_be_written_is_said_plainly(tmp_path: Path) -> None:
+    tools = tmp_path / "uv" / "tools"
+    tools.mkdir(parents=True)
+    tools.chmod(0o555)
+    try:
+        _, shown = run_install(tmp_path, "--without-mcp", fail=True)
+    finally:
+        tools.chmod(0o755)
+    assert "Cannot write to uv's tool folder" in shown
+    assert "Another ./scripts/install.sh" not in shown
 
 
 def test_only_a_missing_dependency_is_called_an_incomplete_installation() -> None:
