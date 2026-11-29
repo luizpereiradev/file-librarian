@@ -163,9 +163,11 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   Senha: …`), com até três palavras antes do `:`; `pass` e `PIN` só no
   começo de uma linha, porque
   um cartão de embarque, o "boarding pass", não é uma senha, e nunca `PWD=`,
-  a pasta atual do shell. Uma linha sobre uma senha em vez de uma senha
-  (`Senha expira em: 2026-12-01`, `Tamanho da senha: 12`, `Senha alterada
-  em: …`) e uma data depois do `:` não contam. Arquivos de cliente OAuth
+  a pasta atual do shell. Uma linha sobre uma senha em vez de uma senha,
+  com uma data ou um número depois do `:` (`Senha expira em: 2026-12-01`,
+  `Tamanho da senha: 12`), não conta, nem uma data inteira como `Senha:
+  2026-12-01`; qualquer outro valor conta (`Senha alterada para: Hunter2!x9`,
+  `Senha: 19850312`). Arquivos de cliente OAuth
   com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
   `token.json`, `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` e
   `*.tfvars` contam como nomes de credenciais, e um segredo sob uma chave

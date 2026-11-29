@@ -316,6 +316,15 @@ def test_two_connections_opening_an_older_index_together_both_succeed(tmp_path: 
         "senha do cartão: 4821",
         "Senha do Wi-Fi: Hunter2Hunter2",
         "PIN do cartão: 4821",
+        # Values that start like a date, or a number after a password word: when
+        # unsure, a secret.
+        "api_key=20240115a8f3c2e9d1b7",
+        "client_secret: 20231201f00dbabe1234",
+        "secret_key = 19991231XyZ9qwerty",
+        "private_key: 2024-01-15",
+        "Senha: 19850312",
+        "Senha alterada para: Hunter2!x9",  # a qualifier word, but a real value
+        "Password changed to: Hunter2!x9",
     ],
 )
 def test_password_lines_in_any_language_are_withheld(downloads: Path, line: str) -> None:
@@ -341,7 +350,6 @@ def test_password_lines_in_any_language_are_withheld(downloads: Path, line: str)
         "Senha expira em: 2026-12-01",
         "Validade da senha: 2026-12",
         "senha alterada em: 01/12/2026",
-        "Password: 2026-12-01",
         "{radio:!0,checkbox:!0,file:!0,password:!0,image:!0}",  # minified code
     ],
 )

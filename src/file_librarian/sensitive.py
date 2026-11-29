@@ -129,8 +129,9 @@ _PASSWORD_WORDS = (
     r"|senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"
     r"|mots?[ \t]+de[ \t]+passe"
 )
-# Words that make "password …:" a line about a password, not the password itself:
-# "Password expires: 2026-12-01", "Password length: 12", "Senha alterada em: …".
+# Words that make "password …:" a line about a password, not the password itself, when
+# what follows is a date or a number: "Password expires: 2026-12-01", "Password length:
+# 12345678". With any other value the line is caught ("Senha alterada para: Hunter2!x9").
 _QUALIFIERS = (
     r"expires?|expired|expiry|expiration|expiring|changed|change|updated|update|last"
     r"|length|policy|policies|reset|hint|hints|strength|requirements?|rules?|age|history"
@@ -139,10 +140,19 @@ _QUALIFIERS = (
     r"|pol(?:í|i)tica|dica|redefini(?:ç|c)(?:ã|a)o|for(?:ç|c)a|requisitos|regras"
     r"|caduca|longitud|cambiada|longueur|politique|ablauf|l(?:ä|ae)nge|richtlinie|ge(?:ä|ae)ndert"
 )
-# A value shaped like a date: "2026-12-01", "12/2026", "01.12.26", "20261129".
-_DATE_VALUE = (
-    r"(?!\d{1,4}[-/.]\d{1,2}(?:[-/.]\d{1,4})?(?![\w.,/-]))"
-    r"(?!(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d))"
+_END = r"(?=['\"]?(?:\s|$|[,;}\]#]))"
+"""Where a value ends: a quote, a space, the end of the line or a separator."""
+_DATE = r"\d{1,4}[-/.]\d{1,4}(?:[-/.]\d{1,4})?"
+"""A date with separators: "2026-12-01", "12/2026", "01.12.26"."""
+# A value that is a whole date with separators is no password ("Senha: 2026-12-01" is a
+# line about one). A bare number is not skipped: "Senha: 19850312" may well be one.
+_DATE_VALUE = r"(?!" + _DATE + _END + r")"
+# The qualifier exception: a qualifier word among the (at most three) words between the
+# password word and the separator, and a value that is a date or a number. Bounded, so
+# it never backtracks for long.
+_ABOUT_A_PASSWORD = (
+    r"(?!(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]+(?:" + _QUALIFIERS + r")(?![\w-])"
+    r"(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]*[:=][ \t]*['\"]?(?:" + _DATE + r"|\d+)" + _END + r")"
 )
 # "pwd", "pass" and "pin" as a key: alone, after a prefix (db_pass, user.pwd) or in the
 # compounds that mean a secret (passcode, pass_phrase, pin_code), never pass_rate,
@@ -194,8 +204,7 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "password or secret assignment",
         re.compile(
             r"(?im)^\s*(?:export\s+)?[\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token"
-            r"|private[_-]?key|client[_-]?secret)[\w.-]*\s*[:=]\s*['\"]?"
-            + _DATE_VALUE + r"[^\s'\"#]{8,}"
+            r"|private[_-]?key|client[_-]?secret)[\w.-]*\s*[:=]\s*['\"]?[^\s'\"#]{8,}"
         ),
     ),
     (
@@ -206,8 +215,8 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         # secret, or by four to eight digits (a card's "senha do cartão: 4821").
         "password or secret assignment",
         re.compile(
-            r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])"
-            r"(?:[ \t]+(?!(?:" + _QUALIFIERS + r")(?![\w-]))[^\W\d_][\w-]*){0,3}"
+            r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])" + _ABOUT_A_PASSWORD
+            + r"(?:[ \t]+[^\W\d_][\w-]*){0,3}"
             r"[ \t]*[:=][ \t]*['\"]?" + _DATE_VALUE
             + r"(?:" + _SECRET_VALUE + r"|\d{4,8}(?![\w.,/-]))"
         ),
