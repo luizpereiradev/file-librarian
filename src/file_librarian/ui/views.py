@@ -76,6 +76,7 @@ from file_librarian.ui.markup import (
     el,
     join,
     layout,
+    more_menu,
     no_run_yet,
     prose,
     segmented,
@@ -350,7 +351,8 @@ def _choice(params: dict[str, list[str]], name: str, allowed: tuple[str, ...]) -
 # --- Activity --------------------------------------------------------------------------
 
 
-def activity_page(config: Config, csrf: str, query: str) -> Page:
+def activity_page(config: Config, csrf: str, query: str, *, notice: Markup | None = None) -> Page:
+    """``notice``: what an undo started here did (``server`` keeps it)."""
     params = query_params(query, frozenset({"days"}))
     days = int(_choice(params, "days", tuple(map(str, activity_mod.DAYS))) or 0) or (
         activity_mod.DEFAULT_DAYS
@@ -359,14 +361,18 @@ def activity_page(config: Config, csrf: str, query: str) -> Page:
         (t("activity.days", count=d), f"/activity?days={d}", d == days) for d in activity_mod.DAYS
     ]
     title = t("nav.activity")
-    parts: list[Markup] = [el("h1", title), el("p", t("activity.lead"), class_="lead")]
+    parts: list[Markup | None] = [
+        el("h1", title),
+        el("p", t("activity.lead"), class_="lead"),
+        notice,
+    ]
     try:
         found = activity_mod.collect(config, days)
     except activity_mod.ActivityError as exc:
         parts.append(message(core(english(exc)), error=True))
         return HTTPStatus.SERVICE_UNAVAILABLE, layout(title, "activity", join(parts), csrf)
     if not config.database.exists():
-        parts[1:] = [no_run_yet("activity")]
+        parts[1:] = [notice, no_run_yet("activity")]
         return HTTPStatus.OK, layout(title, "activity", join(parts), csrf)
     parts.append(segmented(links, t("views.window")))
     if not found.found:
@@ -380,13 +386,8 @@ def activity_page(config: Config, csrf: str, query: str) -> Page:
 
 
 def _day(day: activity_mod.Day, config: Config, anchor: list[bool] | None = None) -> Markup:
-    count = len(day.runs)
-    cost = money(day.cost_usd, exact=False) if day.unpriced < count else money(None)
-    if day.unpriced and day.unpriced < count:
-        unpriced = t("activity.runs_without_cost", count=day.unpriced)
-        line = t("activity.day_runs_unpriced", count=count, cost=cost, unpriced=unpriced)
-    else:
-        line = t("activity.day_runs", count=count, cost=cost)
+    # How many runs; what each cost is said once, in the run itself.
+    line = t("js.runs", count=len(day.runs))
     return el(
         "section",
         el("h2", formats.long_day(day.day)),
@@ -484,7 +485,7 @@ def _run(
             "a",
             t("activity.undo_run"),
             href=f"/undo?run={run.id}",
-            class_="button small quiet",  # on every run: there, never loud
+            class_="button small",  # as in Review's banner: one Undo component
             aria_label=t("activity.undo_run_named", run=run.id),
         )
     return el(
@@ -1175,7 +1176,8 @@ def _results(
         parts.insert(0, el("div", heading, export, class_="results-head"))
     if found.sums is not None and (found.hits or found.sums.totals):
         words = fts_query(form.q) is not None
-        parts.append(_sums(found.sums, semantic=form.semantic, words=words))
+        hidden = found.total is None or found.total > len(found.hits)
+        parts.append(_sums(found.sums, semantic=form.semantic, words=words, hidden=hidden))
     if found.hits:
         items = [_hit(hit, i, config, csrf, back) for hit, i in found.hits]
         parts.append(el("ol", *items, class_="hits", aria_label=t("search.matches_label")))
@@ -1309,11 +1311,11 @@ def fields_line(hit: SearchHit) -> Markup | None:
     return join(*(join(" · " if i else None, part) for i, part in enumerate(parts)))
 
 
-def _sums(sums: Sums, *, semantic: bool, words: bool = True) -> Markup:
+def _sums(sums: Sums, *, semantic: bool, words: bool = True, hidden: bool = False) -> Markup:
     """The totals in one line (``Total: BRL 1,850.00 (1) · USD 48.00 (1)``), what they
     cover under it, and the table by group when one was asked for. ``words``: the search
     had words (the totals add up every match by them); without, every match of the
-    filters."""
+    filters. ``hidden``: some matches are not listed; only then does the note say so."""
     parts: list[Markup | None] = []
     if sums.totals:
         amounts = [
@@ -1328,10 +1330,10 @@ def _sums(sums: Sums, *, semantic: bool, words: bool = True) -> Markup:
         parts.append(el("p", t("search.total_line", amounts=join(*amounts)), class_="sum-line"))
     else:
         parts.append(el("p", t("search.no_amounts"), class_="sum-line"))
-    if not words:
-        note = t("search.totals_note_filters")
+    if words and semantic:
+        note = t("search.totals_note_semantic")
     else:
-        note = t("search.totals_note_semantic") if semantic else t("search.totals_note")
+        note = t("search.totals_note_more") if hidden else t("search.totals_note")
     if sums.without_amount:
         note = t(
             "search.note_and",
@@ -1605,7 +1607,7 @@ def _due_actions(
     tools = file_actions(
         item.file_id, name, csrf, can_open=openable(item.path), back=back, group=True
     )
-    return el("div", settle, tools, class_="acts")
+    return el("div", settle, more_menu(t("review.more_menu"), tools, named=name), class_="acts")
 
 
 def _due_table(
@@ -1660,7 +1662,9 @@ def _due_table(
                 ),
                 _cell(
                     None,
-                    el("bdi", name, class_="name", dir="ltr"),  # as Finder shows it
+                    # As Finder shows it; a long one breaks after "_" and "-", not
+                    # in the middle of a word.
+                    el("bdi", breakable(name), class_="name", dir="ltr"),
                     el("div", short(item.path.parent, config) + "/", class_="where"),
                     class_="file",
                 ),
@@ -1694,6 +1698,13 @@ def _due_table(
         el("tfoot", *foot) if foot else None,
         class_="due",
     )
+
+
+def breakable(name: str) -> Markup:
+    """``name`` with a line-break opportunity (``<wbr>``) after each "_", "-" and ".":
+    a long file name wraps at its own separators, never in the middle of a word."""
+    pieces = re.split(r"(?<=[_\-.])", name)
+    return join(*(join(el("wbr") if i else None, piece) for i, piece in enumerate(pieces)))
 
 
 def _cell(label: object, *content: object, class_: str | None = None) -> Markup:

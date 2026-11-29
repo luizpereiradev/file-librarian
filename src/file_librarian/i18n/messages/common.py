@@ -22,9 +22,7 @@ EN: dict[str, Entry] = {
     "problem.title.502": "macOS couldn't open it",
     "problem.title.503": "Not available right now",
     "problem.title.other": "Error {code}",
-    "problem.bad_request": (
-        "This address asks for something no page here offers: start again from Status."
-    ),
+    "problem.bad_request": "It may be old or mistyped: start again from Status.",
     "problem.not_found": "There is no page at this address: start again from Status.",
     "problem.stale_form": (
         "This form is from an earlier page or an earlier flib ui session. Reload the page and "
@@ -65,7 +63,7 @@ EN: dict[str, Entry] = {
     "kind.form": "form",
     "kind.letter": "letter",
     "kind.manual": "manual",
-    "kind.other": "other",
+    "kind.other": "other kind",
     "nav.menu": "Menu",
     "frame.local": "Local only",
     "frame.local_title": "Served by this Mac only, while flib ui runs",
@@ -79,13 +77,13 @@ EN: dict[str, Entry] = {
     "empty.schedule": "Or choose when flib runs on its own",
     "problem.to_status": "Go to Status",
     "empty.command": "flib run",
-    "frame.alias_title": "flib is file-librarian's short name: the command you type in Terminal",
     "empty.line.status": "This page will show what needs you.",
     "empty.line.review": "Files flib is unsure about will wait here for you.",
     "empty.line.search": "After the first run, every filed file can be found here.",
     "empty.line.activity": "Each run will be listed here, with what it moved.",
     "empty.line.due": "Bills and other documents with a due date will appear here.",
     "empty.run": "To start, run flib once in Terminal:",
+    "frame.from_terminal": "From Terminal",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -105,7 +103,7 @@ PT_BR: dict[str, Entry] = {
     "problem.title.503": "Indisponível no momento",
     "problem.title.other": "Erro {code}",
     "problem.bad_request": (
-        "Este endereço pede algo que nenhuma página daqui oferece: comece de novo pelo Status."
+        "Ele pode ser antigo ou ter um erro de digitação: comece de novo pelo Status."
     ),
     "problem.not_found": "Não há nenhuma página neste endereço: comece de novo pelo Status.",
     "problem.stale_form": (
@@ -148,7 +146,7 @@ PT_BR: dict[str, Entry] = {
     "kind.form": "formulário",
     "kind.letter": "carta",
     "kind.manual": "manual",
-    "kind.other": "outro",
+    "kind.other": "outro tipo",
     "nav.menu": "Menu",
     "frame.local": "Só neste Mac",
     "frame.local_title": "Servido só por este Mac, enquanto o flib ui estiver rodando",
@@ -162,9 +160,6 @@ PT_BR: dict[str, Entry] = {
     "empty.schedule": "Ou escolha quando o flib roda sozinho",
     "problem.to_status": "Ir para o Status",
     "empty.command": "flib run",
-    "frame.alias_title": (
-        "flib é o nome curto do file-librarian: o comando que você digita no Terminal"
-    ),
     "empty.line.status": "Esta página vai mostrar o que precisa de você.",
     "empty.line.review": (
         "Os arquivos sobre os quais o flib ficar em dúvida vão esperar aqui por você."
@@ -175,4 +170,5 @@ PT_BR: dict[str, Entry] = {
     "empty.line.activity": "Cada execução vai aparecer aqui, com o que ela moveu.",
     "empty.line.due": "Contas e outros documentos com vencimento vão aparecer aqui.",
     "empty.run": "Para começar, rode o flib uma vez no Terminal:",
+    "frame.from_terminal": "Pelo Terminal",
 }

@@ -641,7 +641,8 @@ def test_an_amount_shown_in_a_field_reads_back_as_it_is() -> None:
         for value in (3.0, 0.5, 1.25, 1000.0, 0.0001, 12.3456):
             shown = formats.amount_input(value, lang)
             assert float(formats.parse_amount(shown, lang)) == value, (lang, shown)
-    assert formats.amount_input(3.0, "pt-BR") == "3,0"
+    assert formats.amount_input(3.0, "pt-BR") == "3,00"  # an amount: two decimals at least
+    assert formats.amount_input(0.0001) == "0.0001"  # and every digit the file has
     assert formats.amount_input(None) == ""
 
 
@@ -866,7 +867,7 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             (
                 # "1 organized", "2 to review", "3 would stay", "4 in iCloud only"
                 "activity.organized", "activity.to_review", "activity.failed",
-                "js.overdue_badge", "js.part_review", "js.part_failed",
+                "js.overdue_badge", "js.part_review", "js.part_failed", "js.part_overdue",
                 "undo.restored", "undo.skipped_count",
                 "menu.failed", "menu.overdue", "menu.due_soon",
                 "term.left_in_place", "term.run.sensitive",
@@ -884,7 +885,6 @@ SAME_FOR_ONE_AND_OTHER: dict[i18n.Lang, dict[str, str]] = {
             ),
             _INVARIANT,
         ),
-        "review.accept_all_link": "shown only for two files or more (ui.review._group)",
     },
     "pt-BR": dict.fromkeys(
         (

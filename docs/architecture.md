@@ -744,8 +744,10 @@ nothing. Every value of the page is in **one form** with **one Save**
 `position: sticky`). Without script the bar is always there and complete (Save,
 and Discard as the form's reset); `ui/static/settings.js`, an enhancement under the
 rules for page scripts below, says when a field differs from what was served,
-marks the changed sections, makes Save the filled button only then, and asks before
-leaving with unsaved changes. The actions that are not values have their
+marks the changed sections, makes the bar slim and muted while nothing has changed (Save
+stays the primary button), and asks before leaving with unsaved changes. It also marks
+the section in view in the section list (an `IntersectionObserver`: `aria-current` on
+the list's links and, on a phone, the chip strip's own scroll position; nothing else). The actions that are not values have their
 own small forms after the main one (forms cannot nest; their buttons name them
 with `form=`): remove a category (`/settings/category-remove`), organize another
 folder (`/settings/input-add`), stop organizing one (a confirmation page, then
@@ -1091,6 +1093,10 @@ every one follows the same rules, which the next one copies:
 - **Never acts for the user**: no submit of its own, no change to a field's value
   except through the user's own controls (Settings' Discard is the form's reset),
   never the CSRF token or the pin.
+- **Only its own page's elements**: a script may set classes and attributes, text, and
+  the scroll position of a list it decorates (Settings' chip strip follows the section
+  in view), and observe what is in view (`IntersectionObserver`); it never moves the
+  page, never reads more than the page it is on.
 - **Accessible**: a state it shows is announced (a polite live region), marks have
   words for a screen reader, everything stays keyboard-operable.
 

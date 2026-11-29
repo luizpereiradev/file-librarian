@@ -13,9 +13,9 @@ EN: dict[str, Entry] = {
     # the page
     "settings.title": "Settings",
     "settings.lead": (
-        "The essentials. Every change is checked before it is saved, and a backup is "
-        "kept: “Restore the previous settings” undoes it. Everything else is in the "
-        "configuration file."
+        "The essentials. “Save changes” writes every change together, or none; a backup "
+        "is kept, and “Restore the previous settings” undoes it. Everything else is in "
+        "the configuration file."
     ),
     "settings.toc": "Sections",
     "settings.unusable": "The configuration file cannot be used: {problem}",
@@ -480,9 +480,7 @@ EN: dict[str, Entry] = {
     "settings.restore.backup_unusable": "The backup cannot be used: {problem}",
     "settings.restore.done": "The previous settings are back.",
     "settings.schedule.terminal": "`flib schedule` sets up the same schedule.",
-    "settings.provider.terminal": (
-        "`flib key set` saves a key in the Keychain; `flib reprocess` classifies filed files again."
-    ),
+    "settings.provider.terminal": "`flib reprocess` classifies filed files again.",
     "settings.reading.semantic_terminal": (
         "`flib search --reindex` does it for what is already filed."
     ),
@@ -495,9 +493,6 @@ EN: dict[str, Entry] = {
         "turned into search data here, on this Mac; nothing is sent."
     ),
     "settings.save_all": "Save changes",
-    "settings.save_note": (
-        "One Save for the whole page: every change is written together, or none is."
-    ),
     "settings.schedule.name": "Schedule",
     "settings.category.add_help": "It is added when you save, if it has a name.",
     "settings.not_saved_any": Plural(
@@ -531,13 +526,15 @@ EN: dict[str, Entry] = {
     "settings.category.gone": "{name} (no longer in the file)",
     "settings.page_and_file": "this page had {page}; the file now has {file}",
     "settings.category.needs_name_of": "Not saved: the category {name} needs a name.",
+    "settings.provider.key_terminal": "`flib key set` saves a key in the Keychain.",
+    "settings.schedule.time_help": "Used only when flib runs every day.",
 }
 
 PT_BR: dict[str, Entry] = {
     "settings.title": "Configurações",
     "settings.lead": (
-        "O essencial. Cada alteração é conferida antes de ser salva, e um backup fica "
-        "guardado: “Restaurar as configurações anteriores” desfaz a alteração. Todo o "
+        "O essencial. “Salvar alterações” grava todas as alterações juntas, ou nenhuma; "
+        "um backup fica guardado, e “Restaurar as configurações anteriores” desfaz. O "
         "resto fica no arquivo de configuração."
     ),
     "settings.toc": "Seções",
@@ -1033,15 +1030,12 @@ PT_BR: dict[str, Entry] = {
     "settings.restore.backup_unusable": "O backup não pode ser usado: {problem}",
     "settings.restore.done": "As configurações anteriores estão de volta.",
     "settings.schedule.terminal": "`flib schedule` faz o mesmo agendamento.",
-    "settings.provider.terminal": (
-        "`flib key set` guarda uma chave no Keychain; `flib reprocess` classifica de "
-        "novo os arquivos já organizados."
-    ),
+    "settings.provider.terminal": "`flib reprocess` classifica de novo os arquivos já organizados.",
     "settings.reading.semantic_terminal": (
         "`flib search --reindex` faz isso com o que já está organizado."
     ),
     "settings.category.terminal": (
-        "`flib reprocess` move os arquivos de uma categoria renomeada ou removida no "
+        "`flib reprocess` leva os arquivos de uma categoria renomeada ou removida no "
         "arquivo de configuração."
     ),
     "settings.reading.semantic_help_local": (
@@ -1049,9 +1043,6 @@ PT_BR: dict[str, Entry] = {
         "viram dados de busca aqui, neste Mac; nada é enviado."
     ),
     "settings.save_all": "Salvar alterações",
-    "settings.save_note": (
-        "Um só Salvar para a página inteira: todas as alterações são gravadas juntas, ou nenhuma."
-    ),
     "settings.schedule.name": "Agendamento",
     "settings.category.add_help": "Ela é adicionada quando você salva, se tiver um nome.",
     "settings.not_saved_any": Plural(
@@ -1086,4 +1077,6 @@ PT_BR: dict[str, Entry] = {
     "settings.category.gone": "{name} (não está mais no arquivo)",
     "settings.page_and_file": "esta página tinha {page}; o arquivo agora tem {file}",
     "settings.category.needs_name_of": "Não salvo: a categoria {name} precisa de um nome.",
+    "settings.provider.key_terminal": "`flib key set` guarda uma chave no Keychain.",
+    "settings.schedule.time_help": "Usado só quando o flib roda todo dia.",
 }

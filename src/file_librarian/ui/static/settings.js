@@ -5,7 +5,9 @@
 // only adds state: it compares each field with the value the page was served with,
 // and while one differs the bar says so (in words from the page, never its own), the
 // changed sections are marked in the section list, Save becomes the filled button,
-// and leaving the page asks first (not when leaving by Save).
+// and leaving the page asks first (not when leaving by Save). It also marks, in the
+// section list, the section in view (an IntersectionObserver: a class and
+// aria-current on the list's links, nothing else).
 //
 // What a page script may do (docs/architecture.md, "page scripts"): read form values,
 // toggle classes and attributes, set text with textContent, create plain elements.
@@ -122,4 +124,53 @@
     }
   });
   update();
+
+  // The section in view, marked in the section list (aria-current="location"); on a
+  // phone the chip strip scrolls to show it. Only attributes and the strip's own scroll
+  // position change: nothing is written in a field, nothing is sent or stored.
+  const links = new Map();
+  for (const link of document.querySelectorAll("nav.toc a[href^='#s-']")) {
+    links.set(link.getAttribute("href").slice(1), link);
+  }
+  const visible = new Set();
+  function here() {
+    let current = null;
+    for (const section of document.querySelectorAll("section.settings[id^='s-']")) {
+      if (visible.has(section.id)) {
+        current = section.id;
+        break; // the first one in the page's order that is in view
+      }
+    }
+    if (current === null) return;
+    for (const [id, link] of links) {
+      if (id === current) {
+        link.setAttribute("aria-current", "location");
+        const strip = link.closest("ol");
+        const item = link.parentElement;
+        if (strip && item && strip.scrollWidth > strip.clientWidth) {
+          const left = item.offsetLeft - strip.offsetLeft;
+          if (left < strip.scrollLeft || left + item.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+            strip.scrollLeft = Math.max(0, left - 16);
+          }
+        }
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    }
+  }
+  if ("IntersectionObserver" in window && links.size) {
+    const watch = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        here();
+      },
+      { rootMargin: "-20% 0px -55% 0px" } // the band a reader looks at
+    );
+    for (const section of document.querySelectorAll("section.settings[id^='s-']")) {
+      watch.observe(section);
+    }
+  }
 })();

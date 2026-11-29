@@ -285,7 +285,7 @@ def test_an_untouched_amount_is_kept_to_its_last_digit(
     action, fields = find_form(page(c), section="costs")
     _, text = submit(c, action, replace(replace(fields, "per_day", "amount"), "day_amount", "2"))
     action, fields = find_form(page(c), section="costs")
-    assert dict(fields)["day_amount"] == "2.0"
+    assert dict(fields)["day_amount"] == "2.00"
     assert str(settings.NOTHING) in text_of(submit(c, action, fields)[1])
 
 
@@ -535,7 +535,7 @@ def test_the_outcome_of_the_one_save_is_at_the_top(client: UiClient) -> None:
     location, text = submit(client, *replace_form(client, "costs", "per_run", "2"))
     assert "#" not in location
     assert text.index("Saved.") < text.index('id="s-schedule"')
-    assert "<strong>Cost cap per run</strong>: 1.0 → 2.0" in text
+    assert "<strong>Cost cap per run</strong>: 1.00 → 2.00" in text
 
 
 def test_an_actions_outcome_is_shown_in_its_section(client: UiClient, fake_home: Path) -> None:

@@ -77,6 +77,8 @@ EN: dict[str, Entry] = {
     "js.waiting_parts": "Waiting for you: {parts}.",
     "js.part_review": Plural(one="{count} to review", other="{count} to review"),
     "js.part_failed": Plural(one="{count} failed", other="{count} failed"),
+    "js.part_overdue": Plural(one="{count} overdue", other="{count} overdue"),
+    "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -167,6 +169,10 @@ PT_BR: dict[str, Entry] = {
     "js.part_failed": Plural(
         zero="nenhum com falha", one="{count} com falha", other="{count} com falha"
     ),
+    "js.part_overdue": Plural(
+        zero="nenhum vencido", one="{count} vencido", other="{count} vencidos"
+    ),
+    "js.last_run_did": "{when}, {trigger}: {done}; {cost}",
 }
 
 SCRIPT_IDS: tuple[str, ...] = (
@@ -176,6 +182,7 @@ SCRIPT_IDS: tuple[str, ...] = (
     "activity.organized",
     "activity.to_review",
     "activity.failed",
+    "activity.no_files",
 )
 """Every message ``status.js`` uses, its own and a few shared with other pages."""
 

@@ -19,12 +19,6 @@ EN: dict[str, Entry] = {
         one="No run in the last {count} day.", other="No run in the last {count} days."
     ),
     "activity.capped": "Only the newest {count} runs are shown; choose fewer days.",
-    "activity.day_runs": Plural(one="{count} run, {cost}", other="{count} runs, {cost}"),
-    "activity.day_runs_unpriced": Plural(
-        one="{count} run, {cost} (and {unpriced} without a cost)",
-        other="{count} runs, {cost} (and {unpriced} without a cost)",
-    ),
-    "activity.runs_without_cost": Plural(one="{count} run", other="{count} runs"),
     "activity.trigger.schedule": "daily run",
     "activity.trigger.manual": "by hand",
     "activity.trigger.mcp": "from an assistant",
@@ -162,16 +156,10 @@ EN: dict[str, Entry] = {
     "search.field.dated": "dated {date}",
     "search.tags_label": "Tags",
     "search.totals": "Totals",
-    "search.totals_note": (
-        "These add up every file that matches the words, also those not listed here, "
-        "but not duplicates."
-    ),
-    "search.totals_note_filters": (
-        "These add up every matching file, also those not listed here, but not duplicates."
-    ),
+    "search.totals_note": "Totals include every match. Duplicates are not counted.",
     "search.totals_note_semantic": (
-        "These add up every file that matches the words (not the meaning), also those "
-        "not listed here, but not duplicates."
+        "Totals include every match by words (not by meaning), even ones not shown "
+        "here. Duplicates are not counted."
     ),
     "search.no_amounts": "No amounts among the matches.",
     "search.no_group": "(none)",
@@ -189,7 +177,7 @@ EN: dict[str, Entry] = {
     "due.within.1m": "1 month",
     "due.within.3m": "3 months",
     "due.overdue_chip": "Only overdue",
-    "due.show_all": "Include done and other kinds",
+    "due.show_all": "Done and other kinds",
     "due.lead": (
         "Bills and other documents with a due date the AI read in them; nothing is guessed."
     ),
@@ -290,6 +278,9 @@ EN: dict[str, Entry] = {
     "activity.why.move": "it could not be moved",
     "activity.why.space": "not enough space where it goes",
     "activity.why.unknown": "something unexpected went wrong",
+    "search.totals_note_more": (
+        "Totals include every match, even ones not shown here. Duplicates are not counted."
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -308,19 +299,6 @@ PT_BR: dict[str, Entry] = {
     ),
     "activity.capped": (
         "Só as {count} execuções mais recentes aparecem; escolha um período menor."
-    ),
-    "activity.day_runs": Plural(
-        zero="nenhuma execução, {cost}",
-        one="{count} execução, {cost}",
-        other="{count} execuções, {cost}",
-    ),
-    "activity.day_runs_unpriced": Plural(
-        zero="nenhuma execução, {cost} (e {unpriced} sem custo registrado)",
-        one="{count} execução, {cost} (e {unpriced} sem custo registrado)",
-        other="{count} execuções, {cost} (e {unpriced} sem custo registrado)",
-    ),
-    "activity.runs_without_cost": Plural(
-        zero="nenhuma execução", one="{count} execução", other="{count} execuções"
     ),
     "activity.trigger.schedule": "execução diária",
     "activity.trigger.manual": "manual",
@@ -494,15 +472,11 @@ PT_BR: dict[str, Entry] = {
     "search.tags_label": "Tags",
     "search.totals": "Totais",
     "search.totals_note": (
-        "Somam todos os arquivos que batem com as palavras, também os não listados "
-        "aqui, mas não os duplicados."
-    ),
-    "search.totals_note_filters": (
-        "Somam todos os arquivos encontrados, também os não listados aqui, mas não os duplicados."
+        "Os totais incluem todos os resultados. Duplicados não entram na conta."
     ),
     "search.totals_note_semantic": (
-        "Somam todos os arquivos que batem com as palavras (não com o significado), "
-        "também os não listados aqui, mas não os duplicados."
+        "Os totais incluem os resultados por palavras (não por significado), mesmo os "
+        "que não aparecem aqui. Duplicados não entram na conta."
     ),
     "search.no_amounts": "Nenhum valor entre os resultados.",
     "search.no_group": "(nenhum)",
@@ -521,7 +495,7 @@ PT_BR: dict[str, Entry] = {
     "due.within.1m": "1 mês",
     "due.within.3m": "3 meses",
     "due.overdue_chip": "Só os vencidos",
-    "due.show_all": "Incluir concluídos e outros tipos",
+    "due.show_all": "Concluídos e outros tipos",
     "due.lead": (
         "Contas e outros documentos com uma data de vencimento que a IA leu neles; nada é "
         "adivinhado."
@@ -640,4 +614,8 @@ PT_BR: dict[str, Entry] = {
     "activity.why.move": "não foi possível movê-lo",
     "activity.why.space": "falta espaço onde ele vai",
     "activity.why.unknown": "algo inesperado deu errado",
+    "search.totals_note_more": (
+        "Os totais incluem todos os resultados, mesmo os que não aparecem aqui. "
+        "Duplicados não entram na conta."
+    ),
 }

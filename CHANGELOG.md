@@ -632,6 +632,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The interface, polished a fourth time: fewer, more consistent components**
+  (`flib ui`):
+  - One button system: a solid primary (at most one per section), a neutral
+    secondary, quiet text buttons, one link colour, one disclosure style. A file's
+    Accept and "Add Recipes and move…" are secondary; the group's action is the
+    section's primary. Buttons ending in a number name what is counted ("all 4
+    files…").
+  - Review cards are compact: picture, name, facts, description, Accept and one
+    "More" menu (Open, Show in Finder, Put back apart, another category or name).
+    A PDF's picture reads as a page, with its type on it.
+  - Due rows: one action and the same "More" menu; names wrap at their own
+    separators; figures line up everywhere.
+  - One "on" style for Due's toggles and Search's chips (filled, with a check).
+  - Undo is one small secondary button; after it, the page it started from says
+    "4 files are back in review." with the files folded under it.
+  - Settings: Save is always the primary and Discard quiet, in a bar that is slim
+    while nothing has changed and one row on a phone; the section in view is
+    marked in the list (on a phone too); each section's commands are one folded
+    "From Terminal" list; the time field says when it is used.
+  - Status: what waits, most urgent first, each part a link ("1 overdue, 5 to
+    review, 1 failed"); the last run says only what it did; this month's cost to
+    the cent (the exact sum in its tooltip).
+  - The add-category confirmation leads with one sentence, keeps the exact name
+    and the files in view, and folds the rest under "Details".
+  - One name in the header; End session readable in the phone menu; plainer
+    words for Search's totals, a bad link and the kind "other kind"; the dark top
+    bar stands off the page.
+
 - **The interface, polished a third time** (`flib ui`, after a third round of
   reviews):
   - The main button is on the right on every confirmation and result page.

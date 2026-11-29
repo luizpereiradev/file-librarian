@@ -103,7 +103,7 @@ def _children(items: Iterable[object]) -> Iterable[str]:
 
 
 _NAME = re.compile(r"[a-z][a-z0-9-]*")
-VOID = frozenset({"input", "img", "meta", "link", "br"})
+VOID = frozenset({"input", "img", "meta", "link", "br", "wbr"})
 
 
 def el(tag: str, *children: object, **attrs: object) -> Markup:
@@ -203,8 +203,6 @@ def header(current: str, csrf: str | None) -> Markup:
             "a",
             el("img", src="/static/icon.png", alt="", width="28", height="28"),
             el("span", "file-librarian"),
-            # The product's short name, once, where it first shows: the pages say "flib".
-            el("code", "flib", class_="alias", title=t("frame.alias_title")),
             class_="brand",
             href="/status",
         ),
@@ -370,6 +368,29 @@ def terminal(text: object) -> Markup:
     )
 
 
+def terminals(*lines: object) -> Markup:
+    """A section's commands, once, at its end: one folded "From Terminal" list of two
+    columns, each command and what it does (a line of the catalogue whose first
+    `backticks` are the command; the rest says what it does)."""
+    rows: list[Markup] = []
+    for line in lines:
+        text = line.text() if isinstance(line, Msg) else str(line)
+        parts = text.split("`", 2)
+        if len(parts) == 3 and not parts[0].strip():
+            command, rest = parts[1], parts[2].strip()
+        else:
+            command, rest = "", text
+        words = rest[:1].upper() + rest[1:]
+        code = el("code", command) if command else None
+        rows.append(join(el("dt", code), el("dd", prose(words))))
+    return el(
+        "details",
+        el("summary", t("frame.from_terminal")),
+        el("dl", *rows, class_="commands"),
+        class_="fold terminals",
+    )
+
+
 def empty_state(line: Msg, command: Msg | None = None) -> Markup:
     """The one empty state of every page: the mark, "Nothing filed yet", what this page
     will show once there is something (``line``, its own), the command to run, and a
@@ -388,6 +409,27 @@ def empty_state(line: Msg, command: Msg | None = None) -> Markup:
             class_="empty-body",
         ),
         class_="empty",
+    )
+
+
+def more_menu(label: object, *panel: Markup | None, named: object = None) -> Markup:
+    """The one "More" menu of every row and card: a ``<details>`` whose summary is a
+    small secondary button, and whose panel holds the row's other actions. No script:
+    the browser opens and closes it, by keyboard too. ``named``: which row, for a screen
+    reader ("More: invoice.pdf")."""
+    return el(
+        "details",
+        el(
+            "summary",
+            label,
+            # the row's name, isolated like every name (a right-to-left one keeps its order)
+            el("span", " ", el("bdi", named, dir="ltr"), class_="sr-only")
+            if named is not None
+            else None,
+            class_="button small",
+        ),
+        el("div", *panel, class_="more-panel"),
+        class_="more",
     )
 
 

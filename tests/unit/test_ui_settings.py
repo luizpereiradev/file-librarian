@@ -293,7 +293,7 @@ def test_enter_in_any_field_submits_the_one_save(client: UiClient) -> None:
     assert own == ['<button type="submit" class="primary">'], own
     # Discard is the form's own reset (it works with no script); no other kind.
     assert [b for b in buttons if 'type="submit"' not in b] == [
-        '<button type="reset" class="small">'
+        '<button type="reset" class="small quiet">'
     ]
     assert main.count("<form") == 0  # no form inside the form
     for target in re.findall(r' form="([^"]+)"', main):
@@ -1074,7 +1074,7 @@ def test_a_refused_save_shown_again_over_a_changed_file_is_not_replayed(
     again = client.get(location).text
     assert str(settings.STALE).split(":", 1)[0] in text_of(again)
     fields = dict(main_form(again))
-    assert fields["per_run"] == "5.0" and fields["days"] != "99"  # the file, as it is now
+    assert fields["per_run"] == "5.00" and fields["days"] != "99"  # the file, as it is now
     reply = post(client, "/settings/save", [*main_form(again)])
     assert on_disk(path)["limits"] == {"max_cost_usd_per_run": 5.0}
 
@@ -1154,12 +1154,12 @@ def test_a_refused_save_is_unsaved_without_script_and_discard_goes_to_the_file(
     assert "Nothing was saved" in text
     bar = save_bar(text)
     assert bar_words(text) == "You have unsaved changes in one section." and "is-dirty" in bar
-    assert '<a href="/settings" class="button small">Discard</a>' in bar
+    assert '<a href="/settings" class="button small quiet">Discard</a>' in bar
     assert 'type="reset"' not in bar
     found = re.search(r'data-file="([^"]*)"', text)
     assert found is not None
     values = json.loads(html.unescape(found.group(1)))
-    assert values["per_run"] == ["1.0"] and "csrf" not in values and "pin" not in values
+    assert values["per_run"] == ["1.00"] and "csrf" not in values and "pin" not in values
     body = main_form(page(client))
     body = [(k, "work things" if k == "cat.0.hint" else v) for k, v in body]
     body = [(k, "x" if k == "days" else v) for k, v in body]
@@ -1195,7 +1195,7 @@ def test_a_stale_tab_lists_what_was_typed_and_puts_nothing_back(
     assert "Where this page and the file now differ" in words
     assert (
         "Cost caps · Per run, in USD (empty: no cap): this page had “2.5”; the file now has "
-        "“1.0”" in words
+        "“1.00”" in words
     )
     assert "this page had Leave them where they are" in words  # a radio by its words
     assert "(vision): this page had off; the file now has on" in words  # the other tab's
@@ -1591,8 +1591,8 @@ def test_the_page_works_with_no_script(client: UiClient, path: Path) -> None:
     assert '<script src="/static/settings.js" defer></script>' in text
     bar = text.split('class="save-bar"', 1)[1].split("</div></div>", 1)[0]
     assert " hidden" not in bar and "disabled" not in bar
-    assert "One Save for the whole page" in bar
     assert ">Save changes</button>" in bar and ">Discard</button>" in bar
+    assert 'class="primary"' in bar  # Save is the primary, with or without the script
     change(client, "reading", vision="1", ocr="1")
     assert on_disk(path)["vision"] == {"enabled": True}
 
@@ -1993,3 +1993,32 @@ def test_settings_confirmations_are_cards_with_the_main_button_last(
     text = client.get("/settings/restore").text
     card = text[text.index('<section class="confirm-card">') :].split("</section>", 1)[0]
     assert card.index(">Cancel</a>") < card.index('class="primary"')
+
+
+def test_each_section_says_its_commands_once_folded_at_its_end(client: UiClient) -> None:
+    """No "In Terminal" lines through the sections: one folded "From Terminal" list at
+    the end of a section, each command beside what it does."""
+    text = page(client)
+    assert 'class="terminal"' not in text.split('id="settings"', 1)[1]
+    for section in re.findall(r'<section class="settings".*?</section>', text, re.S):
+        assert section.count('class="fold terminals"') <= 1
+        if "terminals" in section:
+            assert section.rindex("</details>") > section.rindex("</div>") - 400
+    provider = text[text.index('id="s-provider"') :].split("</section>", 1)[0]
+    rows = re.findall(r"<dt><code>([^<]+)</code></dt><dd>([^<]+)</dd>", provider)
+    assert [c for c, _ in rows] == ["flib key set", "flib reprocess"]
+    assert rows[0][1].startswith("Saves a key")
+
+
+def test_the_save_bar_is_one_primary_save_and_a_quiet_discard(client: UiClient) -> None:
+    """Save is always the solid primary, Discard quiet; with nothing changed the bar
+    says nothing (how Save works is said once, in the page's lead)."""
+    text = page(client)
+    bar = save_bar(text)
+    assert '<button type="submit" class="primary">Save changes</button>' in bar
+    assert '<button type="reset" class="small quiet">Discard</button>' in bar
+    assert bar_words(text) == ""
+    assert "“Save changes” writes every change together, or none" in text
+    assert "Used only when flib runs every day." in text  # the time says when it counts
+    script = (Path(settings.__file__).parent / "static" / "settings.js").read_text("utf-8")
+    assert "IntersectionObserver" in script and '"aria-current", "location"' in script
