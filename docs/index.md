@@ -50,78 +50,51 @@ work by what the AI read in it.
 ## What it does
 
 - **Organizes any kind of file:** photos and screenshots, contracts, study
-  notes, installers, spreadsheets, receipts. Each one goes to a category from
-  your own list and, when its content says what it is, gets a descriptive
-  name. Files the AI is not sure about wait in review for you.
+  notes, installers, spreadsheets, receipts, each into a category from your
+  own list, with a descriptive name when its content says what it is. Files
+  the AI is not sure about wait in review for you.
 - **Runs by itself,** [daily or as files arrive](daily-use.md#or-as-files-arrive-watch-mode),
   with the cat in the menu bar to say when something needs you and
-  [`flib ui`](daily-use.md#the-interface) to review, search and undo in your
-  browser.
-- **Finds files again** by the words of their name and of the description
-  the AI wrote after reading them, or [by meaning](daily-use.md#search-by-meaning-optional)
-  if you turn that on.
-- **Works with Claude:** `flib mcp` is an MCP server, so Claude (or any MCP
-  client) can find files for you and show where one is and where it came
-  from. The assistant only asks: moving a file or undoing is an opt-in
-  (`mcp.read_only: false`), with its risks stated. It gets paths, metadata
-  and the AI's descriptions, never file content.
-  [Use it from Claude](mcp.md) sets it up.
-- **Extras for bills and other documents:** when a document states an amount
-  or a date, flib keeps it, so you can find it by those facts and add up what
-  you paid per issuer ([Bills and amounts](daily-use.md#bills-and-amounts)).
+  [`flib ui`](daily-use.md#the-interface) to review, search and undo.
+- **Finds files again** by their names and the description the AI wrote, or
+  [by meaning](daily-use.md#search-by-meaning-optional). When a document
+  states an amount or a date, flib keeps it, so you can
+  [search and add up by it](daily-use.md#amounts-and-dates).
+- **Works with Claude:** [`flib mcp`](mcp.md) lets Claude (or any MCP client)
+  find files for you, read-only by default. It gets paths, metadata and the
+  AI's descriptions, never file content.
 
 ## Install
 
-With [Homebrew](https://brew.sh):
-
 ```sh
 brew install luizpereiradev/tap/flib
-flib init
-flib simulate
+flib init        # a few questions, a trial on copies of your files, the daily run
+flib simulate    # what it would do, without moving anything (excerpts go to your provider)
 ```
 
-`flib init` asks a few questions, tries flib on *copies* of your recent
-downloads, and offers the daily run. `flib simulate` then shows what it
-would do with your real folder, without moving anything (it does classify
-for real: file excerpts go to your provider, at a run's cost).
 [Getting started](getting-started.md) walks through it, and through the
-install [from source](getting-started.md#from-source) (`git clone` and
-`./scripts/install.sh`).
-
-## What leaves your Mac
-
-- **To the AI provider you choose:** each new file's name, metadata and at most
-  4,000 characters of its text. With [Ollama](providers.md#a-local-model-with-ollama-ollama)
-  and a model on this Mac, nothing at all (an Ollama cloud model, or a
-  `base_url` on another machine, sends it on).
-- **Never:** files with credential names or secrets in them (they stay where
-  they are, unread by any AI; the scan covers [what flib reads of a
-  file](privacy.md#what-the-secret-scan-covers), and a file it cannot read
-  goes to review), your index, your logs, your undo history.
-- **Only if you turn them on:** semantic search and the MCP server, each
-  saying what it sends and where. [Privacy and safety](privacy.md) has every detail.
+install [from source](getting-started.md#from-source).
 
 ## What it promises
 
 - **The AI only decides; code moves files.** Nothing is deleted, nothing is
-  overwritten.
-- **Every run can be undone**, one file or a whole run.
-- **Secrets stay put**, and nothing is downloaded from iCloud.
+  overwritten, and every run can be undone, one file or a whole run.
+- **What leaves your Mac:** each new file's name, metadata and at most 4,000
+  characters of its text, to the provider you choose; with
+  [Ollama](providers.md#a-local-model-with-ollama-ollama) and a model on this
+  Mac, nothing (an Ollama cloud model or a `base_url` elsewhere sends it on).
+  Files with credential names or secrets stay where they are, never sent (the
+  scan covers [what flib reads of a file](privacy.md#what-the-secret-scan-covers),
+  and a file it cannot read goes to review); your index, logs and undo history
+  never leave. Semantic search
+  and the MCP server are off until you turn them on.
+  [Privacy and safety](privacy.md) has every detail.
+- **Nothing is downloaded from iCloud.**
 
-!!! tip "Try it without touching your files"
-    From a clone, `uv sync && uv run python -m scripts.demo /tmp/flib-demo`
-    builds a fictional Downloads folder after a few days of flib, entirely
-    offline, and prints the commands to explore it. See
-    [Getting started](getting-started.md#try-it-on-a-demo-library).
-
-!!! note "Status: pre-release of v0.1.0, not yet announced"
+!!! note "Pre-release of v0.1.0"
     Homebrew installs the latest release candidate (`flib --version` prints
     it, such as `0.1.0rc2`); v0.1.0 is tagged after two weeks of daily use
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)). CI
-    runs lint, type checks and the offline test suite on macOS 15, Python 3.11
-    to 3.15. Built and maintained by one person,
-    [luizpereiradev](https://github.com/luizpereiradev): report a problem in an
-    [issue](https://github.com/luizpereiradev/file-librarian/issues), and a
-    security issue privately, as
+    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
+    Report a security issue privately, as
     [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
     describes.

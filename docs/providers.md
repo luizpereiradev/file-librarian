@@ -28,14 +28,10 @@ place it finds one:
 3. the `.env` file named by `provider.env_file`, if you set one.
 
 Scheduled runs don't see your shell's environment, so the Keychain is the
-easiest choice for them. Set `api_key_source` to `environment`, `keychain` or
-`env_file` to use only one place. The key never goes in the configuration
-file.
-
+easiest choice for them. `api_key_source: environment`, `keychain` or
+`env_file` uses only one place. The key never goes in the configuration file.
 Each provider keeps its own key: `flib key set --provider openai-compat`
-stores the `openai-compat` key in a separate Keychain entry, so it never
-replaces the Anthropic one (`flib key set`, `status` and `delete` act on the
-configured provider's key when `--provider` is not given).
+stores a separate Keychain entry, so it never replaces the Anthropic one.
 
 ## Your Claude subscription (`claude-code`)
 
@@ -55,37 +51,28 @@ off, in an empty temporary folder, with a structured-output schema; only the
 same prompt the `anthropic` provider sends leaves your Mac. `ANTHROPIC_API_KEY`
 and other secrets in your environment are not passed to it.
 
-Trade-offs:
-
-- it uses your subscription's usage limits; reaching one stops the run, and
-  the remaining files wait for the next one;
-- each file starts a new `claude` process, so it is slower than the API
-  (a few seconds per file);
+- It uses your subscription's usage limits; reaching one stops the run, and
+  the rest waits for the next one.
+- Each file starts a `claude` process: a few seconds per file.
 - `limits.max_cost_usd_per_run` applies to the cost Claude Code reports, an
-  estimate at API list prices. On a subscription nothing is charged per call,
-  but the figure still caps how much of your plan a run uses;
-- `claude -p` takes text only, so `vision.enabled` has no effect with this
-  provider: scanned PDFs and screenshots are classified from the text
-  [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises on your Mac, and
-  photos from their metadata.
-
-Scheduled runs have a minimal PATH. flib also looks in the usual install
-folders (`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`,
-`/usr/local/bin`); if yours is elsewhere, `flib schedule` tells you to set
-`provider.command` to the path it found in your shell.
+  estimate at API list prices: nothing is charged per call, but it caps how
+  much of your plan a run uses.
+- Text only: `vision.enabled` has no effect. Scans and screenshots are
+  classified from the text [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr)
+  recognises on your Mac, photos from their metadata.
+- Scheduled runs have a minimal `PATH`; flib also looks in the usual install
+  folders, and `flib schedule` tells you to set `provider.command` when
+  `claude` is elsewhere.
 
 ## A local model with Ollama (`ollama`)
 
 With [Ollama](https://ollama.com) running on your Mac, files are classified by
-a model on your own machine: nothing leaves it, and there is no key and no bill.
-Except for Ollama's cloud models (names ending in `:cloud` or `-cloud`, such as
-`gpt-oss:120b-cloud`): Ollama on your Mac answers for them but sends each
-request to ollama.com, so flib treats them as remote (`flib check-config`
-warns, and says `fully local: no`). flib knows them by that ending; a copy
-under another name (`FROM gpt-oss:120b-cloud` in a Modelfile) is caught by
-asking Ollama where the model runs, which `flib check-config`, `flib doctor`,
-`flib simulate` and the Settings page do (they then say `fully local: no`, and
-`flib simulate` asks before sending, as for any remote provider).
+a model on your own machine: nothing leaves it, no key, no bill. The exception
+is Ollama's cloud models (`:cloud` or `-cloud`, or a copy of one under another
+name): Ollama sends their requests to ollama.com, so flib treats them as
+remote: `flib check-config`, `flib doctor`, `flib simulate` and the Settings
+page say `fully local: no`, and `flib simulate` asks before sending, as for
+any remote provider. So does a `base_url` on another machine.
 
 ```yaml
 provider:
@@ -102,23 +89,16 @@ tells you if it is not running (`ollama serve`) or the model is not pulled.
 Local models make more mistakes than Claude, and send too little to review:
 try `flib simulate` first.
 
-flib talks to Ollama's own API for this provider (`/api/chat`, next to the
-OpenAI-compatible `base_url`), because only it takes what small models need:
-a context sized to the request (Ollama's default would cut the instructions
-off a long prompt), temperature 0, thinking off, and the answer's JSON schema
-where the model supports it. Models that do not (the builds Ollama pulls by
-default on Apple silicon answer "structured output is unavailable") get the
-schema in the instructions instead. Near-valid JSON is repaired, and an
-answer with a category outside the list is asked for once more; a second bad
-answer fails the file, as with any provider.
+flib uses Ollama's own API (`/api/chat`), which takes what small models need:
+a context sized to the request, temperature 0, thinking off, and the JSON
+schema where the model supports it (else in the instructions). Near-valid JSON
+is repaired, and a category outside the list is asked for once more.
 
-What being local changes, precisely: requests are not spaced by
-`provider.requests_per_minute`, and loopback requests skip any HTTP proxy.
-Nothing else is relaxed: files matching `never_send` still send only their
-metadata, and files with credential names or secrets in them are still never
-sent at all, even though the model is on your Mac. If you point `base_url` at
-another machine, flib treats it as remote (with rate limiting) and
-`flib check-config` warns that file content leaves your Mac.
+Being local only means requests are not spaced by
+`provider.requests_per_minute` and skip any HTTP proxy; nothing else is
+relaxed ([Nothing leaves this Mac](privacy.md#nothing-leaves-this-mac)). A
+`base_url` on another machine is treated as remote, and `flib check-config`
+warns that file content leaves your Mac.
 
 ## Any OpenAI-compatible API (`openai-compat`)
 
@@ -148,9 +128,8 @@ provider:
   `flib check-config` warns about it for a remote server, and the run's cost
   is shown and recorded as unknown (a server on this Mac counts as free).
   `limits.max_files_per_run` still caps how many files a run sends.
-- **Answers:** flib asks for structured output with a JSON schema. A server
-  that rejects that is asked again with plain JSON mode and the schema in the
-  instructions, and flib keeps using JSON mode for the rest of the run.
+- **Answers:** structured output with a JSON schema; a server that rejects it
+  gets plain JSON mode for the rest of the run.
 - **Images:** sent only with `provider.vision: true` and `vision.enabled`.
   Scanned PDFs are never sent to this provider; they are classified from the
   text [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises on your Mac.
@@ -188,14 +167,9 @@ default US$1 cap; [the guide](guide.md#what-vision-costs) shows the estimate.
 
 ## Measuring quality
 
-`flib eval` runs a synthetic corpus of about 150 downloads, in English and
-Portuguese, through the real pipeline in a temporary folder (with any
-provider, a local Ollama model included) and reports
-category accuracy, the review rate, how often descriptive names are kept,
-speed and cost. It never reads your configuration or touches your library;
-with a paid provider it shows the estimated cost (a few US cents with the
-default model) and asks first. `--compare` puts two runs side by side, for
-two providers or two prompt versions. [Measuring quality](quality.md) has
-the options, what each number means and the current baselines.
+`flib eval` runs a synthetic corpus of 160 downloads through the real pipeline
+with any provider, without touching your configuration or library, and
+reports category accuracy, the review rate, how often descriptive names are
+kept, speed and cost. [Measuring quality](quality.md) has the baselines.
 
 To add a provider, see [adding a provider](adding-a-provider.md).

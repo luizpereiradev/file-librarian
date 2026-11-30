@@ -1118,6 +1118,7 @@ All notable changes to this project are documented here. The format follows
   time it runs). The tests that waited out End session's 1.5 s linger or a
   0.3–0.5 s timeout set it short. The opt-in tests of real tools still never
   run at the same time. `flib doctor` reads each key from the Keychain once.
+- The documentation is shorter, with each fact in one place: the architecture page explains the design and its invariants, and the maintainers' notes (the PRD, the video script and walkthrough) are no longer published on the site.
 
 ### Removed
 

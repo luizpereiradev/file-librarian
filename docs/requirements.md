@@ -1,19 +1,16 @@
 # Requirements
 
-The functional requirements from the [PRD](PRD.md) (written in Portuguese),
-in English. Cite the ID in feature issues and pull requests. IDs are never
-renumbered; the PRD is the source of truth if the two disagree.
+The functional requirements, with their IDs: cite the ID in feature issues and
+pull requests. IDs are never renumbered. They come from the project's
+[PRD](https://github.com/luizpereiradev/file-librarian/blob/main/docs/PRD.md)
+(in Portuguese, a snapshot of 2026-11-16), which wins if the two disagree.
 
 Priority: **P0** is required for the MVP (M1), **P1** lands before v1.0, **P2**
-is desirable.
-
-Status, as of v0.1.0, checked against the code: **Done** (implemented and
-tested) or **Partial** (what is missing is said); no requirement is left
-undone. "Opt-in" marks one that is off until configured. The notes say
-where a requirement ends; the
-[architecture](architecture.md) has the details. Outside this list, the
-PRD's v1.0 milestone also plans a package published on PyPI: that is not
-done, and flib is installed from the repository (`scripts/install.sh`).
+is desirable. Status, checked against the code on `main`: **Done**
+(implemented and tested), "opt-in" when it is off until configured. The
+[architecture](architecture.md) has the details. Besides this list, v1.0
+plans a package on PyPI; today flib installs with Homebrew or from the
+repository.
 
 | ID | Stage | Requirement | Priority | Status |
 | --- | --- | --- | --- | --- |
@@ -38,7 +35,7 @@ done, and flib is installed from the repository (`scripts/install.sh`).
 | RF-19 | Operation | `flib schedule` installs the daily run as a launchd agent and tests access to Downloads | P1 | Done (a run that skipped files protected while the Mac was locked waits for the unlock and runs once more) |
 | RF-20 | Operation | `flib reconcile` detects files moved or deleted by hand and updates the index | P1 | Done |
 | RF-21 | Operation | Detect duplicates by hash and move them to a duplicates folder, without deleting | P2 | Done (on by default; `duplicates: leave` turns it off) |
-| RF-22 | Search | Local MCP server that lets AI assistants search and inspect indexed files, recategorize a file and undo operations | P1 | Done (`flib mcp`, with the optional `mcp` extra: `./scripts/install.sh --with-mcp`); read-only by default, the two write tools only with `mcp.read_only: false` |
+| RF-22 | Search | Local MCP server that lets AI assistants search and inspect indexed files, recategorize a file and undo operations | P1 | Done (`flib mcp`; the `mcp` extra comes with Homebrew, or `./scripts/install.sh --with-mcp`); read-only by default, the two write tools only with `mcp.read_only: false` |
 | RF-23 | Scan | Treat sub-folders, `.app` bundles and packages as one unit: move whole or skip, never reorganize their contents | P0 | Done (`folders: as_unit` or `ignore`) |
 | RF-24 | Scan | Detect iCloud files that exist only in the cloud and skip them without triggering a download | P1 | Done |
 | RF-25 | Extract | Read the download origin URL macOS records on the file and use it as a classification signal | P0 | Done |
