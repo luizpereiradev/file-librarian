@@ -30,9 +30,15 @@ remoto, uma busca por significado envia a consulta para lá, e o
 | `get_stats` | Contagens por status e categoria, tamanho arquivado, a última execução, o custo do mês ([Custos e limites](providers.md#costs-and-caps)) |
 | `summarize_amounts` | Soma os valores dos documentos encontrados por moeda, opcionalmente por emissor, mês, ano, tipo ou categoria, como o `flib search --sum` |
 
-Toda resposta tem limite: as listas devolvem no máximo 100 itens (20 por
-padrão, 50 grupos no `summarize_amounts`), com `offset` e `next_offset` para
-paginar.
+Detalhes para quem constrói sobre essas ferramentas:
+
+| O quê | Como vem |
+| --- | --- |
+| Paginação | as listas devolvem no máximo 100 itens (20 por padrão; `summarize_amounts`, 50 grupos por padrão, com `groups_total`), com `offset` e `next_offset` (null na última página) |
+| `semantic` no `search_files` | `true` busca também por significado, `false` só por palavras mesmo quando o significado é o padrão, sem valor segue `search.semantic.default` |
+| `review_reason` | `low_confidence` (abaixo de `limits.confidence_threshold`), `unknown_category` (uma categoria não configurada), `category_removed`, `moved_by_hand`, `unread` (o flib não conseguiu lê-lo para procurar segredos); os dois primeiros vêm com a categoria sugerida |
+| Resultado do `undo` | conta todo arquivo devolvido ou pulado e nomeia os 50 primeiros de cada lista; `listed_all: false` quando havia mais |
+| Custos | estimativas por execução; uma execução com preços desconhecidos fica sem custo registrado, e o `get_stats` conta essas à parte |
 
 - **Arquivos sensíveis** nunca são listados nem descritos, só contados pelo
   `get_stats`, e os valores deles nunca entram em somas; toda ferramenta

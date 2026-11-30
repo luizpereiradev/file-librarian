@@ -73,9 +73,11 @@ Com o [Ollama](https://ollama.com) rodando no seu Mac, os arquivos são
 classificados por um modelo na sua própria máquina: nada sai dela, sem chave,
 sem conta a pagar. A exceção são os modelos de nuvem do Ollama (`:cloud` ou
 `-cloud`, ou uma cópia de um deles com outro nome): o Ollama envia os pedidos
-deles para ollama.com, então o flib os trata como remotos, e o
+deles para ollama.com, então o flib os trata como remotos: o
 `flib check-config`, o `flib doctor`, o `flib simulate` e a página
-Configurações dizem `fully local: no`.
+Configurações dizem `fully local: no`, e o `flib simulate` pergunta antes de
+enviar, como para qualquer provedor remoto. O mesmo vale para um `base_url` em
+outra máquina.
 
 ```yaml
 provider:
@@ -99,11 +101,10 @@ Um JSON quase válido é consertado, e uma categoria fora da lista é pedida mai
 uma vez.
 
 Ser local só quer dizer que os pedidos não são espaçados por
-`provider.requests_per_minute` e ignoram qualquer proxy HTTP. Arquivos que
-casam com `never_send` continuam enviando só os metadados, e arquivos com nome
-de credencial ou segredos continuam nunca sendo enviados. Um `base_url` em
-outra máquina é tratado como remoto, e o `flib check-config` avisa que
-conteúdo de arquivo sai do seu Mac.
+`provider.requests_per_minute` e ignoram qualquer proxy HTTP; nada mais é
+relaxado ([Nada sai deste Mac](privacy.md#nothing-leaves-this-mac)). Um
+`base_url` em outra máquina é tratado como remoto, e o `flib check-config`
+avisa que conteúdo de arquivo sai do seu Mac.
 
 ## Qualquer API compatível com OpenAI (`openai-compat`) { #any-openai-compatible-api-openai-compat }
 

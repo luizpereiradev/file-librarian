@@ -80,9 +80,11 @@ paused ([details](https://luizpereiradev.github.io/file-librarian/getting-starte
 ## What leaves your Mac
 
 - **To the AI provider you choose:** each new file's name, metadata and at most
-  4,000 characters of its text; with Ollama and a model on this Mac, nothing.
-- **Never:** files with credential names or secrets (left in place), your
-  index, logs and undo history.
+  4,000 characters of its text; with Ollama and a model on this Mac, nothing
+  (an Ollama cloud model or a `base_url` elsewhere sends it on).
+- **Never:** files with credential names or secrets (left in place; the scan
+  covers [what flib reads of a file](docs/privacy.md#what-the-secret-scan-covers),
+  and a file it cannot read goes to review), your index, logs and undo history.
 - **Only if you turn them on:** semantic search and the MCP server.
 
 [Privacy and safety](https://luizpereiradev.github.io/file-librarian/privacy/)

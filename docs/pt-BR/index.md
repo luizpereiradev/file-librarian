@@ -89,8 +89,12 @@ instalação [a partir do código-fonte](getting-started.md#from-source).
 - **O que sai do seu Mac:** o nome, os metadados e no máximo 4.000 caracteres
   do texto de cada arquivo novo, para o provedor que você escolher; com o
   [Ollama](providers.md#a-local-model-with-ollama-ollama) e um modelo neste
-  Mac, nada. Arquivos com nome de credencial ou com segredos ficam onde estão,
-  nunca enviados; o índice, os logs e o histórico de desfazer nunca saem. A
+  Mac, nada (um modelo de nuvem do Ollama ou um `base_url` em outro lugar
+  repassa tudo isso). Arquivos com nome de credencial ou com segredos ficam onde
+  estão, nunca enviados (a busca cobre [o que o flib lê de um
+  arquivo](privacy.md#what-the-secret-scan-covers), e um arquivo que ele não
+  consegue ler vai para a revisão); o índice, os logs e o histórico de desfazer
+  nunca saem. A
   busca por significado e o servidor MCP ficam desligados até você ativá-los.
   [Privacidade e segurança](privacy.md) tem todos os detalhes.
 - **Nada é baixado do iCloud.**

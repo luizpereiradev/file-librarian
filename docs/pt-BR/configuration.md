@@ -91,13 +91,34 @@ inputs:
     folders: ignore
 ```
 
-As opções (`only`, `ignore`, `min_age_days`, uma `category` fixa com `rename`
-e `layout`, `folders`, `duplicates`), como a idade é contada, o que é recusado
-e o que o `flib init` oferece estão
-[no guia](https://luizpereiradev.github.io/file-librarian/guide/#more-than-one-inbox) (em inglês). O `flib check-config` mostra
-cada entrada com as regras com que ela fica. Cada entrada é uma permissão
-separada do macOS para a execução diária, que o `flib schedule` confere uma a
-uma.
+| Opção | Padrão | O que faz |
+| --- | --- | --- |
+| `only` | (tudo) | Padrões de nome; o que não casa com nenhum fica onde está e é contado |
+| `ignore` | `[]` | Padrões de nome deixados de lado nesta pasta, somados ao `ignore` global; `ignore` vence `only` |
+| `min_age_days` | `0` | Pega um item só depois de ele ter essa idade em dias (a idade conta desde a última mudança ou chegada na pasta, não desde a última vez que você o abriu) |
+| `category` | (a IA decide) | Tudo o que vem daqui vai para esta categoria configurada, sem chamar a IA |
+| `rename` | `false` | Com `category`: aplica o `naming.pattern` ao nome original (com a data do download) |
+| `layout` | o da categoria | Com `category`: as subpastas para os arquivos daqui |
+| `folders` | o `folders` global | `as_unit` ou `ignore` para subpastas e pacotes daqui |
+| `duplicates` | o `duplicates` global | `move` ou `leave` para as cópias achadas aqui |
+
+- Uma categoria fixa arquiva tudo o que pega sem olhar o que é, então dê a
+  ela um `only` (o `flib check-config` avisa quando não há). Esses arquivos
+  nunca vão para a IA, mas o texto deles ainda é lido no seu Mac para a busca
+  por segredos: uma captura de tela de uma senha fica onde está.
+- As entradas não podem se sobrepor, ser a sua pasta pessoal nem ficar dentro
+  de `output_root`; `rename` e `layout` precisam de `category`, e um padrão não
+  pode ter `/`. O `flib check-config` mostra cada entrada com as regras com que
+  ela fica.
+- Uma pasta de entrada que não pode ser lida (negada pelo macOS, apagada, num
+  disco não conectado) é pulada com um aviso; as outras continuam sendo
+  organizadas. A execução só falha quando nenhuma entrada pode ser lida.
+- O `flib init` oferece a Mesa (documentos e imagens, `min_age_days: 7`,
+  pastas deixadas de lado) e a sua pasta de capturas de tela quando ela não
+  guarda mais nada; as duas vêm com "não" como padrão.
+- Cada entrada é uma permissão separada do macOS para a execução diária, que o
+  `flib schedule` confere uma a uma. Mais detalhes
+  [no guia](https://luizpereiradev.github.io/file-librarian/guide/#more-than-one-inbox) (em inglês).
 
 **Pastas que outras contas podem mudar.** O flib só lê uma entrada quando o
 caminho até ela é seu. A cada execução:
@@ -132,10 +153,13 @@ configurado.
 
 ## Nomes { #names }
 
-Um arquivo só é renomeado quando o modelo leu o conteúdo dele, a categoria
-permite renomear e o modelo tem certeza suficiente; um nome genérico
-(`scan001.pdf`, `IMG_2041.jpg`) é substituído, um descritivo mantém suas
-palavras:
+Um arquivo só é renomeado quando o modelo leu o conteúdo dele (texto, texto
+[reconhecido por OCR](#text-in-images-and-scanned-pdfs-ocr), ou a imagem com a
+visão ligada), a categoria permite renomear, e o modelo tem pelo menos
+`naming.rename_confidence_threshold` de certeza (0.8 por padrão). Vídeos,
+instaladores, arquivos compactados, pastas e fotos com a visão desligada
+mantêm o nome. Um nome genérico (`scan001.pdf`, `IMG_2041.jpg`) é
+substituído; um descritivo mantém suas palavras:
 
 ```text
 Study guide - 11 tweaks for coding agents.pdf  ->  2026-11-16_study-guide-11-tweaks-for-coding-agents.pdf

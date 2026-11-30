@@ -112,6 +112,12 @@ in `docs/quality/`.
 - **Images with text.** All six get the right category in every setting
   measured (vision on or off, OCR text or not); with vision on, confidence is
   0.915, as with vision alone.
+- **Document or picture.** `ocr.looks_like_document` (at least 10 lines, 300
+  letters and digits and 20% of the image under text) comes from these
+  images: the scanned page has 26 lines, 988 characters and 32% under text;
+  the chat screenshot 23 lines but 210 characters and 13%; the photographed
+  receipt 19 lines, 145 characters and 7%; the flyer, meme and caption at
+  most 6 lines. Line count alone would not separate a page from a chat.
 
 ## Local models { #local-models-92 }
 

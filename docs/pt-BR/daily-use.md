@@ -79,7 +79,9 @@ mês](assets/screenshots/pt-BR/status.webp)
   **Restaurar as configurações anteriores** o devolve. Uma categoria que tem
   arquivos é renomeada ou removida com o `flib reprocess`, e o resto (outra
   pasta ou servidor, regras de pasta, o lugar da biblioteca) fica no arquivo,
-  que a página abre num editor de texto.
+  que a página abre num editor de texto. Se o arquivo mudou desde que a página
+  foi mostrada (editado à mão, outra aba), nada é gravado e a página mostra o
+  que mudou.
 
 As páginas funcionam sem JavaScript, e Voltar e Avançar nunca repetem uma
 ação. Toda mudança passa pelo mesmo código, trava e registro que a linha de
@@ -297,7 +299,10 @@ assistente fez pelo [MCP](mcp.md). Um arquivo só volta para a mesma pasta de
 onde veio: o desfazer recusa, dizendo onde o arquivo está agora, quando aquela
 pasta virou um link simbólico ou outra pasta, não pode ser lida, ou não dá para
 confirmar que é a mesma (um disco externo montado de novo que o flib não
-consegue identificar). Como o registro torna o desfazer confiável está em
+consegue identificar), ou, numa movimentação registrada antes de o flib
+guardar de que pasta ela veio, quando outra conta poderia ter mudado essa
+pasta ou algo no caminho até ela. Como o registro torna o desfazer confiável
+está em
 [Privacidade e segurança](privacy.md#how-your-files-are-kept-safe).
 
 ### Deixando o flib pegar um arquivo de novo { #letting-flib-take-a-file-again }
@@ -347,8 +352,9 @@ arquivos como novos, um que falhou com as tentativas de volta.
 O `flib simulate` classifica os arquivos novos como o `flib run`, então envia o
 que uma execução envia ([O que sai do seu Mac](privacy.md#what-leaves-your-mac))
 e custa o que custa classificar. Antes de enviar, diz quantos arquivos vão para
-onde e quanto custa (cerca de e no máximo), e pergunta, com não como padrão;
-com um provedor neste Mac, não pergunta. No fim, diz o que foi enviado e
+onde e quanto custa (cerca de e no máximo), e pergunta, com não como padrão.
+Com um provedor neste Mac, não pergunta; um modelo de nuvem do Ollama, ou um
+`base_url` em outra máquina, não está neste Mac, então ele pergunta. No fim, diz o que foi enviado e
 quantas respostas voltaram. As respostas ficam guardadas por 7 dias, então o
 `flib run` seguinte não paga nada por elas. Durante um `flib run`, ele para
 antes de enviar.
@@ -467,7 +473,7 @@ significado:
 flib search --sum --by kind                             # tudo, por tipo de documento
 flib search --issuer "Power Co" --period 2026 --sum     # quanto paguei à Power Co em 2026?
 flib search --kind invoice --period 2026 --sum --by month --json
-flib search --kind ticket --due-after 2026-11-20        # documentos com vencimento depois dessa data
+flib search --kind invoice --due-after 2026-11-20       # faturas que vencem depois desse dia
 ```
 
 ```text

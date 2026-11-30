@@ -170,15 +170,17 @@ Antes de ser escrito:
   nomes que você escolheu para categorias e pastas viram `<category-N>`,
   `<review-folder>`, `<duplicates-folder>` (os padrões do flib ficam);
 - os nomes de arquivo viram `<file-N>`, só com a extensão (`<file-3>.pdf`), o
-  mesmo número para o mesmo nome;
+  mesmo número para o mesmo nome; um caminho sem extensão é substituído até o
+  fim da linha (ou até um `: ` depois dele);
 - o que parecer segredo, e-mails, URLs, texto entre aspas e o nome da sua conta
   são substituídos, e toda chave de API que o flib encontra é substituída onde
   aparecer, mesmo quando a configuração não carrega;
 - um YAML inválido é descrito só pela linha e coluna;
 - a configuração passa por uma lista do que pode ficar: números, liga/desliga,
   escolhas fixas e valores padrão ficam; todo outro texto é substituído
-  (`<model>`, `<template>`, `<hint, N characters>`, `<pattern-N>`,
-  `<http, remote>`...).
+  (`<model>`, `<env-var>`, `<template>`, `<hint, N characters>`,
+  `<prefix, N characters>`, `<pattern-N>`, `<http, remote>`...), e de uma seção
+  aposentada só aparecem os nomes conhecidos das opções, nunca um valor.
 
 Leia o arquivo antes de anexá-lo: a remoção é cuidadosa, não infalível.
 `--stdout` mostra o relatório em vez de gravá-lo, `--output PATH` (`-o`) grava

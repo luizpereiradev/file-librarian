@@ -159,14 +159,17 @@ and the last five run logs (`--logs N` for more). Before it is written:
   names you chose for categories and folders become `<category-N>`,
   `<review-folder>`, `<duplicates-folder>` (flib's own defaults stay);
 - file names become `<file-N>` with only the extension kept (`<file-3>.pdf`),
-  the same number for the same name;
+  the same number for the same name; a path without an extension is replaced
+  up to the end of its line (or a `: ` after it);
 - anything that looks like a secret, e-mail addresses, URLs, quoted text and
   your account name are replaced, and every API key flib can find is replaced
   wherever it appears, even when the configuration does not load;
 - invalid YAML is described by its line and column only;
 - the configuration is an allow-list: numbers, switches, fixed choices and
-  defaults stay; every other text is replaced (`<model>`, `<template>`,
-  `<hint, N characters>`, `<pattern-N>`, `<http, remote>`...).
+  defaults stay; every other text is replaced (`<model>`, `<env-var>`,
+  `<template>`, `<hint, N characters>`, `<prefix, N characters>`,
+  `<pattern-N>`, `<http, remote>`...), and of a retired section only its
+  known option names are listed, never a value.
 
 Read the file before you attach it: redaction is careful, not infallible.
 `--stdout` prints it instead, `--output PATH` (`-o`) writes it elsewhere,

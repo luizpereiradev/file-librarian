@@ -306,16 +306,13 @@ acentos, passada por HMAC-SHA256 com uma chave secreta e cortada em 8 bytes.
 A chave são 32 bytes aleatórios nas suas Chaves de login (serviço
 `file-librarian`, conta `text-index-key`): nunca no `library.db`, na
 configuração, num log, num relatório do `flib doctor` nem em nada mais que o
-flib escreva. Uma palavra no plural ganha também a marca do seu singular,
-achado só pela terminação (`contratos` -> `contrato`, `ações` -> `ação`), para
-que cada forma encontre a outra. Nenhuma marca é guardada para um pedaço de
-palavra, então não há busca por começo de palavra dentro dos arquivos
-(`contrat` não encontra nada ali; nomes e descrições continuam casando pelo
-começo). Nenhuma posição, nenhuma contagem, nenhum texto. Palavras com menos
-de 3 letras e cerca de 230 das palavras mais comuns do português e do inglês
-(para, que, the...) não são guardadas. Texto escrito sem espaços entre as
-palavras (chinês, japonês, tailandês) fica guardado como longas sequências de
-caracteres, então na prática não dá para buscá-lo. Nunca são indexados:
+flib escreva. Um plural ganha também a marca do singular, achado só pela
+terminação (`contratos` -> `contrato`, `ações` -> `ação`). Nenhuma marca para
+pedaço de palavra, nenhuma posição, nenhuma contagem, nenhum texto. Palavras
+com menos de 3 letras e cerca de 230 das mais comuns do português e do inglês
+não são guardadas; texto sem espaços entre as palavras (chinês, japonês,
+tailandês) fica como longas sequências de caracteres
+([como a busca casa](daily-use.md#search-inside-files)). Nunca são indexados:
 arquivos deixados no lugar como sensíveis, nomes que parecem credenciais,
 `never_send`, os padrões de `search.text.exclude`, as categorias de
 `search.text.exclude_categories`, um arquivo em que a verificação encontra um
@@ -420,8 +417,11 @@ própria cujo padrão é não e dizendo antes o que rodaria:
   `brew services stop ollama` (a execução diária precisa dele depois que o
   terminal fecha).
 
-Ele roda só o `brew` do próprio Homebrew e espera até um minuto o Ollama
-responder. Se você disser não, uma etapa falhar ou você interromper o `init`,
+Com uma configuração já existente, ele pergunta primeiro se deve
+substituí-la, para nada ser instalado para uma configuração que você mantém.
+Ele roda só o `brew` do próprio Homebrew (`/opt/homebrew/bin/brew` ou
+`/usr/local/bin/brew`, nunca um achado no `PATH`) e espera até um minuto o
+Ollama responder. Se você disser não, uma etapa falhar ou você interromper o `init`,
 ele diz o que ficou instalado ou rodando e como desfazer, e não grava nenhuma
 configuração nova para o modo local. Com `--yes`, ou sem terminal, ele nunca
 instala nem inicia o Ollama: diz o que rodar e para. Depois oferece baixar os
@@ -479,8 +479,7 @@ você, que já pode fazer tudo o que você pode.
   da web, um `.doc`/`.xls`/`.ppt` antigo ou um arquivo configurado para abrir
   com um app próprio recebe só Mostrar no Finder.
 - **Nada é carregado da internet**: só a biblioteca padrão do Python e
-  arquivos que vêm com o flib. Toda mudança passa pelo mesmo código, trava e
-  registro que a linha de comando.
+  arquivos que vêm com o flib.
 
 O `--no-browser` mostra a própria chave, num link: ela fica no histórico do
 terminal e do navegador, e qualquer um que veja sua tela ou esse histórico

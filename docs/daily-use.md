@@ -76,7 +76,9 @@ cost](assets/screenshots/en/status.webp)
   the latest 10) and **Restore the previous settings** puts it back. A
   category that holds files is renamed or removed with `flib reprocess`, and
   anything else (another folder or server, folder rules, the library's place)
-  stays in the file, which the page opens in a text editor.
+  stays in the file, which the page opens in a text editor. If the file
+  changed since the page was shown (edited by hand, another tab), nothing is
+  saved and the page shows what differs.
 
 The pages work without JavaScript, and Back and Forward never repeat an
 action. Every change goes through the same code, lock and journal as the
@@ -285,7 +287,9 @@ flib added, and reverts fixes, reprocesses and what an assistant did over
 [MCP](mcp.md). A file goes back only into the very folder it came from: undo
 refuses, saying where the file is now, when that folder is now a symbolic
 link or another folder, cannot be read, or cannot be confirmed to be the same
-one (an external drive mounted again that flib cannot identify). How the
+one (an external drive mounted again that flib cannot identify), or, for a
+move journaled before flib recorded which folder it came from, when another
+account could have changed that folder or anything on the way to it. How the
 journal makes undo reliable is in
 [Privacy and safety](privacy.md#how-your-files-are-kept-safe).
 
@@ -332,8 +336,9 @@ new ones, a failed one with its attempts back.
 `flib simulate` classifies the new files as `flib run` does, so it sends what
 a run sends ([What leaves your Mac](privacy.md#what-leaves-your-mac)) and costs
 what classifying costs. Before sending, it says how many files go where and
-what that costs (about and at most), and asks, no being the default; with a
-provider on this Mac it does not ask. At the end it says what was sent and how
+what that costs (about and at most), and asks, no being the default. With a
+provider on this Mac it does not ask; an Ollama cloud model, or a `base_url`
+on another machine, is not on this Mac, so it asks. At the end it says what was sent and how
 many answers came back. The answers are kept for 7 days, so the `flib run`
 that follows pays nothing for them. During a `flib run`, it stops before
 sending.
@@ -446,7 +451,7 @@ meaning:
 flib search --sum --by kind                             # everything, per kind of document
 flib search --issuer "Power Co" --period 2026 --sum     # what did I pay Power Co in 2026?
 flib search --kind invoice --period 2026 --sum --by month --json
-flib search --kind ticket --due-after 2026-11-20        # documents stating a later due date
+flib search --kind invoice --due-after 2026-11-20       # invoices due after that day
 ```
 
 ```text

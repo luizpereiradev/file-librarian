@@ -82,8 +82,11 @@ install [from source](getting-started.md#from-source).
 - **What leaves your Mac:** each new file's name, metadata and at most 4,000
   characters of its text, to the provider you choose; with
   [Ollama](providers.md#a-local-model-with-ollama-ollama) and a model on this
-  Mac, nothing. Files with credential names or secrets stay where they are,
-  never sent; your index, logs and undo history never leave. Semantic search
+  Mac, nothing (an Ollama cloud model or a `base_url` elsewhere sends it on).
+  Files with credential names or secrets stay where they are, never sent (the
+  scan covers [what flib reads of a file](privacy.md#what-the-secret-scan-covers),
+  and a file it cannot read goes to review); your index, logs and undo history
+  never leave. Semantic search
   and the MCP server are off until you turn them on.
   [Privacy and safety](privacy.md) has every detail.
 - **Nothing is downloaded from iCloud.**

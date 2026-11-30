@@ -150,8 +150,9 @@ dá uma configuração que funciona.
 - **Teste:** os seus itens mais recentes (30, `--sample N`; `0` pula o teste)
   são *copiados* para uma pasta temporária e classificados lá, com um índice
   descartável. Antes de enviar, ele diz o que vai para onde e o custo ("cerca
-  de X, no máximo Y"), e pergunta, com Enter querendo dizer não; um provedor
-  neste Mac roda sem perguntar. Itens ocultos, sensíveis, `never_send`, só no
+  de X, no máximo Y"), e pergunta, com Enter querendo dizer não. Um provedor
+  neste Mac roda sem perguntar; um modelo de nuvem do Ollama ou um `base_url`
+  em outro lugar não está neste Mac, então ele pergunta. Itens ocultos, sensíveis, `never_send`, só no
   iCloud ou grandes (mais de 20 MB) ficam de fora. As suas pastas e o seu
   índice não são tocados.
 - **Execução diária:** quando o provedor pode rodar, ele oferece agendá-la:
@@ -191,8 +192,8 @@ Total ao Disco: o `flib-python`, a cópia do interpretador Python que é do
 flib. O acesso que você dá não vale para o Python dos seus outros projetos,
 mas o `flib-python` continua sendo um interpretador completo que qualquer
 programa rodando como você pode iniciar, então eles também podem usar esse
-acesso. Dê só se a execução agendada precisar, e tire quando deixar de usar o
-agendamento. Depois de atualizar, `flib schedule --refresh`; o macOS pode
+acesso. O Acesso Total ao Disco abre todas as pastas protegidas: dê só se a
+execução agendada precisar, e tire quando deixar de usar o agendamento. Depois de atualizar, `flib schedule --refresh`; o macOS pode
 pedir o acesso de novo.
 
 Se o Mac estiver dormindo no horário agendado, a execução acontece quando ele

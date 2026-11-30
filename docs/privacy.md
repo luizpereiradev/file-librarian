@@ -291,7 +291,8 @@ by its ending alone (`contratos` -> `contrato`, `ações` -> `ação`). No mark
 for part of a word, no position, no count, no text. Words under 3 letters and
 about 230 of the commonest English and Portuguese words are not kept; text
 without spaces between words (Chinese, Japanese, Thai) is kept as long runs of
-characters. Never indexed: files left in place as sensitive,
+characters ([how search matches](daily-use.md#search-inside-files)). Never
+indexed: files left in place as sensitive,
 names that look like credentials, `never_send`, the patterns in
 `search.text.exclude`, the categories in `search.text.exclude_categories`, a
 file in which the scan finds a secret, folders, and text read only for the
@@ -392,8 +393,10 @@ is no and saying first what would run:
   the background and starts at every login until `brew services stop ollama`
   (the daily run needs it after the terminal is closed).
 
-It runs only Homebrew's own `brew`, then waits up to a minute for Ollama to
-answer. If you say no, a step fails or you stop `init`, it says what is
+With an existing configuration it first asks whether to replace it, so
+nothing is installed for a configuration you keep. It runs only Homebrew's own
+`brew` (`/opt/homebrew/bin/brew` or `/usr/local/bin/brew`, never one found on
+`PATH`), then waits up to a minute for Ollama to answer. If you say no, a step fails or you stop `init`, it says what is
 installed or running and how to undo it, and writes no new configuration for the
 local setup. With `--yes`, or without a terminal, it never installs or starts
 Ollama: it says what to run and stops. It then offers to download the two
@@ -448,8 +451,7 @@ already do anything you can.
   location, a legacy `.doc`/`.xls`/`.ppt` or a file set to open with an app of
   its own gets only Show in Finder.
 - **Nothing is loaded from the internet**: Python's standard library and files
-  shipped with flib only. Every change goes through the same code, lock and
-  journal as the command line.
+  shipped with flib only.
 
 `--no-browser` prints the key itself, in a link: it stays in the terminal's
 scrollback and the browser's history, and anyone who sees your screen or that

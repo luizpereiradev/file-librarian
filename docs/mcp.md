@@ -27,8 +27,15 @@ meaning sends the query there, and `search_files` says so).
 | `get_stats` | Counts by status and category, size filed, the last run, this month's cost ([Costs and caps](providers.md#costs-and-caps)) |
 | `summarize_amounts` | Add up the amounts of matching documents per currency, optionally by issuer, month, year, kind or category, like `flib search --sum` |
 
-Every answer is bounded: lists return at most 100 items (20 by default, 50
-groups for `summarize_amounts`), with `offset` and `next_offset` for paging.
+Details for whoever builds on these tools:
+
+| What | How it comes |
+| --- | --- |
+| Paging | lists return at most 100 items (20 by default; `summarize_amounts` 50 groups by default, with `groups_total`), with `offset` and `next_offset` (null on the last page) |
+| `semantic` on `search_files` | `true` also searches by meaning, `false` by words only even when meaning is the default, unset follows `search.semantic.default` |
+| `review_reason` | `low_confidence` (below `limits.confidence_threshold`), `unknown_category` (a category that is not configured), `category_removed`, `moved_by_hand`, `unread` (flib could not read it to check it for secrets); the first two come with the suggested category |
+| `undo` result | counts every file moved back or skipped and names the first 50 of each; `listed_all: false` when there were more |
+| Costs | estimates per run; a run at unknown prices has no recorded cost, and `get_stats` counts those apart |
 
 - **Sensitive files** are never listed or described, only counted by
   `get_stats`, and their amounts are never added up; every tool answers about

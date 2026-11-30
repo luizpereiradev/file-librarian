@@ -139,7 +139,8 @@ gives a working setup.
 - **Trial:** your most recent items (30, `--sample N`; `0` skips it) are
   *copied* to a temporary folder and classified there with a throwaway index.
   Before sending, it says what goes where and the cost ("about X, at most
-  Y"), and asks, Enter meaning no; a provider on this Mac runs without asking.
+  Y"), and asks, Enter meaning no. A provider on this Mac runs without asking;
+  an Ollama cloud model or a `base_url` elsewhere is not on this Mac, so it asks.
   Hidden, sensitive, `never_send`, iCloud-only and large (over 20 MB) items
   are left out. Your folders and index are not touched.
 - **Daily run:** once the provider can run, it offers to schedule it: daily,
@@ -177,8 +178,9 @@ System Settings > Privacy & Security > Full Disk Access: `flib-python`,
 flib's own copy of the Python interpreter. The access you grant does not
 extend to the Python your other projects run, but `flib-python` is still a
 complete interpreter that any program running as you can start, so they can
-use that access too. Grant it only if the scheduled run needs it, and take
-it away when you stop using the schedule. After updating, `flib schedule
+use that access too. Full Disk Access opens every protected folder: grant it
+only if the scheduled run needs it, and take it away when you stop using the
+schedule. After updating, `flib schedule
 --refresh`; macOS may then ask for access again.
 
 If the Mac is asleep at the scheduled time, the run happens on wake. A run
