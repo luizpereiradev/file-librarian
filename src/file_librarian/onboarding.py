@@ -634,12 +634,13 @@ def _name_problem(name: str, review_folder: str, kept: dict[str, str]) -> Msg | 
     return None
 
 
-def _starters_by_key() -> dict[str, DefaultCategory]:
-    """Every language's starter categories by look-alike key, the first language first."""
-    found: dict[str, DefaultCategory] = {}
+def _starters_by_key() -> dict[str, int]:
+    """Every language's starter categories by look-alike key, to their place in the list:
+    the languages list the same starters in the same order (Finance is Financeiro)."""
+    found: dict[str, int] = {}
     for locale in LOCALES.values():
-        for starter in locale.starters:
-            found.setdefault(look_alike_key(starter.name), starter)
+        for i, starter in enumerate(locale.starters):
+            found.setdefault(look_alike_key(starter.name), i)
     return found
 
 
@@ -724,11 +725,12 @@ def existing_categories(
 ) -> tuple[DefaultCategory, ...] | None:
     """The categories for ``choice``: ``None`` for the language's starters (``default``,
     or no folder to take); ``existing``, the folders; ``both``, the starters and then the
-    folders. A folder that looks like a starter (in any language) keeps the starter's
-    hint and ``rename``, with its own spelling; any other folder gets a hint made from
-    its name. The catch-all category is always there, once and last: a folder that
-    looks like the language's (Other, Outros), else like another language's, else the
-    language's own."""
+    folders. A folder that looks like a starter (in any language) gets that starter's
+    hint and ``rename`` in ``language`` (``Finance`` in Portuguese: Financeiro's), with
+    its own spelling; any other folder gets a hint made from its name. The catch-all
+    category is always there, once and last: a folder that looks like the language's
+    (Other, Outros), else like another language's, else the language's own; another
+    catch-all folder is then an ordinary one."""
     if choice == "default" or not names:
         return None
     starters = LOCALES[language].starters
@@ -747,10 +749,11 @@ def existing_categories(
         (by_key.pop(k) for k in map(look_alike_key, fallbacks) if k in by_key), fallback.name
     )
     for key, name in by_key.items():
-        same = known.get(key)
-        if same is None:
+        place = known.get(key)
+        if place is None or place >= len(starters) - 1:  # not a starter, or the catch-all
             found.append(DefaultCategory(name, folder_hint(name, language)))
         else:
+            same = starters[place]
             found.append(DefaultCategory(name, same.hint, same.rename))
     found.append(DefaultCategory(catch_all, fallback.hint, fallback.rename))
     return tuple(found)

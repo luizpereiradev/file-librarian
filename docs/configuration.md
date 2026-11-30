@@ -72,7 +72,7 @@ that holds them, say `~/Documents` with `Contracts`, `Photos`, `Manuals` and
 
 - `existing`: they become the categories, plus the catch-all one (`Other`,
   `Outros`) for what fits none of them; a folder that looks like the catch-all,
-  in either language, is used for it.
+  in either language, is used for it. flib's other categories are left out.
 - `default`: flib's own categories, as when the folder is empty.
 - `both`: flib's own categories and your folders.
 

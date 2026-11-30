@@ -3412,6 +3412,8 @@ def _category_choice(ask: _Asker, library: bool) -> CategoriesFrom:
     suggests ``both``, which keeps flib's categories that have no folder yet."""
     if ask.categories is not None:
         _echo(t("term.init.existing.flag", choice=ask.categories.value))
+        if ask.categories != CategoriesFrom.DEFAULT:
+            _echo(t("term.init.existing.sent"))  # the names go to the AI from now on
         return ask.categories
     if ask.yes:
         _echo(t("term.init.existing.not_with_yes"))
@@ -3420,6 +3422,8 @@ def _category_choice(ask: _Asker, library: bool) -> CategoriesFrom:
         _echo(t("term.init.existing.no_keyboard"))
         return CategoriesFrom.DEFAULT
     _echo("")
+    # Said before the answer: the names taken go to the AI with every file it classifies.
+    _echo(t("term.init.existing.sent"))
     _echo(t("term.init.existing.options"))
     suggested = CategoriesFrom.BOTH if library else CategoriesFrom.EXISTING
     if library:
@@ -3454,8 +3458,6 @@ def _ask_categories(ask: _Asker, answers: onboarding.Answers) -> onboarding.Answ
     if not found.names:
         _echo(t("term.init.existing.none_usable"))
         return answers
-    # Said before the answer: the names chosen go to the AI with every file it classifies.
-    _echo(t("term.init.existing.sent"))
     choice = _category_choice(ask, found.like_a_library)
     categories = onboarding.existing_categories(found.names, choice.value, answers.language)
     if categories is None:

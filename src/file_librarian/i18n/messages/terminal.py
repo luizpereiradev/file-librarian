@@ -1730,7 +1730,7 @@ EN: dict[str, Entry] = {
     ),
     "term.init.existing.options": (
         "  existing  file into these folders: they become the categories (plus a "
-        "catch-all one)\n"
+        "catch-all one), and flib's other categories are left out\n"
         "  default   flib's own categories, created as files arrive\n"
         "  both      flib's own categories and these folders"
     ),
@@ -4153,7 +4153,7 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.init.existing.options": (
         "  existing  arquivar nessas pastas: elas viram as categorias (mais uma para o "
-        "resto)\n"
+        "resto), e as outras categorias do flib ficam de fora\n"
         "  default   as categorias do próprio flib, criadas conforme os arquivos chegam\n"
         "  both      as categorias do flib e essas pastas"
     ),

@@ -24,6 +24,7 @@ from file_librarian.locales import LOCALES
 from tests._helpers import put
 
 runner = CliRunner()
+SENT = "category names are sent to the AI with each file it classifies"
 NEUTRAL = ("Letters", "Manuals", "Notes", "Photos")
 """Folders that look like none of flib's categories."""
 
@@ -96,8 +97,7 @@ def test_existing_folders_become_the_categories(
     question = "Categories (existing, default, both) [existing]: existing"
     assert question in out
     # Said before the answer: the names go to the AI with each file it classifies.
-    sent = "category names are sent to the AI with each file it classifies"
-    assert sent in out and out.index(sent) < out.index(question)
+    assert SENT in out and out.index(SENT) < out.index(question)
     assert "Making this list sent nothing anywhere." in out
     assert "New files filed there are renamed ({date}_{subject})" in out
     assert "`naming.keep_original: true` keeps their names" in out
@@ -180,6 +180,7 @@ def test_without_a_keyboard_the_defaults_are_kept(
     code, out, err = init(path, stdin=answers(library, None))
     assert code == 0, out + err
     assert "Categories: default (no keyboard to ask; --categories existing or both" in out
+    assert SENT not in out
     assert "Categories (existing" not in out
     assert names(path) == [c.name for c in LOCALES["en"].starters]
 
@@ -194,6 +195,15 @@ def test_yes_keeps_the_defaults(library: Path) -> None:
         got = cli._ask_categories(ask, fake_answers(library))
     assert got.categories is None
     assert "Categories: default (--yes never takes the folders there" in out.getvalue()
+    assert SENT not in out.getvalue()
+
+
+def test_the_default_flag_says_nothing_about_sending(library: Path) -> None:
+    ask = cli._Asker(False, categories=cli.CategoriesFrom.DEFAULT)
+    with capture() as out:
+        got = cli._ask_categories(ask, fake_answers(library))
+    assert got.categories is None
+    assert SENT not in out.getvalue()
 
 
 def test_yes_with_the_flag_takes_the_folders(library: Path) -> None:
@@ -218,6 +228,7 @@ def test_the_flag_decides_without_asking(
     code, out, err = init(path, "--categories", "existing", stdin=answers(library, None))
     assert code == 0, out + err
     assert "Categories: existing (--categories)." in out
+    assert SENT in out  # the flag takes the folders: their names go to the AI
     assert "Categories (existing" not in out
     assert names(path) == [*NEUTRAL, "Other"]
 
@@ -467,10 +478,25 @@ def test_existing_keeps_a_starters_hint_and_rename(
 
 
 def test_a_library_in_the_other_language_keeps_its_hints() -> None:
+    """A starter's folder in the other language keeps its spelling and gets the hint in
+    the configuration's own language."""
     got = onboarding.existing_categories(("Financeiro", "Notes"), "existing", "en")
     assert got is not None
-    assert got[0].hint == LOCALES["pt-BR"].starters[0].hint
+    assert (got[0].name, got[0].hint) == ("Financeiro", LOCALES["en"].starters[0].hint)
     assert got[1].hint == "files that belong in Notes"
+    pt = onboarding.existing_categories(("Finance", "Installers"), "existing", "pt-BR")
+    assert pt is not None
+    assert (pt[0].name, pt[0].hint) == ("Finance", LOCALES["pt-BR"].starters[0].hint)
+    assert (pt[1].hint, pt[1].rename) == (LOCALES["pt-BR"].starters[12].hint, False)
+
+
+def test_a_second_catch_all_folder_is_an_ordinary_category() -> None:
+    got = onboarding.existing_categories(("Other", "Outros"), "existing", "pt-BR")
+    assert got is not None
+    assert [(c.name, c.hint) for c in got] == [
+        ("Other", "arquivos que pertencem a Other"),
+        ("Outros", LOCALES["pt-BR"].starters[-1].hint),
+    ]
 
 
 def test_one_catch_all_whatever_its_language() -> None:

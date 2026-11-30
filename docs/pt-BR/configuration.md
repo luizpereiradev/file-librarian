@@ -74,7 +74,8 @@ para a pasta que as contém, por exemplo `~/Documents` com `Contratos`,
 
 - `existing`: elas viram as categorias, mais a categoria para o resto
   (`Outros`, `Other`) para o que não couber em nenhuma; uma pasta parecida com
-  ela, em qualquer dos dois idiomas, é usada para isso.
+  ela, em qualquer dos dois idiomas, é usada para isso. As outras categorias
+  do flib ficam de fora.
 - `default`: as categorias do próprio flib, como quando a pasta está vazia.
 - `both`: as categorias do flib e as suas pastas.
 
