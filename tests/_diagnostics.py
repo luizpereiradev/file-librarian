@@ -13,6 +13,9 @@ In that folder, per process (``<worker>-<pid>``, ``main`` without workers):
 - ``.notes``: what a test recorded with ``note`` about a failure it could only
   explain from outside (who held a disk image that would not detach, #162).
 
+``browser/`` holds, for each wait of the real-browser test that gave up
+(``tests/_cdp.py``), its report and the page's markup and picture at that moment.
+
 The controller writes ``controller.log``: each worker that went down, with its
 exit status (negative: the signal that ended it).
 """
@@ -116,6 +119,18 @@ def note(title: str, text: str) -> Path | None:
         return None
     with path.open("a", encoding="utf-8") as notes:
         notes.write(f"=== {time.strftime('%H:%M:%S')} {title}\n{text.rstrip()}\n\n")
+    return path
+
+
+def save(name: str, data: bytes) -> Path | None:
+    """Keep ``data`` as ``name`` (a path inside the diagnostics folder) when
+    diagnostics are on; returns where (``None`` when they are off)."""
+    folder = _folder()
+    if folder is None:
+        return None
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
     return path
 
 

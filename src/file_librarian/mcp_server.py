@@ -63,10 +63,9 @@ from file_librarian.db.store import FileRow, HistoryRow, RunRow, Store, load_mig
 from file_librarian.executor import recover
 from file_librarian.extractors.origin import download_origin
 from file_librarian.fields import KINDS, format_decimal
-from file_librarian.fix import FixError, fix_file
+from file_librarian.fix import ExtensionChangeError, FixError, fix_file
 from file_librarian.lock import AlreadyRunningError, instance_lock
 from file_librarian.models import FileStatus, ReviewReason, RunTrigger, explain_review
-from file_librarian.naming import split_name
 from file_librarian.privacy import safe_urls
 from file_librarian.reconcile import in_cloud_only
 from file_librarian.search import (
@@ -880,12 +879,14 @@ def build_server(config: Config) -> MCPServer:
             if _hidden(store, target):
                 # The same words as for a path flib never saw.
                 raise ToolError(i18n.t("term.not_organized", path=str(target)))
-            if name is not None:
-                _check_extension(store, target, name)
             try:
                 report = fix_file(
                     config, store, target, category=category, name=name, trigger=RunTrigger.MCP
                 )
+            except ExtensionChangeError as exc:
+                # An assistant led by a file's text must not turn a PDF into ``.command``
+                # or ``.app``; there is no way to allow it through MCP.
+                raise ToolError(_extension_refused(exc)) from exc
             except FixError as exc:
                 raise ToolError(str(exc)) from exc
         return FixResult(
@@ -1229,17 +1230,12 @@ def _refuse_sensitive(store: Store, run_id: int) -> None:
         raise ToolError(f"undo run {run_id} in the terminal (`flib undo {run_id}`)")
 
 
-def _check_extension(store: Store, target: Path, name: str) -> None:
-    """A new name given through MCP keeps the file's extension (or adds it): an
-    assistant led by a file's text must not turn a PDF into ``.command`` or ``.app``."""
-    row = store.file_by_current_path(target)
-    if row is None:
-        return  # fix_file says it is not in the index
-    _, current = split_name(row.current_name)
-    _, wanted = split_name(name.strip())
-    if wanted and wanted.casefold() != current.casefold():
-        keep = current or "no extension"
-        raise ToolError(f"a new name must keep the file's extension ({keep}); got {wanted!r}")
+def _extension_refused(exc: ExtensionChangeError) -> str:
+    """Why a new name given through MCP was refused, without the terminal's flag."""
+    wanted = exc.wanted or "no extension"
+    if not exc.current:
+        return f"a new name must not add an extension: the file has none; got {wanted!r}"
+    return f"a new name must keep the file's extension ({exc.current}); got {wanted!r}"
 
 
 def _trigger(store: Store, run_id: int) -> RunTrigger:

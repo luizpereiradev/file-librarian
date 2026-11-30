@@ -175,8 +175,12 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
       `pass` e `PIN` só no começo da linha (um cartão de embarque não é uma
       senha), e nunca `PWD=`. Uma linha sobre uma senha, com uma data ou um
       número depois do `:` (`Password expires: 2026-12-01`,
-      `Password length: 12345678`), não conta, nem uma data inteira
-      (`Senha: 2026-12-01`); qualquer outro valor conta (`Senha: 19850312`).
+      `Password length: 12345678`), não conta, nem uma data inteira ou um
+      horário ISO (`Senha: 2026-12-01`, `Senha alterada em:
+      2026-12-01T14:02:00Z`); qualquer outro valor conta (`Senha: 19850312`).
+      Um valor só de letras (`senha: abcdefgh`) não é pego, para não pegar
+      frases; só `password`/`passwd` como chave no começo da linha aceitam
+      qualquer valor de oito caracteres ou mais.
       Um segredo sob uma chave entre aspas (`"client_secret": "…"`) é achado
       em qualquer lugar, mesmo numa única linha longa de JSON.
     - **Um falso alarme** ("password reset guide.pdf") também fica no lugar:

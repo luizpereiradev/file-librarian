@@ -18,11 +18,13 @@ from pathlib import Path
 
 import pytest
 
+from file_librarian import pipeline
 from file_librarian.config import Config
 from file_librarian.db.store import FileRow, Store
 from file_librarian.fix import FixError, FixItem, fix_file, fix_files
 from file_librarian.lock import instance_lock
 from file_librarian.models import FileStatus, ReviewReason
+from file_librarian.providers.fake import FakeProvider
 from file_librarian.ui import actions, review
 from file_librarian.ui import server as ui_server
 from file_librarian.ui.server import Ui
@@ -34,6 +36,7 @@ from tests._helpers import (
     behind_of,
     dialog_of,
     fake_config,
+    make_old,
     old_done_mark,
     put,
     settled_at,
@@ -336,6 +339,45 @@ def test_a_new_name_goes_through_the_fix_sanitiser(
     page = accept(client, cfg, "shot-1.png", name=name)
     assert "is not a plain file name" in page.text or "already there" in page.text
     assert snapshot(cfg)[1] == before[1]
+
+
+@pytest.mark.parametrize("name", ["holiday.command", "holiday.png.app"])
+def test_a_new_name_never_changes_the_extension(client: UiClient, cfg: Config, name: str) -> None:
+    before = snapshot(cfg)
+    page = accept(client, cfg, "shot-1.png", name=name)
+    assert "must keep the file" in page.text and "(.png)" in page.text
+    assert "--change-extension" not in page.text  # a terminal flag, not for this page
+    assert snapshot(cfg)[1] == before[1]
+
+
+@pytest.mark.parametrize(
+    ("original", "new"), [("Taxes 2025.11", "Taxes 2025.12"), ("Release v1.2", "Release v1.3")]
+)
+@pytest.mark.parametrize("unit", [False, True])
+def test_a_dot_and_digits_are_part_of_a_name_in_review(
+    serve: list[Ui], downloads: Path, original: str, new: str, unit: bool
+) -> None:
+    cfg = fake_config(downloads)
+    unsure = {original: answer("Images", confidence=UNSURE)}
+    if unit:  # a folder, filed whole
+        put(downloads / original, "inside.txt", b"inside")
+        make_old(downloads / original)
+        pipeline.run(cfg, FakeProvider(unsure), simulate=False)
+    else:
+        fill(downloads, cfg, unsure)
+    c = start(serve, cfg)
+    page = accept(c, cfg, original, category="", name=new)
+    assert "is its new name" in page.text
+    assert (review_folder(cfg) / new).exists()
+
+
+def test_a_file_without_an_extension_is_never_given_one(serve: list[Ui], downloads: Path) -> None:
+    cfg = fake_config(downloads)
+    fill(downloads, cfg, {"README": answer("Images", confidence=UNSURE)})
+    c = start(serve, cfg)
+    page = accept(c, cfg, "README", name="README.command")
+    assert "must not end in an extension: the file has none" in page.text
+    assert (review_folder(cfg) / "README").exists()
 
 
 def test_a_name_too_long_is_refused(client: UiClient, cfg: Config) -> None:

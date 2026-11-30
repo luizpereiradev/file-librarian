@@ -243,6 +243,10 @@
     "en": "Its new file name; the extension is kept if left out.",
     "pt": "O novo nome do arquivo; se você omitir a extensão, a atual é mantida."
   },
+  "fix --change-extension": {
+    "en": "Let --name change the file's extension (refused without it).",
+    "pt": "Deixa o --name mudar a extensão do arquivo (recusado sem isto)."
+  },
   "reconcile": {
     "en": "Update the index for files moved, renamed or deleted by hand. Moves nothing.",
     "pt": "Atualiza o índice com arquivos movidos, renomeados ou apagados à mão. Não move nada."

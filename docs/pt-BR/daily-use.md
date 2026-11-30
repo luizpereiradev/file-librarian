@@ -388,7 +388,9 @@ flib fix ~/Downloads/Organizado/_Revisar/documento.pdf --category Contratos --na
 ```
 
 O arquivo se move (um nome ocupado ganha `-2`; mudar só maiúsculas e
-minúsculas renomeia no lugar; um nome novo sem extensão a mantém), o índice, a
+minúsculas renomeia no lugar; um nome novo sem extensão a mantém, e um que a
+mudaria é recusado, a menos que você acrescente `--change-extension`; a página
+Revisão sempre a mantém), o índice, a
 busca e a tag do Finder acompanham, e o `flib undo` desfaz. Se o flib for
 interrompido no meio de uma correção, o próximo comando termina a correção
 inteira ou deixa o arquivo como estava. Mover ou renomear um arquivo à mão

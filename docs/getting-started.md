@@ -211,7 +211,7 @@ flib, Review, Organize now, Settings and Quit](assets/screenshots/en/menu.webp){
 
 Its menu: a state line ("2 files to review, 1 failed"), the next run, **Open
 flib**, **Review (n)**, **Organize now** (what the daily run does; with a run
-going on, it says so), **Settings…** and **Quit**. A run that was killed shows
+going on, it says so; in demo mode, a run by hand like `flib run`), **Settings…** and **Quit**. A run that was killed shows
 as "The last run did not finish". The menu shows counts only, never a file
 name, since anyone can see your menu bar. The item is a tiny app `flib menu`
 builds on your Mac with macOS's own tools; it reads a state file flib writes

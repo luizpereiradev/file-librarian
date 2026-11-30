@@ -18,12 +18,14 @@ formats (``.doc``, ``.xls``, ``.ppt``) have no extractor on purpose.
 
 from __future__ import annotations
 
+import os
 import re
+import struct
 import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import NoReturn, TypeVar
+from typing import BinaryIO, NoReturn, TypeVar
 from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 from xml.parsers import expat
 
@@ -200,24 +202,129 @@ def _extract(
 _CFB = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 """The signature of an OLE compound file, the container Office writes for an Office Open
 XML document (.docx, .xlsx, .pptx) protected by a password or by rights management."""
-_PROTECTED_STREAMS = tuple(
-    name.encode("utf-16-le") for name in ("EncryptedPackage", "\x06DataSpaces")
-)
-"""The streams such a container holds; an old binary ``.doc`` renamed has neither."""
-_DIRECTORY_BYTES = 1024 * 1024
+_ENCRYPTED_PACKAGE = "EncryptedPackage"
+"""The stream such a container holds at its root; an old binary ``.doc`` renamed has
+none."""
+_MAX_DIRECTORY_SECTORS = 256
+"""At most this many directory sectors are read (a protected document has one)."""
+_MAX_DIFAT_SECTORS = 1024
+"""At most this many sectors of the allocation table's index are followed (enough for a
+compound file of several gigabytes)."""
+_MAX_ENTRIES = 4096
+"""At most this many directory entries are looked at."""
+_END_OF_CHAIN = 0xFFFFFFFE
+_NO_STREAM = 0xFFFFFFFF
+_HEADER_DIFAT = 109
+
+
+class _Doubt(Exception):
+    """The compound file is not what it says: treated as not protected."""
 
 
 def encrypted_ooxml(path: Path) -> bool:
-    """``path``, named as an Office Open XML document, is an OLE compound file whose
-    directory (in its first ``_DIRECTORY_BYTES``) names an encrypted package: what
-    Office writes for one protected by a password. A legacy ``.doc`` or ``.xls``
-    renamed is not: it is read as a file its reader failed on."""
+    """``path``, named as an Office Open XML document, is an OLE compound file whose root
+    storage holds an ``EncryptedPackage`` stream: what Office writes for one protected
+    by a password. The directory is found from the header and the allocation table,
+    wherever it is in the file, with bounded reads; every offset is checked against the
+    file's size. A legacy ``.doc`` or ``.xls`` renamed, or anything malformed, is not
+    protected: it is read as a file its reader failed on, and waits in review."""
     try:
         with path.open("rb") as fh:
-            head = fh.read(_DIRECTORY_BYTES)
-    except OSError:
+            return _CompoundFile(fh).root_has_stream(_ENCRYPTED_PACKAGE)
+    except (OSError, _Doubt):
         return False
-    return head.startswith(_CFB) and any(name in head for name in _PROTECTED_STREAMS)
+
+
+class _CompoundFile:
+    """Just enough of the compound file format to list the root storage's entries."""
+
+    def __init__(self, fh: BinaryIO) -> None:
+        self._fh = fh
+        self._size = os.fstat(fh.fileno()).st_size
+        header = self._read(0, 512)
+        if header[:8] != _CFB or header[28:30] != b"\xfe\xff":
+            raise _Doubt
+        major, shift = header[26] | header[27] << 8, header[30] | header[31] << 8
+        if (major, shift) not in ((3, 9), (4, 12)):
+            raise _Doubt
+        self._sector = 1 << shift
+        self._per_sector = self._sector // 4
+        self._fat_count, self._directory_start = struct.unpack_from("<II", header, 44)
+        self._next_difat, difat_count = struct.unpack_from("<II", header, 68)
+        self._difat_left = min(difat_count, _MAX_DIFAT_SECTORS)
+        self._fat_sectors: list[int] = list(struct.unpack_from(f"<{_HEADER_DIFAT}I", header, 76))
+        self._difat_seen: set[int] = set()
+
+    def _read(self, offset: int, length: int) -> bytes:
+        if offset < 0 or offset + length > self._size:
+            raise _Doubt
+        self._fh.seek(offset)
+        data = self._fh.read(length)
+        if len(data) != length:
+            raise _Doubt
+        return data
+
+    def _sector_bytes(self, sector: int) -> bytes:
+        return self._read((sector + 1) * self._sector, self._sector)
+
+    def _fat_sector(self, index: int) -> int:
+        """The sector holding the ``index``-th sector of the allocation table."""
+        if index >= self._fat_count:
+            raise _Doubt
+        while index >= len(self._fat_sectors):
+            # The rest of the index is a chain of DIFAT sectors, each listing sectors of
+            # the table and, last, the next DIFAT sector.
+            if self._difat_left <= 0 or self._next_difat in self._difat_seen:
+                raise _Doubt
+            self._difat_seen.add(self._next_difat)
+            self._difat_left -= 1
+            entries = struct.unpack(f"<{self._per_sector}I", self._sector_bytes(self._next_difat))
+            self._fat_sectors.extend(entries[:-1])
+            self._next_difat = int(entries[-1])
+        return self._fat_sectors[index]
+
+    def _next(self, sector: int) -> int:
+        """The sector after ``sector`` in its chain, from the allocation table."""
+        fat = self._fat_sector(sector // self._per_sector)
+        offset = (fat + 1) * self._sector + (sector % self._per_sector) * 4
+        (following,) = struct.unpack("<I", self._read(offset, 4))
+        return int(following)
+
+    def _directory(self) -> list[bytes]:
+        entries: list[bytes] = []
+        sector, seen = self._directory_start, set[int]()
+        while sector != _END_OF_CHAIN:
+            if sector in seen or len(seen) >= _MAX_DIRECTORY_SECTORS:
+                raise _Doubt
+            seen.add(sector)
+            data = self._sector_bytes(sector)
+            entries.extend(data[i : i + 128] for i in range(0, len(data), 128))
+            if len(entries) >= _MAX_ENTRIES:
+                break
+            sector = self._next(sector)
+        return entries[:_MAX_ENTRIES]
+
+    def root_has_stream(self, name: str) -> bool:
+        entries = self._directory()
+        if not entries or entries[0][66] != 5:  # the first entry is the root storage
+            raise _Doubt
+        # The root's children form a tree through their left and right siblings.
+        pending, seen = [struct.unpack_from("<I", entries[0], 76)[0]], set[int]()
+        while pending:
+            index = pending.pop()
+            if index == _NO_STREAM:
+                continue
+            if index in seen or index >= len(entries):
+                raise _Doubt
+            seen.add(index)
+            entry = entries[index]
+            length = struct.unpack_from("<H", entry, 64)[0]
+            if 2 <= length <= 64 and length % 2 == 0:
+                found = entry[: length - 2].decode("utf-16-le", "replace")
+                if found == name and entry[66] == 2:  # a stream, not a storage
+                    return True
+            pending.extend(struct.unpack_from("<II", entry, 68))
+        return False
 
 
 def _numbered(names: list[str], prefix: str) -> list[str]:
