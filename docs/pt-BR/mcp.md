@@ -60,6 +60,10 @@ Com `mcp.read_only: false` na configuração, mais duas ferramentas aparecem:
 | `recategorize_file` | Move um arquivo para outra categoria configurada e/ou o renomeia, como o `flib fix`; o nome mantém a extensão do arquivo |
 | `undo` | Desfaz uma execução, pelo número dela, ou a última movimentação de um arquivo, como o `flib undo`; nunca uma execução do `flib reprocess`, que você desfaz no terminal |
 
+No modo de demonstração elas funcionam como sempre: uma correção ou um
+desfazer pelo MCP não é uma execução automática, e só as execuções automáticas
+(a execução diária, o modo de observação) ficam pausadas.
+
 ```yaml
 mcp:
   read_only: false

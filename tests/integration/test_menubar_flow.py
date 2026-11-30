@@ -642,6 +642,28 @@ def test_organize_now_starts_the_daily_agent_of_this_configuration(
     assert calls(fake_launchd.with_name("kicks.jsonl")) == [[scheduler.LABEL, False]]
 
 
+@pytest.mark.parametrize("with_schedule", [True, False])
+def test_organize_now_in_demo_mode_runs_by_hand(
+    installed: Config,
+    config_file: Path,
+    fake_launchd: Path,
+    downloads: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    with_schedule: bool,
+) -> None:
+    """A click is a manual act: in demo mode it is a run by hand whether or not a daily
+    agent is installed (whose run would only exit as paused), never a kick-start."""
+    if with_schedule:
+        runner.invoke(app, ["schedule", "-c", str(config_file), "--no-check"])
+    monkeypatch.setattr("file_librarian.cli.demo_mode", lambda _cfg: True)
+    put(downloads, "a.pdf", b"a")
+    result = runner.invoke(app, ["menu", "--organize", "-c", str(config_file)])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Started the daily run" not in result.stdout
+    assert calls(fake_launchd.with_name("kicks.jsonl")) == []
+    assert not (downloads / "a.pdf").exists()  # organized here
+
+
 def test_organize_now_when_launchd_refuses(
     installed: Config, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -455,35 +455,6 @@ def copies_at_top(config: Config, by_size: dict[int, dict[str, T]]) -> list[tupl
             if kept is not None:
                 found.append((path, kept))
     return found
-    limit = config.limits.max_hash_bytes
-    for folder in config.input_paths:
-        try:
-            entries = sorted(os.scandir(folder), key=lambda e: e.name)
-        except OSError:
-            continue
-        for entry in entries:
-            if entry.name.startswith("."):
-                continue
-            try:
-                st = entry.stat(follow_symlinks=False)
-            except OSError:
-                continue
-            same_size = by_size.get(st.st_size)
-            if (
-                same_size is None
-                or not stat.S_ISREG(st.st_mode)
-                or st.st_flags & stat.UF_HIDDEN
-                or is_dataless(st)
-            ):
-                continue
-            path = Path(entry.path)
-            try:
-                original = same_size.get(file_sha256(path, limit=limit))
-            except OSError:  # unreadable, locked, grew past the limit
-                continue
-            if original is not None and canonical(original) != canonical(path):
-                found.append((path, original))
-    return found
 
 
 def render_sensitive(
