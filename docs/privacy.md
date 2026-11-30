@@ -163,8 +163,11 @@ Two kinds of files are treated differently, with every provider:
       (a boarding pass is not a password), and never `PWD=`. A line about a
       password, with a date or a number after the `:` (`Password expires:
       2026-12-01`, `Password length: 12345678`), does not count, nor does a
-      whole date (`Senha: 2026-12-01`); any other value does
-      (`Senha: 19850312`). A secret under a quoted key (`"client_secret":
+      whole date or ISO timestamp (`Senha: 2026-12-01`, `Password changed:
+      2026-12-01T14:02:00Z`); any other value does (`Senha: 19850312`). A
+      value of letters only (`senha: abcdefgh`) is not caught, so prose is
+      not; only `password`/`passwd` as a key at the start of a line take any
+      value of eight characters or more. A secret under a quoted key (`"client_secret":
       "…"`) is found anywhere, even in one long line of JSON.
     - **A false alarm** ("password reset guide.pdf") stays in place too:
       rename it, or list it in `sensitive.allow_names`, and the next run looks

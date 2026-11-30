@@ -72,6 +72,107 @@ def make_old(path: Path) -> Path:
     return path
 
 
+def compound_file(
+    path: Path,
+    entries: tuple[tuple[str, int], ...] = (("EncryptedPackage", 2), ("\x06DataSpaces", 1)),
+    *,
+    directory_sector: int = 1,
+    version: int = 3,
+    links: dict[int, tuple[int | None, int | None, int | None]] | None = None,
+) -> Path:
+    """Write an OLE compound file whose root storage holds ``entries`` (name, type: 1 a
+    storage, 2 a stream), with its directory from sector ``directory_sector`` on: what
+    Office writes for a protected .docx/.xlsx/.pptx, with the default entries.
+
+    ``version`` 3 has 512-byte sectors, 4 has 4096-byte ones. A far ``directory_sector``
+    gives a large file (written sparse) whose allocation table needs the DIFAT chain
+    past 109 table sectors. ``links`` sets an entry's (left, right, child) by its index
+    (0 is the root; ``None`` for none); by default the root's child is entry 1 and each
+    entry's right sibling is the next."""
+    import math
+    import struct
+
+    free, end, fat_mark, difat_mark = 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFD, 0xFFFFFFFC
+    shift = 9 if version == 3 else 12
+    size = 1 << shift
+    per = size // 4
+    per_dir = size // 128
+    dir_sectors = max(1, math.ceil((len(entries) + 1) / per_dir))
+    total = directory_sector + dir_sectors
+    fat_count = math.ceil(total / per)
+    difat_count = math.ceil(max(0, fat_count - 109) / (per - 1))
+    if fat_count + difat_count > directory_sector:
+        raise ValueError("directory_sector too close to the start for its tables")
+    fat = [free] * (fat_count * per)
+    for sector in range(fat_count):
+        fat[sector] = fat_mark
+    for sector in range(fat_count, fat_count + difat_count):
+        fat[sector] = difat_mark
+    for sector in range(directory_sector, total):
+        fat[sector] = sector + 1 if sector + 1 < total else end
+    data_start = fat_count + difat_count
+    for sector in range(data_start, directory_sector):  # the package's data
+        fat[sector] = sector + 1 if sector + 1 < directory_sector else end
+    package_size = (directory_sector - data_start) * size
+
+    fat_ids = list(range(fat_count))
+    header = bytearray(512)
+    header[:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    struct.pack_into("<HHHHH", header, 24, 0x3E, version, 0xFFFE, shift, 6)
+    struct.pack_into("<I", header, 40, dir_sectors if version == 4 else 0)
+    struct.pack_into("<II", header, 44, fat_count, directory_sector)
+    struct.pack_into("<I", header, 56, 4096)
+    struct.pack_into("<II", header, 60, end, 0)
+    first_difat = fat_count if difat_count else end
+    struct.pack_into("<II", header, 68, first_difat, difat_count)
+    in_header = (fat_ids + [free] * 109)[:109]
+    struct.pack_into("<109I", header, 76, *in_header)
+
+    def link(value: int | None) -> int:
+        return free if value is None else value
+
+    def entry(name: str, kind: int, index: int, start: int, length: int) -> bytes:
+        count = len(entries)
+        default = (None, None, 1 if count else None) if index == 0 else (
+            None, index + 1 if index < count else None, None
+        )  # fmt: skip
+        left, right, child = (links or {}).get(index, default)
+        raw = bytearray(128)
+        encoded = (name + "\0").encode("utf-16-le")
+        raw[: len(encoded)] = encoded
+        struct.pack_into("<HBB", raw, 64, len(encoded), kind, 1)
+        struct.pack_into("<III", raw, 68, link(left), link(right), link(child))
+        struct.pack_into("<IQ", raw, 116, start, length)
+        return bytes(raw)
+
+    directory = [entry("Root Entry", 5, 0, end, 0)]
+    for index, (name, kind) in enumerate(entries, start=1):
+        has_data = kind == 2 and name == "EncryptedPackage" and package_size
+        start, length = (data_start, package_size) if has_data else (end, 0)
+        directory.append(entry(name, kind, index, start, length))
+    while len(directory) % per_dir:
+        directory.append(bytes(128))
+
+    def at(sector: int) -> int:
+        return (sector + 1) * size
+
+    with path.open("wb") as fh:
+        fh.write(header)
+        for index in range(fat_count):
+            fh.seek(at(index))
+            fh.write(struct.pack(f"<{per}I", *fat[index * per : (index + 1) * per]))
+        rest = fat_ids[109:]
+        for index in range(difat_count):
+            sector = fat_count + index
+            chunk = (rest[index * (per - 1) : (index + 1) * (per - 1)] + [free] * per)[: per - 1]
+            following = sector + 1 if index + 1 < difat_count else end
+            fh.seek(at(sector))
+            fh.write(struct.pack(f"<{per}I", *chunk, following))
+        fh.seek(at(directory_sector))
+        fh.write(b"".join(directory))
+    return path
+
+
 def put(folder: Path, name: str, content: bytes = b"data", *, mtime: float = OLD) -> Path:
     """Write ``folder/name`` (creating parents), modified at ``mtime``."""
     path = folder / name

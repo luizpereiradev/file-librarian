@@ -370,7 +370,9 @@ flib fix ~/Downloads/Organized/_Review/document.pdf --category Contracts --name 
 ```
 
 The file moves (a taken name gets `-2`; a change of capitals only renames in
-place; a new name without its extension keeps it), the index, search and Finder tag follow, and
+place; a new name without its extension keeps it, and one that would change
+it is refused unless you add `--change-extension`; the Review page always
+keeps it), the index, search and Finder tag follow, and
 `flib undo` reverts it. If flib is interrupted mid-fix, the next command
 finishes the whole fix or leaves the file as it was. Moving or renaming a file
 by hand works too: run `flib reconcile` and the index catches up. Category

@@ -26,7 +26,15 @@ from file_librarian.db.store import Store
 from file_librarian.mcp_server import WRITE_TOOLS, build_server, source_hosts
 from file_librarian.models import Classification
 from file_librarian.providers.fake import FakeProvider
-from tests._helpers import fake_config, library, organize, put, write_config, write_xattr
+from tests._helpers import (
+    fake_config,
+    library,
+    make_old,
+    organize,
+    put,
+    write_config,
+    write_xattr,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -264,6 +272,31 @@ def test_a_new_name_keeps_the_extension(downloads: Path, name: str) -> None:
     assert kept["untrusted"]["destination"].endswith("/power.txt")
     again = ok(call(cfg, "recategorize_file", path=kept["untrusted"]["destination"], name="b.TXT"))
     assert again["untrusted"]["destination"].endswith("/b.TXT")
+
+
+def test_a_unit_rename_through_mcp_keeps_its_extension(downloads: Path) -> None:
+    cfg = writable(downloads)
+    for name in ("Papers.app", "Dr. Smith letters"):
+        put(downloads / name, "inside.txt", name.encode())
+        make_old(downloads / name)
+    pipeline.run(cfg, FakeProvider(default=answer()), simulate=False)
+    bundle = library(downloads) / "Work" / "Papers.app"
+    refused = error_text(call(cfg, "recategorize_file", path=str(bundle), name="Papers"))
+    assert "keep the file's extension (.app)" in refused
+    assert "--change-extension" not in refused  # a terminal flag, not for an assistant
+    assert bundle.is_dir()
+    letters = library(downloads) / "Work" / "Dr. Smith letters"
+    done = ok(call(cfg, "recategorize_file", path=str(letters), name="Dr. Jones letters"))
+    assert done["untrusted"]["destination"].endswith("/Dr. Jones letters")
+
+
+def test_a_file_without_an_extension_gets_none_through_mcp(downloads: Path) -> None:
+    cfg = writable(downloads)
+    organize(downloads, cfg, {"README": (b"read me", answer())})
+    source = library(downloads) / "Work" / "README"
+    refused = error_text(call(cfg, "recategorize_file", path=str(source), name="README.command"))
+    assert "must not add an extension: the file has none" in refused
+    assert source.exists()
 
 
 def test_a_copy_of_a_sensitive_file_never_takes_its_row(downloads: Path) -> None:

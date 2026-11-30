@@ -225,7 +225,8 @@ Sair](assets/screenshots/pt-BR/menu.webp){ width="420" }
 
 O menu: uma linha de estado ("2 arquivos para revisar, 1 com falha"), a
 próxima execução, **Abrir o flib**, **Revisão (n)**, **Organizar agora** (o
-que a execução diária faz; com uma execução em andamento, ele avisa),
+que a execução diária faz; com uma execução em andamento, ele avisa; no modo de
+demonstração, uma execução à mão como o `flib run`),
 **Configurações…** e **Sair**. Uma execução interrompida à força aparece como
 "A última execução não terminou". O menu mostra só contagens, nunca um nome de
 arquivo, já que qualquer um vê a sua barra de menus. O item é um app

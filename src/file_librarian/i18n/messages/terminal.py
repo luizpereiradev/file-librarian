@@ -549,6 +549,15 @@ EN: dict[str, Entry] = {
     "term.fix.not_moved": "could not move {source}: {error}",
     "term.fix.unknown_category": "unknown category {value} (configured: {known})",
     "term.fix.bad_name": "{value} is not a plain file name (no '/', ':' or leading '.')",
+    "term.fix.extension": (
+        "the new name changes the file's extension ({current} to {new}), which changes "
+        "what opens it; add --change-extension to do it on purpose"
+    ),
+    "term.fix.extension_or": (
+        "the new name changes the file's extension ({current} to {new}), which changes "
+        "what opens it; add --change-extension to do it on purpose, or name it {name}"
+    ),
+    "term.fix.no_extension": "no extension",
     "term.fix.too_long": "the new name is longer than macOS allows (255 bytes)",
     "term.removed.due": (
         "`flib due` was removed: flib no longer tracks due dates or reminds you of them. "
@@ -2736,6 +2745,16 @@ PT_BR: dict[str, Entry] = {
     "term.fix.bad_name": (
         "{value} não é um nome de arquivo simples (sem '/', ':' nem '.' no início)"
     ),
+    "term.fix.extension": (
+        "o novo nome muda a extensão do arquivo ({current} para {new}), o que muda o "
+        "que o abre; acrescente --change-extension para fazer isso de propósito"
+    ),
+    "term.fix.extension_or": (
+        "o novo nome muda a extensão do arquivo ({current} para {new}), o que muda o "
+        "que o abre; acrescente --change-extension para fazer isso de propósito, ou "
+        "chame-o de {name}"
+    ),
+    "term.fix.no_extension": "sem extensão",
     "term.fix.too_long": "o novo nome é maior do que o macOS permite (255 bytes)",
     "term.removed.due": (
         "`flib due` foi removido: o flib não acompanha mais vencimentos nem lembra deles. "

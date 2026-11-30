@@ -753,6 +753,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **`flib fix --name` keeps the file's extension unless told otherwise
+  (behaviour change for scripts).** A new name that would change it
+  (`invoice.pdf` to `invoice.command`) is refused with a message saying so
+  and how to keep it; `--change-extension` does it on purpose. A name typed
+  in the web interface's Review page is refused the same way (there is no
+  flag there), as the MCP server already did. Only a tail that looks like an
+  extension counts: a dot followed by words or by digits only is part of the
+  name (`Dr. Smith letters`, `Taxes 2025.11`, `Release v1.2`), so such a name
+  gets the file's extension added (`notes 2026.11` for a `.txt` becomes
+  `notes 2026.11.txt`, where before it dropped the `.txt`), and trailing dots
+  go (`invoice.` is `invoice.pdf`, not `invoice..pdf`).
 - **Asking before sending, everywhere, by one rule (behaviour change for
   scripts).** `flib simulate`, the trial of `flib init`, `flib reprocess` and
   `flib retry` decide whether they can ask by their *input*: with a keyboard
@@ -1149,6 +1160,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A timestamp after a password word is no longer taken for a password.**
+  `Password changed: 2026-12-01T14:02:00Z` was treated as a secret, since
+  only a date with no time was recognised. A whole ISO timestamp (a
+  `YYYY-MM-DD` date, an upper-case `T`, a real time, an optional `Z` or
+  offset) now counts as a date after a password word, as a plain date already
+  did. Anything looser, such as `1-1-1T1:11` or a lower-case `t`, and
+  anything after the timestamp on the same value (`2026-12-01T14:02:00Zx9`)
+  are still caught, and keys for API keys, tokens and secrets get no date
+  exception at all.
+- **A large password-protected Office file is recognised as protected.**
+  flib looked for its encrypted package only in the file's first megabyte,
+  so a large protected `.xlsx` that stores its directory further in went to
+  review instead of being filed from its name. It now reads the compound
+  file's directory where the header and the allocation table say it is,
+  with bounded reads and every offset checked; a malformed file is never
+  taken for a protected one, and waits in review.
+- **Organize now in the menu bar, in demo mode,** no longer starts the daily
+  run and says so while that run only exits as paused: a click is a run by
+  hand, like `flib run`, whether or not a daily run is installed.
 - **`flib simulate` no longer sends what a `flib run` going on is sending:** it
   takes the instance lock for its sending (not while it asks) and otherwise
   stops with "another flib process is running". A scheduled run that finds a
