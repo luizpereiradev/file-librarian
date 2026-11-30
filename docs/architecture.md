@@ -284,173 +284,108 @@ the official MCP Python SDK over stdio. The SDK is the optional `mcp` extra
 
 ## The interface (`flib ui`)
 
-`flib ui` (`ui/`) is a third front end: an HTTP server on loopback that exists
-only while in use, built on the standard library (`http.server`, threads).
-Static files are packaged (`ui/pages/`, `ui/static/`) and loaded into memory
-at start. Status reads a versioned JSON API (`/api/v1/...`, `ui/api.py`);
+`flib ui` (`ui/`) is a third front end: an HTTP server on loopback, on the
+standard library, that exists only while in use. Static files are packaged
+and loaded into memory at start. Status reads a JSON API (`/api/v1/...`);
 every other page is built on the server and works without JavaScript.
 
-- **Server-built pages** (`ui/views.py`, `ui/review.py`, `ui/settings.py`)
-  read through the same modules as the command line, with the index opened
-  read-only. `ui/markup.py` makes every element and escapes every value, text
-  and attributes alike, and fills the page frame in one pass, so a file named
-  `{{csrf}}.pdf` stays a name. Names lose Unicode format characters (no
-  right-to-left override can make `invoice‮fdp.command` read as a PDF)
-  and are isolated left to right (`<bdi dir="ltr">`).
-- **Nothing sensitive in the address.** Search takes its words in a POST body
-  and answers 303 to `GET /search?r=<id>`, the form kept on the server for the
-  session (post, redirect, get, so Back and Forward never resubmit). Addresses
-  hold only fixed choices; any other value or name is 400. A review group in
-  an address is an HMAC keyed with a session secret, never the model's words.
-- **Open and Show in Finder** take an index id, never a path. The server reads
-  the path from the index and checks it again: not sensitive, no `..`, its
-  real path inside the library or an input with no symlink below it, still
-  there. **Open** also requires a regular file with no execute bit, an
-  extension in `views.OPENABLE_EXTENSIONS` (documents and media; not the
-  legacy `.doc`, `.xls`, `.ppt`), no per-file "Open With" or Finder type code,
-  not an alias. Anything else (an app, a script, an installer, a location
-  file) gets 403 and only Show in Finder.
-- **The CSV export** is an attachment (`nosniff`) of up to 5,000 matches; a
-  cell that starts like a formula gets a leading apostrophe.
-- **Errors** say what went wrong in general words; no `OSError` or `sqlite3`
-  text, which holds paths, reaches a page.
+- **Escaped once, by one module.** `ui/markup.py` makes every element and
+  escapes every value, text and attributes alike, filling the page frame in
+  one pass (a file named `{{csrf}}.pdf` stays a name). Names lose Unicode
+  format characters (no right-to-left override can make
+  `invoice\u202efdp.command` read as a PDF) and are isolated left to right.
+- **Nothing sensitive in the address.** Search words go in a POST body,
+  answered 303 to `GET /search?r=<id>` (post, redirect, get). Addresses hold
+  only fixed choices; anything else is 400. A review group in an address is an
+  HMAC keyed with a session secret.
+- **Open and Show in Finder** take an index id; the server checks the path
+  from the index again (not sensitive, no `..`, inside the library or an input
+  with no symlink below it). **Open** also needs a regular file without an
+  execute bit, an extension in `views.OPENABLE_EXTENSIONS`, no per-file "Open
+  With" or Finder type code, and not an alias; anything else gets 403.
+- **CSV export**: an attachment (`nosniff`) of up to 5,000 matches; a cell
+  that starts like a formula gets a leading apostrophe. **Errors** never carry
+  `OSError` or `sqlite3` text, which holds paths.
 
 ### Actions that move files
 
 Review, Undo and "add the suggested category" (`ui/actions.py`,
-`ui/suggested.py`) never move a file by a path of their own: they call what
-the command line calls, `fix.fix_file`, `fix.fix_files` (several fixes as
-**one** run, so one undo reverts an "Accept all") and `undo.undo_run` /
-`undo.undo_file`. Each action:
-
-- is a POST in `server.POST_ROUTES`, so it gets the cookie, exact-origin and
-  CSRF checks, and answers 303 to a GET page that shows its outcome, kept on
-  the server for the session (reload, Back and Forward never act again);
-- names files by index id (a `path` field is ignored) and carries a *pin*, a
-  digest of the state the page showed. Under the lock the pin is computed
-  again; a file moved, renamed, undone or handled elsewhere since is refused,
-  so a double submit, a second tab or a stale page never acts;
-- takes the instance lock for that action only, finishes an interrupted
-  journal first, and when a run holds the lock says so and does nothing; it
-  writes only to an index of exactly this flib's schema;
-- takes categories only from the configuration and names through `fix`'s
-  sanitiser; never overwrites (the next free `-N`); refuses sensitive files
-  without naming them.
-
-Undo and Accept all are two steps: a GET shows what would happen (from
-`undo.run_undo_plan` / `file_undo_plan`, which the command line uses too, so
-the page refuses exactly what `flib undo` refuses), and its button posts.
-Accept all takes at most `actions.BULK_CAP` (500) files. A confirmation is
-drawn over the page it came from (`markup.over`): that page is built again
-with an **empty CSRF token** inside an `inert`, `aria-hidden` layer, so a form
+`ui/suggested.py`) call what the command line calls (`fix.fix_file`,
+`fix.fix_files` as **one** run, `undo.undo_run`, `undo.undo_file`), never a
+path of their own. Each action is a POST in `server.POST_ROUTES` (cookie,
+exact origin, CSRF token), names files by index id and carries a *pin*, a
+digest of the state the page showed, computed again under the instance lock:
+anything changed since (another tab, a run, a double submit) is refused. It
+holds the lock for that action only, says so and does nothing when a run
+holds it, and answers 303 to a page with its outcome, so reload and Back never
+act again. Undo and Accept all (at most `actions.BULK_CAP`, 500) show their
+plan on a GET first, from the same `undo.run_undo_plan` / `file_undo_plan` the
+command line uses. A confirmation is drawn over its page (`markup.over`),
+which is rebuilt with an **empty CSRF token** in an `inert` layer, so a form
 in it is refused like a forged one.
 
-**Adding the suggested category.** The name is never taken from the request:
-the server reads the model's suggestion from the file's row and judges it
-(`suggested.judge`): an allow-list of characters (letters a to z with or
-without accents, digits, single spaces, `- & ' + ( ) ,`; at most 64), nothing
-too like an existing category or a review or duplicates folder of any
-language, and accepted by `parse_config`. Under one hold of the lock, both
-pins are checked again and every move planned; then the configuration is
-written (as a Settings save), then the files move. Undo reverts the move,
-never the category.
+**Adding the suggested category** never takes the name from the request: it
+reads the model's suggestion from the row and judges it (`suggested.judge`:
+an allow-list of characters, at most 64, nothing too like an existing
+category or any language's review or duplicates folder, accepted by
+`parse_config`). Under one hold of the lock both pins are checked again and
+every move planned; then the configuration is written, then the files move.
+Undo reverts the move, never the category.
 
 ### Thumbnails
 
-Review shows a picture of each image or PDF (`ui/thumbnails.py`). What is
-served is never the file:
-
-- `GET /review/thumbnail?id=<id>&v=<token>`, where `v` is an HMAC with the
-  session's secret over the file's pin; the cookie is required, and
-  `Sec-Fetch-Dest: image` with `Sec-Fetch-Site: same-origin` when sent. After
-  the usual host and origin checks, every refusal is a plain 404.
-- Only a regular file in review, inside the library, of an allowed extension,
-  not sensitive. The worker copies it (at most 50 MB, `O_NOFOLLOW`, never an
-  iCloud-only file) into a private folder, checks the copy's SHA-256 against
-  the index and its first bytes against its extension (an SVG named `.png`
-  stops here), refuses an image whose header says more than 100 million
-  pixels, and runs `/usr/bin/qlmanage` on the copy with fixed arguments, a
-  minimal environment and an 8 s timeout.
-- The PNG Quick Look writes is rebuilt (`clean_png`: CRCs checked, at most 256
-  pixels a side, pixels only) and served as `image/png`, `nosniff`,
-  `no-store`.
-- One picture at a time; at most 6 requests wait, 4 s each, so request threads
-  stay free. A file that times out three times is given up for a day.
-  Pictures are kept in the account's cache folder, at most 1,000 and 30 days.
+What is served is never the file (`ui/thumbnails.py`). The address carries an
+HMAC of the file's pin keyed with the session's secret, and needs the cookie;
+every refusal is a plain 404. Only a regular file in review, of an allowed
+extension, not sensitive, is copied (at most 50 MB, `O_NOFOLLOW`) into a
+private folder, checked against the index's SHA-256 and its own first bytes,
+refused past 100 million pixels, and given to `/usr/bin/qlmanage` with fixed
+arguments, a minimal environment and an 8 s timeout. Its PNG is rebuilt
+(`clean_png`: CRCs checked, at most 256 pixels a side, pixels only) and served
+`no-store`. One drawing at a time; at most 6 requests wait.
 
 ### Settings
 
-The Settings page (`ui/settings.py`, `config_edit.py`) is the one page that
-changes the configuration and launchd.
-
-- **One form, one Save, all or nothing.** Every section builds its edits;
-  every refusal is collected; the edits are made in one text edit and
-  validated by `config.parse_config`, the parser every command uses, before
-  anything is written. Any refusal writes nothing and shows each problem in
-  its section, with every field as typed. Two edits that reach the same
-  setting are refused (`config_edit.collide`).
-- **Pinned to the file.** Each form carries a digest of the file's bytes,
-  checked again under the instance lock; any difference (an edit by hand,
-  another tab) refuses the Save and lists what the page had, so nothing is
-  lost unseen. The schedule state the page showed is pinned the same way.
-- **Edited in the text.** PyYAML cannot write comments back, so `config_edit`
-  splices new text at the positions PyYAML reports: comments, blank lines and
-  key order stay byte for byte, and the new text must parse to exactly the old
-  data with that change, else nothing is written.
-- **Written safely.** A 0600 backup of the old bytes
-  (`config.yaml.backup-<YYYYmmdd-HHMMSS>Z[-NN]`, the latest 10 kept), then an
-  atomic write (a temporary file in the same folder, fsynced, renamed). A
-  symlink, a hard link or a file not the user's own is refused. Restore writes
-  the latest backup the same way.
-- **Fixed choices only.** Providers are an index into what the file already
-  allows; input folders are Downloads and the Desktop, checked again on the
-  server (`folder_problem`); layouts, modes and languages come from lists. An
-  API key is only "set" or "not set" (`keychain.exists` never reads it);
-  addresses show their host only; YAML errors give a line and column, never
-  the file's text. A category that holds files is renamed or removed only by
-  `flib reprocess`.
-- **launchd** is asked once, after the file is written, through
-  `scheduler.install_for` (what `flib schedule` uses), and only when the mode
-  or time changed; its refusal is said next to what was saved.
+`ui/settings.py` and `config_edit.py` are the one way the interface changes
+the configuration and launchd. One Save is all or nothing: every section's
+edits are made in one text edit and validated by `config.parse_config`
+before anything is written. The form is pinned to the file's bytes (and to
+the schedule the page showed), checked again under the instance lock. Edits
+are spliced into the text at the positions PyYAML reports, so comments and
+key order stay byte for byte, and the result must parse to the old data with
+that change. The write is a 0600 backup (the latest 10 kept), then an atomic
+rename; a symlink, a hard link or a file not the user's own is refused. Choices
+are fixed (providers the file allows, Downloads and the Desktop checked again
+on the server, lists for the rest). An API key is only "set" or "not set";
+addresses show their host. launchd is asked once, after the write, through
+`scheduler.install_for`.
 
 ### Session
 
 - **A private name.** The server binds a free port on `127.0.0.1`, holds the
-  same port on `[::1]` itself (Chrome and Safari try `::1` first for a
-  `.localhost` name), and serves under a random host name,
-  `flib-<32 hex>.localhost`. The `Host` check accepts that name and nothing
-  else. Browsers keep cookies per host, not per port, so under a name nobody
-  else knows the host-only cookie goes to that name only. Where `.localhost`
-  does not resolve to loopback only (macOS before 26), the server is at
-  `127.0.0.1` and `flib ui` says what that leaves open.
-- **A one-time token, never on a command line.** `flib ui` writes a handoff
-  page (0600, `O_EXCL | O_NOFOLLOW`, in a random 0700 folder in the account's
-  temporary folder) and asks macOS to open it. The page posts the token to
-  `/launch` in a form body and clears it. The first use burns the token,
-  deletes the file, prints "session started" and sets an `HttpOnly`,
+  same port on `[::1]`, and serves under a random host name,
+  `flib-<32 hex>.localhost`; `Host` must be exactly that. Browsers keep
+  cookies per host, not per port, so the host-only cookie reaches that name
+  only. Where `.localhost` does not resolve to loopback (before macOS 26), it
+  serves at `127.0.0.1` and says what that leaves open.
+- **A one-time token, never on a command line.** A handoff page (0600, in a
+  random 0700 folder in the account's temporary folder) posts it to `/launch`
+  in a form body. The first use burns it and sets an `HttpOnly`,
   `SameSite=Strict`, host-only cookie that expires a minute after the idle
-  time. A prefetch never uses the token. A second use by a client without the
-  session drops the session; the server says why to every page for 60 s
-  (`STOLEN_LINGER`), then exits with status 1 and a warning.
-- **`--no-browser`** prints `http://<name>:<port>/launch?token=...` with a
-  line saying the address is private until the session ends.
-- **One at a time.** An `flock` on `flib-ui.lock` next to the database (apart
-  from the instance lock). A second `flib ui --open PAGE` opens that page in
-  the first: it trusts the pid and port in `flib-ui.json` only when that pid
-  holds the lock, and the host name only from a private record in the
-  account's 0700 temporary folder, never from next to the database (a volume
-  there may ignore ownership). A 0600 opener file sends the browser to
-  `GET /open?page=PAGE`, which holds nothing and moves on from the server's
-  own origin: the read-only pages behave as if the cookie were `SameSite=Lax`.
-- **Ending.** After `ui.idle_minutes` (10) without a request from the
-  session, on End session, or on SIGINT/SIGTERM. `stop` takes no lock, so it
-  is safe from a signal handler; every end closes the sockets, deletes the
-  handoff file and joins all threads.
-- **Requests.** One thread reads each request whole before a request thread
-  sees it, so idle or trickling connections hold no thread. Limits: 5 s per
-  request, a 4 KiB line, 16 KiB of headers, a 96 KiB body (768 KiB for a
-  Settings save, read only with the session's cookie), 128 waiting
-  connections, 8 request threads, one request per connection.
+  time. A second use by a client without the session drops the session; the
+  server says why for 60 s, then exits with status 1.
+- **One at a time.** An `flock` on `flib-ui.lock`, apart from the instance
+  lock. A second `flib ui --open PAGE` trusts the first's pid and port only
+  when that pid holds the lock, and its host name only from a private record in
+  the account's temporary folder; a 0600 opener file sends the browser to
+  `GET /open?page=PAGE`, which holds nothing (in effect `SameSite=Lax` for the
+  read-only pages).
+- **Ending and limits.** It ends after `ui.idle_minutes` (10) without a
+  request from the session, on End session or on a signal (`stop` takes no
+  lock). One thread reads each request whole first, so slow connections hold
+  no request thread: 5 s per request, a 4 KiB line, 16 KiB of headers, a 96 KiB
+  body (768 KiB for a Settings save, read only with the session's cookie), 128
+  waiting connections, 8 request threads, one request per connection.
 
 ### Threat model
 
@@ -464,21 +399,17 @@ process running as the user, which can already do anything the user can.
 | Threat | Defence | Tests |
 | --- | --- | --- |
 | Reached from the network | binds loopback only; `check_bind` refuses any other address, before and after binding | `test_ui.py` |
-| Another account takes the token | never in a process's arguments; handoff file 0600 in a 0700 folder, deleted once used; a reuse without the session ends everything | `test_ui.py`, `test_ui_browser.py` |
-| DNS rebinding, a program on `[::1]` | `Host` must be exactly `<name>:<port>`, one header, else 421; the server holds `[::1]:<port>` itself | `test_ui.py` |
-| Another loopback server getting the cookie | a random session name, a host-only cookie, `Referrer-Policy: same-origin`; the name never on a command line | `test_ui_browser.py::test_another_server_on_loopback_gets_nothing_that_uses_the_session` |
-| Cross-site requests | any other `Origin` is 403; `Sec-Fetch-Site` other than same-origin is 403; every POST route needs the exact origin, the cookie and the CSRF token; no `Access-Control-*` header | `test_ui.py::test_every_post_route_needs_the_cookie_the_origin_and_the_csrf_token` |
+| Another account takes the token | never in a process's arguments; handoff file 0600, deleted once used; a reuse without the session ends everything | `test_ui.py`, `test_ui_browser.py` |
+| DNS rebinding, a program on `[::1]` | exact `Host`, one header, else 421; the server holds `[::1]:<port>` itself | `test_ui.py` |
+| Another loopback server getting the cookie | a random session name, a host-only cookie, `Referrer-Policy: same-origin` | `test_ui_browser.py::test_another_server_on_loopback_gets_nothing_that_uses_the_session` |
+| Cross-site requests | any other `Origin` or a cross-site `Sec-Fetch-Site` is 403; every POST route needs the exact origin, the cookie and the CSRF token; no `Access-Control-*` header | `test_ui.py::test_every_post_route_needs_the_cookie_the_origin_and_the_csrf_token` |
 | Guessing or replaying the link | 256-bit token, constant-time compare, single use, never logged | `test_ui.py` |
-| Script injection | `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'`; no inline code; every value escaped by `markup.el`; `nosniff` | `test_ui.py`, `test_ui_pages.py` |
+| Script injection | `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'`; no inline code; every value escaped | `test_ui.py`, `test_ui_pages.py` |
 | Clickjacking, cross-origin windows | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `-Resource-Policy: same-origin` | `test_ui.py::test_every_reply_carries_the_security_headers` |
-| Opening what the page names | by index id; the path checked again; Open for documents only | `test_ui_pages.py`, `test_ui_browser.py` |
-| Moving the wrong file, or twice | index ids, pins checked under the lock, post-redirect-get, sensitive files never acted on | `test_ui_review.py`, `test_ui_browser.py` |
-| A hostile suggested category | read from the index, allow-listed, judged and parsed before writing, pins checked again | `test_ui_new_category.py` |
-| Changing the configuration wrongly | pinned file, validated before writing, edited in place, backup, atomic write, links refused | `test_ui_settings.py`, `test_config_edit.py` |
-| A secret on the Settings page | keys only as set/not set; hosts only; no field takes a path, address or command | `test_ui_settings.py` |
-| A file rendered through a thumbnail | never the file: a PNG the server wrote from Quick Look's pixels, from a private copy whose hash matches | `test_ui_thumbnails.py`, `test_thumbnails_real.py` (opt-in) |
+| Opening, moving or configuring the wrong thing | see the subsections above | `test_ui_pages.py`, `test_ui_review.py`, `test_ui_new_category.py`, `test_ui_settings.py`, `test_config_edit.py`, `test_ui_browser.py` |
+| A file rendered through a thumbnail | a PNG the server wrote from Quick Look's pixels, never the file | `test_ui_thumbnails.py`, `test_thumbnails_real.py` (opt-in) |
 | Exhausting it | the request limits above; 503 past 8 threads; the oldest waiting connection dropped | `test_ui.py`, `test_ui_content_length.py` |
-| Leaking through errors | GET and POST only; error bodies are status phrases or a short page; no traceback; `Cache-Control: no-store` | `test_ui.py` |
+| Leaking through errors | GET and POST only; status phrases or a short page; no traceback; `Cache-Control: no-store` | `test_ui.py` |
 
 ### Page scripts
 
@@ -516,16 +447,14 @@ and, in a real browser, `test_unsaved_changes_in_a_real_browser`.
 - The cookie is neither `Secure` nor `__Host-`: there is no TLS on loopback,
   and neither would keep it from another port.
 - The session's name is a secret while the session lasts: someone who reads
-  it (the address bar on a shared screen, the history) and also runs a server
-  on loopback that the browser visits under that name could take the session.
-  Checking which account owns the connecting socket would close that; it is
-  left for later. Knowing the name also lets another site land the browser on
-  a read-only page through `/open`, never act.
-- On a Mac whose resolver does not give loopback for `.localhost` (before
-  macOS 26), the cookie goes to every server on `127.0.0.1`; `flib ui` warns.
-- A thumbnail is parsed by macOS's own image and PDF code: a file crafted
-  against Quick Look is out of flib's hands; the copy, the checks, the timeout
-  and `clean_png` bound what it can do to the server and the browser.
+  it and also runs a server on loopback that the browser visits under that
+  name could take the session. Checking which account owns the connecting
+  socket would close that; it is left for later.
+- Before macOS 26 (no loopback for `.localhost`), the cookie goes to every
+  server on `127.0.0.1`; `flib ui` warns.
+- A file crafted against Quick Look is out of flib's hands; the copy, the
+  checks, the timeout and `clean_png` bound what it can do to the server and
+  the browser.
 - Many local connections that reconnect as soon as they are dropped can still
   crowd out the session's, and a search by meaning holds a request thread
   while the embeddings server answers.
