@@ -347,6 +347,15 @@ def test_a_new_name_never_changes_the_extension(client: UiClient, cfg: Config, n
     assert snapshot(cfg)[1] == before[1]
 
 
+def test_a_file_without_an_extension_is_never_given_one(serve: list[Ui], downloads: Path) -> None:
+    cfg = fake_config(downloads)
+    fill(downloads, cfg, {"README": answer("Images", confidence=UNSURE)})
+    c = start(serve, cfg)
+    page = accept(c, cfg, "README", name="README.command")
+    assert "must not end in an extension: the file has none" in page.text
+    assert (review_folder(cfg) / "README").exists()
+
+
 def test_a_name_too_long_is_refused(client: UiClient, cfg: Config) -> None:
     page = accept(client, cfg, "shot-1.png", name="x" * 300)
     assert "longer than macOS allows" in page.text

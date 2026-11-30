@@ -303,8 +303,9 @@ def fix_text(exc: FixError, path: Path) -> str:
     if isinstance(exc.__cause__, (OSError, ValueError)):
         return t("review.fix_failed")
     if isinstance(exc, ExtensionChangeError):
-        extension = exc.current or t("term.fix.no_extension")
-        return t("review.keeps_extension", extension=extension)
+        if not exc.current:
+            return t("review.no_extension")
+        return t("review.keeps_extension", extension=exc.current)
     text = english(exc)
     if "is not a plain file name" in text:
         return t("review.bad_name")

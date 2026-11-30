@@ -3861,8 +3861,8 @@ def _print_menu_status() -> None:
 def _organize_from_menu(config: Path | None) -> None:
     """Organize now, from the menu: exactly what the daily agent does when it is the
     agent of this configuration (``launchctl kickstart``), else a run here. Never a
-    second run: with one going on, it says so (the menu shows it too). In demo mode the
-    daily agent's run is paused, so it is not started, and the menu says so."""
+    second run: with one going on, it says so (the menu shows it too). In demo mode it
+    is always a run here, by hand: the daily agent's run would only exit as paused."""
     cfg = _load(config, warn_orphans=False)
     if holder(cfg.database) is not None:
         menubar_state.changed(cfg.database)
@@ -3871,13 +3871,11 @@ def _organize_from_menu(config: Path | None) -> None:
     scheduled = scheduler.scheduled_config()
     path = config or default_config_path()
     if (
-        scheduled is not None
+        not demo_mode(cfg)
+        and scheduled is not None
         and os.path.realpath(scheduled) == os.path.realpath(path)
         and scheduler.daily_agent_loaded()
     ):
-        if demo_mode(cfg):  # the daily run would only say it is paused
-            _echo(t("term.menu.demo_paused"))
-            return
         try:
             scheduler.kickstart(scheduler.LABEL)
         except scheduler.ScheduleError as exc:

@@ -46,6 +46,10 @@ EN: dict[str, Entry] = {
         "The new name must keep the file's extension ({extension}): another extension "
         "changes what opens it. Nothing was changed."
     ),
+    "review.no_extension": (
+        "The new name must not end in an extension: the file has none, and one would "
+        "change what opens it. Nothing was changed."
+    ),
     "review.warning": "{text}.",
     "review.numbered": "is its new name: {source} was taken in {folder}/.",
     "review.now_in": "is now in {folder}.",
@@ -500,6 +504,10 @@ PT_BR: dict[str, Entry] = {
     "review.keeps_extension": (
         "O novo nome precisa manter a extensão do arquivo ({extension}): outra extensão "
         "muda o que o abre. Nada mudou."
+    ),
+    "review.no_extension": (
+        "O novo nome não pode terminar numa extensão: o arquivo não tem nenhuma, e uma "
+        "mudaria o que o abre. Nada mudou."
     ),
     "review.warning": "{text}.",
     "review.numbered": "é o novo nome: {source} já existia em {folder}/.",

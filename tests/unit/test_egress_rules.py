@@ -328,6 +328,12 @@ def test_two_connections_opening_an_older_index_together_both_succeed(tmp_path: 
         # A date-time counts only as the whole value, and never after a secret's key.
         "Password changed: 2026-12-01T14:02:00Zx9",
         "Password changed: 2026-12T14:02Z",
+        "senha: 2026-12-01t14:02z",  # a timestamp's T and Z are upper-case
+        "Senha: 12.34.56T78:90",
+        "Senha: 1-1-1T1:11",
+        "Senha: 9999-9999-9999T99:99:99.999999999+99:99",
+        "Password changed: 2026-12-01T24:00:00Z",
+        "Senha: \u0662\u0660\u0662\u0666-12-01T14:02Z",  # a timestamp is in ASCII digits
         "api_key=2026-12-01T14:02:00Z",
         "client_secret: 2026-12-01T14:02:00Z",
     ],

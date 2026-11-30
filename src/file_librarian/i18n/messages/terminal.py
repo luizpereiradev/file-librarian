@@ -553,6 +553,10 @@ EN: dict[str, Entry] = {
         "the new name changes the file's extension ({current} to {new}), which changes "
         "what opens it; add --change-extension to do it on purpose"
     ),
+    "term.fix.extension_or": (
+        "the new name changes the file's extension ({current} to {new}), which changes "
+        "what opens it; add --change-extension to do it on purpose, or name it {name}"
+    ),
     "term.fix.no_extension": "no extension",
     "term.fix.too_long": "the new name is longer than macOS allows (255 bytes)",
     "term.removed.due": (
@@ -963,10 +967,6 @@ EN: dict[str, Entry] = {
     "term.menu.shows": "  it shows: {pose}, {line}",
     "term.menu.running": "A run is in progress; it organizes what is there.",
     "term.menu.kickstarted": "Started the daily run now, as launchd starts it.",
-    "term.menu.demo_paused": (
-        "Paused in demo mode: the daily run does nothing, so it was not started. `flib run` "
-        "organizes by hand, and `flib init` sets up a real AI."
-    ),
     "term.menu.not_built": "the menu bar app is not built",
     "term.menu.incomplete": "the menu bar app is incomplete",
     "term.menu.out_of_date": "the menu bar app is out of date",
@@ -2749,6 +2749,11 @@ PT_BR: dict[str, Entry] = {
         "o novo nome muda a extensão do arquivo ({current} para {new}), o que muda o "
         "que o abre; acrescente --change-extension para fazer isso de propósito"
     ),
+    "term.fix.extension_or": (
+        "o novo nome muda a extensão do arquivo ({current} para {new}), o que muda o "
+        "que o abre; acrescente --change-extension para fazer isso de propósito, ou "
+        "chame-o de {name}"
+    ),
     "term.fix.no_extension": "sem extensão",
     "term.fix.too_long": "o novo nome é maior do que o macOS permite (255 bytes)",
     "term.removed.due": (
@@ -3225,10 +3230,6 @@ PT_BR: dict[str, Entry] = {
     "term.menu.shows": "  ele mostra: {pose}, {line}",
     "term.menu.running": "Uma execução está em andamento; ela organiza o que estiver lá.",
     "term.menu.kickstarted": "A execução diária começou agora, do jeito que o launchd a inicia.",
-    "term.menu.demo_paused": (
-        "Pausada no modo de demonstração: a execução diária não faz nada, então não foi "
-        "iniciada. O `flib run` organiza à mão, e o `flib init` configura uma IA de verdade."
-    ),
     "term.menu.not_built": "o app da barra de menus não foi criado",
     "term.menu.incomplete": "o app da barra de menus está incompleto",
     "term.menu.out_of_date": "o app da barra de menus está desatualizado",

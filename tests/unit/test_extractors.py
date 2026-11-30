@@ -126,6 +126,41 @@ def test_a_large_protected_office_file_is_recognised(tmp_path: Path, sector: int
     assert encrypted_ooxml(path)
 
 
+@pytest.mark.parametrize("sector", [1, 600])  # 600 sectors of 4 KB: past 1 MB
+def test_a_protected_office_file_with_4096_byte_sectors_is_recognised(
+    tmp_path: Path, sector: int
+) -> None:
+    from file_librarian.extractors.office import encrypted_ooxml
+
+    assert encrypted_ooxml(compound_file(tmp_path / "v4.docx", directory_sector=sector, version=4))
+    old = compound_file(tmp_path / "v4-old.docx", (("WordDocument", 2),), version=4)
+    assert not encrypted_ooxml(old)
+
+
+@pytest.mark.parametrize("version", [3, 4])
+@pytest.mark.parametrize("deep", [2, 4, 6])
+def test_the_package_is_found_anywhere_in_the_roots_tree(
+    tmp_path: Path, version: int, deep: int
+) -> None:
+    """The root's children are a tree of left and right siblings, over two directory
+    sectors when sectors are 512 bytes."""
+    from file_librarian.extractors.office import encrypted_ooxml
+
+    names = ["\x06DataSpaces", "EncryptionInfo", "Alpha", "Beta", "Gamma", "Delta"]
+    names.insert(deep - 1, "EncryptedPackage")
+    entries = tuple((n, 1 if n.startswith("\x06") else 2) for n in names[:7])
+    #        4
+    #      2   6
+    #     1 3 5 7
+    links = {0: (None, None, 4), 4: (2, 6, None), 2: (1, 3, None), 6: (5, 7, None)}
+    links |= {leaf: (None, None, None) for leaf in (1, 3, 5, 7)}
+    path = compound_file(tmp_path / "tree.xlsx", entries, version=version, links=links)
+    assert encrypted_ooxml(path)
+    cut = dict(links) | {0: (None, None, 6)}  # the left half is no longer the root's
+    hidden = compound_file(tmp_path / "half.xlsx", entries, version=version, links=cut)
+    assert encrypted_ooxml(hidden) is (deep in (5, 6, 7))
+
+
 def _patched(path: Path, offset: int, data: bytes) -> Path:
     with path.open("r+b") as fh:
         fh.seek(offset)

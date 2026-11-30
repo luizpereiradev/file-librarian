@@ -25,6 +25,7 @@ from tests._helpers import (
     case_insensitive,
     fake_config,
     library,
+    make_old,
     names,
     organize,
     put,
@@ -132,9 +133,65 @@ def test_a_new_name_that_changes_the_extension_is_refused(
     with pytest.raises(FixError, match=message) as refused:
         fix(cfg, path, name=name)
     assert "--change-extension" in str(refused.value)
+    assert f"or name it {name}.txt" in str(refused.value)  # the way to keep it
     assert names(library(downloads) / "Finance") == ["a.txt"] and corrections(cfg) == []
     # The same extension in another case is the same extension.
     assert fix(cfg, path, name="Invoice.TXT").destination.name == "Invoice.TXT"
+
+
+def _units(downloads: Path, cfg: Config, *names: str) -> None:
+    """Folders in Downloads, each filed whole (a unit) into Finance."""
+    for name in names:
+        put(downloads / name, "inside.txt", b"inside " + name.encode())
+        make_old(downloads / name)
+    answers = {name: answer("Finance") for name in names}
+    pipeline.run(cfg, FakeProvider(answers), simulate=False)
+
+
+@pytest.mark.parametrize(
+    ("unit", "new", "kept"),
+    [
+        ("Dr. Smith letters", "Dr. Jones letters", "Dr. Jones letters"),
+        ("Dr. Smith letters", "Letters", "Letters"),
+        ("Papers.app", "Notes.app", "Notes.app"),
+        ("Papers.app", "Notes.APP", "Notes.APP"),
+    ],
+)
+def test_a_unit_is_renamed_when_its_name_keeps_its_extension(
+    downloads: Path, cfg: Config, unit: str, new: str, kept: str
+) -> None:
+    """A dot followed by words is part of a name, not an extension."""
+    _units(downloads, cfg, unit)
+    report = fix(cfg, library(downloads) / "Finance" / unit, name=new)
+    assert report.destination == library(downloads) / "Finance" / kept
+    assert (report.destination / "inside.txt").exists()
+
+
+@pytest.mark.parametrize(("new", "message"), [("Papers", r"\.app to no extension"),
+                                              ("Papers.zip", r"\.app to \.zip")])  # fmt: skip
+def test_a_bundle_keeps_its_extension(downloads: Path, cfg: Config, new: str, message: str) -> None:
+    _units(downloads, cfg, "Papers.app")
+    with pytest.raises(FixError, match=message):
+        fix(cfg, library(downloads) / "Finance" / "Papers.app", name=new)
+    assert (library(downloads) / "Finance" / "Papers.app").is_dir()
+
+
+def test_a_dot_followed_by_words_is_part_of_the_name(downloads: Path, cfg: Config) -> None:
+    organize(downloads, cfg, {"Meeting 10.30 notes": (b"m", answer("Finance"))})
+    folder = library(downloads) / "Finance"
+    report = fix(cfg, folder / "Meeting 10.30 notes", name="Meeting 11.45 notes")
+    assert report.destination == folder / "Meeting 11.45 notes"
+    organize(downloads, cfg, {"plan.txt": (b"p", answer("Finance"))})
+    report = fix(cfg, folder / "plan.txt", name="Plan v2. final")  # keeps its .txt
+    assert report.destination == folder / "Plan v2. final.txt"
+
+
+def test_trailing_dots_never_double_the_extension(downloads: Path, cfg: Config) -> None:
+    organize(downloads, cfg, {"a.pdf": (b"a", answer("Finance"))})
+    report = fix(cfg, library(downloads) / "Finance" / "a.pdf", name="invoice.")
+    assert report.destination.name == "invoice.pdf"
+    with pytest.raises(FixError, match="not a plain file name"):
+        fix(cfg, report.destination, name="..")
 
 
 def test_change_extension_renames_on_purpose(downloads: Path, cfg: Config) -> None:

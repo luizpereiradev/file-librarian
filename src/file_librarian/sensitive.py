@@ -142,13 +142,14 @@ _QUALIFIERS = (
 )
 _END = r"(?=['\"]?(?:\s|$|[,;}\]#]))"
 """Where a value ends: a quote, a space, the end of the line or a separator."""
-_DATE = (
-    r"(?:\d{1,4}[-/.]\d{1,4}[-/.]\d{1,4}"
-    r"(?:T\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?"
-    r"|\d{1,4}[-/.]\d{1,4})"
+_ISO_TIMESTAMP = (
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?-i:T)(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+    r"(?::[0-5][0-9](?:\.[0-9]{1,9})?)?(?:(?-i:Z)|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])?"
 )
-"""A date with separators: "2026-12-01", "12/2026", "01.12.26"; a full date may carry a
-time, with ``Z`` or an offset: "2026-12-01T14:02:00Z", "2026-12-01T14:02-03:00"."""
+"""An ISO 8601 date with a real time, in ASCII digits, an upper-case ``T`` and an
+optional upper-case ``Z`` or offset: "2026-12-01T14:02:00Z", "2026-12-01T14:02-03:00"."""
+_DATE = r"(?:" + _ISO_TIMESTAMP + r"|\d{1,4}[-/.]\d{1,4}(?:[-/.]\d{1,4})?)"
+"""A date with separators: "2026-12-01", "12/2026", "01.12.26", or an ISO timestamp."""
 # A value that is a whole date with separators is no password ("Senha: 2026-12-01" is a
 # line about one). A bare number is not skipped: "Senha: 19850312" may well be one. Only
 # the whole value counts (``_END`` right after it): "2026-12-01T14:02x9" is caught, and

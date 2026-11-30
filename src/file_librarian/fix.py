@@ -32,6 +32,7 @@ file's row as it was, if it did not.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import unicodedata
 from collections.abc import Sequence
@@ -406,23 +407,40 @@ def _folder(config: Config, row: FileRow, category: str | None) -> tuple[str, st
     return match.name, match.name
 
 
+_EXTENSION = re.compile(r"\.[^\W_]+(?:\.[^\W_]+)?")
+"""What counts as an extension for keeping it: ``.pdf``, ``.tar.gz``, never a tail with
+a space (``Dr. Smith letters``, ``Meeting 10.30 notes``)."""
+
+
+def extension_of(name: str) -> str:
+    """``name``'s extension (``naming.split_name``) when it looks like one, else ``""``."""
+    _, extension = split_name(name)
+    return extension if _EXTENSION.fullmatch(extension) else ""
+
+
 def _name(row: FileRow, name: str, change_extension: bool = False) -> str:
-    """The user's new name as a single file name; the old extension is kept if left out.
-    One that ends in another extension is refused unless ``change_extension``: a new
-    extension changes what opens the file (``invoice.pdf`` to ``invoice.command``)."""
+    """The user's new name as a single file name; the old extension is kept if left out
+    (trailing dots go: ``invoice.`` is ``invoice.pdf``). One that ends in another
+    extension is refused unless ``change_extension``: a new extension changes what
+    opens the file (``invoice.pdf`` to ``invoice.command``)."""
     wanted = unicodedata.normalize("NFC", name.strip())
     if not wanted or safe_component(wanted) != wanted:
         raise FixError(t("term.fix.bad_name", value=repr(name)))
-    _, extension = split_name(row.current_name)
-    if not row.is_unit and extension and not split_name(wanted)[1]:
+    wanted = wanted.rstrip(".").rstrip()
+    if not wanted:
+        raise FixError(t("term.fix.bad_name", value=repr(name)))
+    extension = extension_of(row.current_name)
+    if not row.is_unit and extension and not extension_of(wanted):
         wanted += extension
-    _, new_extension = split_name(wanted)
+    new_extension = extension_of(wanted)
     if new_extension.casefold() != extension.casefold() and not change_extension:
         current = extension or t("term.fix.no_extension")
         new = new_extension or t("term.fix.no_extension")
-        raise ExtensionChangeError(
-            t("term.fix.extension", current=current, new=new), extension, new_extension
-        )
+        if extension:
+            text = t("term.fix.extension_or", current=current, new=new, name=wanted + extension)
+        else:
+            text = t("term.fix.extension", current=current, new=new)
+        raise ExtensionChangeError(text, extension, new_extension)
     if len(wanted.encode("utf-8")) > _MAX_NAME_BYTES:
         raise FixError(t("term.fix.too_long"))
     return wanted
