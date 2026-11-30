@@ -21,7 +21,6 @@ import secrets
 import shutil
 import socket
 import threading
-import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler
@@ -35,6 +34,7 @@ from file_librarian import config_edit, pipeline
 from file_librarian.config import Category, Config, load_config
 from file_librarian.db.store import Store
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.ui import server as ui_server
 from file_librarian.ui import settings as ui_settings
 from file_librarian.ui.server import Running, Ui, write_opener
 from tests._cdp import find_browser, headless
@@ -97,9 +97,9 @@ def test_a_session_in_a_real_browser(
             assert "power" not in results  # the words stay out of the address
             assert "power bill.pdf" in tab.text() and "1 match" in tab.text()
             # Back and Forward: plain GETs, no "Confirm Form Resubmission".
-            tab.evaluate("history.back()")
+            tab.back()
             tab.wait_for(lambda: tab.url().endswith("/search") and tab.ready())
-            tab.evaluate("history.forward()")
+            tab.forward()
             tab.wait_for(lambda: tab.url() == results and tab.ready())
             assert "power bill.pdf" in tab.text()
             # The export, from the results page.
@@ -181,13 +181,13 @@ def test_a_refused_open_in_a_real_browser(
             assert "no longer where the index says" in tab.text()
             assert "power bill.pdf" in tab.text()  # the same results, under the notice
             # Back and Forward: plain GETs of pages, never the form's reply.
-            tab.evaluate("history.back()")
+            tab.back()
             tab.wait_for(lambda: tab.url() == results and tab.ready())
             assert "power bill.pdf" in tab.text()
-            tab.evaluate("history.forward()")
+            tab.forward()
             tab.wait_for(lambda: tab.url() == refused and tab.ready())
             assert "no longer where the index says" in tab.text()
-            tab.evaluate("location.reload()")
+            tab.reload()
             tab.wait_for(lambda: tab.url() == refused and tab.ready())
             assert "no longer where the index says" in tab.text()
             assert not any("/files/" in url for url in _history(tab))
@@ -291,12 +291,12 @@ def test_review_and_undo_in_a_real_browser(
             assert "is now in Images." in tab.text()
             assert filed.read_bytes() == b"pixels" and not in_review.exists()
             # Back and Forward: no resubmission, nothing moves again.
-            tab.evaluate("history.back()")
+            tab.back()
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/review" and tab.ready())
             # (the page may come back as it was shown; its forms carry the pin, so a
             # second click on that old Accept would be refused, not repeated)
             assert "in review" in tab.text() and filed.read_bytes() == b"pixels"
-            tab.evaluate("history.forward()")
+            tab.forward()
             tab.wait_for(lambda: tab.url() == after and tab.ready())
             assert filed.read_bytes() == b"pixels"
             # Undo: the confirmation page (a GET), then a click.
@@ -325,7 +325,7 @@ def test_review_and_undo_in_a_real_browser(
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
             assert "shot.png is back in review." in tab.text()
             assert in_review.read_bytes() == b"pixels" and not filed.exists()
-            tab.evaluate("location.reload()")
+            tab.reload()
             tab.wait_for(lambda: "/review?n=" in tab.url() and tab.ready())
             assert in_review.exists() and not filed.exists()
             # At 390 px no page scrolls sideways, and every menu item is in view.
@@ -407,9 +407,9 @@ def test_settings_in_a_real_browser(
             changed = path.read_bytes()
             assert len(config_edit.backups(path)) == 1  # one write for both
             # Back and Forward: plain GETs, nothing written again.
-            tab.evaluate("history.back()")
+            tab.back()
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/settings" and tab.ready())
-            tab.evaluate("history.forward()")
+            tab.forward()
             tab.wait_for(lambda: tab.url() == after and tab.ready())
             assert path.read_bytes() == changed and len(config_edit.backups(path)) == 1
             # Restore: the confirmation page (a GET), then a click: both changes go back.
@@ -420,7 +420,7 @@ def test_settings_in_a_real_browser(
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert "The previous settings are back" in tab.text()
             assert path.read_bytes() == original
-            tab.evaluate("location.reload()")
+            tab.reload()
             tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
             assert path.read_bytes() == original
             # Enter in a text field submits the one Save, never an action's form.
@@ -652,7 +652,9 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
             assert [m.split("|")[0] for m in marked] == ["#s-categories"]
             # Leaving asks first: the typed work is not lost without a word.
             seen = len(tab.events)
-            threading.Thread(target=tab.click, args=("nav.pages a[href='/review']",)).start()
+            # The click waits for the dialog it opens: it runs beside the test.
+            leaving = threading.Thread(target=tab.click, args=("nav.pages a[href='/review']",))
+            leaving.start()
             tab.wait_for(
                 lambda: any(
                     m == "Page.javascriptDialogOpening" and p.get("type") == "beforeunload"
@@ -660,6 +662,8 @@ def test_a_refused_save_and_a_phone_in_a_real_browser(
                 )
             )
             tab.call("Page.handleJavaScriptDialog", {"accept": False})
+            leaving.join(30)
+            assert not leaving.is_alive()
             assert "/settings?n=" in tab.url()
             # Discard: back to the file's values, asking nothing.
             seen = len(tab.events)
@@ -715,7 +719,9 @@ def test_a_double_clicked_save_in_a_real_browser(
     """A real double click on Save, several times over, with scripting on and off: the
     file is written once each time and the page always says "Saved.", never "nothing
     changed" or "the file changed since" (the second click's request is the first's
-    repeat, answered with its outcome)."""
+    repeat, answered with its outcome). Both requests are in flight each time: the
+    first Save is held, as a slow disk would hold it, until the second has reached the
+    server."""
     assert BROWSER is not None
     path = tmp_path / "config.yaml"
     path.write_text(
@@ -723,12 +729,23 @@ def test_a_double_clicked_save_in_a_real_browser(
         encoding="utf-8",
     )
     real_save = ui_settings.save
+    writing = threading.Event()  # a Save is writing the file, held there
+    release = threading.Event()  # the test lets it go on
 
-    def slow_save(*args: Any) -> Any:  # as a Save takes with a slow disk: both in flight
-        time.sleep(0.3)
+    def held_save(*args: Any) -> Any:
+        writing.set()
+        release.wait(120)  # a bound for a failed test, never reached when it passes
         return real_save(*args)
 
-    monkeypatch.setattr(ui_settings, "save", slow_save)
+    monkeypatch.setattr(ui_settings, "save", held_save)
+    arrived: list[int] = []  # one per Save request that reached its route
+    real_route = ui_server.POST_ROUTES[ui_server.SAVE_ROUTE]
+
+    def arriving(handler: Any, session: Any) -> None:
+        arrived.append(1)
+        real_route(handler, session)
+
+    monkeypatch.setitem(ui_server.POST_ROUTES, ui_server.SAVE_ROUTE, arriving)
     seen: list[str | None] = []  # each Save request the server got: a repeat, or not
     real_again = Ui.saved_again
 
@@ -756,28 +773,40 @@ def test_a_double_clicked_save_in_a_real_browser(
                     f" f.value = '{cap}'; f.dispatchEvent(new Event('input', {{bubbles: true}}));"
                     " })()"
                 )
-                tab.settled()  # with the script, the bar slides in once a field changed
-                box = tab.evaluate(
-                    "(() => { const e = document.querySelector('.save-bar button[type=submit]');"
-                    " e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect();"
-                    " return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                # (with the script, the bar slides in once a field changed: pressed where
+                # it stops)
+                x, y = tab.point(".save-bar button[type=submit]")
+                writing.clear()
+                release.clear()
+                first, asked = len(arrived), len(seen)
+                # A double click: two presses at one spot, the second counted 2, and the
+                # second while the first Save is still being written.
+                tab.press(x, y)
+                tab.wait_for(writing.is_set, what="the first Save writing the file")
+                tab.press(x, y, count=2)
+                both = first + 2
+
+                def second_arrived(both: int = both) -> bool:
+                    return len(arrived) == both
+
+                tab.wait_for(
+                    second_arrived,
+                    what="the second click's Save at the server, the first still in flight",
                 )
-                x, y = box
-                for count in (1, 2):  # a double click: two presses, the second counted 2
-                    for kind in ("mousePressed", "mouseReleased"):
-                        tab.call(
-                            "Input.dispatchMouseEvent",
-                            {"type": kind, "x": x, "y": y, "button": "left", "clickCount": count},
-                        )
-                    time.sleep(0.08)
+                release.set()
                 tab.wait_for(lambda: "/settings?n=" in tab.url() and tab.ready())
                 words = tab.text()
                 assert "Saved." in words, words[:400]
                 assert "changed since" not in words and "Nothing changed" not in words
                 assert load_config(path).limits.max_cost_usd_per_run == float(cap)
+                # The first was a Save; the second, its repeat, sent to its outcome.
+                assert len(arrived) == first + 2
+                first_one, second_one = seen[asked:]
+                assert first_one is None and second_one is not None
+                assert second_one.startswith("/settings?n=")
             assert len(config_edit.backups(path)) == 3  # once per double click
-            assert any(seen)  # the browser did send a second Save, answered as a repeat
     finally:
+        release.set()
         ui.close()
 
 
@@ -1294,9 +1323,9 @@ def test_add_the_suggested_category_in_a_real_browser(
             assert "# the interface's" in path.read_text(encoding="utf-8")
             assert len(config_edit.backups(path)) == 1
             # Back and Forward: nothing is written or moved again.
-            tab.evaluate("history.back()")
+            tab.back()
             tab.wait_for(lambda: "/review/new-category" in tab.url() and tab.ready())
-            tab.evaluate("history.forward()")
+            tab.forward()
             tab.wait_for(lambda: tab.url() == after and tab.ready())
             assert len(config_edit.backups(path)) == 1 and filed.exists()
             # Undo, confirmed by a click: the file is back, the category stays.
