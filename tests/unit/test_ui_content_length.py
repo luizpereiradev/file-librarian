@@ -1,5 +1,5 @@
 """A request head the accepting thread and ``http.client`` could read two ways is
-refused at once, never handed to a request thread (security review)."""
+refused at once, never handed to a request thread."""
 
 from __future__ import annotations
 

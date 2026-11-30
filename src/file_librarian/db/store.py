@@ -37,11 +37,14 @@ from file_librarian.models import (
     RunMode,
     RunTrigger,
 )
-from file_librarian.naming import issuer_key
+from file_librarian.naming import issuer_key, numbered_form
 from file_librarian.privacy import stored_url
 
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 BUSY_TIMEOUT_MS = 5000
+MIGRATION_WAIT_MS = 120_000
+"""How long opening an index waits for another process's migration (a rebuild of a
+large index can take a while) before it says so."""
 FOLDER_IDENTITY_SCHEMA = 21
 """The first schema whose journal keeps folder and copy identities (migration 0021)."""
 
@@ -65,7 +68,7 @@ def normalize(text: str) -> str:
 URLS_CLEANED_AT = 20
 """From this schema on (0020, ``meta``), stored URLs are cleaned by ``clean_stored_urls``."""
 URL_CLEANING_KEY = "source_urls_cleaned"
-URL_CLEANING = "1"
+URL_CLEANING = "2"  # 2: identifiers that are a whole path segment, %-encoded twice
 """Bump when ``privacy.safe_url`` cleans more, to clean the stored URLs again."""
 
 
@@ -169,9 +172,7 @@ class FileRow:
             name_choice=row["name_choice"],
             name_choice_reason=row["name_choice_reason"],
             confidence=None if row["confidence"] is None else float(row["confidence"]),
-            review_reason=None
-            if row["review_reason"] is None
-            else ReviewReason(row["review_reason"]),
+            review_reason=_reason(row["review_reason"], _note(row)),
             review_category=row["review_category"],
             duplicate_of=None if row["duplicate_of"] is None else int(row["duplicate_of"]),
             document_date=row["document_date"],
@@ -505,8 +506,9 @@ _INDEX_TARGETS = {
 class Store:
     """An open database. Use as a context manager."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, *, read_only: bool = False) -> None:
         self.conn = conn
+        self.read_only = read_only
         # Used by the field filters (#88); deterministic, so SQLite may reuse results.
         conn.create_function("flib_issuer_key", 1, _issuer_key_sql, deterministic=True)
         conn.create_function("flib_amount", 2, _amount_sql, deterministic=True)
@@ -533,7 +535,7 @@ class Store:
             f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_MS / 1000
         )
         conn.row_factory = sqlite3.Row
-        return cls(conn)
+        return cls(conn, read_only=True)
 
     @property
     def schema_version(self) -> int:
@@ -548,19 +550,43 @@ class Store:
                 f"database schema version {current} is newer than this flib "
                 f"({len(migrations)}); upgrade file-librarian"
             )
-        for migration in migrations[current:]:
+        pending = migrations[current:]
+        # Another process may be migrating the same index (the watcher, the interface and
+        # the menu bar start together after an upgrade): wait for it, longer than for an
+        # ordinary write, then read the version again under the lock.
+        if pending:
+            self.conn.execute(f"PRAGMA busy_timeout = {MIGRATION_WAIT_MS}")
             try:
-                self.conn.execute("BEGIN IMMEDIATE")
-                for statement in _split_sql(migration.sql):
-                    self.conn.execute(statement)
-                self.conn.execute(f"PRAGMA user_version = {migration.version}")
-                self.conn.execute("COMMIT")
-            except sqlite3.Error as exc:
-                self.conn.execute("ROLLBACK")
-                raise MigrationError(f"{migration.name} failed: {exc}") from exc
+                for migration in pending:
+                    self._apply(migration)
+            finally:
+                self.conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
         if self.schema_version >= URLS_CLEANED_AT:
             self.clean_stored_urls()
         return self.schema_version
+
+    def _apply(self, migration: Migration) -> None:
+        """One migration in its own transaction, unless another process applied it while
+        this one waited for the write lock."""
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            applied = int(self.conn.execute("PRAGMA user_version").fetchone()[0])
+            if applied >= migration.version:
+                self.conn.execute("COMMIT")
+                return
+            for statement in _split_sql(migration.sql):
+                self.conn.execute(statement)
+            self.conn.execute(f"PRAGMA user_version = {migration.version}")
+            self.conn.execute("COMMIT")
+        except sqlite3.Error as exc:
+            if self.conn.in_transaction:
+                self.conn.execute("ROLLBACK")
+            if isinstance(exc, sqlite3.OperationalError) and "locked" in str(exc).lower():
+                raise MigrationError(
+                    "another flib process is still updating the index to this version; "
+                    "try again in a minute"
+                ) from exc
+            raise MigrationError(f"{migration.name} failed: {exc}") from exc
 
     def clean_stored_urls(self) -> int:
         """Download URLs written by an earlier flib, cleaned as new ones are
@@ -710,11 +736,11 @@ class Store:
                    current_path, extension, size_bytes, source_url, category, description,
                    tags, confidence, status, attempts, last_error, provider, model, run_id,
                    processed_at, is_unit, name_choice, name_choice_reason, review_reason,
-                   review_category, document_date, issuer, layout_date, amount_minor, currency,
-                   due_date, period, kind, source_input, filed_by_rule, sensitive_by,
-                   sensitive_reason)
+                   review_note, review_category, document_date, issuer, layout_date,
+                   amount_minor, currency, due_date, period, kind, source_input, filed_by_rule,
+                   sensitive_by, sensitive_reason)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(sha256) WHERE duplicate_of IS NULL DO UPDATE SET
                    original_name = CASE WHEN files.status = 'sensitive'
                        THEN excluded.original_name ELSE files.original_name END,
@@ -729,6 +755,7 @@ class Store:
                    processed_at = excluded.processed_at, name_choice = excluded.name_choice,
                    name_choice_reason = excluded.name_choice_reason,
                    review_reason = excluded.review_reason,
+                   review_note = excluded.review_note,
                    review_category = excluded.review_category,
                    document_date = excluded.document_date, issuer = excluded.issuer,
                    layout_date = excluded.layout_date, amount_minor = excluded.amount_minor,
@@ -746,7 +773,7 @@ class Store:
                 json.dumps(list(r.tags), ensure_ascii=False), r.confidence, r.status.value,
                 r.attempts, r.last_error, r.provider, r.model, run_id, _now(), int(r.is_unit),
                 r.name_choice, r.name_choice_reason,
-                None if r.review_reason is None else r.review_reason.value, r.review_category,
+                *_reason_columns(_code(r.review_reason)), r.review_category,
                 r.document_date, r.issuer, r.layout_date, r.amount_minor, r.currency,
                 r.due_date, r.period, r.kind, _path_text(r.source_input), int(r.by_rule),
                 r.sensitive_by, r.sensitive_reason,
@@ -800,7 +827,7 @@ class Store:
             f"""UPDATE files SET current_name = ?, current_path = ?, status = ?, {_KEEP_REVIEW}
                WHERE id = ?""",  # noqa: S608 - a fixed fragment
             (normalize(path.name), normalize(str(path)), status.value, status.value, status.value,
-             file_id),
+             status.value, file_id),
         )  # fmt: skip
 
     def count_by_input(self) -> dict[str, dict[str, int]]:
@@ -831,7 +858,7 @@ class Store:
                                 {_KEEP_REVIEW}
                WHERE id = ?""",  # noqa: S608 - a fixed fragment
             (normalize(path.name), normalize(str(path)), status.value, category, status.value,
-             status.value, file_id),
+             status.value, status.value, file_id),
         )  # fmt: skip
 
     def set_review(
@@ -854,8 +881,8 @@ class Store:
     def mark_review(self, file_id: int, reason: ReviewReason, category: str | None = None) -> None:
         """Record why a file is in review, outside any run (``flib reconcile``)."""
         self.conn.execute(
-            "UPDATE files SET review_reason = ?, review_category = ? WHERE id = ?",
-            (reason.value, category, file_id),
+            "UPDATE files SET review_reason = ?, review_note = ?, review_category = ? WHERE id = ?",
+            (*_reason_columns(reason.value), category, file_id),
         )
 
     def mark_missing(self, file_id: int) -> None:
@@ -877,6 +904,21 @@ class Store:
 
     def set_file_status(self, file_id: int, status: FileStatus) -> None:
         self.conn.execute("UPDATE files SET status = ? WHERE id = ?", (status.value, file_id))
+
+    def flag_sensitive(self, file_id: int, sha256: str, by: str | None, reason: str) -> bool:
+        """A library file today's rules call sensitive (``flib reprocess``):
+        ``sensitive`` from now on, where it is (nothing moves), so the MCP server and
+        search hide it and ``flib status --sensitive`` lists it; its embeddings go.
+        Only while the row is still that content in the library; whether it changed."""
+        with self.transaction():
+            cur = self.conn.execute(
+                """UPDATE files SET status = 'sensitive', sensitive_by = ?, sensitive_reason = ?
+                   WHERE id = ? AND sha256 = ? AND status IN ('organized', 'review')""",
+                (by, reason, file_id, sha256),
+            )
+            if cur.rowcount:
+                self.conn.execute("DELETE FROM embeddings WHERE file_id = ?", (file_id,))
+        return cur.rowcount > 0
 
     def sensitive_files(self) -> list[tuple[Path, str | None]]:
         """Files left in place as sensitive: where each is and why (``flib status
@@ -918,7 +960,8 @@ class Store:
 
     def current_corrections(self) -> list[CorrectionRow]:
         """Corrections still in effect, newest first: the last one per file and field,
-        and only while the file still has that value (an undone fix no longer counts).
+        and only while the file still has that value (an undone fix no longer counts;
+        a name still counts with a ``-2`` a later move added, see ``numbered_form``).
         Sensitive files are left out here; ``never_send`` is the classifier's to apply."""
         rows = self.conn.execute(
             """SELECT c.field, c.old_value, c.new_value, f.extension, f.is_unit,
@@ -930,28 +973,35 @@ class Store:
                              WHERE file_id = c.file_id AND field = c.field)
                  AND ((c.field = 'category' AND f.status = 'organized'
                        AND f.category = c.new_value)
-                      OR (c.field = 'name' AND f.current_name = c.new_value))
+                      OR c.field = 'name')
                ORDER BY c.id DESC"""
         )
-        return [CorrectionRow.from_row(r) for r in rows]
+        return [
+            CorrectionRow.from_row(r)
+            for r in rows
+            if r["field"] != "name" or numbered_form(r["current_name"], r["new_value"])
+        ]
 
     def corrected_fields(self) -> dict[int, set[str]]:
         """Per file id, the fields (``category``, ``name``) with a correction still in effect.
 
         The same rule as ``current_corrections``: the newest correction per file
-        and field, and only while the file still has the value it set.
+        and field, and only while the file still has the value it set (a name with
+        a ``-2`` a later move added still has it).
         """
         rows = self.conn.execute(
-            """SELECT c.file_id, c.field
+            """SELECT c.file_id, c.field, c.new_value, f.current_name
                FROM corrections c JOIN files f ON f.id = c.file_id
                WHERE c.id = (SELECT MAX(id) FROM corrections
                              WHERE file_id = c.file_id AND field = c.field)
                  AND ((c.field = 'category' AND f.status = 'organized'
                        AND f.category = c.new_value)
-                      OR (c.field = 'name' AND f.current_name = c.new_value))"""
+                      OR c.field = 'name')"""
         )
         fields: dict[int, set[str]] = {}
         for row in rows:
+            if row[1] == "name" and not numbered_form(str(row[3]), str(row[2])):
+                continue
             fields.setdefault(int(row[0]), set()).add(str(row[1]))
         return fields
 
@@ -992,10 +1042,16 @@ class Store:
     ) -> None:
         """Set one indexed value and journal it with ``run_id`` (see ``index_changes``)."""
         table, column = _INDEX_TARGETS[target]
-        self.conn.execute(
-            f"UPDATE {table} SET {column} = ? WHERE id = ?",  # noqa: S608 - fixed names
-            (new, row_id),
-        )
+        if target == "files.review_reason":
+            self.conn.execute(
+                "UPDATE files SET review_reason = ?, review_note = ? WHERE id = ?",
+                (*_reason_columns(new), row_id),
+            )
+        else:
+            self.conn.execute(
+                f"UPDATE {table} SET {column} = ? WHERE id = ?",  # noqa: S608 - fixed names
+                (new, row_id),
+            )
         self.conn.execute(
             """INSERT INTO index_changes (run_id, target, row_id, old_value, new_value, status,
                                           created_at)
@@ -1028,11 +1084,18 @@ class Store:
         Marks the change ``undone`` either way; returns whether it was put back.
         """
         table, column = _INDEX_TARGETS[change.target]
-        cur = self.conn.execute(
-            f"UPDATE {table} SET {column} = ? "  # noqa: S608 - fixed names
-            f"WHERE id = ? AND {column} IS ?",
-            (change.old_value, change.row_id, change.new_value),
-        )
+        if change.target == "files.review_reason":
+            cur = self.conn.execute(
+                """UPDATE files SET review_reason = ?, review_note = ?
+                   WHERE id = ? AND COALESCE(review_reason, review_note) IS ?""",
+                (*_reason_columns(change.old_value), change.row_id, change.new_value),
+            )
+        else:
+            cur = self.conn.execute(
+                f"UPDATE {table} SET {column} = ? "  # noqa: S608 - fixed names
+                f"WHERE id = ? AND {column} IS ?",
+                (change.old_value, change.row_id, change.new_value),
+            )
         self.conn.execute("UPDATE index_changes SET status = 'undone' WHERE id = ?", (change.id,))
         return cur.rowcount > 0
 
@@ -1127,19 +1190,22 @@ class Store:
         """``attempt=False`` for a cause outside the file (a full disk): retried every run."""
         self.conn.execute(
             """UPDATE files SET status = 'failed', attempts = attempts + ?, last_error = ?,
-                                review_reason = NULL, review_category = NULL,
-                                retry_requested_at = NULL
+                                review_reason = NULL, review_note = NULL,
+                                review_category = NULL, retry_requested_at = NULL
                WHERE id = ?""",
             (int(attempt), error[:500], file_id),
         )
 
     def left_alone(self, max_attempts: int) -> list[FileRow]:
         """Rows every run leaves alone although the item may still be in an input: put
-        back by ``flib undo`` or by hand (``skipped``, duplicates too), or failed
-        ``max_attempts`` times. Oldest first."""
+        back by ``flib undo`` or by hand (``skipped``, duplicates too), failed
+        ``max_attempts`` times, or ``missing`` with a copy whose takeover failed that
+        often (the row's path is the gone one: ``flib retry`` looks for the copy).
+        Oldest first."""
         rows = self.conn.execute(
             """SELECT * FROM files
-               WHERE status = 'skipped' OR (status = 'failed' AND attempts >= ?)
+               WHERE status = 'skipped'
+                  OR (status IN ('failed', 'missing') AND attempts >= ?)
                ORDER BY processed_at, id""",
             (max_attempts,),
         )
@@ -1192,9 +1258,11 @@ class Store:
         for file_id in file_ids:
             cur = self.conn.execute(
                 """UPDATE files SET retry_requested_at = ?, retry_after = NULL,
-                       attempts = CASE WHEN status = 'failed' THEN 0 ELSE attempts END
+                       attempts = CASE WHEN status IN ('failed', 'missing') THEN 0
+                                       ELSE attempts END
                    WHERE id = ?
-                     AND (status = 'skipped' OR (status = 'failed' AND attempts >= ?))""",
+                     AND (status = 'skipped'
+                          OR (status IN ('failed', 'missing') AND attempts >= ?))""",
                 (now, file_id, max_attempts),
             )
             marked += cur.rowcount
@@ -1339,6 +1407,40 @@ class Store:
             for r in rows
         ]
         return totals, int(missing)
+
+    def fts_ids(self, fts_query: str) -> set[int]:
+        """Every row whose names, description or tags match an FTS5 query (search inside
+        files: a word found in the name counts with the words found in the text)."""
+        rows = self.conn.execute(
+            "SELECT rowid FROM files_fts WHERE files_fts MATCH ?", (fts_query,)
+        )
+        return {int(r[0]) for r in rows}
+
+    def filed_ids(
+        self,
+        ids: Sequence[int],
+        *,
+        categories: Sequence[str] = (),
+        extensions: Sequence[str] = (),
+        since: str | None = None,
+        until: str | None = None,
+        fields: FieldFilters | None = None,
+    ) -> list[int]:
+        """Those of ``ids`` (in order) that are filed (organized or in review), not
+        duplicates, and match the filters."""
+        kept: set[int] = set()
+        statuses = (FileStatus.ORGANIZED, FileStatus.REVIEW)
+        for start in range(0, len(ids), 500):
+            chunk = list(ids[start : start + 500])
+            where, params = _filter_clause(categories, extensions, since, until, statuses, fields)
+            where += [f"f.id IN ({', '.join('?' * len(chunk))})", "f.duplicate_of IS NULL"]
+            # Only fixed SQL fragments and placeholders are joined; every value is bound.
+            rows = self.conn.execute(
+                f"SELECT f.id FROM files f WHERE {' AND '.join(where)}",  # noqa: S608
+                (*params, *chunk),
+            )
+            kept.update(int(r[0]) for r in rows)
+        return [i for i in ids if i in kept]
 
     def files_by_ids(self, ids: Sequence[int]) -> dict[int, FileRow]:
         found: dict[int, FileRow] = {}
@@ -1569,8 +1671,9 @@ class Store:
         columns = {r[1] for r in self.conn.execute("PRAGMA table_info(files)")}
         # ``flib status`` reads an index it never migrates: one from before 0022 too.
         backoff = "retry_after" if "retry_after" in columns else "NULL AS retry_after"
+        note = "review_note" if "review_note" in columns else "NULL AS review_note"
         rows = self.conn.execute(
-            f"""SELECT status, review_reason, review_category, attempts, last_error,
+            f"""SELECT status, review_reason, {note}, review_category, attempts, last_error,
                       processed_at, {backoff}
                FROM files
                WHERE status IN ('review', 'failed')
@@ -1580,7 +1683,7 @@ class Store:
         return [
             WaitingRow(
                 status=FileStatus(r["status"]),
-                review_reason=_reason(r["review_reason"]),
+                review_reason=_reason(r["review_reason"], r["review_note"]),
                 review_category=r["review_category"],
                 attempts=int(r["attempts"]),
                 last_error=r["last_error"],
@@ -1862,6 +1965,13 @@ class Store:
         return None if row is None else str(row[0])
 
     def close(self) -> None:
+        if not self.read_only:
+            # Search inside files: the marks of parts deleted by any change (undo,
+            # reconcile, a file turned sensitive) leave the file now, whether or not
+            # the option is still on. One query when nothing is queued.
+            from file_librarian import textindex
+
+            textindex.tidy(self)
         self.conn.close()
 
     def __enter__(self) -> Store:
@@ -1884,10 +1994,11 @@ def _as_text(value: object) -> str | None:
     return repr(value) if isinstance(value, float) else str(value)
 
 
-# Keeps the review reason and suggested category only while the new status (bound
-# twice, after the status itself) is ``review``.
+# Keeps the review reason, its note and the suggested category only while the new
+# status (bound three times, after the status itself) is ``review``.
 _KEEP_REVIEW = (
     "review_reason = CASE WHEN ? = 'review' THEN review_reason END, "
+    "review_note = CASE WHEN ? = 'review' THEN review_note END, "
     "review_category = CASE WHEN ? = 'review' THEN review_category END"
 )
 
@@ -1896,8 +2007,29 @@ def _code(reason: ReviewReason | None) -> str | None:
     return None if reason is None else reason.value
 
 
-def _reason(code: str | None) -> ReviewReason | None:
-    return None if code is None else ReviewReason(code)
+def _reason(code: str | None, note: str | None = None) -> ReviewReason | None:
+    """The review reason a row's ``review_reason`` and ``review_note`` (migration 0023)
+    stand for. ``review_reason`` wins when both are set (an older flib wrote a reason
+    over a row this one had noted ``unread``); a code this flib does not know (written
+    by a newer one) reads as none."""
+    value = code if code is not None else note
+    if value is None:
+        return None
+    try:
+        return ReviewReason(value)
+    except ValueError:
+        return None
+
+
+def _note(row: sqlite3.Row) -> str | None:
+    """``review_note``, absent from an index older than 0023 read without migrating."""
+    return row["review_note"] if "review_note" in row.keys() else None  # noqa: SIM118 - a Row's ``in`` looks at values
+
+
+def _reason_columns(code: str | None) -> tuple[str | None, str | None]:
+    """``(review_reason, review_note)`` for a reason code: ``unread`` lives in
+    ``review_note``, so an older flib's CHECK on ``review_reason`` still holds."""
+    return (None, code) if code == ReviewReason.UNREAD.value else (code, None)
 
 
 def _month_start() -> str:

@@ -40,6 +40,7 @@ SEE_ALSO: dict[str, str] = {
     "run": "daily-use.md",
     "undo": "daily-use.md#activity-and-undo",
     "search": "daily-use.md#search",
+    "reindex": "daily-use.md#search-inside-files",
     "status": "daily-use.md#what-waits-for-you",
     "fix": "daily-use.md#teaching-it",
     "reconcile": "daily-use.md#teaching-it",
@@ -55,7 +56,8 @@ SEE_ALSO: dict[str, str] = {
 """Where the rest of the site covers each command (both languages use the same files)."""
 
 ORDER = [
-    "init", "check-config", "key", "simulate", "run", "undo", "retry", "status", "search", "fix",
+    "init", "check-config", "key", "simulate", "run", "undo", "retry", "status", "search",
+    "reindex", "fix",
     "reconcile", "reprocess", "schedule", "ui", "menu", "inspect", "mcp", "eval",
     "doctor",
 ]  # fmt: skip

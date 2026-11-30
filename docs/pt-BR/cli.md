@@ -19,6 +19,7 @@ Todo comando aceita `--config PATH` (`-c`); sem ele, o flib lê `$FLIB_CONFIG` o
 | [`flib retry`](#flib-retry) | Deixa a próxima execução pegar de novo arquivos que o flib agora deixa de lado. |
 | [`flib status`](#flib-status) | Mostra o que espera por você: arquivos em revisão e o motivo, falhas, a última e a próxima execução. |
 | [`flib search`](#flib-search) | Encontra arquivos organizados por nome, descrição ou tags, e por categoria, período ou tipo. |
+| [`flib reindex`](#flib-reindex) | Atualiza os índices: primeiro o texto dentro dos arquivos, depois a busca por significado. |
 | [`flib fix`](#flib-fix) | Corrige a categoria ou o nome de um arquivo; o flib aprende com isso. `flib undo` desfaz a correção. |
 | [`flib reconcile`](#flib-reconcile) | Atualiza o índice com arquivos movidos, renomeados ou apagados à mão. Não move nada. |
 | [`flib reprocess`](#flib-reprocess) | Reclassifica arquivos organizados depois que as regras mudam (categorias, dicas, nomes, modelo). |
@@ -36,13 +37,17 @@ Configura o flib passo a passo e depois o testa em cópias dos seus arquivos rec
 
 Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar.
 
+Com --yes ele nunca envia um arquivo a um provedor remoto (o teste só roda com um provedor neste Mac), nunca instala um agente do launchd e nunca adiciona o item na barra de menus: --schedule e --menu pedem isso, quando o provedor estiver pronto e fora do modo de demonstração.
+
 ```text
 flib init [OPTIONS]
 ```
 
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `--yes / -y` | flag |  | Aceita todos os padrões sem perguntar. |
+| `--yes / -y` | flag |  | Aceita todos os padrões sem perguntar, exceto que não envia nenhum arquivo a um provedor remoto (sem teste), não agenda nada e não adiciona o item na barra de menus. |
+| `--schedule` | flag |  | Agenda as execuções sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto. |
+| `--menu` | flag |  | Adiciona o item na barra de menus ao iniciar a sessão, sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto. |
 | `--force` | flag |  | Substitui uma configuração existente sem perguntar. |
 | `--sample` | inteiro | `30` | Quantos itens recentes usar no teste; 0 pula o teste. |
 | `--local` | flag |  | Mantém tudo neste Mac: um modelo local pelo Ollama, reconhecimento de texto local e busca por significado local. |
@@ -182,7 +187,7 @@ flib status [OPTIONS]
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
 | `--json` | flag |  | Imprime JSON. |
-| `--sensitive` | flag |  | Lista cada arquivo deixado no lugar por ser sensível, e o motivo (mostra nomes!). |
+| `--sensitive` | flag |  | Lista cada arquivo deixado no lugar por ser sensível, e o motivo, e as cópias deles que esperam sem ser organizadas (mostra nomes!). |
 
 Mais: [Uso diário](daily-use.md#what-waits-for-you).
 
@@ -191,7 +196,7 @@ Mais: [Uso diário](daily-use.md#what-waits-for-you).
 
 Encontra arquivos organizados por nome, descrição ou tags, e por categoria, período ou tipo.
 
-Sem consulta, lista os arquivos que atendem aos filtros, do mais novo para o mais antigo. Com --semantic, os arquivos também são encontrados pelo significado ("invoice" encontra uma "bill"), se forem parecidos o bastante (search.semantic.min_similarity); --no-semantic desliga isso numa busca quando search.semantic.default é true. Duplicados ficam de fora, a não ser com --duplicates. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after e --period filtram pelo que a IA leu no documento. --sum, em vez de listar, soma os valores de todos os resultados (sem nunca misturar moedas), e --by os agrupa; --sum sem palavras nem filtros soma todos os documentos arquivados.
+Sem consulta, lista os arquivos que atendem aos filtros, do mais novo para o mais antigo. Com --semantic, os arquivos também são encontrados pelo significado ("invoice" encontra uma "bill"), se forem parecidos o bastante (search.semantic.min_similarity); --no-semantic desliga isso numa busca quando search.semantic.default é true. Duplicados ficam de fora, a não ser com --duplicates. Com search.text.enabled, as palavras também são procuradas no texto que o flib leu dentro dos arquivos, neste Mac ("encontrado no texto: página 4"); --no-text desliga isso. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after e --period filtram pelo que a IA leu no documento. --sum, em vez de listar, soma os valores de todos os resultados (sem nunca misturar moedas), e --by os agrupa; --sum sem palavras nem filtros soma todos os documentos arquivados.
 
 ```text
 flib search [OPTIONS] [QUERY]
@@ -209,6 +214,7 @@ flib search [OPTIONS] [QUERY]
 | `--semantic / --no-semantic` | flag |  | Também encontra arquivos pelo significado, com embeddings (requer search.semantic.enabled); --no-semantic busca só por palavras. [padrão: search.semantic.default] |
 | `--reindex` | flag |  | Antes, gera o embedding de todo arquivo cujo vetor esteja faltando ou desatualizado (busca por significado). |
 | `--duplicates` | flag |  | Lista também os duplicados separados na pasta de duplicados. |
+| `--in-text / --no-text` | flag |  | Procura as palavras também dentro dos arquivos (precisa de search.text.enabled); --no-text procura só nos nomes e descrições. [padrão: search.text.enabled] |
 | `--issuer` | texto |  | Só documentos desta organização (ignora maiúsculas, acentos, Inc/Ltd...). |
 | `--kind` | texto, pode repetir |  | Só este tipo de documento: bill, receipt, invoice, statement, contract, payslip, tax, ticket, policy, report, form, letter, manual, other. Repita a opção ou use vírgulas. |
 | `--min-amount` | texto |  | Só valores maiores ou iguais a este. |
@@ -221,6 +227,27 @@ flib search [OPTIONS] [QUERY]
 | `--by` | texto |  | Com --sum: totais por emissor, por mês, por ano, por tipo, por categoria. |
 
 Mais: [Uso diário](daily-use.md#search).
+
+
+## flib reindex
+
+Atualiza os índices: primeiro o texto dentro dos arquivos, depois a busca por significado.
+
+Com search.text.enabled, lê os arquivos já organizados, neste Mac, e indexa as palavras deles como marcas com chave (nunca o texto); nenhum provedor de IA é chamado. Um arquivo que existe só no iCloud nunca é lido (nem baixado), e um cujo conteúdo mudou desde que foi organizado fica para o `flib reconcile`. Pode parar a qualquer momento e continua de onde parou na próxima vez. --forget-text apaga o índice de texto e a chave dele, e depois refaz o arquivo do banco para que nada dele fique lá.
+
+```text
+flib reindex [OPTIONS]
+```
+
+| Opção | Valor | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `--limit` | inteiro |  | Lê no máximo esta quantidade de arquivos. |
+| `--minutes` | número |  | Para depois de mais ou menos este tempo; o resto fica para a próxima vez. |
+| `--no-ocr` | flag |  | Pula imagens e PDFs escaneados desta vez (o reconhecimento de texto é a parte lenta). |
+| `--simulate` | flag |  | Conta o que seria lido e quanto tempo levaria; não lê nada. |
+| `--forget-text` | flag |  | Apaga o índice de texto e a chave dele nas Chaves; nada mais muda. |
+
+Mais: [Uso diário](daily-use.md#search-inside-files).
 
 
 ## flib fix

@@ -145,6 +145,26 @@ EN: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "its category was removed from the configuration",
     "term.explain.moved_by_hand": "it was moved to the review folder outside flib",
+    "term.status.rules_changed": (
+        "flib now finds more secrets than when some of your files were filed: run "
+        "`flib reprocess` to check the library again (files it finds stay where they are, "
+        "marked sensitive)"
+    ),
+    "term.status.rules_changed_left": Plural(
+        one="{count} library file could not be read again when `flib reprocess` checked the "
+        "library under today's sensitive rules (only in iCloud, the Mac locked, changed or "
+        "gone): run `flib reprocess` again once it can be",
+        other="{count} library files could not be read again when `flib reprocess` checked "
+        "the library under today's sensitive rules (only in iCloud, the Mac locked, changed "
+        "or gone): run `flib reprocess` again once they can be",
+    ),
+    "term.reprocess.rules_unchecked": Plural(
+        one="{count} file could not be read again, so today's sensitive rules have not "
+        "seen it: `flib status` keeps saying so until a reprocess reads it",
+        other="{count} files could not be read again, so today's sensitive rules have not "
+        "seen them: `flib status` keeps saying so until a reprocess reads them",
+    ),
+    "term.explain.unread": "flib could not read this file, so it could not check it for secrets",
     "term.explain.unknown": "unknown (filed before flib recorded review reasons)",
     "term.status.failed": "Failed: {files}",
     "term.status.retried": "{attempts} of {limit} attempts; the next run tries again",
@@ -274,6 +294,11 @@ EN: dict[str, Entry] = {
     "term.sensitive.none": "No file is left in place as sensitive.",
     "term.sensitive.no_reason": "reason not recorded (left in place by an earlier version)",
     "term.sensitive.item": "  {path}  ({why})",
+    "term.sensitive.copies": (
+        "Waiting unfiled with the same content as a file left in place as sensitive "
+        "(flib leaves them where they are): {files}"
+    ),
+    "term.sensitive.copy": "  {path}  (same content as {original})",
     "term.sensitive.renamed": (
         "A file sensitive only because of its name is looked at again once renamed, or "
         "when `sensitive.allow_names` lets its name through."
@@ -386,6 +411,121 @@ EN: dict[str, Entry] = {
         one="{count} matching file states no amount; not counted.",
         other="{count} matching files state no amount; not counted.",
     ),
+    "term.text.why.off": "search inside files is off (search.text.enabled: false)",
+    "term.text.why.sqlite": "this Python's SQLite is too old for it (3.43 or later is needed)",
+    "term.text.why.empty": (
+        "no file's text is indexed yet; `flib reindex` reads the files already filed"
+    ),
+    "term.text.why.key_missing": "its key is not in the Keychain yet; `flib reindex` makes one",
+    "term.text.why.key_unreadable": "the Keychain could not be read (is it locked?)",
+    "term.text.why.key_malformed": (
+        "its key in the Keychain is damaged; `flib reindex --forget-text`, then `flib reindex`"
+    ),
+    "term.text.why.other_key": ("the index was made with another key; `flib reindex` rebuilds it"),
+    "term.text.why.error": "something went wrong; it is tried again on the next run",
+    "term.text.part.page": "page {number}",
+    "term.text.part.slide": "slide {number}",
+    "term.text.part.part": "part {number}",
+    "term.text.part.line": "line {number}",
+    "term.text.part.message": "the message",
+    "term.text.part.list": "the list of names",
+    "term.search.text_unavailable": "searched names and descriptions only: {why}",
+    "term.search.text_cut": (
+        "{words}: in too many pages to match them all; files with it may be missing below"
+    ),
+    "term.search.in_text": "  found in the text: {where}",
+    "term.search.in_text_more": "{first} (and {count} more)",
+    "term.run.text_skipped": "search inside files: nothing indexed this run: {why}",
+    "term.run.text_indexed": Plural(
+        one="search inside files: indexed the text of {count} file, on this Mac.",
+        other="search inside files: indexed the text of {count} files, on this Mac.",
+    ),
+    "term.reindex.text_off": (
+        "search inside files is off; set search.text.enabled: true first "
+        "(--forget-text works either way)"
+    ),
+    "term.reindex.text_cannot": "cannot index the text: {why}",
+    "term.reindex.text_done": Plural(
+        one="Indexed the text of {count} file ({parts} pages or parts), on this Mac; "
+        "nothing was sent anywhere.",
+        other="Indexed the text of {count} files ({parts} pages or parts), on this Mac; "
+        "nothing was sent anywhere.",
+    ),
+    "term.reindex.text_recorded": Plural(
+        one="{count} file has no text to index (no text, unreadable, excluded or no reader "
+        "for its format).",
+        other="{count} files have no text to index (no text, unreadable, excluded or no reader "
+        "for its format).",
+    ),
+    "term.reindex.text_left": Plural(
+        one="{count} file is left for later: run `flib reindex` again.",
+        other="{count} files are left for later: run `flib reindex` again.",
+    ),
+    "term.reindex.text_cloud": Plural(
+        one="{count} file exists only in iCloud and was not read (download it to index it).",
+        other="{count} files exist only in iCloud and were not read (download them to index them).",
+    ),
+    "term.reindex.text_locked": Plural(
+        one="{count} file readable only while the Mac is unlocked was left for later.",
+        other="{count} files readable only while the Mac is unlocked were left for later.",
+    ),
+    "term.reindex.text_changed": Plural(
+        one="{count} file changed since it was filed and was not indexed: `flib reconcile`.",
+        other="{count} files changed since they were filed and were not indexed: `flib reconcile`.",
+    ),
+    "term.reindex.text_secret": Plural(
+        one="{count} file was not indexed: a secret was found in it.",
+        other="{count} files were not indexed: a secret was found in them.",
+    ),
+    "term.reindex.text_simulate": Plural(
+        one="{count} file to read, about {minutes} min on this Mac; nothing was read.",
+        other="{count} files to read, about {minutes} min on this Mac; nothing was read.",
+    ),
+    "term.reindex.text_key_kept": Plural(
+        one="Deleted the text index ({count} file) from the database, but its key is still in "
+        "the Keychain: it could not be changed (is it locked?). Unlock it and run "
+        "`flib reindex --forget-text` again.",
+        other="Deleted the text index ({count} files) from the database, but its key is still "
+        "in the Keychain: it could not be changed (is it locked?). Unlock it and run "
+        "`flib reindex --forget-text` again.",
+    ),
+    "term.reindex.text_log_kept": Plural(
+        one="Deleted the text index ({count} file) and its key, but another flib (the interface "
+        "or an MCP client) kept reading the database, so its write-ahead log may still hold "
+        "marks. Close `flib ui` and any MCP client, then run `flib reindex --forget-text` "
+        "again.",
+        other="Deleted the text index ({count} files) and its key, but another flib (the "
+        "interface or an MCP client) kept reading the database, so its write-ahead log may "
+        "still hold marks. Close `flib ui` and any MCP client, then run "
+        "`flib reindex --forget-text` again.",
+    ),
+    "term.reindex.text_index_changed": (
+        "the text index was deleted or made again while this ran (another `flib reindex "
+        "--forget-text`, or a new key); nothing more was written. Run `flib reindex` again."
+    ),
+    "term.reindex.text_forgot": Plural(
+        one="Deleted the text index ({count} file) and its key from the Keychain. Turn "
+        "search.text.enabled off, or the next run indexes again.",
+        other="Deleted the text index ({count} files) and its key from the Keychain. Turn "
+        "search.text.enabled off, or the next run indexes again.",
+    ),
+    "term.status.text": Plural(
+        one="Search inside files: {count} file indexed ({partial} in part, {unreadable} "
+        "unreadable).",
+        other="Search inside files: {count} files indexed ({partial} in part, {unreadable} "
+        "unreadable).",
+    ),
+    "term.status.text_pending": Plural(
+        one="  {count} filed file not read yet: `flib reindex`.",
+        other="  {count} filed files not read yet: `flib reindex`.",
+    ),
+    "term.status.text_skipped": "  The last run indexed nothing: {why}.",
+    "term.check.text_off": "  search inside files: off",
+    "term.check.text_on": "  search inside files: on, kept on this Mac as keyed marks; key: {key}",
+    "term.check.text_key.found": "in the Keychain",
+    "term.check.text_key.missing": "not made yet (the next `flib run` or `flib reindex` makes it)",
+    "term.check.text_key.unreachable": "the Keychain cannot be reached",
+    "term.check.text_sqlite": "search inside files cannot work here: {why}",
     "term.reindex.off": "semantic search is off; set search.semantic.enabled: true first",
     "term.reindex.done": Plural(
         one="Embedded {count} file with {model} ({where}).",
@@ -401,6 +541,7 @@ EN: dict[str, Entry] = {
     "term.fix.locked": (
         "{path} is protected by macOS while the Mac is locked; unlock it and try again"
     ),
+    "term.fix.cloud_only": "{path} is only in iCloud; download it in Finder and try again",
     "term.fix.changed": (
         "{path} changed or moved since it was indexed; run `flib reconcile` first"
     ),
@@ -593,6 +734,9 @@ EN: dict[str, Entry] = {
     "term.reason.layout_not_used_alone": "layout not used ({why})",
     "term.reason.category_rule": "category {name} (input rule, no AI)",
     "term.reason.category_kept": "category {name}, original name kept",
+    "term.reason.category_rule_kept": "category {name} (input rule, no AI), original name kept",
+    "term.reason.category_restored": "category {name}, original name restored",
+    "term.reason.name_restored": "original name restored",
     "term.reason.category": "category {name}",
     "term.reason.confidence": "confidence {got} < {need}",
     "term.reason.unknown_category": "model chose unknown category {value}",
@@ -734,6 +878,14 @@ EN: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "cannot make flib's own interpreter in Homebrew's var folder: {error}"
     ),
+    "term.schedule.exposed": (
+        "{count} of the folders and files flib's interpreter loads its code through, such "
+        "as {path}, can be changed by {who}. Whoever can change them can use the Full "
+        "Disk Access you give flib-python: see “Homebrew and other accounts” in SECURITY.md."
+    ),
+    "term.schedule.exposed_group": "the other members of the {group} group",
+    "term.schedule.exposed_owner": "another account, which owns them",
+    "term.schedule.exposed_anyone": "every account on this Mac",
     "term.schedule.save_key": (
         "The API key is only in this shell's environment, which the daily run cannot "
         "see. Save it to the macOS Keychain?"
@@ -960,6 +1112,13 @@ EN: dict[str, Entry] = {
         "  api key: none (fine for a server that needs none; otherwise run "
         "`flib key set --provider {provider}`, or set {env})"
     ),
+    "term.check.keep_original": (
+        "  names: kept as they arrive (naming.keep_original); the AI's name is not used"
+    ),
+    "term.check.keep_original_rename": (
+        "input {path} has `rename: true`, which does nothing while naming.keep_original "
+        "is on: its files keep their names."
+    ),
     "term.check.fixed_no_only": (
         "input {path} has a fixed category and no `only`: everything "
         "in this folder is filed as {category} without being looked at."
@@ -992,6 +1151,11 @@ EN: dict[str, Entry] = {
         "and the files' text, to {url} instead of Anthropic's API. Unset it unless that is "
         "what you want; flib refuses a plain http:// address on another machine unless "
         "provider.allow_key_over_http is true."
+    ),
+    "term.check.input.above": (
+        "input {path} is reached through {above}, which another account owns or can change: "
+        "that account could replace it with a link to a folder of yours, so flib does not "
+        "read this input. Put in inputs a folder whose way is only yours."
     ),
     "term.check.input.link": (
         "input {path} is a symbolic link flib does not follow (it belongs to another account, "
@@ -1142,6 +1306,10 @@ EN: dict[str, Entry] = {
     "term.reprocess.no_files_in": "no organized file has the category {name}; nothing to migrate",
     "term.reprocess.correction_kept": "your correction is kept",
     "term.reprocess.rule_filed": "filed by its input's fixed category; no AI is asked about it",
+    "term.reprocess.now_sensitive": (
+        "sensitive by today's rules: not sent, it stays where it is, hidden from the MCP "
+        "server (`flib status --sensitive` lists it)"
+    ),
     "term.reprocess.cloud_only": "only in iCloud; download it to reprocess it",
     "term.reprocess.not_there": "not at its recorded place; run `flib reconcile`",
     "term.reprocess.partly_cloud": (
@@ -1294,6 +1462,12 @@ EN: dict[str, Entry] = {
         one="{count} already in place", other="{count} already in place"
     ),
     "term.reprocess.kept": Plural(one="{count} kept as it is", other="{count} kept as they are"),
+    "term.reprocess.flagged_sensitive": Plural(
+        one="{count} file in the library is now marked sensitive; `flib status --sensitive` "
+        "lists it.",
+        other="{count} files in the library are now marked sensitive; `flib status "
+        "--sensitive` lists them.",
+    ),
     "term.reprocess.deferred": Plural(
         one="{count} file was not sent: the cost limit was reached. Run `flib reprocess` again to "
         "go on.",
@@ -1659,6 +1833,20 @@ EN: dict[str, Entry] = {
         "Show flib in the menu bar (what needs you, and a menu that opens flib)?"
     ),
     "term.init.menu_later": "You can add it later with `flib menu`.",
+    "term.init.menu_not_with_yes": (
+        "No menu bar item: --yes never adds one (add --menu, or run `flib menu` later)."
+    ),
+    "term.init.menu_no_keyboard": (
+        "No menu bar item: with no keyboard to answer, flib init adds none (add --menu, or "
+        "run `flib menu` later)."
+    ),
+    "term.init.schedule_no_keyboard": (
+        "Not scheduled: with no keyboard to answer, flib init schedules nothing (add "
+        "--schedule, or run `flib schedule` later)."
+    ),
+    "term.init.schedule_not_with_yes": (
+        "Not scheduled: --yes never schedules runs (add --schedule, or run `flib schedule` later)."
+    ),
     # flib ui
     "term.ui.started": "flib ui: session started in the browser.",
     "term.ui.stolen": (
@@ -2049,6 +2237,34 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.explain.category_removed": "a categoria dele foi removida da configuração",
     "term.explain.moved_by_hand": "ele foi movido para a pasta de revisão por fora do flib",
+    "term.status.rules_changed": (
+        "o flib agora encontra mais segredos do que quando alguns dos seus arquivos foram "
+        "organizados: rode `flib reprocess` para verificar a biblioteca de novo (os que ele "
+        "encontrar ficam onde estão, marcados como sensíveis)"
+    ),
+    "term.status.rules_changed_left": Plural(
+        zero="nenhum arquivo da biblioteca ficou sem ser lido de novo",
+        one="{count} arquivo da biblioteca não pôde ser lido de novo quando o `flib "
+        "reprocess` verificou a biblioteca com as regras de hoje para arquivos sensíveis "
+        "(só no iCloud, Mac bloqueado, alterado ou sumido): rode o `flib reprocess` de novo "
+        "quando ele puder ser lido",
+        other="{count} arquivos da biblioteca não puderam ser lidos de novo quando o `flib "
+        "reprocess` verificou a biblioteca com as regras de hoje para arquivos sensíveis "
+        "(só no iCloud, Mac bloqueado, alterados ou sumidos): rode o `flib reprocess` de "
+        "novo quando eles puderem ser lidos",
+    ),
+    "term.reprocess.rules_unchecked": Plural(
+        zero="todos os arquivos foram lidos de novo",
+        one="{count} arquivo não pôde ser lido de novo, então as regras de hoje para "
+        "arquivos sensíveis não o viram: o `flib status` continua avisando até um "
+        "reprocess lê-lo",
+        other="{count} arquivos não puderam ser lidos de novo, então as regras de hoje para "
+        "arquivos sensíveis não os viram: o `flib status` continua avisando até um "
+        "reprocess lê-los",
+    ),
+    "term.explain.unread": (
+        "o flib não conseguiu ler este arquivo, então não pôde verificar se ele tem segredos"
+    ),
     "term.explain.unknown": (
         "desconhecido (arquivado antes de o flib registrar os motivos de revisão)"
     ),
@@ -2211,6 +2427,11 @@ PT_BR: dict[str, Entry] = {
     "term.sensitive.none": "Nenhum arquivo foi deixado no lugar por ser sensível.",
     "term.sensitive.no_reason": "motivo não registrado (deixado no lugar por uma versão anterior)",
     "term.sensitive.item": "  {path}  ({why})",
+    "term.sensitive.copies": (
+        "Esperando sem ser organizados, com o mesmo conteúdo de um arquivo deixado no lugar "
+        "por ser sensível (o flib os deixa onde estão): {files}"
+    ),
+    "term.sensitive.copy": "  {path}  (mesmo conteúdo que {original})",
     "term.sensitive.renamed": (
         "Um arquivo sensível só por causa do nome é examinado de novo depois de renomeado, ou "
         "quando `sensitive.allow_names` libera o nome dele."
@@ -2337,6 +2558,152 @@ PT_BR: dict[str, Entry] = {
         one="{count} arquivo encontrado não informa o valor; não entra na conta.",
         other="{count} arquivos encontrados não informam o valor; não entram na conta.",
     ),
+    "term.text.why.off": "a busca dentro dos arquivos está desligada (search.text.enabled: false)",
+    "term.text.why.sqlite": (
+        "o SQLite deste Python é antigo demais para ela (precisa do 3.43 ou mais novo)"
+    ),
+    "term.text.why.empty": (
+        "o texto de nenhum arquivo foi indexado ainda; `flib reindex` lê os arquivos já organizados"
+    ),
+    "term.text.why.key_missing": "a chave dela ainda não está nas Chaves; `flib reindex` cria uma",
+    "term.text.why.key_unreadable": "não foi possível ler as Chaves (estão bloqueadas?)",
+    "term.text.why.key_malformed": (
+        "a chave dela nas Chaves está danificada; `flib reindex --forget-text` e depois "
+        "`flib reindex`"
+    ),
+    "term.text.why.other_key": ("o índice foi feito com outra chave; `flib reindex` o refaz"),
+    "term.text.why.error": "algo deu errado; ela tenta de novo na próxima execução",
+    "term.text.part.page": "página {number}",
+    "term.text.part.slide": "slide {number}",
+    "term.text.part.part": "parte {number}",
+    "term.text.part.line": "linha {number}",
+    "term.text.part.message": "a mensagem",
+    "term.text.part.list": "a lista de nomes",
+    "term.search.text_unavailable": "busquei só nos nomes e descrições: {why}",
+    "term.search.text_cut": (
+        "{words}: em páginas demais para casar com todas; arquivos com ela podem faltar abaixo"
+    ),
+    "term.search.in_text": "  encontrado no texto: {where}",
+    "term.search.in_text_more": "{first} (e mais {count})",
+    "term.run.text_skipped": "busca dentro dos arquivos: nada indexado nesta execução: {why}",
+    "term.run.text_indexed": Plural(
+        zero="busca dentro dos arquivos: nenhum texto novo foi indexado.",
+        one="busca dentro dos arquivos: o texto de {count} arquivo foi indexado, neste Mac.",
+        other="busca dentro dos arquivos: o texto de {count} arquivos foi indexado, neste Mac.",
+    ),
+    "term.reindex.text_off": (
+        "a busca dentro dos arquivos está desligada; defina search.text.enabled: true antes "
+        "(--forget-text funciona de qualquer jeito)"
+    ),
+    "term.reindex.text_cannot": "não foi possível indexar o texto: {why}",
+    "term.reindex.text_done": Plural(
+        zero="Nenhum texto novo foi indexado; nada foi enviado a lugar nenhum.",
+        one="O texto de {count} arquivo foi indexado ({parts} páginas ou partes), neste Mac; "
+        "nada foi enviado a lugar nenhum.",
+        other="O texto de {count} arquivos foi indexado ({parts} páginas ou partes), neste "
+        "Mac; nada foi enviado a lugar nenhum.",
+    ),
+    "term.reindex.text_recorded": Plural(
+        zero="Todos os arquivos lidos tinham texto para indexar.",
+        one="{count} arquivo não tem texto para indexar (sem texto, ilegível, excluído ou "
+        "sem leitor para o formato).",
+        other="{count} arquivos não têm texto para indexar (sem texto, ilegíveis, excluídos ou "
+        "sem leitor para o formato).",
+    ),
+    "term.reindex.text_left": Plural(
+        zero="Nenhum arquivo ficou para depois.",
+        one="{count} arquivo ficou para depois: rode `flib reindex` de novo.",
+        other="{count} arquivos ficaram para depois: rode `flib reindex` de novo.",
+    ),
+    "term.reindex.text_cloud": Plural(
+        zero="Nenhum arquivo existe só no iCloud.",
+        one="{count} arquivo existe só no iCloud e não foi lido (baixe-o para indexá-lo).",
+        other="{count} arquivos existem só no iCloud e não foram lidos (baixe-os para indexá-los).",
+    ),
+    "term.reindex.text_locked": Plural(
+        zero="Nenhum arquivo ficou à espera do desbloqueio.",
+        one="{count} arquivo legível só com o Mac desbloqueado ficou para depois.",
+        other="{count} arquivos legíveis só com o Mac desbloqueado ficaram para depois.",
+    ),
+    "term.reindex.text_changed": Plural(
+        zero="Nenhum arquivo mudou desde que foi organizado.",
+        one="{count} arquivo mudou desde que foi organizado e não foi indexado: `flib reconcile`.",
+        other="{count} arquivos mudaram desde que foram organizados e não foram indexados: "
+        "`flib reconcile`.",
+    ),
+    "term.reindex.text_secret": Plural(
+        zero="Nenhum arquivo tinha um segredo.",
+        one="{count} arquivo não foi indexado: havia um segredo nele.",
+        other="{count} arquivos não foram indexados: havia um segredo neles.",
+    ),
+    "term.reindex.text_simulate": Plural(
+        zero="Nenhum arquivo para ler; nada foi lido.",
+        one="{count} arquivo para ler, cerca de {minutes} min neste Mac; nada foi lido.",
+        other="{count} arquivos para ler, cerca de {minutes} min neste Mac; nada foi lido.",
+    ),
+    "term.reindex.text_key_kept": Plural(
+        zero="O índice de texto (nenhum arquivo) foi apagado do banco, mas a chave dele "
+        "continua nas Chaves: não foi possível alterá-las (estão bloqueadas?). Desbloqueie-as "
+        "e rode `flib reindex --forget-text` de novo.",
+        one="O índice de texto ({count} arquivo) foi apagado do banco, mas a chave dele "
+        "continua nas Chaves: não foi possível alterá-las (estão bloqueadas?). Desbloqueie-as "
+        "e rode `flib reindex --forget-text` de novo.",
+        other="O índice de texto ({count} arquivos) foi apagado do banco, mas a chave dele "
+        "continua nas Chaves: não foi possível alterá-las (estão bloqueadas?). Desbloqueie-as "
+        "e rode `flib reindex --forget-text` de novo.",
+    ),
+    "term.reindex.text_log_kept": Plural(
+        zero="O índice de texto (nenhum arquivo) e a chave dele foram apagados, mas outro "
+        "flib (a interface ou um cliente MCP) continuou lendo o banco, então o log de escrita "
+        "antecipada ainda pode guardar marcas. Feche o `flib ui` e qualquer cliente MCP e rode "
+        "`flib reindex --forget-text` de novo.",
+        one="O índice de texto ({count} arquivo) e a chave dele foram apagados, mas outro "
+        "flib (a interface ou um cliente MCP) continuou lendo o banco, então o log de escrita "
+        "antecipada ainda pode guardar marcas. Feche o `flib ui` e qualquer cliente MCP e rode "
+        "`flib reindex --forget-text` de novo.",
+        other="O índice de texto ({count} arquivos) e a chave dele foram apagados, mas outro "
+        "flib (a interface ou um cliente MCP) continuou lendo o banco, então o log de escrita "
+        "antecipada ainda pode guardar marcas. Feche o `flib ui` e qualquer cliente MCP e rode "
+        "`flib reindex --forget-text` de novo.",
+    ),
+    "term.reindex.text_index_changed": (
+        "o índice de texto foi apagado ou refeito enquanto isto rodava (outro "
+        "`flib reindex --forget-text`, ou uma chave nova); nada mais foi escrito. Rode "
+        "`flib reindex` de novo."
+    ),
+    "term.reindex.text_forgot": Plural(
+        zero="O índice de texto (nenhum arquivo) e a chave dele nas Chaves foram apagados. "
+        "Desligue search.text.enabled, ou a próxima execução indexa de novo.",
+        one="O índice de texto ({count} arquivo) e a chave dele nas Chaves foram apagados. "
+        "Desligue search.text.enabled, ou a próxima execução indexa de novo.",
+        other="O índice de texto ({count} arquivos) e a chave dele nas Chaves foram apagados. "
+        "Desligue search.text.enabled, ou a próxima execução indexa de novo.",
+    ),
+    "term.status.text": Plural(
+        zero="Busca dentro dos arquivos: nenhum arquivo indexado ({partial} em parte, "
+        "{unreadable} ilegíveis).",
+        one="Busca dentro dos arquivos: {count} arquivo indexado ({partial} em parte, "
+        "{unreadable} ilegíveis).",
+        other="Busca dentro dos arquivos: {count} arquivos indexados ({partial} em parte, "
+        "{unreadable} ilegíveis).",
+    ),
+    "term.status.text_pending": Plural(
+        zero="  Nenhum arquivo organizado espera ser lido.",
+        one="  {count} arquivo organizado ainda não foi lido: `flib reindex`.",
+        other="  {count} arquivos organizados ainda não foram lidos: `flib reindex`.",
+    ),
+    "term.status.text_skipped": "  A última execução não indexou nada: {why}.",
+    "term.check.text_off": "  busca dentro dos arquivos: desligada",
+    "term.check.text_on": (
+        "  busca dentro dos arquivos: ligada, guardada neste Mac como marcas com chave; "
+        "chave: {key}"
+    ),
+    "term.check.text_key.found": "nas Chaves",
+    "term.check.text_key.missing": (
+        "ainda não criada (o próximo `flib run` ou `flib reindex` a cria)"
+    ),
+    "term.check.text_key.unreachable": "as Chaves não podem ser acessadas",
+    "term.check.text_sqlite": "a busca dentro dos arquivos não funciona aqui: {why}",
     "term.reindex.off": (
         "a busca por significado está desligada; defina search.semantic.enabled: true antes"
     ),
@@ -2359,6 +2726,7 @@ PT_BR: dict[str, Entry] = {
         "{path} está protegido pelo macOS enquanto o Mac está bloqueado; desbloqueie e tente "
         "de novo"
     ),
+    "term.fix.cloud_only": "{path} está só no iCloud; baixe-o no Finder e tente de novo",
     "term.fix.changed": (
         "{path} mudou ou foi movido desde que foi indexado; rode `flib reconcile` antes"
     ),
@@ -2589,6 +2957,11 @@ PT_BR: dict[str, Entry] = {
     "term.reason.layout_not_used_alone": "layout não usado ({why})",
     "term.reason.category_rule": "categoria {name} (regra da entrada, sem IA)",
     "term.reason.category_kept": "categoria {name}, nome original mantido",
+    "term.reason.category_rule_kept": (
+        "categoria {name} (regra da entrada, sem IA), nome original mantido"
+    ),
+    "term.reason.category_restored": "categoria {name}, nome original de volta",
+    "term.reason.name_restored": "nome original de volta",
     "term.reason.category": "categoria {name}",
     "term.reason.confidence": "confiança {got} < {need}",
     "term.reason.unknown_category": "o modelo escolheu a categoria desconhecida {value}",
@@ -2745,6 +3118,15 @@ PT_BR: dict[str, Entry] = {
     "term.schedule.homebrew_interpreter": (
         "não foi possível criar o interpretador próprio do flib na pasta var do Homebrew: {error}"
     ),
+    "term.schedule.exposed": (
+        "{count} das pastas e arquivos pelos quais o interpretador do flib carrega o seu "
+        "código, como {path}, podem ser alterados por {who}. Quem pode alterá-los pode usar "
+        "o Acesso Total ao Disco que você der ao flib-python: veja “Homebrew and other "
+        "accounts” no SECURITY.md (em inglês)."
+    ),
+    "term.schedule.exposed_group": "os outros membros do grupo {group}",
+    "term.schedule.exposed_owner": "outra conta, dona deles",
+    "term.schedule.exposed_anyone": "qualquer conta deste Mac",
     "term.schedule.save_key": (
         "A chave de API está só no ambiente deste shell, que a execução diária não enxerga. "
         "Salvar no Keychain do macOS?"
@@ -2997,6 +3379,13 @@ PT_BR: dict[str, Entry] = {
         "  chave de API: nenhuma (tudo bem para um servidor que não precisa de chave; senão "
         "rode `flib key set --provider {provider}`, ou defina {env})"
     ),
+    "term.check.keep_original": (
+        "  nomes: mantidos como chegaram (naming.keep_original); o nome da IA não é usado"
+    ),
+    "term.check.keep_original_rename": (
+        "a entrada {path} tem `rename: true`, que não faz nada enquanto naming.keep_original "
+        "está ligado: os arquivos dela mantêm o nome."
+    ),
     "term.check.fixed_no_only": (
         "a entrada {path} tem uma categoria fixa e nenhum `only`: tudo nesta pasta é "
         "organizado como {category} sem ser examinado."
@@ -3029,6 +3418,11 @@ PT_BR: dict[str, Entry] = {
         "chave de API e o texto dos arquivos, para {url} em vez da API da Anthropic. Remova-a, "
         "a não ser que seja isso que você quer; o flib recusa um endereço http:// simples em "
         "outra máquina, a não ser que provider.allow_key_over_http seja true."
+    ),
+    "term.check.input.above": (
+        "a entrada {path} é alcançada por {above}, que outra conta possui ou pode alterar: "
+        "essa conta poderia trocá-la por um link para uma pasta sua, então o flib não lê "
+        "esta entrada. Coloque em inputs uma pasta cujo caminho seja só seu."
     ),
     "term.check.input.link": (
         "a entrada {path} é um link simbólico que o flib não segue (ele pertence a outra conta, "
@@ -3200,6 +3594,10 @@ PT_BR: dict[str, Entry] = {
     "term.reprocess.correction_kept": "sua correção é mantida",
     "term.reprocess.rule_filed": (
         "organizado pela categoria fixa da entrada; a IA não é consultada sobre ele"
+    ),
+    "term.reprocess.now_sensitive": (
+        "sensível pelas regras de hoje: não é enviado, fica onde está e some do servidor "
+        "MCP (`flib status --sensitive` o lista)"
     ),
     "term.reprocess.cloud_only": "só no iCloud; baixe-o para reclassificá-lo",
     "term.reprocess.not_there": "não está no lugar registrado; rode `flib reconcile`",
@@ -3376,6 +3774,13 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.reprocess.in_place": Plural(
         zero="nenhum já no lugar", one="{count} já no lugar", other="{count} já no lugar"
+    ),
+    "term.reprocess.flagged_sensitive": Plural(
+        zero="Nenhum arquivo da biblioteca foi marcado como sensível.",
+        one="{count} arquivo da biblioteca agora está marcado como sensível; `flib status "
+        "--sensitive` o lista.",
+        other="{count} arquivos da biblioteca agora estão marcados como sensíveis; `flib "
+        "status --sensitive` os lista.",
     ),
     "term.reprocess.kept": Plural(
         zero="nenhum mantido como está",
@@ -3791,6 +4196,22 @@ PT_BR: dict[str, Entry] = {
         "Mostrar o flib na barra de menus (o que precisa de você, e um menu que abre o flib)?"
     ),
     "term.init.menu_later": "Você pode adicioná-lo depois com `flib menu`.",
+    "term.init.menu_not_with_yes": (
+        "Sem item na barra de menus: --yes nunca o adiciona (use --menu, ou rode `flib menu` "
+        "depois)."
+    ),
+    "term.init.menu_no_keyboard": (
+        "Sem item na barra de menus: sem um teclado para responder, o flib init não "
+        "adiciona nenhum (use --menu, ou rode `flib menu` depois)."
+    ),
+    "term.init.schedule_no_keyboard": (
+        "Nada agendado: sem um teclado para responder, o flib init não agenda nada (use "
+        "--schedule, ou rode `flib schedule` depois)."
+    ),
+    "term.init.schedule_not_with_yes": (
+        "Nada agendado: --yes nunca agenda execuções (use --schedule, ou rode "
+        "`flib schedule` depois)."
+    ),
     # flib ui
     "term.ui.started": "flib ui: sessão iniciada no navegador.",
     "term.ui.stolen": (

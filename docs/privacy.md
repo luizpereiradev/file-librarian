@@ -19,14 +19,26 @@ keep these guarantees:
   the original removed; extended attributes (download origin, Finder tags),
   permissions and dates go with it. exFAT and FAT drives cannot rename
   without replacing, so flib does not move anything onto them.
+- **No other account can steer flib into your folders.** An input reached
+  through a folder another account owns or can change is not read, and an
+  undo puts an item back only into the very folder it came from, through a
+  descriptor of it, also when the copy crosses volumes. On a drive that keeps
+  no owners (FAT, exFAT, NTFS, or a volume set to ignore ownership) every
+  folder looks like yours, so this check does not apply there and a swapped
+  folder on such a drive is not detected: any account on this Mac can change
+  what is on it.
 - **Every run is recorded and can be undone**, except files you changed or
   moved afterwards, which are skipped and listed.
 - **Nothing is downloaded from iCloud.** Files that exist only in the cloud,
   and folders with any such file inside, are skipped and listed until you
-  download them. `flib reconcile` and `flib inspect` do not read them either.
+  download them. `flib reconcile` and `flib inspect` do not read them either,
+  and `flib undo` and `flib fix` leave a filed one where it is, asking you to
+  download it in Finder first.
 - **Secrets stay put.** Files with credential names or secrets in their
   content are never sent to the AI and never moved; `never_send` patterns
-  send only metadata.
+  send only metadata. The scan for secrets reads [what flib reads of a
+  file](#what-the-secret-scan-covers); a file it could not read at all goes to
+  the review folder instead of being filed.
 
 ## What leaves your Mac
 
@@ -38,8 +50,9 @@ leaves it depends on the provider and on two optional features.
 - its name, extension, size, download date and the address it was
   downloaded from, without the part after `?` or `#`, without a user name,
   and with anything in the path that looks like a token or an identifier
-  replaced (`[token]`, `[email]`...): a presigned download link is a key to
-  the file itself. For a link of a file-sharing site (Dropbox, Box, Google
+  replaced (`[token]`, `[email]`, `[id number]`...), also one that is a whole
+  part of the path between slashes or is percent-encoded twice: a presigned
+  download link is a key to the file itself. For a link of a file-sharing site (Dropbox, Box, Google
   Drive, OneDrive, WeTransfer, iCloud…), and for a file matching
   `never_send`, only the site (`https://bank.example`);
 - at most `provider.max_chars_per_file` characters of its text (4,000 by
@@ -115,7 +128,10 @@ Two kinds of files are treated differently, with every provider:
 
 - **Matching `never_send`:** only the metadata above is sent, never the
   content, and of the download address only the site. A folder moved as one
-  item that matches sends its name and size, not the names inside. Add
+  item that matches sends its name and size, not the names inside. A folder,
+  an archive or an e-mail with a name inside it that matches (a file, a folder
+  on its way, an attachment: `laudos/exame-….pdf` in a `.zip` for
+  `never_send: ["*exame*"]`) is treated the same way, as a whole. Add
   `"*.eml"` to keep e-mail messages to their metadata.
 - **Credential names (`id_rsa`, `*.pem`…) or secrets found in the content:**
   nothing at all is sent, the file stays where it is, and the index records
@@ -132,12 +148,19 @@ Two kinds of files are treated differently, with every provider:
   first 64 MB once inflated; an e-mail by its attachments' names. A `.zip`
   holding `id_rsa`, `.env` or `client_secret_….json` stays where it is like
   the folder would. An archive inside an archive is not opened. In the
-  content, a password written as `password: …`, `senha do banco: …`,
-  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` or `PIN: 1234` counts when what follows looks like a password
-  (one word with a digit or a symbol, not a path, a link, code or a row of
-  `*`); `pass` and `PIN` only at the start of a line, since a boarding pass
-  is not a password, and never `PWD=`, the shell's current folder.
+  content, a password written as `password: …`, `Gmail password: …`,
+  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` or `PIN: 1234` counts when what follows looks like a
+  password (one word with a digit or a symbol, not a path, a link, code or a
+  row of `*`) or is four to eight digits (`senha do cartão: 4821`). The words
+  for a password count anywhere on a line, after a list marker or another
+  field (`User: maria  Password: …`), with up to three words before the `:`;
+  `pass` and `PIN` only at the start of a line, since a boarding pass is not a
+  password, and never `PWD=`, the shell's current folder. A line about a
+  password rather than one, with a date or a number after the `:`
+  (`Password expires: 2026-12-01`, `Password length: 12345678`), does not
+  count, nor does a whole date such as `Senha: 2026-12-01`; any other value
+  does (`Senha alterada para: Hunter2!x9`, `Senha: 19850312`).
   OAuth client files as the
   cloud consoles name them (`client_secret_<id>.json`), `token.json`,
   `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` and `*.tfvars` count as
@@ -150,7 +173,41 @@ Two kinds of files are treated differently, with every provider:
   the next run looks at it like any file (a file whose content holds a
   secret stays sensitive whatever its name). `flib status --sensitive` lists
   every file left in place and why, in your terminal only (never in `flib
-  doctor`, a notification or the MCP server).
+  doctor`, a notification or the MCP server), and any copy of one waiting
+  unfiled in an input folder: flib leaves such a copy where it is too, and
+  never sets a file with a credential-like name aside as a duplicate.
+- **Files filed before a rule existed:** these rules grow between versions,
+  and nothing re-reads the library on its own after an upgrade. `flib
+  reprocess` reads every library file it looks at again: one that today's
+  rules call sensitive is not sent, stays where it is in the library, and is
+  marked sensitive from then on, so the MCP server and search stop listing it
+  and `flib status --sensitive` names it (`--simulate` changes nothing).
+  `flib status` says when files were filed under older rules, until a
+  `flib reprocess` of the whole library reads every file again (one only in
+  iCloud, locked, changed or gone keeps the note, with how many). To
+  the MCP server a sensitive file is not in the index at all: every tool,
+  reading or writing, answers about it as about a path flib never saw.
+
+### What the secret scan covers { #what-the-secret-scan-covers }
+
+The scan sees what flib reads of a file, and no more: the first 256,000
+characters of its text, a PDF's first 20 pages (those read within 5
+seconds), a file with no reader for its format when it is 1 MB or smaller,
+the names in an archive's list (a compressed tarball when it is 512 MB or
+smaller, and the names its first 64 MB inflated reach). A secret further in,
+or in a file larger than those limits, is not seen: that file is filed like
+any other (its content is still not sent beyond the provider's excerpt). A
+PDF or an Office document protected by a password is filed from its name and
+metadata, as before, noted "protected by a password: filed from its name;
+flib could not look inside": nothing inside it can be read, so nothing inside
+it is sent. A read that takes longer than 15 seconds (often a busy Mac) fails
+and is tried again on the next runs; if it is still too slow on its last
+attempt, the file goes to the review folder. So does a file whose reader
+failed on it (a damaged document) and that is not plain text either: it was
+never checked, so it waits in review with the reason "flib could not read
+this file, so it could not check it for secrets", and nothing of its content
+is sent. A file whose reader failed but that is plain text is scanned as raw
+text.
 
 A screenshot of a password or an API key counts too: the text
 [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) recognises in an
@@ -173,7 +230,9 @@ without naming them.
 
 At most `provider.max_chars_per_file` characters (4,000 by default) of the
 text are sent. A damaged or password-protected file is classified from its
-name and metadata too. To add a format, see
+name and metadata too (a damaged one waits in review: see [what the secret
+scan covers](#what-the-secret-scan-covers); an old `.doc` renamed `.docx`
+counts as damaged). To add a format, see
 [adding an extractor](adding-an-extractor.md).
 
 ## What the index stores
@@ -182,7 +241,8 @@ For each file: its original and current name and path, size, content hash,
 category, status, and what the AI wrote about it (a description of 1 to 3
 sentences, a few tags, its confidence and why it kept or replaced the name),
 plus the journal of moves and corrections behind `flib undo`. Never the
-file's content. That description is what `flib search`, `flib inspect` and
+file's content (with [search inside files](#search-inside-files) on, marks of
+its words, described below). That description is what `flib search`, `flib inspect` and
 the MCP tools show, and what semantic search embeds, so it is kept free of
 personal identifiers in two ways:
 
@@ -213,6 +273,104 @@ journal in the index keeps the old text, shown nowhere.
 `flib status`, the menu bar item and the periodic notification name no file,
 because the menu bar is visible to anyone looking at your screen and
 notifications show on the lock screen.
+
+### Search inside files
+
+Off unless you turn on `search.text.enabled`
+([how](daily-use.md#search-inside-files)). With it on, the index keeps no
+readable text: it keeps *marks* of the words, which only your Mac can produce.
+
+**What is read.** The text a run already reads to look for secrets (a PDF's
+first 20 pages, see [what flib reads](#what-flib-reads)); `flib reindex` reads
+the files filed before, up to `search.text.max_pages` pages. All of it on this
+Mac, through the same secret scan. Nothing new is sent anywhere: the request
+to the AI provider is byte for byte the same with the option on or off (a test
+pins it).
+
+**What is kept.** For each page, slide or part of a file, a list of marks, in
+no order. A mark is the word, in lower case and without accents, run through
+HMAC-SHA256 with a secret key and cut to 8 bytes. The key is 32 random bytes
+in your login Keychain (service `file-librarian`, account `text-index-key`):
+never in `library.db`, the configuration, a log, a `flib doctor` report or
+anything else flib writes. A plural word also gets the mark of its singular,
+found by its ending alone (`contratos` -> `contrato`, `ações` -> `ação`), so
+either form finds the other. No mark is kept for part of a word, so there is
+no prefix search inside files (`contrat` finds nothing there; names and
+descriptions still match by prefix). No position, no count, no text. Words
+under 3 letters and about 230 of the commonest English and Portuguese words
+(the, para, que...) are not kept at all. Text written without spaces between
+words (Chinese, Japanese, Thai) is kept as long runs of characters, so it
+cannot really be searched. Never indexed: files left in place as sensitive,
+names that look like credentials, `never_send`, the patterns in
+`search.text.exclude`, the categories in `search.text.exclude_categories`, a
+file in which the scan finds a secret, folders, and text read only for the
+secret scan.
+
+Besides the marks, the database keeps for each filed file whose text was
+looked at: whether it was indexed in full, in part or not at all (with no
+reason for a file kept out, so it does not say which file held something like
+a secret), how many characters were read, whether they came from text
+recognition (OCR), how many pages or slides the file has, which of them have
+words (their numbers), and when it was read.
+
+**What a copy of `library.db` alone shows** (a backup, a Time Machine copy, a
+copy sent to someone):
+
+- which files and pages had text indexed, when, how many characters, and how
+  many marks each page has (about how many different words it holds);
+- which pages and files share a mark: the same word, though not which word.
+  Two files that mention the same name or number can be linked;
+- the commonest words, to someone with a sample of similar documents who
+  ranks marks by how many files hold them. Measured on synthetic documents
+  (10,000 files, the attacker's sample drawn from the same mix): 9 of the 10
+  most frequent marks, and half of the top 100, were within 5 places of their
+  word (3 of the 10 and 12 of the 100 exactly);
+- that two marks are a plural and its singular: wherever the plural is, its
+  singular's mark is too;
+- **any word someone managed to plant.** Marks are the same for the same word
+  in every file. Someone who can get a file of their choosing into your
+  Downloads (a download a page starts by itself, an attachment you save) and
+  later gets a copy of `library.db` knows which words that file held: each of
+  its pages gives them the marks of those words, and then every other file
+  and page holding one of them. A planted page of names, account numbers or
+  addresses they guess you have is a way to find which of your files hold
+  them, without the key. To keep a kind of file out of the index entirely,
+  name it in `search.text.exclude` (or its category in
+  `search.text.exclude_categories`).
+
+It does not show the text, the order of words or a word's length; a word that
+is neither among the commonest nor planted stays a mark only.
+
+**What `library.db` and the key together show.** Anyone with both can test
+whether a given whole word is on a page, so a dictionary of words, names and
+numbers finds those of them each page holds, without their order. A word not
+in their list (an unusual name, a long number) has to be guessed whole: there
+are no partial marks to build it up from, though short or well-known formats
+of number can be tried one by one. Having both usually means using your
+unlocked Mac account, which can open the files themselves; a Time Machine
+backup holds both, the Keychain locked with your login password.
+
+**Removing it.** A file's marks are deleted when it leaves the library (undo,
+missing, sensitive, a duplicate) or its content changes, whether or not the
+option is still on: when that change is saved, flib zeroes the space they used
+and rewrites the marks table without them, then empties the write-ahead log. A
+`never_send` or `search.text.exclude` pattern added later takes a file's marks
+out at the next run or `flib reindex` with the option on; with it off they
+stay until then, or until `--forget-text`. If another
+flib is reading the database at that moment (the interface, an MCP client),
+the removed marks stay in the database file and its log until a later
+checkpoint cleans both. Only `flib reindex
+--forget-text` makes sure: it deletes all of it and the key, overwrites what
+was freed, rebuilds the database file and empties its write-ahead log, and
+says so when another program kept the log from being emptied or the Keychain
+could not be changed (then close `flib ui` and MCP clients, unlock the
+Keychain, and run it again). Turn `search.text.enabled` off too, or the next
+run indexes again. Time Machine copies of `library.db` keep the marks until
+those backups expire. Uninstalling removes `library.db`.
+
+`flib inspect` says how much of a file is indexed (pages, characters, when),
+never which words; `flib status` and `flib doctor` give counts only. The MCP
+server and the interface do not use the text index yet.
 
 ## Nothing leaves this Mac
 
@@ -252,9 +410,13 @@ what is installed or running and how to undo it, and writes no
 configuration for the local setup unless it already had. With an existing
 configuration, it asks whether to replace it before anything else, so
 nothing is installed for a configuration you keep. With `--yes`, or without a terminal to ask
-in, it never installs or starts anything: it says what to run (`brew install
+in, it never installs or starts Ollama: it says what to run (`brew install
 ollama` and `brew services start ollama`, or the app from
-[ollama.com](https://ollama.com/download)) and stops. Without Homebrew it only
+[ollama.com](https://ollama.com/download)) and stops. `--yes` takes the
+other defaults, except three it never takes for you: it sends no file to a
+remote provider (the trial runs only with a provider on this Mac), schedules
+no run and adds no menu bar item, unless you also pass `--schedule` or
+`--menu`. Without Homebrew it only
 says that. Ollama and the models it downloads are checked by Homebrew and
 Ollama, not by flib: the [quarantine and locked hashes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cover flib's own Python packages only.

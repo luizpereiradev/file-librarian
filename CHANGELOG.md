@@ -31,6 +31,45 @@ All notable changes to this project are documented here. The format follows
   and adding a category never drops the others. A configuration without a
   `categories:` key keeps the five English defaults: a library already filed
   sees no change.
+- **Sort without renaming: `naming.keep_original`.** With `naming:
+  {keep_original: true}` (or **Keep original file names** in the Settings
+  page's Categories), every file is filed into its category under the name it
+  arrived with: no name from the AI, no date in front, whatever a category's
+  or a fixed-category input's `rename` says. Only flib's safety rules (a `:`
+  becomes `-`) and a `-2` on a taken name change it; the extension never
+  changes. The AI's description and tags are still indexed, so search finds
+  the file by what is in it. A name set by hand (`flib fix --name`, Review)
+  still wins; `flib reprocess --rename` gives files flib renamed earlier the
+  names they arrived with (files an input's `rename: true` renamed too,
+  without asking the AI), and `flib undo` reverts it. `flib check-config`
+  says when names are kept and warns about an input's `rename: true` it
+  overrules. Off by default.
+- **Search inside files (opt in: `search.text.enabled`, off by default).**
+  `flib search` also matches the words flib read inside each filed file (the
+  same text a run already reads to look for secrets), on this Mac, and says
+  where: `found in the text: page 4 (and 2 more)`; `--no-text` turns it off for
+  one search, and `--json` adds `matched_in`, `text_where` and `text_state`.
+  The index keeps no text and no word order: each word of each page is kept
+  only as a mark made with a secret key in the Keychain (HMAC-SHA256, cut to 8
+  bytes), plus the mark of a plural's singular (so `contrato` and `contratos`
+  find each other); no mark is kept for part of a word, so there is no prefix
+  search inside files; the
+  commonest English and Portuguese words are not kept. What a copy of the
+  database alone still shows (counts, words shared between files, the
+  commonest words to a frequency analysis) is set out in
+  [privacy](docs/privacy.md#search-inside-files). The provider's request is
+  byte for byte the same. Files left in place as sensitive, `never_send`, a
+  secret in the text and the new `search.text.exclude` and
+  `exclude_categories` are never indexed. The new `flib reindex` reads the
+  files filed before, on this Mac and with no provider call (resumable;
+  `--limit`, `--minutes`, `--no-ocr`, `--simulate`; never a file only in
+  iCloud), and `flib reindex --forget-text` deletes the index and its key and
+  rebuilds the database file. Each run indexes what it filed and reads older
+  files for `search.text.backfill_seconds`; a scheduled run never creates the
+  key, and with the Keychain locked it indexes nothing and `flib status` says
+  why. `flib inspect`, `flib status`, `flib check-config` and `flib doctor`
+  give numbers only. Migration 0024 adds empty tables. The MCP server and the
+  interface do not use it yet.
 
 - **`flib init` offers to install Ollama with Homebrew.** The local setup
   (`flib init --local`, or the `local` answer, whose line now says whether
@@ -251,7 +290,7 @@ All notable changes to this project are documented here. The format follows
   **Restore the previous settings** puts the latest backup back after a
   confirmation page. The menu's Settings item is now a link; `flib ui --open
   settings`. `scheduler.install_for` is shared by `flib schedule` and the
-  page. After the review of #130: a field left untouched is never rewritten
+  page. Since #130: a field left untouched is never rewritten
   (a multi-line hint is shown, not edited; cost caps keep every digit); what
   changed is said field by field, inside
   the section that was sent, with what was typed kept on a refusal; a section
@@ -285,7 +324,7 @@ All notable changes to this project are documented here. The format follows
   files are never listed or acted on. The Status page and the menu link
   Review; `flib ui --open review`. A run's counts after `flib fix` now come
   from its journal.
-- After the review of #115: undoing a `flib fix` now deletes the corrections
+- Since #115: undoing a `flib fix` now deletes the corrections
   that fix recorded (new column `corrections.operation_id`, migration 0019),
   so an undone fix is never sent to the classifier as an example and never
   hides an older correction; a number added only because a name was taken
@@ -627,7 +666,7 @@ All notable changes to this project are documented here. The format follows
   library goes to `_Duplicates` (`_Duplicados` in pt-BR) under `output_root`,
   never deleted and with no provider call; `duplicates: leave` keeps it in
   place, `duplicates_folder` renames it. A name without a copy suffix wins.
-  If the filed copy moved, the newcomer waits for `flib reconcile`. Undo puts
+  If the filed copy moved, the new copy waits for `flib reconcile`. Undo puts
   duplicates back; `flib search --duplicates` lists them.
 
 **Search**
@@ -748,6 +787,16 @@ All notable changes to this project are documented here. The format follows
   new are counted under their day.
 - **Run and undo logs are dated in local time, with the offset.**
 
+- **`flib init --yes` installs nothing.** The daily run needs `--schedule`
+  and the menu bar item `--menu` (both only once the provider is ready, never
+  in demo mode). A renamed Ollama cloud model counts as off the Mac, so `--yes`
+  skips its trial too.
+- An agent written before `-I` now shows "program current: no"; run `flib
+  schedule --refresh`.
+- **A file whose retries reach the cost cap fails with an attempt counted**
+  instead of waiting for the next run: it had been sent and billed, and
+  was billed first again on every later run. Files not sent yet still wait
+  for free.
 
 - **The MCP server is read-only by default** (behaviour change). `mcp.read_only`
   now defaults to `true`: an assistant connected to `flib mcp` can search,
@@ -1115,6 +1164,30 @@ All notable changes to this project are documented here. The format follows
   an overloaded provider (Anthropic's 529) no longer suggests lowering
   `provider.requests_per_minute`.
 - **Portuguese: a skipped trial says what to do next.**
+- **A name you corrected still counts after a move adds `-2` to it.** A
+  file renamed with `flib fix --name` (or by hand, recorded by `flib
+  reconcile`) that a later move had to number (`water-2.txt`, the name taken
+  in the new folder) lost its correction: `flib reprocess --rename` could
+  rename it again and the classifier stopped sending it as an example. The
+  correction now stays in effect while the name is the one you chose or one
+  of its numbered forms.
+- A copy that takes the place of a filed file you deleted, and fails the way
+  a server can, waits 1, 3 and 7 days like any other file instead of being
+  skipped for good, also with `duplicates: leave`; `flib retry` lists it.
+- The three-in-a-row stop pauses the three files that failed, not a
+  sensitive file or a cache hit between them.
+- `flib status --sensitive` also lists copies of a sensitive file waiting
+  unfiled in an input folder (#175). A file with a credential-like name is
+  never set aside as a duplicate any more.
+- Two flib processes opening an index from an older version at once no
+  longer fail with "duplicate column": the second waits up to two minutes for
+  the first's migration, then says plainly that another flib is updating the
+  index. A review reason written by a newer flib reads as none instead of
+  failing.
+- MCP `source_hosts` never gives a user name as a host.
+- `scripts/install.sh` runs one at a time (a lock in the uv tool folder),
+  leaves a live run's backup alone, and after a kill puts back the complete
+  backup instead of keeping a half-made environment.
 
 - **No API key is a guided stop, not "This is a bug"**: with the anthropic
   provider and no key anywhere (environment, Keychain, `env_file`, or the
@@ -1217,7 +1290,85 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
-- Fixes from an audit of prompt injection, the MCP server and privacy:
+- An input reached through a folder another account owns, or one in a folder
+  others can write to (unless sticky, as `/Users/Shared` is), is no longer
+  read: that account could replace it with a link to a private folder of
+  yours. The way to every input is checked on each run, and `flib
+  check-config`, `flib doctor` and the Settings page name the folder.
+- A cross-volume undo copies into the original folder through a descriptor
+  of the folder it checked, so a folder swapped for a link during the undo
+  cannot receive the file.
+- **One downloaded file can no longer stop every run.** A file whose text
+  steered the model into a confidence of `1` and 400 zeros (valid JSON, but
+  no float) ended every run with "unexpected OverflowError", nothing
+  recorded, the same file first again next time. Every provider's answer now
+  goes through one parser that accepts only finite numbers in range (a short
+  numeric string such as `"0.9"` included), strings of bounded length, at
+  most six levels of nesting and 64,000 characters, no `NaN`/`Infinity`, and
+  replaces lone surrogates; anything else is that file's invalid answer.
+  Token counts, costs and embeddings a server sends back are read the same
+  careful way. Anything else a provider raises fails that one file as "flib
+  could not use the answer (internal error: …)", with the backoff and its
+  traceback in the run's log; three such files in a row stop the run.
+- **The scan for secrets says what it covers, and a file it could not read
+  is not filed unchecked** (#175). A file whose reader failed on it (a
+  damaged document that is not plain text either), or whose reading took
+  longer than 15 seconds on every attempt (a slow read fails and is tried
+  again first, since it is often a busy Mac), goes to the review folder with the reason "flib could not
+  read this file, so it could not check it for secrets" (`unread`, kept in a
+  new `review_note` column, migration 0023); a file whose reader failed
+  but that is plain text is scanned as raw text. A PDF or Office document
+  protected by a password is filed from its name as before, noted "protected
+  by a password: filed from its name; flib could not look inside". A file
+  read only in part
+  (past 256,000 characters, a PDF's first 20 pages, larger than 1 MB with no
+  reader, a tarball over 512 MB) is filed as before, and the privacy page,
+  the README, the home page and the architecture's known limits say exactly
+  that.
+- English password lines are caught like the other languages: `Gmail
+  password: …`, `- password: …`, `User: maria  Password: …`, and four to eight
+  digits after any password word (`senha do cartão: 4821`). A line about a
+  password with a date or a number after the separator (`Password expires:
+  2026-12-01`, `Password length: 12345678`) does not count; any other value
+  does.
+- An identifier that is a whole part of a download path (`/529.982.247-25/`,
+  `/078-05-1120/`, a CNPJ across two parts) or an e-mail encoded twice
+  (`%2540`) is replaced before the address is sent or stored. Stored
+  addresses are cleaned again once.
+- `never_send` applies to names inside archives, folders moved as one item
+  and e-mail attachments; a match withholds the whole item.
+- `flib reprocess` marks a library file that today's sensitive rules catch as
+  sensitive, where it is. The MCP server and search stop listing it and
+  `flib status --sensitive` names it. **After upgrading, run `flib reprocess`
+  once:** this release catches more secrets than the one your files were filed
+  with, and nothing re-reads the library on its own. `flib status` says so
+  until a reprocess of the whole library.
+- MCP `recategorize_file` and `undo` answer about a sensitive file as about an
+  unknown path, and the undo of a run that moved one is left to the terminal.
+- The classification prompt treats the file name, the download address and
+  the bundle name as untrusted data, like the excerpt.
+- On a Homebrew install, `flib schedule`, `flib schedule --status`, `flib
+  status` and `flib doctor` warn when another account (another
+  administrator, through Homebrew's group-writable folders) can change what
+  `flib-python` loads, and so reach the Full Disk Access you gave it. `flib
+  schedule` refuses when every account can write such a folder, or when the
+  Python framework is not the installed `python@3.x` of the running version.
+  See SECURITY.md, "Homebrew and other accounts" (#178 tracks a
+  self-contained environment).
+- A `.pth` file or `sitecustomize` added next to `flib.pth` in the Homebrew
+  interpreter's environment makes it out of date; `flib schedule --refresh`
+  removes it.
+- `flib undo` (and the interface's and MCP's undo) and `flib fix` no longer
+  read a filed file macOS moved to iCloud, which made it download. They leave
+  it and say to download it in Finder first.
+- A renamed Ollama cloud model (`FROM …-cloud`) counts as remote in `flib
+  check-config`, `flib doctor`, the Settings page and `flib simulate` (which
+  then asks before sending), as Ollama reports. The docs say Ollama keeps
+  everything on the Mac only with a model on this Mac.
+- SECURITY.md states the documentation deploy job's `pages: write` and
+  `id-token: write` permissions.
+
+- Prompt injection, the MCP server and privacy:
   - A presigned download link is a key to the file: download addresses go to
     the provider, and into the index, without their query string, fragment,
     user or unprintable characters, with token-like path segments and
@@ -1262,7 +1413,7 @@ All notable changes to this project are documented here. The format follows
     part is refused by the XML parser itself, wherever it is and in any
     encoding (a long comment before it, or UTF-16, got past the old check).
 
-- **Findings of a security review of moving and `flib doctor`.** `flib undo`
+- **Safer moving and `flib doctor`.** `flib undo`
   puts an item back only into the very folder it was taken from (its inode
   and volume UUID are journaled, migration 0021, so a remount does not count
   as another folder), through a descriptor of that

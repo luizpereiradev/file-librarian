@@ -208,7 +208,7 @@ def test_json_object_mode_answer_in_a_fence_is_accepted(fake_openai: FakeOpenAI)
     ("reply", "match"),
     [
         (completion("not json at all"), "invalid answer"),
-        (completion("[1, 2]"), "not an object"),
+        (completion("[1, 2]"), "not a JSON object"),
         (completion(GOOD | {"category": "Taxes"}), "'Taxes' is not one of"),
         (completion(GOOD | {"path": "/etc/passwd"}), "invalid answer"),
         (completion({k: v for k, v in GOOD.items() if k != "category"}), "None is not one of"),
@@ -494,7 +494,7 @@ def test_has_model(model: str, expected: bool) -> None:
     assert has_model(["llama3.2:latest", "qwen3:8b"], model) is expected
 
 
-# --- the answer cap (security audit, L4) ----------------------------------------------
+# --- the answer cap ----------------------------------------------
 
 
 def test_a_server_that_wants_max_completion_tokens_gets_it(fake_openai: FakeOpenAI) -> None:
@@ -530,7 +530,7 @@ def test_a_cap_too_large_for_the_context_is_dropped_for_the_run(fake_openai: Fak
 
 def test_ollama_says_where_a_renamed_cloud_model_runs(fake_openai: FakeOpenAI) -> None:
     """A copy of a cloud model under a local-looking name (``FROM gpt-oss:120b-cloud``):
-    the name cannot tell, ``/api/show`` does (security audit, M5)."""
+    the name cannot tell, ``/api/show`` does."""
     fake_openai.script(Reply(body={"remote_host": "https://ollama.com:443", "remote_model": "x"}))
     config = ProviderConfig.model_validate(
         {"name": "ollama", "model": "my-model", "base_url": fake_openai.url}

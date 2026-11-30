@@ -20,14 +20,26 @@ de revisão. Os comandos que organizam mantêm estas garantias:
   atributos estendidos (origem do download, tags do Finder), permissões e
   datas vão junto. Discos exFAT e FAT não conseguem renomear sem substituir,
   então o flib não move nada para eles.
+- **Nenhuma outra conta consegue levar o flib às suas pastas.** Uma entrada
+  alcançada por uma pasta que outra conta possui ou pode alterar não é lida, e
+  um desfazer devolve um item só para a mesma pasta de onde ele veio, por um
+  descritor dela, também quando a cópia cruza volumes. Num disco que não
+  guarda donos (FAT, exFAT, NTFS, ou um volume configurado para ignorar a
+  propriedade) toda pasta parece sua, então essa verificação não vale ali e
+  uma pasta trocada num disco assim não é detectada: qualquer conta neste Mac
+  pode mudar o que está nele.
 - **Toda execução é registrada e pode ser desfeita**, exceto arquivos que
   você alterou ou moveu depois, que são pulados e listados.
 - **Nada é baixado do iCloud.** Arquivos que existem só na nuvem, e pastas
   com qualquer arquivo assim dentro, são pulados e listados até você
-  baixá-los. `flib reconcile` e `flib inspect` também não os leem.
+  baixá-los. `flib reconcile` e `flib inspect` também não os leem, e
+  `flib undo` e `flib fix` deixam um arquivo já organizado onde está, pedindo
+  que você o baixe no Finder antes.
 - **Segredos ficam onde estão.** Arquivos com nomes de credenciais ou com
   segredos no conteúdo nunca são enviados à IA e nunca são movidos; padrões
-  de `never_send` enviam só metadados.
+  de `never_send` enviam só metadados. A busca por segredos lê [o que o flib
+  lê de um arquivo](#what-the-secret-scan-covers); um arquivo que ele não
+  conseguiu ler vai para a pasta de revisão em vez de ser organizado.
 
 ## O que sai do seu Mac { #what-leaves-your-mac }
 
@@ -39,8 +51,9 @@ dele depende do provedor e de dois recursos opcionais.
 - o nome, a extensão, o tamanho, a data do download e o endereço de onde
   ele foi baixado, sem a parte depois de `?` ou `#`, sem nome de usuário, e
   com o que no caminho parecer um token ou um identificador substituído
-  (`[token]`, `[email]`...): um link de download pré-assinado é uma chave
-  para o próprio arquivo. Para um link de um site de compartilhamento
+  (`[token]`, `[email]`, `[id number]`...), também um que ocupa uma parte
+  inteira do caminho entre barras ou vem codificado duas vezes com `%`: um
+  link de download pré-assinado é uma chave para o próprio arquivo. Para um link de um site de compartilhamento
   (Dropbox, Box, Google Drive, OneDrive, WeTransfer, iCloud…), e para um
   arquivo que casa com `never_send`, só o site (`https://banco.example`);
 - no máximo `provider.max_chars_per_file` caracteres do texto (4.000 por
@@ -123,8 +136,11 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
 
 - **Que casam com `never_send`:** só os metadados acima são enviados, nunca o
   conteúdo, e do endereço de download só o site. Uma pasta movida como um item
-  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Adicione `"*.eml"` para que mensagens de e-mail enviem só os
-  metadados.
+  só que casa envia o nome e o tamanho dela, não os nomes de dentro. Uma
+  pasta, um arquivo compactado ou um e-mail com um nome dentro que casa (um
+  arquivo, uma pasta no caminho dele, um anexo: `laudos/exame-….pdf` num
+  `.zip` com `never_send: ["*exame*"]`) é tratado do mesmo jeito, por inteiro.
+  Adicione `"*.eml"` para que mensagens de e-mail enviem só os metadados.
 - **Nomes de credenciais (`id_rsa`, `*.pem`…) ou segredos encontrados no
   conteúdo:** nada é enviado, o arquivo fica onde está e o índice registra só
   que ele é sensível, e por quê. Nomes que dizem guardar senhas ou material
@@ -141,13 +157,21 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   primeiros 64 MB descompactados; um e-mail pelos nomes dos anexos. Um `.zip`
   com `id_rsa`, `.env` ou `client_secret_….json` fica onde está, como a pasta
   ficaria. Um arquivo compactado dentro de outro não é aberto. No conteúdo,
-  uma senha escrita como `password: …`, `senha do banco: …`,
-  `contraseña: …`, `Passwort = …`, `mot de passe : …`, `pwd = …`,
-  `pass: …` ou `PIN: 1234` conta quando o que vem depois parece uma senha
-  (uma palavra com um dígito ou um símbolo, não um caminho, um link, código
-  nem uma fileira de `*`); `pass` e `PIN` só no começo de uma linha, porque
+  uma senha escrita como `password: …`, `Gmail password: …`,
+  `senha do banco: …`, `contraseña: …`, `Passwort = …`, `mot de passe : …`,
+  `pwd = …`, `pass: …` ou `PIN: 1234` conta quando o que vem depois parece
+  uma senha (uma palavra com um dígito ou um símbolo, não um caminho, um
+  link, código nem uma fileira de `*`) ou tem de quatro a oito dígitos
+  (`senha do cartão: 4821`). As palavras para senha contam em qualquer lugar
+  da linha, depois de um marcador de lista ou de outro campo (`Usuário: maria
+  Senha: …`), com até três palavras antes do `:`; `pass` e `PIN` só no
+  começo de uma linha, porque
   um cartão de embarque, o "boarding pass", não é uma senha, e nunca `PWD=`,
-  a pasta atual do shell. Arquivos de cliente OAuth
+  a pasta atual do shell. Uma linha sobre uma senha em vez de uma senha,
+  com uma data ou um número depois do `:` (`Senha expira em: 2026-12-01`,
+  `Tamanho da senha: 12`), não conta, nem uma data inteira como `Senha:
+  2026-12-01`; qualquer outro valor conta (`Senha alterada para: Hunter2!x9`,
+  `Senha: 19850312`). Arquivos de cliente OAuth
   com o nome que os consoles de nuvem dão a eles (`client_secret_<id>.json`),
   `token.json`, `secrets.json`/`.yaml`, `kubeconfig`, `*.tfstate` e
   `*.tfvars` contam como nomes de credenciais, e um segredo sob uma chave
@@ -160,7 +184,43 @@ Dois tipos de arquivo são tratados de forma diferente, com qualquer provedor:
   para qualquer arquivo (um arquivo cujo conteúdo guarda um segredo continua
   sensível, seja qual for o nome). `flib status --sensitive` lista todo
   arquivo deixado no lugar e por quê, só no seu terminal (nunca no
-  `flib doctor`, numa notificação ou no servidor MCP).
+  `flib doctor`, numa notificação ou no servidor MCP), e qualquer cópia de um
+  deles que espera numa pasta de entrada: o flib também deixa essa cópia onde
+  está, e nunca põe de lado como duplicata um arquivo com nome de credencial.
+- **Arquivos organizados antes de uma regra existir:** essas regras crescem
+  de uma versão para outra, e nada relê a biblioteca sozinho depois de uma
+  atualização. O `flib reprocess` lê de novo cada arquivo da biblioteca que
+  examina: um que as regras de hoje chamam de sensível não é enviado, fica
+  onde está na biblioteca e passa a ser marcado como sensível, então o
+  servidor MCP e a busca deixam de listá-lo e o `flib status --sensitive` o
+  mostra (`--simulate` não muda nada). O `flib status` avisa quando há arquivos
+  organizados com regras mais antigas, até um `flib reprocess` da biblioteca
+  inteira ler todos de novo (um só no iCloud, bloqueado, alterado ou sumido
+  mantém o aviso, com quantos são). Para o servidor MCP um arquivo
+  sensível não está no índice: toda ferramenta, de leitura ou de escrita,
+  responde sobre ele como sobre um caminho que o flib nunca viu.
+
+### O que a busca por segredos cobre { #what-the-secret-scan-covers }
+
+A busca vê o que o flib lê de um arquivo, e nada mais: os primeiros 256.000
+caracteres do texto, as primeiras 20 páginas de um PDF (as lidas em 5
+segundos), um arquivo sem leitor para o seu formato quando tem até 1 MB, os
+nomes da lista de um arquivo compactado (um tarball compactado quando tem
+até 512 MB, e os nomes que os primeiros 64 MB descompactados alcançam). Um
+segredo mais adiante, ou num arquivo maior que esses limites, não é visto:
+esse arquivo é organizado como qualquer outro (o conteúdo continua sem ser
+enviado além do trecho do provedor). Um PDF ou um documento do Office
+protegido por senha é organizado pelo nome e pelos metadados, como antes,
+com a nota "protegido por senha: organizado pelo nome; o flib não conseguiu
+olhar dentro": nada dentro dele pode ser lido, então nada dentro dele é
+enviado. Uma leitura que passa de 15 segundos (muitas vezes um Mac ocupado)
+falha e é tentada de novo nas próximas execuções; se ainda for lenta demais
+na última tentativa, o arquivo vai para a pasta de revisão. O mesmo vale para
+um arquivo em que o leitor falhou (um documento danificado) e que também não
+é texto simples: ele nunca foi verificado, então espera na revisão com o
+motivo "o flib não conseguiu ler este arquivo, então não pôde verificar se ele
+tem segredos", e nada do conteúdo é enviado. Um arquivo cujo leitor falhou mas
+que é texto simples é verificado como texto bruto.
 
 Uma captura de tela de uma senha ou de uma chave de API também conta: o texto
 que o [OCR](configuration.md#text-in-images-and-scanned-pdfs-ocr) reconhece
@@ -183,7 +243,9 @@ sem dizer o nome.
 
 No máximo `provider.max_chars_per_file` caracteres (4.000 por padrão) do texto
 são enviados. Um arquivo danificado ou protegido por senha também é
-classificado pelo nome e pelos metadados. Para adicionar um formato, veja
+classificado pelo nome e pelos metadados (um danificado espera na revisão: veja
+[o que a busca por segredos cobre](#what-the-secret-scan-covers); um `.doc`
+antigo renomeado para `.docx` conta como danificado). Para adicionar um formato, veja
 [como adicionar um extrator](https://luizpereiradev.github.io/file-librarian/adding-an-extractor/) (em inglês).
 
 ## O que o índice guarda { #what-the-index-stores }
@@ -192,7 +254,9 @@ Para cada arquivo: o nome e o caminho originais e atuais, o tamanho, o hash do
 conteúdo, a categoria, o status e o que a IA escreveu sobre ele (uma descrição
 de 1 a 3 frases, algumas tags, a confiança e por que manteve ou trocou o
 nome), além do diário de movimentações e correções por trás do `flib undo`.
-Nunca o conteúdo do arquivo. Essa descrição é o que o `flib search`, o
+Nunca o conteúdo do arquivo (com a [busca dentro dos
+arquivos](#search-inside-files) ligada, marcas das palavras dele, descritas
+abaixo). Essa descrição é o que o `flib search`, o
 `flib inspect` e as ferramentas MCP mostram, e o que a busca por significado
 transforma em embeddings, por isso ela é mantida livre de identificadores
 pessoais de duas formas:
@@ -226,6 +290,112 @@ descrições nem tags.
 O `flib status`, o item da barra de menus e a notificação periódica não dizem
 o nome de nenhum arquivo, porque a barra de menus fica visível para qualquer
 um que olhe sua tela e as notificações aparecem na tela de bloqueio.
+
+### Busca dentro dos arquivos { #search-inside-files }
+
+Desligada, a não ser que você ligue `search.text.enabled`
+([como](daily-use.md#search-inside-files)). Com ela ligada, o índice não
+guarda texto legível: guarda *marcas* das palavras, que só o seu Mac consegue
+produzir.
+
+**O que é lido.** O texto que uma execução já lê para procurar segredos (as
+primeiras 20 páginas de um PDF, veja [o que o flib lê](#what-flib-reads)); o
+`flib reindex` lê os arquivos organizados antes, até `search.text.max_pages`
+páginas. Tudo neste Mac, pela mesma verificação de segredos. Nada novo é
+enviado a lugar nenhum: o pedido ao provedor de IA é idêntico, byte a byte,
+com a opção ligada ou desligada (um teste garante isso).
+
+**O que é guardado.** Para cada página, slide ou parte de um arquivo, uma
+lista de marcas, sem ordem. Uma marca é a palavra, em minúsculas e sem
+acentos, passada por HMAC-SHA256 com uma chave secreta e cortada em 8 bytes.
+A chave são 32 bytes aleatórios nas suas Chaves de login (serviço
+`file-librarian`, conta `text-index-key`): nunca no `library.db`, na
+configuração, num log, num relatório do `flib doctor` nem em nada mais que o
+flib escreva. Uma palavra no plural ganha também a marca do seu singular,
+achado só pela terminação (`contratos` -> `contrato`, `ações` -> `ação`), para
+que cada forma encontre a outra. Nenhuma marca é guardada para um pedaço de
+palavra, então não há busca por começo de palavra dentro dos arquivos
+(`contrat` não encontra nada ali; nomes e descrições continuam casando pelo
+começo). Nenhuma posição, nenhuma contagem, nenhum texto. Palavras com menos
+de 3 letras e cerca de 230 das palavras mais comuns do português e do inglês
+(para, que, the...) não são guardadas. Texto escrito sem espaços entre as
+palavras (chinês, japonês, tailandês) fica guardado como longas sequências de
+caracteres, então na prática não dá para buscá-lo. Nunca são indexados:
+arquivos deixados no lugar como sensíveis, nomes que parecem credenciais,
+`never_send`, os padrões de `search.text.exclude`, as categorias de
+`search.text.exclude_categories`, um arquivo em que a verificação encontra um
+segredo, pastas, e texto lido só para a verificação de segredos.
+
+Além das marcas, o banco guarda, para cada arquivo organizado cujo texto foi
+examinado: se ele foi indexado por inteiro, em parte ou não (sem motivo para
+um arquivo deixado de fora, para não dizer qual arquivo tinha algo parecido
+com um segredo), quantos caracteres foram lidos, se vieram do reconhecimento
+de texto (OCR), quantas páginas ou slides o arquivo tem, quais deles têm
+palavras (os números) e quando ele foi lido.
+
+**O que uma cópia só do `library.db` mostra** (um backup, uma cópia do Time
+Machine, uma cópia enviada a alguém):
+
+- quais arquivos e páginas tiveram texto indexado, quando, quantos caracteres,
+  e quantas marcas cada página tem (mais ou menos quantas palavras diferentes
+  ela contém);
+- quais páginas e arquivos têm uma marca em comum: a mesma palavra, sem dizer
+  qual. Dois arquivos que citam o mesmo nome ou número podem ser ligados;
+- as palavras mais comuns, para quem tiver uma amostra de documentos
+  parecidos e ordenar as marcas por quantos arquivos as têm. Medido em
+  documentos sintéticos (10.000 arquivos, com a amostra de quem ataca tirada
+  da mesma mistura): 9 das 10 marcas mais frequentes, e metade das 100
+  primeiras, ficaram a até 5 posições da sua palavra (3 das 10 e 12 das 100
+  exatamente);
+- que duas marcas são um plural e o seu singular: onde o plural está, a marca
+  do singular também está;
+- **qualquer palavra que alguém tenha conseguido plantar.** As marcas são as
+  mesmas para a mesma palavra em todo arquivo. Quem conseguir pôr um arquivo
+  escolhido por ele nos seus Downloads (um download que uma página inicia
+  sozinha, um anexo que você salva) e depois obtiver uma cópia do
+  `library.db` sabe quais palavras aquele arquivo tinha: cada página dele dá
+  as marcas dessas palavras, e daí todos os outros arquivos e páginas que têm
+  alguma delas. Uma página plantada com nomes, números de conta ou endereços
+  que ele imagina que você tenha é um jeito de descobrir quais dos seus
+  arquivos os contêm, sem a chave. Para deixar um tipo de arquivo
+  inteiramente fora do índice, cite-o em `search.text.exclude` (ou a
+  categoria dele em `search.text.exclude_categories`).
+
+Ela não mostra o texto, a ordem das palavras nem o tamanho de uma palavra;
+uma palavra que não está entre as mais comuns nem foi plantada continua sendo
+só uma marca.
+
+**O que o `library.db` e a chave juntos mostram.** Quem tiver os dois pode
+testar se uma palavra inteira está numa página, então um dicionário de
+palavras, nomes e números encontra quais deles cada página tem, sem a ordem.
+Uma palavra fora da lista (um nome incomum, um número longo) precisa ser
+adivinhada inteira: não há marcas parciais para montá-la, embora formatos
+curtos ou conhecidos de número possam ser testados um a um. Ter os dois em
+geral significa usar a sua conta desbloqueada no Mac, que já abre os próprios
+arquivos; um backup do Time Machine guarda os dois, com as Chaves trancadas
+pela sua senha de login.
+
+**Como apagar.** As marcas de um arquivo são apagadas quando ele deixa a
+biblioteca (desfeito, sumido, sensível, duplicado) ou quando o conteúdo muda,
+com a opção ligada ou não: quando essa mudança é gravada, o flib zera o espaço
+que elas ocupavam, reescreve a tabela de marcas sem elas e esvazia o log de
+escrita antecipada. Um padrão de `never_send` ou de `search.text.exclude`
+adicionado depois tira as marcas de um arquivo na próxima execução ou no
+próximo `flib reindex` com a opção ligada; com ela desligada, elas ficam até
+lá, ou até o `--forget-text`. Se outro flib estiver lendo o banco nesse
+momento (a interface, um cliente MCP), as marcas removidas ficam no arquivo
+do banco e no log até que um checkpoint seguinte limpe os dois. Só o `flib reindex --forget-text` garante: ele apaga tudo e a
+chave, sobrescreve o que foi liberado, refaz o arquivo do banco e esvazia o
+log de escrita antecipada, e avisa quando outro programa impediu que o log
+fosse esvaziado ou quando as Chaves não puderam ser alteradas (nesse caso,
+feche o `flib ui` e os clientes MCP, desbloqueie as Chaves e rode de novo).
+Desligue também `search.text.enabled`, ou a próxima execução indexa de novo.
+Cópias do `library.db` no Time Machine guardam as marcas até esses backups
+expirarem. Desinstalar remove o `library.db`.
+
+O `flib inspect` diz quanto de um arquivo está indexado (páginas, caracteres,
+quando), nunca quais palavras; o `flib status` e o `flib doctor` dão só
+contagens. O servidor MCP e a interface ainda não usam o índice de texto.
 
 ## Nada sai deste Mac { #nothing-leaves-this-mac }
 
@@ -266,9 +436,13 @@ desfazer, e não grava a configuração local, a não ser que já a tenha gravad
 Com uma configuração existente, ele pergunta antes de tudo se deve
 substituí-la, então nada é instalado para uma configuração que você mantém.
 Com `--yes`, ou sem um terminal onde
-perguntar, ele nunca instala nem inicia nada: diz o que rodar
+perguntar, ele nunca instala nem inicia o Ollama: diz o que rodar
 (`brew install ollama` e `brew services start ollama`, ou o app em
-[ollama.com](https://ollama.com/download)) e para. Sem o Homebrew, só diz
+[ollama.com](https://ollama.com/download)) e para. O `--yes` aceita os outros
+padrões, menos três que nunca aceita por você: não envia nenhum arquivo a um
+provedor remoto (o teste só roda com um provedor neste Mac), não agenda
+execuções e não adiciona o item na barra de menus, a não ser que você passe
+também `--schedule` ou `--menu`. Sem o Homebrew, só diz
 isso. O Ollama e os modelos que ele baixa são verificados pelo Homebrew e pelo
 Ollama, não pelo flib: a [quarentena e os hashes travados](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#supply-chain)
 cobrem só os pacotes Python do próprio flib.

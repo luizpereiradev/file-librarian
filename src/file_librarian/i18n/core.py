@@ -153,6 +153,10 @@ _known(
     "core.fix.locked",
 )
 _known(
+    r"This file is only in iCloud; download it in Finder and try again",
+    "core.fix.cloud_only",
+)
+_known(
     r"This file changed or moved since it was indexed; run `flib reconcile` first",
     "core.fix.changed",
 )
@@ -174,6 +178,7 @@ _known(
     lambda g: {"run": int(g["run"])},
 )
 _known(r"protected by macOS while the Mac is locked; unlock it and try again", "core.undo.locked")
+_known(r"only in iCloud; download it in Finder and try again", "core.undo.cloud_only")
 # Finder tags (warnings of a fix or an undo)
 _known(r"Finder tag " + _QUOTED + r" not set: (?P<why>.*)", "core.tag.not_set")
 _known(r"Finder tag " + _QUOTED + r" not removed: (?P<why>.*)", "core.tag.not_removed")
@@ -306,8 +311,12 @@ _detail(r"(?P<base>category .+); layout not used \((?P<why>.*)\)",
         "term.reason.layout_not_used",
         lambda g: {"base": detail(g["base"]), "why": g["why"]})  # fmt: skip
 _detail(r"layout not used \((?P<why>.*)\)", "term.reason.layout_not_used_alone")
+_detail(r"category (?P<name>.+) \(input rule, no AI\), original name kept",
+        "term.reason.category_rule_kept")  # fmt: skip
 _detail(r"category (?P<name>.+) \(input rule, no AI\)", "term.reason.category_rule")
+_detail(r"category (?P<name>.+), original name restored", "term.reason.category_restored")
 _detail(r"category (?P<name>.+), original name kept", "term.reason.category_kept")
+_detail(r"original name restored", "term.reason.name_restored")
 _detail(r"category (?P<name>.+)", "term.reason.category")
 _detail(r"confidence (?P<got>[0-9]+\.[0-9]+) < (?P<need>[0-9]+\.[0-9]+)",
         "term.reason.confidence", _confidence)  # fmt: skip

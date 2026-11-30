@@ -22,6 +22,7 @@ for you, with the same checks.
 | `limits.confidence_threshold` | `0.7` | Below this, a file goes to review |
 | `limits.max_cost_usd_per_run`, `max_cost_usd_per_day`, `max_files_per_run`, `max_files_per_day` | see [Costs and caps](providers.md#costs-and-caps) | What a run, and a day of automatic runs, may spend and send |
 | `naming.pattern` | `{date}_{subject}` | New names; see [Names](#names) |
+| `naming.keep_original` | `false` | `true` files every file under the name it arrived with: sorted, never renamed ([Keeping the original names](#keeping-the-original-names)) |
 | `duplicates` | `move` | `leave` keeps copies where they are ([Duplicates](#duplicates)) |
 | `finder_tags.enabled` | `true` | Tag each filed item with its category in Finder ([Finder tags](#finder-tags)) |
 | `ocr.enabled` | `true` | Read the text in images and scanned PDFs on your Mac ([OCR](#text-in-images-and-scanned-pdfs-ocr)) |
@@ -30,6 +31,7 @@ for you, with the same checks.
 | `schedule.mode` | `daily` | `watch` runs as files arrive, `both` does both ([Watch mode](daily-use.md#or-as-files-arrive-watch-mode)) |
 | `summary.notify` | `true` | The periodic notification about files waiting for you ([What waits for you](daily-use.md#what-waits-for-you)) |
 | `search.semantic.enabled` | `false` | [Search by meaning](daily-use.md#search-by-meaning-optional) |
+| `search.text.enabled` | `false` | [Search inside files](daily-use.md#search-inside-files): also match the words in the files, kept as keyed marks on this Mac ([privacy](privacy.md#search-inside-files)) |
 | `mcp.read_only` | `true` | The assistant only asks; `false` adds the tools that move, rename and undo, with the risks in [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` stores descriptions and tags exactly as the AI wrote them ([What the index stores](privacy.md#what-the-index-stores)) |
 
@@ -130,7 +132,18 @@ again (`ln -sfn <folder> <link>`), which is how you accept a folder you
 replaced yourself. A link of another account's, in a folder others can write
 to, or into a folder another account can change is never read (another
 account could point it at a private folder of yours): put the folder it leads
-to in `inputs` instead, as `flib check-config` says. Keep
+to in `inputs` instead, as `flib check-config` says. The same goes for
+the way to any input, checked on every run: an input reached through a folder
+another account owns, or one in a folder others can write to (unless it is
+sticky, as `/Users/Shared` is), is not read, since that account could swap it
+for a link to a private folder of yours; `flib check-config`, `flib doctor`
+and the Settings page name that folder. Only owners and permission bits are
+read, not ACLs. On a drive that keeps no owners (FAT, exFAT, NTFS, or a volume
+mounted with "Ignore ownership on this volume"), every folder looks like yours
+and open to all, so nothing at or below its top folder is checked this way:
+any account on this Mac can change what is on such a drive. An input whose way
+cannot be looked at (a folder missing, a drive not mounted) is not read, and
+the run says it cannot be checked. Keep
 folders other accounts own or can write to out of `inputs`; `flib
 check-config`, `flib doctor` and the Settings page warn about them. A file
 larger than `limits.max_hash_bytes` (32 GiB) is left where it is, as "too
@@ -168,6 +181,36 @@ scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 flib, not the model, builds the final name from `naming.pattern`
 (`{date}_{subject}` by default); [the guide](guide.md#names) has the
 rules.
+
+### Keeping the original names
+
+To have files sorted into their categories but never renamed, turn on
+`naming.keep_original` (or **Keep original file names** in the Settings
+page's Categories):
+
+```yaml
+naming:
+  keep_original: true
+```
+
+Every file then keeps the name it arrived with: no name from the AI, no date
+in front, whatever a category's `rename` or a fixed-category input's
+`rename: true` says (`flib check-config` warns about the latter). The name
+changes only where flib's safety rules require it (a `:` or a control
+character becomes `-`, a leading dot goes) and when the name is already
+taken in the folder (`report.pdf` becomes `report-2.pdf`); the extension
+never changes. The AI still reads each file: its description and tags are
+indexed, so `flib search` finds a file by what is in it, not only by its
+name. `flib simulate` says "original name kept" for each file it files into
+a category (a file that goes to review keeps its name in any case).
+
+A name you give a file yourself (`flib fix --name`, or a new name typed in
+Review) is still the name it gets, even after a later move adds `-2` to it.
+Files flib already renamed keep their current names; `flib reprocess
+--rename` gives them back the names they arrived with ("original name
+restored"), files an input's `rename: true` renamed included (those without
+asking the AI). It keeps names you corrected and the current extension, and
+`flib undo` reverts it like any reprocess.
 
 ## Sub-folders by year or issuer
 
@@ -295,6 +338,23 @@ answers without it, so turning it on or off never reuses the other kind.
 
 On the default model a photo or screenshot costs about US$0.0005 and a
 three-page scan about US$0.001; see [Costs and caps](providers.md#costs-and-caps).
+
+## Search inside files
+
+`search.text` turns on, and limits, [search inside
+files](daily-use.md#search-inside-files):
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `false` | Index the words of each filed file, on this Mac, as keyed marks ([what is kept](privacy.md#search-inside-files)) |
+| `exclude` | `[]` | Name patterns whose text is never indexed (like `never_send`, which is never read at all) |
+| `exclude_categories` | `[]` | Categories whose files' text is never indexed (any case; for a file in review, the category the AI suggested) |
+| `max_pages` | `50` | Pages of a PDF `flib reindex` reads (1 to 200); a run reads its usual 20 |
+| `backfill_seconds` | `60` | After each run, older files are read for this long (at most 10 in watch mode); `0` leaves them to `flib reindex` |
+| `mcp` | `true` | For a later release: the MCP server does not match the text yet, whatever it says |
+
+A pattern or category added later takes the files' text out of the index on
+the next run or `flib reindex`.
 
 ## Every option
 

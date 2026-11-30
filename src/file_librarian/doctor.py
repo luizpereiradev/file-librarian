@@ -62,6 +62,7 @@ from file_librarian import (
     notifier,
     protection,
     scheduler,
+    textindex,
 )
 from file_librarian import status as status_mod
 from file_librarian.config import (
@@ -77,7 +78,7 @@ from file_librarian.config import (
     load_config,
     package_names,
 )
-from file_librarian.db.store import load_migrations
+from file_librarian.db.store import Store, load_migrations
 from file_librarian.extractors import ocr
 from file_librarian.locales import LOCALES
 from file_librarian.models import FileStatus
@@ -378,6 +379,7 @@ def collect(options: Options) -> tuple[list[Section], Redactor]:
         ("Schedule", lambda s: _schedule(s, redactor, path)),
         ("Menu bar", lambda s: _menu_bar(s, path)),
         ("Database", lambda s: _database(s, redactor, config, options.runs)),
+        ("Search inside files", lambda s: _text_index(s, config)),
         ("Status", lambda s: _status(s, redactor, config)),
         ("Logs", lambda s: _logs(s, redactor, config, options.run_logs)),
     ]
@@ -513,7 +515,8 @@ def _configuration(
     section.lines.append(f"ocr: {_ocr_state(config, r)}")
     mode = "read-only" if config.mcp.read_only else "read and write (mcp.read_only: false)"
     section.lines.append(f"mcp: {mode}")
-    section.lines.extend(locality.summary_lines(config, hosts=False))
+    forwarded = locality.forwarded_host(config)  # a renamed Ollama cloud model
+    section.lines.extend(locality.summary_lines(config, hosts=False, forwarded=forwarded))
     section.blocks.append(("Configuration (redacted)", redacted_config(config, r)))
 
 
@@ -532,6 +535,7 @@ def _retired_name(option: str) -> str:
 
 
 _INPUT_RISKS = {
+    "above": ", REACHED THROUGH A FOLDER ANOTHER ACCOUNT CAN CHANGE (not read)",
     "link": ", A SYMBOLIC LINK (not read)",
     "other_owner": ", OWNED BY ANOTHER ACCOUNT",
     "others_write": ", WRITABLE BY OTHER ACCOUNTS",
@@ -734,6 +738,8 @@ _SPECIAL: dict[str, Callable[[Any, Redactor], Any]] = {
     "search.semantic.api_key_env": _set("<env-var>"),
     "search.semantic.query_prefix": _text_length("prefix"),
     "search.semantic.document_prefix": _text_length("prefix"),
+    "search.text.exclude": _patterns,
+    "search.text.exclude_categories": lambda values, r: [_folder(v, r) for v in values],
 }
 """Fields whose values are redacted their own way (or known to be safe)."""
 
@@ -838,6 +844,7 @@ def _schedule(section: Section, r: Redactor, config_path: Path) -> None:
         f"interpreter current: {'yes' if state.interpreter_current else 'no'}",
         f"program current: {'yes' if state.program_current else 'no (flib schedule --refresh)'}",
         f"program can start: {'yes' if state.program_runs else 'no (flib schedule --refresh)'}",
+        f"others can change what it loads: {_exposed(state.exposed)}",
         _notifier_line(),
         f"program: {' '.join(r.path(part) if '/' in part else part for part in state.program)}",
     ]
@@ -851,6 +858,12 @@ def _schedule(section: Section, r: Redactor, config_path: Path) -> None:
     if scheduled is not None:
         same = os.path.realpath(scheduled) == os.path.realpath(config_path)
         section.lines.append(f"uses this configuration: {'yes' if same else 'no'}")
+
+
+def _exposed(warning: str | None) -> str:
+    """Whether other accounts can change what the dedicated interpreter loads, without
+    the path (``scheduler.interpreter_exposure``)."""
+    return "no" if warning is None else "YES (see `flib schedule --status`, SECURITY.md)"
 
 
 def _menu_bar(section: Section, config_path: Path) -> None:
@@ -941,6 +954,38 @@ def _database(section: Section, r: Redactor, config: Config | None, runs: int) -
                 f"{run_id:<3} {mode:<9} {trigger:<9} {started:<26} {done:<8} {numbers} {price:>9}"
             )
         section.blocks.append((f"Last {i18n.counted(len(rows), 'run')}", block))
+
+
+def _text_index(section: Section, config: Config | None) -> None:
+    """Search inside files: on or off, whether its key is in the Keychain, and counts.
+    Never a word, a mark or the key (the key is not even read: ``key_state``)."""
+    if config is None:
+        section.lines.append("unknown (the configuration did not load)")
+        return
+    section.lines.append(f"enabled: {'yes' if config.search.text.enabled else 'no'}")
+    problem = textindex.supported()
+    section.lines.append(
+        f"SQLite: {sqlite3.sqlite_version} ({'can hold it' if problem is None else 'too old'})"
+    )
+    section.lines.append(f"key: {textindex.key_state()}")
+    path = config.database
+    if not path.exists():
+        section.lines.append("index: none (no database yet)")
+        return
+    with Store.open_read_only(path) as store:
+        found = textindex.counts(store)
+        marks = textindex.has_tables(store) and textindex.has_marks(store)
+    if found is None:
+        section.lines.append("index: none (schema older than 0024)")
+        return
+    states = ", ".join(f"{k} {v}" for k, v in sorted(found.by_state.items())) or "none"
+    section.lines += [
+        f"files by state: {states}",
+        f"parts: {found.parts}",
+        f"characters read: {found.chars}",
+        f"marks table: {'present' if marks else 'absent'}",
+        f"last run skipped: {found.skipped or 'no'}",
+    ]
 
 
 def _status(section: Section, r: Redactor, config: Config | None) -> None:

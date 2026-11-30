@@ -140,10 +140,18 @@ def _vector(value: object) -> array[float] | None:
         return None
     if not all(isinstance(x, int | float) and not isinstance(x, bool) for x in value):
         return None
-    norm = math.sqrt(math.fsum(float(x) * float(x) for x in value))
+    try:
+        # A server's answer: a 400-digit integer has no float, and an infinite or huge
+        # component is no embedding either. Never an error of the run.
+        numbers = [float(x) for x in value]
+        if not all(math.isfinite(x) and abs(x) < 1e30 for x in numbers):
+            return None
+        norm = math.sqrt(math.fsum(x * x for x in numbers))
+    except (OverflowError, ValueError):
+        return None
     if not math.isfinite(norm) or norm == 0:
         return None
-    return array("f", (float(x) / norm for x in value))
+    return array("f", (x / norm for x in numbers))
 
 
 def pack(vector: array[float]) -> bytes:

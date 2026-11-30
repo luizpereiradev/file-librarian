@@ -36,6 +36,7 @@ from file_librarian.fsops import (
     DestinationExistsError,
     Journal,
     copy_move,
+    copy_move_into,
     ensure_folder,
     entry_identity,
     move_into,
@@ -50,7 +51,11 @@ from file_librarian.hashing import check_content, unit_manifest
 from file_librarian.i18n import t
 from file_librarian.models import CopyPhase, FileStatus, OperationStatus
 from file_librarian.protection import LOCKED_NOW
-from file_librarian.reconcile import place
+from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
+
+CLOUD_ONLY_NOW = "only in iCloud; download it in Finder and try again"
+"""Why undo leaves a filed item macOS evicted to iCloud: checking its content before
+moving it back would read it, and reading it makes macOS download it."""
 
 
 class NothingToUndoError(LookupError):
@@ -207,11 +212,14 @@ def skip_reason(store: Store, op: OperationRow, config: Config | None) -> str | 
     """
     src, dst = op.src_path, op.dst_path
     row = store.file_by_id(op.file_id)
+    if in_cloud_only(dst):  # it, or a folder above it: looked up from the top, lstat only
+        return CLOUD_ONLY_NOW
     if not os.path.lexists(dst):
         return gone_reason(store, op)
     same = check_content(dst, row.sha256)
     if same is None:
-        return LOCKED_NOW
+        # A folder unit with something inside only in iCloud, or the Mac is locked.
+        return CLOUD_ONLY_NOW if partly_in_cloud(dst) else LOCKED_NOW
     if not same:
         later = _later_move(store, op)
         if later is not None:
@@ -341,9 +349,19 @@ def _undo_one(store: Store, op: OperationRow, report: UndoReport, config: Config
                 report.skipped.append((dst, problem))
                 return
             key = new_copy_key(op.id)
-            _, kept = copy_move(
-                dst, [src], key=key, expected=row.sha256, journal=_journal(store, op, key)
-            )
+            journal = _journal(store, op, key)
+            if library:
+                _, kept = copy_move(dst, [src], key=key, expected=row.sha256, journal=journal)
+            else:
+                # Into the very folder checked, through its descriptor: one swapped for a
+                # link after the check cannot receive the copy.
+                fd = _open_original(op)
+                try:
+                    kept = copy_move_into(
+                        dst, fd, src, key=key, expected=row.sha256, journal=journal
+                    )
+                finally:
+                    os.close(fd)
             if kept:
                 report.warnings.append((src, kept))
     except DestinationExistsError:
@@ -367,6 +385,17 @@ def _move_back(op: OperationRow) -> None:
     """Rename the item back into the folder it came from, reached through a descriptor
     of that very folder (opened without following a symlink, its identity checked),
     so a folder swapped meanwhile cannot send it anywhere else."""
+    fd = _open_original(op)
+    try:
+        move_into(op.dst_path, fd, op.src_path.name)
+    finally:
+        os.close(fd)
+
+
+def _open_original(op: OperationRow) -> int:
+    """A descriptor of the folder ``op`` took the item from, opened without following a
+    symlink and checked to be that very folder (or, for a move journaled before 0021,
+    one of this account's reached only through folders no one else can change)."""
     if op.src_parent is None and not trusted_path(op.src_path.parent):
         raise _FolderChangedError(errno.EAGAIN, "the way to the original folder changed")
     fd = open_folder(op.src_path.parent)
@@ -376,9 +405,10 @@ def _move_back(op: OperationRow) -> None:
             raise _FolderChangedError(errno.EAGAIN, "the original folder was replaced meanwhile")
         if op.src_parent is None and st.st_uid != os.getuid():
             raise _FolderChangedError(errno.EAGAIN, "the original folder changed owner meanwhile")
-        move_into(op.dst_path, fd, op.src_path.name)
-    finally:
+    except BaseException:
         os.close(fd)
+        raise
+    return fd
 
 
 def gone_reason(store: Store, op: OperationRow) -> str:

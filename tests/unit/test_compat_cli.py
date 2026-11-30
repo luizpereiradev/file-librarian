@@ -294,7 +294,8 @@ def test_init_offers_a_running_ollama_and_tries_it(
     cfg = load_config(path)
     assert (cfg.provider.name, cfg.provider.model) == ("ollama", "llama3.2:latest")
     assert "Trial on 1 copy " in result.stdout, result.stderr
-    posts = [r for r in fake_openai.requests if r.method == "POST"]
+    # /api/show: --yes runs the trial only for a model Ollama runs on this Mac.
+    posts = [r for r in fake_openai.requests if r.method == "POST" and r.path != "/api/show"]
     assert len(posts) == 1 and posts[0].body["model"] == "llama3.2:latest"
 
 

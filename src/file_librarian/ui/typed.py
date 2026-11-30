@@ -1,4 +1,4 @@
-"""What a Settings form held that the file does not (#117, the review of #158).
+"""What a Settings form held that the file does not (#117, #158).
 
 A refused Save comes back with every field as it was typed, and those values are
 the form's defaults: to a browser (and to ``settings.js``) nothing would look

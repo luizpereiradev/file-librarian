@@ -147,6 +147,7 @@ SECTION_FIELDS = {
     "provider": {"choice"},
     "reading": {"vision", "ocr", "semantic"},
     "duplicates": {"duplicates"},
+    "names": {"keep_names"},
     "costs": {"per_run", "per_day", "day_amount"},
     "notifications": {"notify"},
     "language": {"language"},
@@ -597,6 +598,35 @@ def test_a_long_or_multiline_hint_is_refused(client: UiClient, path: Path) -> No
     unchanged(path, before)
 
 
+def test_keeping_original_names_is_one_box_above_the_categories(
+    client: UiClient, path: Path, serve: list[Ui]
+) -> None:
+    text = page(client)
+    assert ("keep_names", "1") not in main_form(text)  # off by default
+    assert "Keep original file names" in text_of(text)
+    categories = text.split('id="s-categories"', 1)[1]
+    assert categories.index('name="keep_names"') < categories.index('name="cat.0.category"')
+    before = comments(path)
+    saved = change(client, "names", keep_names="1")
+    assert "<strong>Keep original file names</strong>: the default → on" in saved
+    assert on_disk(path)["naming"] == {"keep_original": True}
+    assert comments(path) == before  # only the new key is written
+    assert serve[0].config.naming.keep_original
+    assert ("keep_names", "1") in main_form(page(client))
+    change(client, "names")  # unticked
+    assert on_disk(path)["naming"] == {"keep_original": False}
+    assert not load_config(path).naming.keep_original
+
+
+def test_keep_names_is_a_box_or_nothing(client: UiClient, path: Path) -> None:
+    before = path.read_bytes()
+    body = section_form(page(client), "names", {"keep_names": "yes"})
+    assert post(client, "/settings/save", body).status == 400
+    twice = section_form(page(client), "names", {"keep_names": ["1", "1"]})
+    assert post(client, "/settings/save", twice).status == 400
+    unchanged(path, before)
+
+
 def test_a_category_is_edited(client: UiClient, path: Path) -> None:
     change(
         client,
@@ -1008,7 +1038,7 @@ def test_an_unchanged_schedule_never_asks_launchd(
     assert on_disk(path)["schedule"] == {"time": "12:30"}
 
 
-# --- review of #158: what the page showed is what the Save changes ----------------------
+# --- #158: what the page showed is what the Save changes ----------------------
 
 
 def test_launchd_changed_since_the_page_was_shown_refuses_the_save(
@@ -1127,7 +1157,7 @@ def test_removing_the_schedule_failing_says_the_rest_was_saved(
     assert "Restore the previous settings" in text
 
 
-# --- review of #158 in a real browser: what the page says is unsaved -------------------
+# --- #158 in a real browser: what the page says is unsaved -------------------
 
 
 def save_bar(text: str) -> str:
@@ -1236,7 +1266,7 @@ def test_the_bar_keeps_its_words_on_a_phone_and_leaving_asks_again() -> None:
     assert '"pageshow"' in script and "setTimeout" in script
 
 
-# --- second security review of #158 ----------------------------------------------------
+# --- the Settings page's forms and requests, hardened (#158) ------------------------------
 
 
 def typed_changes(c: UiClient) -> list[tuple[str, str]]:
@@ -1494,7 +1524,8 @@ def test_every_section_at_once_is_not_a_false_collision(
     body = [(k, v) for k, v in body if not k.startswith(f"cat.{i}.") or k.endswith("category")]
     body += [
         ("mode", "daily"), ("time", "07:15"), ("choice", "0"), ("vision", "1"),
-        ("semantic", "1"), ("duplicates", "leave"), ("per_run", "2"), ("per_day", "amount"),
+        ("semantic", "1"), ("duplicates", "leave"), ("keep_names", "1"), ("per_run", "2"),
+        ("per_day", "amount"),
         ("day_amount", "5"), ("notify", "1"), ("language", "pt-BR"),
         (f"cat.{i}.name", "Misc"), (f"cat.{i}.hint", "anything"),
         (f"cat.{i}.hint_field", "1"), (f"cat.{i}.layout", "none"),
@@ -1504,6 +1535,7 @@ def test_every_section_at_once_is_not_a_false_collision(
     assert reply.status == 303
     data = on_disk(path)
     assert data["duplicates"] == "leave" and data["language"] == "pt-BR"
+    assert data["naming"] == {"keep_original": True}
     categories = data["categories"]
     assert isinstance(categories, list)
     names = [c["name"] for c in categories]

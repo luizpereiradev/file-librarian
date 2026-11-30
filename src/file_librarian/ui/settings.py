@@ -68,7 +68,15 @@ from typing import Any
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
-from file_librarian import config_edit, credentials, i18n, menubar, notifier, scheduler
+from file_librarian import (
+    config_edit,
+    credentials,
+    i18n,
+    locality,
+    menubar,
+    notifier,
+    scheduler,
+)
 from file_librarian.config import (
     OLLAMA_BASE_URL,
     OLLAMA_CLOUD_HOST,
@@ -90,6 +98,7 @@ from file_librarian.config import (
     stays_on_this_mac,
 )
 from file_librarian.config_edit import Append, Delete, Edit, EditError, Set
+from file_librarian.fsops import changeable_above
 from file_librarian.i18n import Msg, formats, t
 from file_librarian.locales import LOCALES
 from file_librarian.lock import AlreadyRunningError, instance_lock
@@ -178,6 +187,7 @@ LABELS = {
         "ocr.enabled",
         "ocr.languages",
         "search.semantic.enabled",
+        "naming.keep_original",
         "limits.max_cost_usd_per_run",
         "limits.max_cost_usd_per_day",
         "summary.notify",
@@ -392,6 +402,7 @@ SECTION_OF = {
     "inputs": "inputs",
     "duplicates": "inputs",
     "categories": "categories",
+    "naming": "categories",
     "limits": "costs",
     "summary": "notifications",
     "language": "language",
@@ -676,8 +687,10 @@ def provider_choices(config: Config) -> list[ProviderChoice]:
     ]
 
 
-def leaves(config: Config, name: str | None = None) -> Msg:
-    """What leaves the Mac to classify a file, in one sentence."""
+def leaves(config: Config, name: str | None = None, *, forwarded: str | None = None) -> Msg:
+    """What leaves the Mac to classify a file, in one sentence. ``forwarded``: where
+    Ollama on this Mac says it really runs the configured model (a renamed copy of a
+    cloud model, ``locality.forwarded_host``)."""
     p = config.provider
     name = name or p.name
     chars = p.max_chars_per_file
@@ -688,7 +701,7 @@ def leaves(config: Config, name: str | None = None) -> Msg:
     if name in ("ollama", "openai-compat"):
         url = p.base_url or (OLLAMA_BASE_URL if name == "ollama" else "")
         model = p.model if name == p.name else ""
-        if is_loopback_url(url) and is_cloud_model(model):
+        if is_loopback_url(url) and (is_cloud_model(model) or (model and forwarded)):
             return t("settings.leaves.ollama_cloud", chars=chars, model=model)
         if is_loopback_url(url):
             return t("settings.leaves.local")
@@ -1322,6 +1335,8 @@ def _provider_section(view: _View, config: Config) -> Markup:
     """Who classifies: one radio per provider the file can switch to, each with what it
     sends under it (the current one first, chosen)."""
     choices = provider_choices(config)
+    # Asks Ollama on this Mac, if that is it, at most once a minute: the page renders often.
+    forwarded = locality.forwarded_host(config, max_age=locality.SETTINGS_MAX_AGE)
     radios = [
         el(
             "label",
@@ -1335,7 +1350,11 @@ def _provider_section(view: _View, config: Config) -> Markup:
             el("span", c.label),
             # the model's id, small, under its name: what the configuration file says
             el("code", c.model, class_="model-id") if c.name != "fake" else None,
-            el("span", leaves(config) if i == 0 else leaves(config, c.name), class_="help"),
+            el(
+                "span",
+                leaves(config, forwarded=forwarded) if i == 0 else leaves(config, c.name),
+                class_="help",
+            ),
             class_="check",
         )
         for i, c in enumerate(choices)
@@ -1419,15 +1438,16 @@ def rules_text(config: Config, entry: InputConfig) -> Msg | str:
     if entry.category is not None:
         category = config.category(entry.category)
         layout_value = entry.layout or (category.layout if category else None)
+        renamed = config.renames_by_rule(entry)
         if layout_value:
             msg_id = (
                 "settings.rules.fixed_layout_renamed"
-                if entry.rename
+                if renamed
                 else "settings.rules.fixed_layout_kept"
             )
             parts.append(t(msg_id, category=shown(entry.category), layout=shown(layout_value)))
         else:
-            msg_id = "settings.rules.fixed_renamed" if entry.rename else "settings.rules.fixed_kept"
+            msg_id = "settings.rules.fixed_renamed" if renamed else "settings.rules.fixed_kept"
             parts.append(t(msg_id, category=shown(entry.category)))
     else:
         parts.append(t("settings.rules.ai"))
@@ -1466,7 +1486,9 @@ def _inputs_section(view: _View, config: Config) -> Markup:
                 "li",
                 el("bdi", name, class_="name", dir="ltr"),
                 _rules(config, entry),
-                el("p", t(f"settings.inputs.risk.{risk}"), class_="note") if risk else None,
+                el("p", t(f"settings.inputs.risk.{risk}", above=_above(entry.path)), class_="note")
+                if risk
+                else None,
                 el("div", remove, class_="acts") if remove else None,
                 class_="hit",
             )
@@ -1707,10 +1729,19 @@ def _categories_section(view: _View, config: Config) -> Markup:
         class_="fold other",
         open=bool(new_name),
     )
+    keep = _fields(
+        _check(
+            "keep_names",
+            t("settings.category.keep_names"),
+            view.checked("keep_names", "1", config.naming.keep_original),
+            t("settings.category.keep_names_help"),
+        )
+    )
     return _section(
         view,
         "categories",
         _help(t("settings.category.help")),
+        keep,
         el("ul", *items, class_="hits", aria_label=LABELS["categories"]),
         add,
         terminals(t("settings.category.terminal")),
@@ -2260,6 +2291,14 @@ def _categories_values(ctx: Context) -> list[Edit]:
     return categories_edit(ctx.raw, ctx.config, edits)
 
 
+def _naming_edits(ctx: Context) -> list[Edit]:
+    """Keep every file's name (``naming.keep_original``), above the categories."""
+    edits: list[Edit] = []
+    keep = flag(ctx.fields, "keep_names")
+    _set(edits, ("naming", "keep_original"), ctx.config.naming.keep_original, keep)
+    return edits
+
+
 def _category_remove(ctx: Context) -> list[Edit]:
     if set(ctx.fields) - {"csrf", "pin", "category"}:
         raise Malformed("fields")
@@ -2313,6 +2352,7 @@ VALUES: tuple[tuple[str, Builder], ...] = (
     ("provider", _provider_edits),
     ("reading", _reading_edits),
     ("inputs", _duplicates_edits),
+    ("categories", _naming_edits),
     ("categories", _categories_values),
     ("costs", _costs_edits),
     ("notifications", _notifications_edits),
@@ -2328,7 +2368,7 @@ ACTIONS: dict[str, tuple[str, Builder]] = {
 """What is an action rather than a value: each its own form, route and outcome."""
 _SINGLE = frozenset(
     {"csrf", "pin", "schedule", "mode", "time", "takeover", "choice", "vision", "ocr", "semantic",
-     "duplicates", "per_run", "per_day", "day_amount", "notify",
+     "duplicates", "keep_names", "per_run", "per_day", "day_amount", "notify",
      "language", "new.name", "new.hint", "new.layout", "new.rename"}
 )  # fmt: skip
 _PER_CATEGORY = frozenset({"category", "name", "hint", "hint_field", "layout", "rename"})
@@ -2763,3 +2803,9 @@ def open_in_editor(path: Path | None, program: str, runner: Callable[[list[str]]
     if code != 0:
         return refused(t("settings.file.open_failed"))
     return Outcome(t("settings.file.opened"), anchor="file")
+
+
+def _above(folder: Path) -> str:
+    """The folder on the way to ``folder`` another account could replace, or ``""``."""
+    found = changeable_above(folder)
+    return "" if found is None else str(found)

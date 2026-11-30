@@ -94,8 +94,8 @@ cost](assets/screenshots/en/status.webp)
   set), vision, text recognition and search by meaning (each says what
   leaves the Mac), Downloads and the Desktop as input folders (the Desktop
   with `flib init`'s careful rules), duplicates, categories (add, rename,
-  remove, hint, sub-folders), the cost caps, the summary notification, and
-  the language (which is also the interface's: English or
+  remove, hint, sub-folders, or keep every file's original name), the cost
+  caps, the summary notification, and the language (which is also the interface's: English or
   Brazilian Portuguese, from the next page on). Each change is checked as `flib
   check-config` checks it **before** it is written; a value it refuses is
   shown with its field and why, and nothing is written. Only the keys you
@@ -272,6 +272,82 @@ Changing `search.semantic.model` embeds the library again. Vectors are kept
 in the same database and searched by brute force: about 0.1 s for 10,000
 files and 0.6 s for 50,000.
 
+### Search inside files (optional) { #search-inside-files }
+
+Names and descriptions say what a file is; the words inside it say more. With
+search inside files on, `flib search` also matches the text flib read in each
+filed file, on this Mac, and says where:
+
+```text
+~/Downloads/Organized/Finance/scan-0042.pdf
+  [Finance] was scan-0042.pdf
+  An electricity bill from October.
+  found in the text: page 3 (and 2 more)
+```
+
+It is off by default. To turn it on:
+
+1. In the configuration:
+
+    ```yaml
+    search:
+      text:
+        enabled: true
+    ```
+
+2. `flib reindex` reads the files already filed (on this Mac; no AI provider
+   is called, nothing is sent). It can take a while for a large library, most
+   of it recognising text in images: `--simulate` says how many files and
+   about how long, `--no-ocr` leaves images and scanned PDFs for later,
+   `--minutes 10` or `--limit 500` stop early, and the next `flib reindex`
+   goes on from there. A file that exists only in iCloud is never read. A file
+   whose text recognition failed, or whose reading took too long, is read again
+   1, 3 and 7 days later, then left as unreadable until it changes.
+
+After that, every `flib run` indexes what it files, then reads older files
+for `search.text.backfill_seconds` (60 by default; 10 in watch mode).
+
+How it matches: each word of the query, in any case and with or without
+accents (`orcamento` finds `orçamento`), must be in the file's name,
+description, tags or text, and at least one in the text. In the text, a word
+matches itself and its singular or plural (`contrato` finds `contratos` and
+the other way round, `invoice` finds `invoices`), never part of a word:
+`contrat` finds nothing in the text (it still matches names and
+descriptions). A number matches the same whole number only. Words under 3
+letters and the commonest words (the, para, que...) are ignored. There is no
+phrase search: the index keeps no word order. Text written without spaces
+between words (Chinese, Japanese, Thai) cannot really be searched. A word on
+more than 50,000 pages or parts matches only the first 50,000 of them;
+the search then says so, and files with it may be missing. Files whose name or description match come first; then the files
+found by their text, those with every word on one page ahead.
+`--no-text` searches names and descriptions only, for one search. With
+`--json`, each file says `matched_in` (`name`, `description`, `tags`,
+`text`), `text_where` (up to 5 pages, slides or parts, and how many) and
+`text_state` (how much of it is indexed).
+
+What is read is the text a run already reads to look for secrets: a PDF's
+first 20 pages, up to `search.text.max_pages` (50) with `flib reindex`.
+`flib inspect FILE` says how much of a file is indexed (`text index: 20 of 64
+pages, 31204 characters, read 2026-11-29 (stopped early: pages_cap; the rest
+is not searchable)`), or why not (`not indexed: excluded (by a name, a setting, or something like a secret in
+it)`).
+`flib status` gives the counts.
+
+What the index keeps, and what someone with a copy of the database could
+learn from it, is in [privacy](privacy.md#search-inside-files): marks of the
+words made with a key in your Keychain, never the text. The words are never
+read for files left in place as sensitive, `never_send` and
+`search.text.exclude` patterns, or `search.text.exclude_categories`.
+`flib reindex --forget-text` deletes the whole text index and its key.
+
+The key is made by the first `flib run` or `flib reindex` with the option on,
+in the login Keychain. A scheduled run never makes it, and if the Keychain is
+locked it indexes nothing that time (the run itself goes on) and `flib
+status` says why. If the key is lost, the index is useless: `flib reindex`
+makes a new one and reads the files again. Search inside files needs SQLite
+3.43 or later (Python's own, on current Macs); `flib check-config` says when
+it cannot work.
+
 ## Activity and undo
 
 ![The Activity page: the runs of the last seven days by day, what each moved
@@ -308,7 +384,8 @@ file back by hand from there.
 Files `flib undo` put back stay where you put them: later runs leave them
 alone, and `flib undo` says so. The same goes for a file that failed
 `limits.max_attempts` times (3 by default; `flib status` lists it as "gave
-up"). To let flib file them after all, for example once you have fixed the
+up"), and for a new copy of a filed file you deleted that failed that many
+times to take its place. To let flib file them after all, for example once you have fixed the
 settings:
 
 ```sh
@@ -336,7 +413,16 @@ When the provider is in trouble:
   or two such files never hold up the rest.
 - **Three files in a row** failing that way, with no answer between them, stop
   the run: the files not sent yet are left as they are, and those three wait a
-  day, so the next run starts with others.
+  day, so the next run starts with others. A sensitive file or an answer from
+  the cache between them changes nothing: the three that failed are the ones
+  that wait.
+- **The cost cap reached between a file's retries:** that file was sent and
+  billed already, so it fails with an attempt counted (and waits like the
+  others once out of attempts), and the files not sent yet wait for the next
+  run, free. It is never sent first again on every run.
+- **An answer flib cannot use** (a number out of range, a field of the wrong
+  type, text a file steered the model into): that file fails as an invalid
+  answer, and the run goes on with the others. No answer can stop a run.
 - A file out of attempts on such errors is not given up on at once: it waits
   1 day, then 3, then 7 (plus a few hours, so files that failed together come
   back apart), skipped without a word until then, and when it comes back it is

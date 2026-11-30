@@ -74,6 +74,7 @@ REASONS = {
     ReviewReason.UNKNOWN_CATEGORY: t("review.reason.unknown_category"),
     ReviewReason.CATEGORY_REMOVED: t("review.reason.category_removed"),
     ReviewReason.MOVED_BY_HAND: t("review.reason.moved_by_hand"),
+    ReviewReason.UNREAD: t("review.reason.unread"),
 }
 
 
@@ -179,6 +180,8 @@ def _explained(reason: ReviewReason | None, suggested: str | None) -> Msg:
         return t("review.explain.category_removed")
     if reason is ReviewReason.MOVED_BY_HAND:
         return t("review.explain.moved_by_hand")
+    if reason is ReviewReason.UNREAD:
+        return t("review.explain.unread")
     return t("review.explain.unknown")
 
 
@@ -569,7 +572,7 @@ def _file(
 
 def _move_form(row: FileRow, config: Config, csrf: str, name: str, *, choose: bool) -> Markup:
     """Another category or a new name. It starts on "Keep in review": a new name typed
-    alone only renames (#115 review), never files. The button says which it does
+    alone only renames (#115), never files. The button says which it does
     (``app.css`` reads the choice), and a line under it says so too.
 
     ``choose``: a file with no suggestion to accept (its category is not set up): it

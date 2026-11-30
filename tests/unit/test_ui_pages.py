@@ -991,7 +991,7 @@ def test_short_paths_and_times(cfg: Config, downloads: Path) -> None:
     assert activity.local_day("2026-01-02T12:00:00") in (date(2026, 1, 2), date(2026, 1, 3))
 
 
-# --- review of #124 --------------------------------------------------------------------
+# --- #124 --------------------------------------------------------------------
 
 
 def set_path(cfg: Config, ident: int, path: Path) -> None:
@@ -1216,7 +1216,7 @@ def test_every_open_and_reveal_form_carries_the_csrf_token(client: UiClient) -> 
             assert f'<input type="hidden" name="csrf" value="{token}">' in form
 
 
-# --- review of #124, round 2 -----------------------------------------------------------
+# --- #124, more -----------------------------------------------------------
 
 
 def a_document(tmp_path: Path, name: str = "a.pdf") -> Path:

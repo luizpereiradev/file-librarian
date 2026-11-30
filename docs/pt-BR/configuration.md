@@ -22,6 +22,7 @@ interface altera o essencial para você, com as mesmas verificações.
 | `limits.confidence_threshold` | `0.7` | Abaixo disso, o arquivo vai para revisão |
 | `limits.max_cost_usd_per_run`, `max_cost_usd_per_day`, `max_files_per_run`, `max_files_per_day` | veja [Custos e limites](providers.md#costs-and-caps) | Quanto uma execução, e um dia de execuções automáticas, pode gastar e enviar |
 | `naming.pattern` | `{date}_{subject}` | Nomes novos; veja [Nomes](#names) |
+| `naming.keep_original` | `false` | `true` guarda cada arquivo com o nome com que chegou: organizado, nunca renomeado ([Manter os nomes originais](#keeping-the-original-names)) |
 | `duplicates` | `move` | `leave` deixa as cópias onde estão ([Duplicados](#duplicates)) |
 | `finder_tags.enabled` | `true` | Marca cada item arquivado com a categoria como tag no Finder ([Tags do Finder](#finder-tags)) |
 | `ocr.enabled` | `true` | Lê o texto de imagens e PDFs escaneados no seu Mac ([OCR](#text-in-images-and-scanned-pdfs-ocr)) |
@@ -30,6 +31,7 @@ interface altera o essencial para você, com as mesmas verificações.
 | `schedule.mode` | `daily` | `watch` roda conforme os arquivos chegam, `both` faz as duas coisas ([Modo watch](daily-use.md#or-as-files-arrive-watch-mode)) |
 | `summary.notify` | `true` | A notificação periódica sobre arquivos esperando por você ([O que espera por você](daily-use.md#what-waits-for-you)) |
 | `search.semantic.enabled` | `false` | [Busca por significado](daily-use.md#search-by-meaning-optional) |
+| `search.text.enabled` | `false` | [Busca dentro dos arquivos](daily-use.md#search-inside-files): procura também as palavras dentro dos arquivos, guardadas como marcas com chave neste Mac ([privacidade](privacy.md#search-inside-files)) |
 | `mcp.read_only` | `true` | O assistente só pergunta; `false` adiciona as ferramentas que movem, renomeiam e desfazem, com os riscos em [MCP](mcp.md#letting-the-assistant-change-files) |
 | `privacy.descriptions` | `redact` | `verbatim` guarda descrições e tags exatamente como a IA escreveu ([O que o índice guarda](privacy.md#what-the-index-stores)) |
 
@@ -83,7 +85,19 @@ novo (`ln -sfn <pasta> <link>`), que é como você aceita uma pasta que você
 mesmo trocou. Um link de outra conta, numa pasta em que outras contas podem
 gravar ou para uma pasta que outra conta pode alterar nunca é lido (outra
 conta poderia apontá-lo para uma pasta privada sua): coloque em `inputs` a
-pasta para onde ele leva, como o `flib check-config` diz. Deixe fora de `inputs` pastas de outras contas ou em que
+pasta para onde ele leva, como o `flib check-config` diz. O mesmo vale para o
+caminho até qualquer entrada, conferido em toda execução: uma entrada alcançada
+por uma pasta de outra conta, ou por uma pasta dentro de outra em que outras
+contas podem gravar (a não ser que seja fixa, "sticky", como `/Users/Shared`),
+não é lida, porque essa conta poderia trocá-la por um link para uma pasta
+privada sua; o `flib check-config`, o `flib doctor` e a página Configurações
+dizem qual é essa pasta. Só os donos e os bits de permissão são lidos, não as
+ACLs. Num disco que não guarda donos (FAT, exFAT, NTFS, ou um volume montado
+com "Ignorar propriedade neste volume"), toda pasta parece sua e aberta a
+todos, então nada no topo dele ou abaixo é conferido assim: qualquer conta
+neste Mac pode mudar o que está num disco assim. Uma entrada cujo caminho não
+pode ser examinado (uma pasta que falta, um disco não montado) não é lida, e a
+execução diz que ela não pôde ser conferida. Deixe fora de `inputs` pastas de outras contas ou em que
 elas podem gravar; o `flib check-config`, o `flib doctor` e a página
 Configurações avisam sobre elas. Um arquivo maior que `limits.max_hash_bytes`
 (32 GiB) fica onde está, como "grande demais": identificá-lo exigiria ler tudo
@@ -123,6 +137,38 @@ scan001.pdf                                    ->  2026-11-26_lease-addendum.pdf
 `naming.pattern` (`{date}_{subject}` por padrão);
 [o guia](https://luizpereiradev.github.io/file-librarian/guide/#names) (em inglês)
 traz as regras.
+
+### Manter os nomes originais { #keeping-the-original-names }
+
+Para que os arquivos sejam organizados nas categorias mas nunca renomeados,
+ligue `naming.keep_original` (ou **Manter os nomes originais dos arquivos**
+em Categorias, na página Configurações):
+
+```yaml
+naming:
+  keep_original: true
+```
+
+Cada arquivo mantém então o nome com que chegou: nenhum nome da IA, nenhuma
+data na frente, diga o que disser o `rename` de uma categoria ou o
+`rename: true` de uma entrada com categoria fixa (o `flib check-config`
+avisa sobre este). O nome só muda onde as regras de segurança do flib exigem
+(um `:` ou um caractere de controle vira `-`, um ponto no início sai) e
+quando o nome já existe na pasta (`report.pdf` vira `report-2.pdf`); a
+extensão nunca muda. A IA continua lendo cada arquivo: a descrição e as tags
+vão para o índice, então o `flib search` encontra um arquivo pelo que há
+nele, e não só pelo nome. O `flib simulate` diz "nome original mantido"
+para cada arquivo que vai para uma categoria (um arquivo que vai para a
+revisão mantém o nome de qualquer forma).
+
+Um nome que você mesmo dá a um arquivo (`flib fix --name`, ou um nome novo
+digitado na Revisão) continua sendo o nome que ele recebe, mesmo depois que
+uma mudança de lugar acrescenta `-2` a ele. Arquivos que o flib já renomeou
+mantêm o nome atual; `flib reprocess --rename` devolve a eles o nome com que
+chegaram ("nome original de volta"), inclusive os que o `rename: true` de
+uma entrada renomeou (esses sem consultar a IA). Ele mantém os nomes que
+você corrigiu e a extensão atual, e o `flib undo` desfaz isso como qualquer
+reprocessamento.
 
 ## Subpastas por ano ou emissor { #sub-folders-by-year-or-issuer }
 
@@ -255,6 +301,23 @@ ela, então ligar ou desligar a visão nunca reaproveita o outro tipo.
 No modelo padrão, uma foto ou captura de tela custa cerca de US$ 0,0005 e um
 escaneamento de três páginas cerca de US$ 0,001; veja
 [Custos e limites](providers.md#costs-and-caps).
+
+## Busca dentro dos arquivos { #search-inside-files }
+
+`search.text` liga, e limita, a [busca dentro dos
+arquivos](daily-use.md#search-inside-files):
+
+| Opção | Padrão | O que faz |
+| --- | --- | --- |
+| `enabled` | `false` | Indexa as palavras de cada arquivo organizado, neste Mac, como marcas com chave ([o que é guardado](privacy.md#search-inside-files)) |
+| `exclude` | `[]` | Padrões de nome cujo texto nunca é indexado (como `never_send`, que nem chega a ser lido) |
+| `exclude_categories` | `[]` | Categorias cujos arquivos nunca têm o texto indexado (sem diferenciar maiúsculas; para um arquivo em revisão, a categoria que a IA sugeriu) |
+| `max_pages` | `50` | Páginas de um PDF que o `flib reindex` lê (1 a 200); uma execução lê as 20 de sempre |
+| `backfill_seconds` | `60` | Depois de cada execução, arquivos antigos são lidos por este tempo (no máximo 10 no modo watch); `0` os deixa para o `flib reindex` |
+| `mcp` | `true` | Para uma versão futura: o servidor MCP ainda não procura no texto, diga isto o que disser |
+
+Um padrão ou uma categoria adicionados depois tiram o texto desses arquivos do
+índice na próxima execução ou no próximo `flib reindex`.
 
 ## Todas as opções { #every-option }
 

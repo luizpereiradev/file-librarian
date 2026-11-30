@@ -33,6 +33,7 @@ from tests._helpers import (
     answer,
     behind_of,
     dialog_of,
+    fake_config,
     old_done_mark,
     put,
     settled_at,
@@ -286,6 +287,30 @@ def test_move_to_another_category_with_a_new_name_is_learned(client: UiClient, c
     with Store.open(cfg.database) as store:
         fields = {c.field: c.new_value for c in store.current_corrections()}
     assert fields == {"category": "Other", "name": "holiday.png"}
+
+
+def test_with_names_kept_accept_keeps_the_name_and_a_typed_one_wins(
+    serve: list[Ui], downloads: Path
+) -> None:
+    """``naming.keep_original``: Accept files the file under the name it came with; a
+    name the user types in Review is still the one it gets."""
+    cfg = fake_config(downloads, naming={"keep_original": True})
+    fill(downloads, cfg, REVIEW)
+    c = start(serve, cfg)
+    accept(c, cfg, "shot-1.png")
+    assert row(cfg, "shot-1.png").current_path == cfg.output_root / "Images" / "shot-1.png"
+    accept(c, cfg, "shot-2.png", name="holiday")
+    assert row(cfg, "shot-2.png").current_path == cfg.output_root / "Images" / "holiday.png"
+
+
+def test_with_names_kept_accept_all_keeps_every_name(serve: list[Ui], downloads: Path) -> None:
+    cfg = fake_config(downloads, naming={"keep_original": True})
+    fill(downloads, cfg, REVIEW)
+    c = start(serve, cfg)
+    page = act(c, "/review/accept", **accept_all_form(c))
+    assert "<strong>Moved 3 files to Images.</strong>" in page.text
+    for name in ("shot-1.png", "shot-2.png", "shot-3.png"):
+        assert row(cfg, name).current_path == cfg.output_root / "Images" / name
 
 
 def test_a_rename_alone_stays_in_review(client: UiClient, cfg: Config) -> None:

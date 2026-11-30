@@ -10,7 +10,7 @@ import pytest
 
 from file_librarian.db import Store, normalize
 from file_librarian.db.store import MigrationError, _month_start, day_start_utc, load_migrations
-from file_librarian.models import RunMode, RunTrigger
+from file_librarian.models import ReviewReason, RunMode, RunTrigger
 
 
 def insert_file(store: Store, name: str, description: str, sha: str = "abc") -> int:
@@ -384,7 +384,7 @@ def test_the_day_starts_at_local_midnight() -> None:
 def test_migration_0020_drops_the_query_of_stored_urls(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A presigned download URL is a credential: the index keeps none (security audit M2)."""
+    """A presigned download URL is a credential: the index keeps none."""
     path = tmp_path / "library.db"
     before = [m for m in load_migrations() if m.version < 20]
     with monkeypatch.context() as patch:
@@ -409,3 +409,112 @@ def test_migration_0020_drops_the_query_of_stored_urls(
         "c.pdf": "https://x.example/c.pdf",
         "d.pdf": None,
     }
+
+
+def test_migration_0023_adds_the_unread_note_without_rebuilding_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """0023 adds ``review_note``: ``files`` keeps its rows, its schema text
+    up to the new column and its triggers; ``unread`` lives in the note, so the CHECK
+    on ``review_reason`` an older flib knows still holds."""
+    path = tmp_path / "library.db"
+    before = [m for m in load_migrations() if m.version < 23]
+    with monkeypatch.context() as patch:
+        patch.setattr("file_librarian.db.store.load_migrations", lambda: before)
+        old = Store.open(path)
+    with old:
+        file_id = insert_file(old, "quarterly-report.pdf", "numbers of the quarter")
+        columns = [r[1] for r in old.conn.execute("PRAGMA table_info(files)")]
+    with Store.open(path) as store:
+        assert store.schema_version == len(load_migrations()) >= 23
+        now = [r[1] for r in store.conn.execute("PRAGMA table_info(files)")]
+        assert now == [*columns, "review_note"]  # one column added, nothing rebuilt
+        store.mark_review(file_id, ReviewReason.UNREAD)
+        row = store.conn.execute(
+            "SELECT review_reason, review_note FROM files WHERE id = ?", (file_id,)
+        ).fetchone()
+        assert tuple(row) == (None, "unread")
+        assert store.file_by_id(file_id).review_reason is ReviewReason.UNREAD
+        assert search(store, "quarter") == ["quarterly-report.pdf"]
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_unread_is_journaled_and_undone_like_any_reason(store: Store) -> None:
+    file_id = insert_file(store, "a.pdf", "d")
+    store.set_review(1, file_id, (ReviewReason.UNREAD, None), old=(None, None))
+    assert store.file_by_id(file_id).review_reason is ReviewReason.UNREAD
+    store.set_review(
+        1, file_id, (ReviewReason.LOW_CONFIDENCE, None), old=(ReviewReason.UNREAD, None)
+    )
+    row = store.conn.execute("SELECT review_reason, review_note FROM files").fetchone()
+    assert tuple(row) == ("low_confidence", None)
+    assert all(store.revert_index_change(c) for c in reversed(store.index_changes(1)))
+    row = store.conn.execute("SELECT review_reason, review_note FROM files").fetchone()
+    assert tuple(row) == (None, None)
+
+
+def test_an_unknown_review_reason_reads_as_none() -> None:
+    """A reason a newer flib wrote (an old MCP server reading a newer index)."""
+    from file_librarian.db.store import _reason
+
+    assert _reason("something_new") is None
+    assert _reason(None, "unread") is ReviewReason.UNREAD
+    # An older flib wrote a reason over a row noted unread: the reason wins.
+    assert _reason("moved_by_hand", "unread") is ReviewReason.MOVED_BY_HAND
+    assert _reason("low_confidence") is ReviewReason.LOW_CONFIDENCE
+
+
+def _older_index(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = [m for m in load_migrations() if m.version < 23]
+    with monkeypatch.context() as patch:
+        patch.setattr("file_librarian.db.store.load_migrations", lambda: before)
+        Store.open(path).close()
+
+
+def test_a_migration_held_up_by_another_process_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another connection holds the write lock (a long migration): opening waits, then
+    raises flib's own error with a plain message, never "cannot rollback"."""
+    path = tmp_path / "library.db"
+    _older_index(path, monkeypatch)
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    monkeypatch.setattr("file_librarian.db.store.MIGRATION_WAIT_MS", 200)
+    try:
+        with pytest.raises(MigrationError, match="another flib process is still updating"):
+            Store.open(path)
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    with Store.open(path) as store:  # once it is free, it migrates
+        assert store.schema_version == len(load_migrations())
+
+
+def test_a_migration_waits_for_another_process_to_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    path = tmp_path / "library.db"
+    _older_index(path, monkeypatch)
+    holder = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    holder.execute("BEGIN IMMEDIATE")
+    release = threading.Timer(0.5, lambda: holder.execute("COMMIT"))
+    release.start()
+    try:
+        with Store.open(path) as store:  # waits for the holder, then migrates
+            assert store.schema_version == len(load_migrations())
+    finally:
+        release.join()
+        holder.close()
+
+
+def test_a_reason_written_by_this_flib_clears_the_unread_note(store: Store) -> None:
+    file_id = insert_file(store, "a.pdf", "d")
+    store.mark_review(file_id, ReviewReason.UNREAD)
+    store.conn.execute("UPDATE files SET review_reason = 'moved_by_hand' WHERE id = ?", (file_id,))
+    assert store.file_by_id(file_id).review_reason is ReviewReason.MOVED_BY_HAND  # older flib
+    store.mark_review(file_id, ReviewReason.LOW_CONFIDENCE)
+    row = store.conn.execute("SELECT review_reason, review_note FROM files").fetchone()
+    assert tuple(row) == ("low_confidence", None)

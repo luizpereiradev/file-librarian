@@ -116,6 +116,7 @@ naming:
   date_order: DMY               # how to read ambiguous dates in documents: DMY | MDY | YMD
   max_length: 80                # 16-255 characters, extension included
   rename_confidence_threshold: 0.8
+  keep_original: false          # true: sort files into their categories, never rename them
 
 # Closed list: the AI can only pick one of these. Omit it to use the defaults
 # of your language. Setting it replaces the defaults entirely.
@@ -225,3 +226,12 @@ search:
     # document_prefix: ""      # none; "" turns it off. A new document_prefix re-embeds all
     # Only names, category, tags and description are embedded, never file content or a
     # sensitive file. A remote base_url sends that text, and your queries, off this Mac.
+  text:                      # search inside files: `flib search` also matches the words flib read
+    enabled: false           # in each filed file, on this Mac. Off by default; `flib reindex`
+    #                          # reads the files filed before. Kept as keyed marks of the words
+    #                          # (key in the Keychain), never the text: see docs/privacy.md
+    exclude: []              # name patterns whose text is never indexed (as never_send)
+    exclude_categories: []   # categories whose files' text is never indexed
+    max_pages: 50            # pages of a PDF `flib reindex` reads (1-200; a run reads 20)
+    backfill_seconds: 60     # after each run, older files are read for this long (10 in watch)
+    # mcp: true              # for a later release: the MCP server does not use it yet

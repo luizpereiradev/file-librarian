@@ -99,6 +99,9 @@ class ReviewReason(StrEnum):
     """Its category was removed (``flib reprocess --remove-category --to-review``)."""
     MOVED_BY_HAND = "moved_by_hand"
     """``flib reconcile`` found it in the review folder, moved there outside flib."""
+    UNREAD = "unread"
+    """Its content could not be read within the limits (too slow, or its reader failed),
+    so it could not be checked for secrets: never filed automatically."""
 
 
 def explain_review(
@@ -116,6 +119,8 @@ def explain_review(
         return "its category was removed from the configuration"
     if reason is ReviewReason.MOVED_BY_HAND:
         return "it was moved to the review folder outside flib"
+    if reason is ReviewReason.UNREAD:
+        return "flib could not read this file, so it could not check it for secrets"
     return "unknown (filed before flib recorded review reasons)"
 
 
@@ -208,6 +213,13 @@ class FileMetadata:
     """Why no text is sent: ``"no readable text"``, ``"withheld (never_send)"``..."""
     extraction_error: str | None = None
     """Why reading the file failed (RF-27); it is then classified from metadata."""
+    unscanned: bool = False
+    """Its content could not be read within the limits, not even as raw text, so the
+    secret scan never saw it: it goes to review, never filed automatically
+    (``planner.unread``)."""
+    too_slow: bool = False
+    """Reading it took longer than allowed, with attempts left: it is not sent, fails
+    with an attempt counted and is tried again (``classifier.slow_decision``)."""
     sensitive: str | None = None
     """What made the file sensitive, in words (``name looks like a credential file:
     password``, ``content: looks like private key``)."""
@@ -222,6 +234,27 @@ class FileMetadata:
     """Why text recognition failed; the file was then handled as with OCR off."""
     picture: PictureText | None = None
     """For an image whose text came from OCR: its size and how much of it is text."""
+
+
+@dataclass(frozen=True, slots=True)
+class TextParts:
+    """What search inside files may index of a file (``textindex``), never sent anywhere.
+
+    Only the normalised words of each part are kept (``textindex.words``: no order,
+    no repeats), compressed: up to ``max_files_per_run`` of these wait in memory
+    until the run has filed the files.
+    """
+
+    blob: bytes = field(repr=False)
+    """zlib of the JSON ``[[kind, number, "word word ..."], ...]``."""
+    chars: int
+    """Characters of text read, all parts together."""
+    total: int | None = None
+    """The file's pages or slides, when known."""
+    complete: bool = True
+    why: str | None = None
+    """Why reading stopped early: ``pages_cap``, ``chars_cap``, ``time_cap``, ``ocr_pages``."""
+    source: Literal["text", "ocr"] = "text"
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +281,10 @@ class FileContext:
     """The answer came from a model that saw the image or pages (so renaming is allowed)."""
     input: Path | None = None
     """The input folder it was found in; ``None`` for a file already in the library."""
+    indexable: TextParts | None = field(default=None, repr=False)
+    """With ``search.text.enabled``: the words to index, set only once the secret scan
+    found nothing (``context.build_context``'s last step). The provider's prompt never
+    reads it (``providers/prompt.py`` reads named fields only)."""
 
 
 class Classification(BaseModel):
@@ -321,7 +358,7 @@ class Correction:
     the file and its category before and after. Never text that came from the
     file or from the model reading it (its description, its names): an example
     goes into the instructions of every later classification, and a hostile
-    file must not write those (security audit, M6).
+    file must not write those.
     """
 
     old_value: str | None

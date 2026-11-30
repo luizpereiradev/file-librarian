@@ -262,16 +262,38 @@ def test_a_failed_refresh_is_a_warning(installed: Config, monkeypatch: pytest.Mo
 # --- flib init ----------------------------------------------------------------------------
 
 
-def test_init_offers_it_and_yes_installs_it(tmp_path: Path, downloads: Path) -> None:
+def test_init_adds_it_with_menu_never_with_yes_alone(tmp_path: Path, downloads: Path) -> None:
     path = tmp_path / "config.yaml"
     result = runner.invoke(app, ["init", "-c", str(path), "--yes", "--sample", "0"])
     assert result.exit_code == 0, result.stdout + result.stderr
-    assert "Show flib in the menu bar (what needs you, and a menu that opens flib)? [Y/n]: y" in (
-        result.stdout
-    )
+    assert "No menu bar item: --yes never adds one" in result.stdout
+    assert not menubar.installed()
+    result = runner.invoke(app, ["init", "-c", str(path), "--yes", "--menu", "--sample", "0"])
+    assert result.exit_code == 0, result.stdout + result.stderr
     assert menubar.installed()
     again = runner.invoke(app, ["init", "-c", str(path), "--yes", "--sample", "0"])
     assert "flib is already in the menu bar" in again.stdout
+
+
+def test_init_with_no_keyboard_installs_nothing_unless_asked_by_flag(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Enter presses piped in are nobody's yes: without a keyboard (and without --yes),
+    neither the daily run nor the menu bar item is installed, as the trial sends nothing;
+    --schedule and --menu still ask for them explicitly."""
+    monkeypatch.setattr("file_librarian.cli._at_terminal", lambda: False)
+    path = tmp_path / "config.yaml"
+    result = runner.invoke(app, ["init", "-c", str(path), "--sample", "0"], input="\n" * 20)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Not scheduled: with no keyboard to answer" in result.stdout
+    assert "No menu bar item: with no keyboard to answer" in result.stdout
+    assert not scheduler.plist_path().exists()
+    assert not menubar.installed()
+    flags = ["init", "-c", str(path), "--sample", "0", "--schedule", "--menu"]
+    result = runner.invoke(app, flags, input="\n" * 20)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert scheduler.plist_path().exists()
+    assert menubar.installed()
 
 
 def test_init_says_nothing_about_it_where_it_cannot_be_built(
@@ -967,7 +989,7 @@ def test_install_script_refreshes_the_item() -> None:
     assert scheduler.MENU_LABEL == scheduler.LABEL + ".menu"  # what "$agents.menu" names
 
 
-# --- after the review of #132 ---------------------------------------------------------------
+# --- more of #132 ---------------------------------------------------------------
 
 
 def test_a_failed_install_leaves_no_target_and_no_writes(
@@ -1205,7 +1227,7 @@ def test_a_removal_goes_on_after_a_step_that_failed(
     assert not menubar.installed() and not menubar.folder().exists()
 
 
-# --- after the second review of #132 -------------------------------------------------------
+# --- and more of #132 -------------------------------------------------------
 
 
 def test_a_killed_run_is_healed_by_a_look(

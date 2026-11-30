@@ -1012,7 +1012,7 @@ def test_resume_does_nothing_while_a_folder_is_unavailable(tmp_path: Path) -> No
     assert source.read_bytes() == b"mine"
 
 
-# --- second review: folders gone, foreign folders, unit metadata ------------------------------
+# --- folders gone, foreign folders, unit metadata ------------------------------
 
 
 @pytest.mark.usefixtures("cross_volume")
@@ -1143,6 +1143,7 @@ def test_copy_phases_are_committed_with_fullfsync(downloads: Path, cfg: Config) 
         [op] = store.operations()
         store.conn.set_trace_callback(statements.append)
         store.set_copy_phase(op.id, CopyPhase.COPYING, "1-k")
+        store.conn.set_trace_callback(None)  # only set_copy_phase's own statements
     assert statements[0] == "PRAGMA fullfsync = ON"
     assert statements[1].lstrip().startswith("UPDATE operations SET copy_phase")
     assert statements[-1] == "PRAGMA fullfsync = OFF"

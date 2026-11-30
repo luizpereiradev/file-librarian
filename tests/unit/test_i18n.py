@@ -262,6 +262,8 @@ CLI_FUNCTIONS = {
     "_status_row", "_print_report",
     # flib search, flib undo, flib fix, and what is left of flib due: a stub that says so
     "_search_filters", "search", "_sum", "_reindex", "undo", "fix", "due",
+    # search inside files: flib search's lines, flib reindex, check-config
+    "_text_query", "_text_where", "reindex", "_forget_text", "_reindex_text", "_report_text",
     # flib schedule
     "schedule", "_install_schedule", "_prepare_notifier", "_print_schedule_status",
     "_stale_watch_note", "_ensure_key_for_schedule", "_ensure_claude_for_schedule",
@@ -310,6 +312,7 @@ SCANNED_FUNCTIONS = {
     SRC / "cli.py": CLI_FUNCTIONS,
     SRC / "status.py": {
         "day_cap_line",
+        "_text_lines",
         "render_sensitive",
         "duplicates_notice",
         "render",
@@ -811,7 +814,7 @@ def test_the_menu_is_built_in_the_configuration_language(tmp_path: Path) -> None
     assert menubar.language_of(tmp_path / "missing.yaml") == "en"
 
 
-# --- the review of #135 -----------------------------------------------------------------
+# --- more of #135 -----------------------------------------------------------------
 
 
 def test_every_count_in_portuguese_has_a_zero_form() -> None:

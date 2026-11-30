@@ -1,6 +1,6 @@
 """Input folders another account can change, and other attacker-chosen paths.
 
-From a security review: an input folder owned by another account (a shared scans
+An input folder owned by another account (a shared scans
 folder they made) can be swapped, after a run, for a symlink to a private folder
 of yours; a downloaded folder can be taken for an issuer folder; a model's issuer
 can end in ``.app``; a huge file can hold every run; and a name flib set aside to
@@ -238,6 +238,9 @@ def test_input_folder_risks(fake_home: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert input_folder_risk(_untrusted_link(fake_home, mine)) == "link"
     assert input_folder_risk(fake_home / "missing") is None
     monkeypatch.setattr(os, "getuid", lambda: mine.stat().st_uid + 1)
+    # Every folder on the way is now another account's too: that comes first.
+    assert input_folder_risk(mine) == "above"
+    monkeypatch.setattr("file_librarian.scanner.changeable_above", lambda _folder: None)
     assert input_folder_risk(mine) == "other_owner"
 
 
@@ -556,7 +559,7 @@ def test_the_settings_page_warns_about_a_linked_input(
         ui.close()
 
 
-# --- second review: links of your own, remounts, the way to an old row's folder -----------
+# --- links of your own, remounts, the way to an old row's folder -----------
 
 
 def test_a_link_of_your_own_in_a_folder_of_yours_is_followed(fake_home: Path) -> None:
@@ -738,7 +741,7 @@ def test_a_unit_too_large_to_copy_stays(downloads: Path) -> None:
     assert sorted(p.name for p in unit.iterdir()) == ["a.txt", "b.txt"]
 
 
-# --- final review: one link, to a folder no one else can change, pinned ------------------
+# --- one link, to a folder no one else can change, pinned ------------------
 
 
 def _link_run(cfg: Config) -> pipeline.Outcome:
@@ -753,7 +756,7 @@ def _pins(cfg: Config) -> dict[str, dict[str, object]]:
 def test_a_link_into_a_folder_of_another_account_is_refused(
     fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The reviewer's scenario: your own link to another account's shared folder."""
+    """Your own link to another account's shared folder."""
     inbox = fake_home / "Shared" / "Inbox"
     put(inbox, "a.pdf", b"theirs")
     link = fake_home / "DL"

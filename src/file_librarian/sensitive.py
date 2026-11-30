@@ -125,8 +125,34 @@ def sensitive_reason(name: str, allow: Iterable[str] = ()) -> str | None:
 # Words for a password in the languages flib speaks and its neighbours', matched as
 # whole words only, never inside another one.
 _PASSWORD_WORDS = (
-    r"senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"  # noqa: S105
+    r"passwords?|passwd|passcodes?"  # noqa: S105 - English words too
+    r"|senhas?|contrase(?:ñ|n)as?|passw(?:ort|örter|oerter)|kennw(?:ort|örter)"
     r"|mots?[ \t]+de[ \t]+passe"
+)
+# Words that make "password …:" a line about a password, not the password itself, when
+# what follows is a date or a number: "Password expires: 2026-12-01", "Password length:
+# 12345678". With any other value the line is caught ("Senha alterada para: Hunter2!x9").
+_QUALIFIERS = (
+    r"expires?|expired|expiry|expiration|expiring|changed|change|updated|update|last"
+    r"|length|policy|policies|reset|hint|hints|strength|requirements?|rules?|age|history"
+    r"|expira|expirou|expirada|expira(?:ç|c)(?:ã|a)o|validade|vence|vencimento"
+    r"|alterada|alterado|altera(?:ç|c)(?:ã|a)o|atualizada|atualizado|tamanho"
+    r"|pol(?:í|i)tica|dica|redefini(?:ç|c)(?:ã|a)o|for(?:ç|c)a|requisitos|regras"
+    r"|caduca|longitud|cambiada|longueur|politique|ablauf|l(?:ä|ae)nge|richtlinie|ge(?:ä|ae)ndert"
+)
+_END = r"(?=['\"]?(?:\s|$|[,;}\]#]))"
+"""Where a value ends: a quote, a space, the end of the line or a separator."""
+_DATE = r"\d{1,4}[-/.]\d{1,4}(?:[-/.]\d{1,4})?"
+"""A date with separators: "2026-12-01", "12/2026", "01.12.26"."""
+# A value that is a whole date with separators is no password ("Senha: 2026-12-01" is a
+# line about one). A bare number is not skipped: "Senha: 19850312" may well be one.
+_DATE_VALUE = r"(?!" + _DATE + _END + r")"
+# The qualifier exception: a qualifier word among the (at most three) words between the
+# password word and the separator, and a value that is a date or a number. Bounded, so
+# it never backtracks for long.
+_ABOUT_A_PASSWORD = (
+    r"(?!(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]+(?:" + _QUALIFIERS + r")(?![\w-])"
+    r"(?:[ \t]+[^\W\d_][\w-]*){0,2}[ \t]*[:=][ \t]*['\"]?(?:" + _DATE + r"|\d+)" + _END + r")"
 )
 # "pwd", "pass" and "pin" as a key: alone, after a prefix (db_pass, user.pwd) or in the
 # compounds that mean a secret (passcode, pass_phrase, pin_code), never pass_rate,
@@ -142,12 +168,25 @@ _SHORT_KEYS = (
 _SECRET_VALUE = (
     r"(?![/~$(.])(?!(?:self|cls|os|sys)\.)(?![\w.]+[(\[])(?!\*+(?:['\"\s,;]|$))"  # noqa: S105
     r"(?![a-z][a-z0-9+.-]*://)"  # a link, not a secret
+    r"(?!!+[01][,;})\]])"  # minified code's true and false ("password:!0,"), not a secret
     r"(?=[^\s'\"#]*(?:\d|[!@#$%^&*+=~?]))"
     r"[^\s'\"#]{6,64}(?<![.,;:!?…])(?=['\"]?(?:\s|$|[,;}\]#]))"
 )
 
 # (kind, pattern) pairs. Public so the diagnostics report (doctor.py) redacts the same
 # secrets this module detects; callers report the kind, never the matched value.
+RULES_VERSION = "2"
+"""Bumped whenever the sensitive names or secret patterns catch more: files filed under
+older rules may now count as sensitive, which only ``flib reprocess`` finds
+(``status.RULES_KEY``). 2: English password lines, list markers, and digits after a
+password word."""
+RULES_UNCHECKED_KEY = "sensitive.rules_unchecked"
+"""The ``meta`` key holding how many library files the last full ``flib reprocess``
+could not read again (only in iCloud, the Mac locked, changed, gone)."""
+RULES_KEY = "sensitive.rules_version"
+"""The ``meta`` key holding the oldest ``RULES_VERSION`` the library's files were
+filed under (``"1"``: before versions were kept)."""
+
 SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("private key", re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----")),
     ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -172,13 +211,17 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
-        # Passwords named in other languages (#audit M4), anywhere on a line and with up
-        # to three words before the separator: "senha do banco: …", "contraseña: …",
-        # "mot de passe du compte = …", followed by something that looks like a secret.
+        # A password named in any of flib's languages,
+        # anywhere on a line (after a list marker, "User: maria  Password: …") and with
+        # up to three words before the separator: "senha do banco: …", "Gmail password:
+        # …", "mot de passe du compte = …", followed by something that looks like a
+        # secret, or by four to eight digits (a card's "senha do cartão: 4821").
         "password or secret assignment",
         re.compile(
-            r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])"
-            r"(?:[ \t]+[^\W\d_][\w-]*){0,3}[ \t]*[:=][ \t]*['\"]?" + _SECRET_VALUE
+            r"(?im)(?<![^\W\d_])(?:" + _PASSWORD_WORDS + r")(?![^\W\d_])" + _ABOUT_A_PASSWORD
+            + r"(?:[ \t]+[^\W\d_][\w-]*){0,3}"
+            r"[ \t]*[:=][ \t]*['\"]?" + _DATE_VALUE
+            + r"(?:" + _SECRET_VALUE + r"|\d{4,8}(?![\w.,/-]))"
         ),
     ),
     (

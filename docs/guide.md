@@ -10,6 +10,8 @@ by OCR in an image or scanned PDF, or the image with vision on), its category
 allows renaming (`rename: false` keeps original names), and the model is at
 least `naming.rename_confidence_threshold` sure (0.8 by default). Videos,
 installers, archives, folders and photos with vision off keep their name.
+`naming.keep_original: true` keeps every file's name
+([Keeping the original names](configuration.md#keeping-the-original-names)).
 
 The model also says whether the file's current name already says what the
 file is. Only a generic name (`scan001.pdf`, `document (3).pdf`,

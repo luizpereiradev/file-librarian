@@ -243,7 +243,7 @@ CORPUS: list[tuple[str, bytes | None, dict[str, Any]]] = [
     ),
     ("an earlier flib's due count", b'{"version":1,"review":1,"due":4}', {"review": 1}),
     ("leading zero", b'{"version":1,"count":07}', {}),
-    # The reviewer's cases (#132): each side used to read them differently.
+    # The cases of #132: each side used to read them differently.
     ("key given twice", b'{"version":1,"count":3,"count":5}', {}),
     ("key given twice, bad last", b'{"version":1,"count":3,"count":"x"}', {}),
     ("trailing comma", b'{"version":1,"count":9,}', {}),
@@ -637,7 +637,7 @@ def test_the_real_applet_runs_only_the_exact_keys_of_its_table(tmp_path: Path) -
     ]  # fmt: skip
 
 
-# --- after the second review of #132 -------------------------------------------------------
+# --- more of #132 -------------------------------------------------------
 
 
 RUNNING = b'{"version":1,"pose":"busy","line":"Organizing\\u2026","running":true}'

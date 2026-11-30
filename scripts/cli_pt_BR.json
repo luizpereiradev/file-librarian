@@ -1,11 +1,19 @@
 {
   "init": {
-    "en": "Set flib up step by step, then try it on copies of your recent files.\n\nNothing in your folders moves: the trial runs on copies in a temporary\nfolder, with a throwaway index. With --local, nothing leaves this Mac:\nit checks that Ollama is installed and running; if it is not, it offers to\ninstall or start it with Homebrew, and does so only if you say yes (never\nwith --yes or without a terminal). It then offers to download the\nrecommended models, and says what quality to expect.",
-    "pt": "Configura o flib passo a passo e depois o testa em cópias dos seus arquivos recentes.\n\nNada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar."
+    "en": "Set flib up step by step, then try it on copies of your recent files.\n\nNothing in your folders moves: the trial runs on copies in a temporary\nfolder, with a throwaway index. With --local, nothing leaves this Mac:\nit checks that Ollama is installed and running; if it is not, it offers to\ninstall or start it with Homebrew, and does so only if you say yes (never\nwith --yes or without a terminal). It then offers to download the\nrecommended models, and says what quality to expect.\n\n--yes never sends a file to a remote provider (the trial runs only with a\nprovider on this Mac), never installs a launchd agent and never adds the menu\nbar item: --schedule and --menu ask for those, once the provider is ready and\nnot in demo mode.",
+    "pt": "Configura o flib passo a passo e depois o testa em cópias dos seus arquivos recentes.\n\nNada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar.\n\nCom --yes ele nunca envia um arquivo a um provedor remoto (o teste só roda com um provedor neste Mac), nunca instala um agente do launchd e nunca adiciona o item na barra de menus: --schedule e --menu pedem isso, quando o provedor estiver pronto e fora do modo de demonstração."
   },
   "init --yes": {
-    "en": "Accept every default without asking.",
-    "pt": "Aceita todos os padrões sem perguntar."
+    "en": "Accept every default without asking, except that it sends no file to a remote provider (no trial), schedules nothing and adds no menu bar item.",
+    "pt": "Aceita todos os padrões sem perguntar, exceto que não envia nenhum arquivo a um provedor remoto (sem teste), não agenda nada e não adiciona o item na barra de menus."
+  },
+  "init --schedule": {
+    "en": "Schedule the runs without asking (with --yes, the only way); not in demo mode or before the provider is ready.",
+    "pt": "Agenda as execuções sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto."
+  },
+  "init --menu": {
+    "en": "Add the menu bar item at login without asking (with --yes, the only way); not in demo mode or before the provider is ready.",
+    "pt": "Adiciona o item na barra de menus ao iniciar a sessão, sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto."
   },
   "init --force": {
     "en": "Replace an existing configuration without asking.",
@@ -71,6 +79,10 @@
     "en": "Undo this run.",
     "pt": "Desfaz esta execução."
   },
+  "undo --all": {
+    "en": "List every file put back (by default the first 50; every one is in the undo's log).",
+    "pt": "Lista todos os arquivos devolvidos (por padrão, os 50 primeiros; todos estão no log do desfazer)."
+  },
   "retry": {
     "en": "Let the next run take again files flib now leaves alone.\n\nThose are files `flib undo` (or you) put back in an input folder, and files\nthat failed limits.max_attempts times. Nothing moves now: the next\n`flib run` takes them like new files (a failed one gets its attempts\nback), and `flib undo` reverts that run as usual. Lists them and asks\nfirst; --simulate only lists them. When its input is not a terminal (a\nscript), it stops instead of asking unless --yes.",
     "pt": "Deixa a próxima execução pegar de novo arquivos que o flib agora deixa de lado.\n\nSão os arquivos que o `flib undo` (ou você) devolveu a uma pasta de entrada, e os que falharam limits.max_attempts vezes. Nada é movido agora: o próximo `flib run` os pega como arquivos novos (um que falhou recebe as tentativas de volta), e o `flib undo` desfaz essa execução como sempre. Lista os arquivos e pergunta antes; --simulate só os lista. Quando a entrada não é um terminal (um script), ele para em vez de perguntar, a não ser com --yes."
@@ -87,10 +99,6 @@
     "en": "Do not ask.",
     "pt": "Não pergunta."
   },
-  "undo --all": {
-    "en": "List every file put back (by default the first 50; every one is in the undo's log).",
-    "pt": "Lista todos os arquivos devolvidos (por padrão, os 50 primeiros; todos estão no log do desfazer)."
-  },
   "status": {
     "en": "Show what waits for you: files in review and why, failures, the last and next run.\n\nAlso files left in place as sensitive and this month's provider cost. It\nonly reads: no lock, nothing created, and it works before the first run.\n``--sensitive`` lists those files by path, here only: never in `flib doctor`,\na notification or the MCP server.",
     "pt": "Mostra o que espera por você: arquivos em revisão e o motivo, falhas, a última e a próxima execução.\n\nMostra também os arquivos deixados no lugar por serem sensíveis e o custo do provedor neste mês. Só lê: não trava nada, não cria nada e funciona antes da primeira execução. ``--sensitive`` lista esses arquivos pelo caminho, só aqui: nunca no `flib doctor`, numa notificação ou no servidor MCP."
@@ -100,12 +108,12 @@
     "pt": "Imprime JSON."
   },
   "status --sensitive": {
-    "en": "List each file left in place as sensitive, and why (names!).",
-    "pt": "Lista cada arquivo deixado no lugar por ser sensível, e o motivo (mostra nomes!)."
+    "en": "List each file left in place as sensitive, and why, and copies of them waiting unfiled (names!).",
+    "pt": "Lista cada arquivo deixado no lugar por ser sensível, e o motivo, e as cópias deles que esperam sem ser organizadas (mostra nomes!)."
   },
   "search": {
-    "en": "Find organized files by name, description or tags, and by category, period or type.\n\nWithout a query, the files matching the filters are listed newest first.\nWith --semantic, files are also found by meaning (\"invoice\" finds a \"bill\"),\nif close enough (search.semantic.min_similarity); --no-semantic turns it off\nfor one search when search.semantic.default is true.\nDuplicates are left out unless --duplicates is given.\n--issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after\nand --period filter by what the AI read in the document. --sum adds up the\namounts of every match instead (never mixing currencies), --by groups them;\n--sum with no words or filter adds up every filed document.",
-    "pt": "Encontra arquivos organizados por nome, descrição ou tags, e por categoria, período ou tipo.\n\nSem consulta, lista os arquivos que atendem aos filtros, do mais novo para o mais antigo. Com --semantic, os arquivos também são encontrados pelo significado (\"invoice\" encontra uma \"bill\"), se forem parecidos o bastante (search.semantic.min_similarity); --no-semantic desliga isso numa busca quando search.semantic.default é true. Duplicados ficam de fora, a não ser com --duplicates. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after e --period filtram pelo que a IA leu no documento. --sum, em vez de listar, soma os valores de todos os resultados (sem nunca misturar moedas), e --by os agrupa; --sum sem palavras nem filtros soma todos os documentos arquivados."
+    "en": "Find organized files by name, description or tags, and by category, period or type.\n\nWithout a query, the files matching the filters are listed newest first.\nWith --semantic, files are also found by meaning (\"invoice\" finds a \"bill\"),\nif close enough (search.semantic.min_similarity); --no-semantic turns it off\nfor one search when search.semantic.default is true.\nDuplicates are left out unless --duplicates is given.\nWith search.text.enabled, the words also match the text flib read inside the\nfiles, on this Mac (\"found in the text: page 4\"); --no-text turns it off.\n--issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after\nand --period filter by what the AI read in the document. --sum adds up the\namounts of every match instead (never mixing currencies), --by groups them;\n--sum with no words or filter adds up every filed document.",
+    "pt": "Encontra arquivos organizados por nome, descrição ou tags, e por categoria, período ou tipo.\n\nSem consulta, lista os arquivos que atendem aos filtros, do mais novo para o mais antigo. Com --semantic, os arquivos também são encontrados pelo significado (\"invoice\" encontra uma \"bill\"), se forem parecidos o bastante (search.semantic.min_similarity); --no-semantic desliga isso numa busca quando search.semantic.default é true. Duplicados ficam de fora, a não ser com --duplicates. Com search.text.enabled, as palavras também são procuradas no texto que o flib leu dentro dos arquivos, neste Mac (\"encontrado no texto: página 4\"); --no-text desliga isso. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after e --period filtram pelo que a IA leu no documento. --sum, em vez de listar, soma os valores de todos os resultados (sem nunca misturar moedas), e --by os agrupa; --sum sem palavras nem filtros soma todos os documentos arquivados."
   },
   "search QUERY": {
     "en": "What you remember about the file (optional with filters).",
@@ -147,6 +155,10 @@
     "en": "Also list duplicates set aside in the duplicates folder.",
     "pt": "Lista também os duplicados separados na pasta de duplicados."
   },
+  "search --in-text": {
+    "en": "Also match the words inside the files (needs search.text.enabled); --no-text matches names and descriptions only. [default: search.text.enabled]",
+    "pt": "Procura as palavras também dentro dos arquivos (precisa de search.text.enabled); --no-text procura só nos nomes e descrições. [padrão: search.text.enabled]"
+  },
   "search --issuer": {
     "en": "Only documents from this organisation (case, accents, Inc/Ltd... ignored).",
     "pt": "Só documentos desta organização (ignora maiúsculas, acentos, Inc/Ltd...)."
@@ -186,6 +198,30 @@
   "search --by": {
     "en": "With --sum: totals per issuer, per month, per year, per kind, per category.",
     "pt": "Com --sum: totais por emissor, por mês, por ano, por tipo, por categoria."
+  },
+  "reindex": {
+    "en": "Bring the indexes up to date: the text inside files first, then semantic search.\n\nWith search.text.enabled, reads the files already filed, on this Mac, and indexes\ntheir words as keyed marks (never their text); no AI provider is called. A file\nthat exists only in iCloud is never read (nor downloaded), and one whose content\nchanged since it was filed is left to `flib reconcile`. It can stop at any time\nand goes on from there the next time. --forget-text deletes the text index and its\nkey, then rebuilds the database file so nothing of it is left there.",
+    "pt": "Atualiza os índices: primeiro o texto dentro dos arquivos, depois a busca por significado.\n\nCom search.text.enabled, lê os arquivos já organizados, neste Mac, e indexa as palavras deles como marcas com chave (nunca o texto); nenhum provedor de IA é chamado. Um arquivo que existe só no iCloud nunca é lido (nem baixado), e um cujo conteúdo mudou desde que foi organizado fica para o `flib reconcile`. Pode parar a qualquer momento e continua de onde parou na próxima vez. --forget-text apaga o índice de texto e a chave dele, e depois refaz o arquivo do banco para que nada dele fique lá."
+  },
+  "reindex --limit": {
+    "en": "Read at most this many files.",
+    "pt": "Lê no máximo esta quantidade de arquivos."
+  },
+  "reindex --minutes": {
+    "en": "Stop after about this long; the rest waits for next time.",
+    "pt": "Para depois de mais ou menos este tempo; o resto fica para a próxima vez."
+  },
+  "reindex --no-ocr": {
+    "en": "Skip images and scanned PDFs this time (text recognition is the slow part).",
+    "pt": "Pula imagens e PDFs escaneados desta vez (o reconhecimento de texto é a parte lenta)."
+  },
+  "reindex --simulate": {
+    "en": "Count what would be read and about how long; read nothing.",
+    "pt": "Conta o que seria lido e quanto tempo levaria; não lê nada."
+  },
+  "reindex --forget-text": {
+    "en": "Delete the text index and its key from the Keychain; nothing else changes.",
+    "pt": "Apaga o índice de texto e a chave dele nas Chaves; nada mais muda."
   },
   "fix": {
     "en": "Correct a file's category or name; flib learns from it. `flib undo` reverts it.",

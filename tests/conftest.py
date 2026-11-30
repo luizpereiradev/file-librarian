@@ -291,6 +291,7 @@ def fake_keychain(
     folder = tmp_path_factory.mktemp("keychain")
     script = fake_tools / "keychain" / "security"
     monkeypatch.setenv("FAKE_KEYCHAIN", str(folder / "items.json"))
+    monkeypatch.delenv("FAKE_KEYCHAIN_LOCKED", raising=False)
     monkeypatch.setattr("file_librarian.keychain.SECURITY", str(script))
     return folder / "items.json"
 
@@ -477,6 +478,21 @@ def fake_claude(
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setattr("file_librarian.providers.claude_code.INSTALL_LOCATIONS", ())
     return FakeClaude(folder)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_ollama_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What Ollama said of a model, kept a minute for the Settings page, is per test."""
+    from file_librarian import locality
+
+    monkeypatch.setattr(locality, "_ASKED", {})
+
+
+@pytest.fixture(autouse=True)
+def _raise_unexpected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A provider exception that is not a ``ProviderError`` fails the test, not a file
+    (``classifier.RAISE_UNEXPECTED``); the tests of that safety net delete it."""
+    monkeypatch.setenv("FLIB_RAISE_UNEXPECTED", "1")
 
 
 @pytest.fixture(autouse=True)

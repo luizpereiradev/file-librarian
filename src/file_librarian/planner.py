@@ -19,6 +19,11 @@ This is where the model's answer stops being trusted. For each item:
   model judged better than its own proposal), ``proposed`` uses
   ``suggested_name``. Either way the naming rules (pattern, date, sanitising,
   length, extension) are applied here, never by the model.
+- with ``naming.keep_original`` no file is renamed at all, whatever its
+  category, its input or the model say: it keeps the name it came with,
+  touched only by the safety rules of ``_destination`` and a ``-N`` on a
+  collision. The answer (description, tags, fields) is indexed all the same,
+  so search finds the file by what the model read in it.
 
 Every destination is ``output_root / <configured folder> / <safe name>``, or,
 for a category with a ``layout``, ``output_root / <category> / <sub-folders> /
@@ -487,6 +492,8 @@ def plan(
     layout_dates: Mapping[Path, date] | None = None,
     made_by_flib: Collection[Path] = (),
     units: Collection[Path] = (),
+    original_names: Mapping[Path, str] | None = None,
+    placement: Placement | None = None,
 ) -> Plan:
     """Plan every decision, then every duplicate. ``today`` names files that carry
     no other date.
@@ -498,18 +505,28 @@ def plan(
     month because of a new answer or of file metadata. ``made_by_flib``: the
     folders the journal shows flib moved files into (``Store.flib_folders``);
     ``units``: where the index has folder units (``Store.unit_paths``), never
-    taken for layout folders.
+    taken for layout folders. ``original_names``: with ``naming.keep_original``, the
+    name a file had before flib first filed it (``flib reprocess --rename`` gives it
+    back); a file not in it keeps its current name. ``placement``: names and folders
+    already taken by the caller (``flib reprocess`` places more files after the plan).
     """
     result = Plan()
-    placement = Placement(made_by_flib, units)
+    placement = placement or Placement(made_by_flib, units)
     names = placement.names
     today = today or date.today()
     layout_dates = layout_dates or {}
+    original_names = original_names or {}
     for decision in decisions:
         path = decision.context.path
         try:
             item = _plan_one(
-                decision, config, placement, today, path in keep_names, layout_dates.get(path)
+                decision,
+                config,
+                placement,
+                today,
+                path in keep_names,
+                layout_dates.get(path),
+                original_names.get(path),
             )
         except (UnsafeDestinationError, OSError) as exc:
             # One odd item must never stop the run: it stays where it is.
@@ -586,6 +603,7 @@ def _plan_one(
     today: date,
     keep_name: bool,
     fixed: date | None,
+    first_name: str | None = None,
 ) -> PlannedItem:
     ctx = decision.context
     names = placement.names
@@ -598,6 +616,11 @@ def _plan_one(
         return PlannedItem(
             ctx, FileStatus.FAILED, None, reason, backoff=decision.backoff, pause=decision.pause
         )
+
+    if unread(ctx, config):
+        # Its secret scan never ran: someone looks at it before it is filed.
+        reason = f"could not be read, so not checked for secrets: {ctx.metadata.extraction_error}"
+        return _to_review(ctx, answer, config, names, reason[:300], ReviewReason.UNREAD)
 
     limits = config.limits
     category = config.category(answer.category)
@@ -614,8 +637,12 @@ def _plan_one(
     original = ctx.path.name
     new_name = None
     choice: NameChoice | None = None
+    keep_original = config.naming.keep_original
+    if keep_original and not keep_name and first_name:
+        new_name = first_name  # back to the name it came with (reprocess --rename)
     if (
         not keep_name
+        and not keep_original
         and not ctx.is_unit
         # a new name needs evidence from the content (text, or pixels the model saw)
         and (ctx.text or ctx.vision_used)
@@ -636,7 +663,9 @@ def _plan_one(
         config, category, chosen, ctx, when=layout_date, issuer=answer.issuer
     )
     reason = f"category {category.name}"
-    if choice == "original":
+    if keep_original and new_name is not None and new_name != original:
+        reason += ", original name restored"
+    elif choice == "original" or keep_original:
         reason += ", original name kept"
     if note:
         reason += f"; {note}"
@@ -652,6 +681,16 @@ def _plan_one(
     )
 
 
+def unread(ctx: FileContext, config: Config) -> bool:
+    """The item's content could not be read within the limits (reading took longer than
+    ``extractors.base.READ_SECONDS``, or the reader of a format flib reads failed on it
+    and it is not text-like either: ``FileMetadata.unscanned``):
+    with ``sensitive.detect_secrets`` it was never checked for secrets, so it goes to
+    review instead of being filed automatically. A file read only in part (past
+    ``context.SCAN_WINDOW``, a PDF's first pages) is not this: it was read."""
+    return config.sensitive.detect_secrets and ctx.metadata.unscanned
+
+
 def _plan_by_rule(
     ctx: FileContext,
     answer: Classification,
@@ -664,7 +703,8 @@ def _plan_by_rule(
 ) -> PlannedItem:
     """A file of an input with a fixed category (#89): no AI was asked.
 
-    It keeps its name unless the input says ``rename: true``, which applies
+    It keeps its name unless the input says ``rename: true`` (and
+    ``naming.keep_original`` is off), which applies
     ``naming.pattern`` to the original name with the download date; the
     input's ``layout``, when set, replaces the category's.
     """
@@ -674,10 +714,12 @@ def _plan_by_rule(
     original = ctx.path.name
     when = fixed or ctx.downloaded or today
     chosen = original
-    if rules is not None and rules.rename and not keep_name and not ctx.is_unit:
+    if rules is not None and config.renames_by_rule(rules) and not keep_name and not ctx.is_unit:
         chosen = build_name(original, original_subject(original), when, config.naming) or original
     destination, note = placement.in_category(config, category, chosen, ctx, when=when, issuer=None)
     reason = f"category {category.name} (input rule, no AI)"
+    if config.naming.keep_original:
+        reason += ", original name kept"
     if note:
         reason += f"; {note}"
     return PlannedItem(
@@ -712,6 +754,15 @@ def _to_review(
     )
 
 
+def safe_file_name(file_name: str, sha256: str) -> str:
+    """``file_name`` made a harmless single file name (``safe_component``); one that
+    sanitizes to nothing (" ", "...") gets a neutral one from the content's hash."""
+    safe = safe_component(file_name)
+    if not safe.strip(" .\u00a0") or safe.startswith("."):
+        safe = f"unnamed-{sha256[:8]}{split_name(file_name)[1]}"
+    return safe
+
+
 def _destination(
     config: Config,
     folder_name: str,
@@ -729,10 +780,7 @@ def _destination(
         raise UnsafeDestinationError(f"folder {folder_name!r} is not configured")
     if sub and config.category(folder_name) is None:
         raise UnsafeDestinationError(f"folder {folder_name!r} has no layout")
-    safe = safe_component(file_name)
-    if not safe.strip(" .\u00a0") or safe.startswith("."):
-        # A name that sanitizes to nothing (" ", "..."): give it a neutral one.
-        safe = f"unnamed-{ctx.sha256[:8]}{split_name(file_name)[1]}"
+    safe = safe_file_name(file_name, ctx.sha256)
     top = config.output_root / folder_name
     folder = top
     for part in sub:

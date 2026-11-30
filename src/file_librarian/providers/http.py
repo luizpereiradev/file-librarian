@@ -170,7 +170,7 @@ class JsonClient:
             raise ProviderError("the answer was too large")
         try:
             payload = json.loads(raw)
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise ProviderError(f"{self.label} did not answer with JSON") from exc
         if not isinstance(payload, dict):
             raise ProviderError(f"{self.label} did not answer with a JSON object")

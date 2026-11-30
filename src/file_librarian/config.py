@@ -448,6 +448,10 @@ class NamingConfig(_Section):
     date_order: Literal["DMY", "MDY", "YMD"] = "DMY"
     max_length: Annotated[int, Field(ge=16, le=255)] = 80
     rename_confidence_threshold: Fraction = 0.8
+    keep_original: bool = False
+    """File every file under the name it arrived with: no name from the AI, no date
+    added, whatever a category's or an input's ``rename`` says. Only the safety rules
+    (``planner._destination``) and a ``-N`` on a collision change it."""
 
     @field_validator("pattern")
     @classmethod
@@ -742,8 +746,38 @@ class SemanticConfig(_Section):
         return value
 
 
+class TextSearchConfig(_Section):
+    """Search inside files (``textindex``). Off by default: opt in.
+
+    flib keeps, on this Mac, a mark of each word it reads in a filed file (the
+    same text it already reads to look for secrets), never the text: a mark is
+    made with a secret key in the Keychain, so the database alone does not say
+    which words they are. Nothing new is sent anywhere.
+    """
+
+    enabled: bool = False
+    """Off: nothing is read for it, nothing is indexed, and ``flib search`` matches names
+    and descriptions only. ``flib reindex --forget-text`` deletes what was indexed."""
+    exclude: list[Glob] = Field(default_factory=list)
+    """Name patterns whose text is never indexed (as ``never_send``, which is never read)."""
+    exclude_categories: list[str] = Field(default_factory=list)
+    """Categories whose files' text is never indexed (any case)."""
+    max_pages: Annotated[int, Field(ge=1, le=200)] = 50
+    """Pages of a PDF ``flib reindex`` reads (a run reads its usual 20)."""
+    backfill_seconds: Annotated[int, Field(ge=0, le=3600)] = 60
+    """After each run, files filed earlier are read for this long (10 s at most in watch
+    mode); 0 leaves them to ``flib reindex``."""
+    mcp: bool = True
+    """Whether the MCP server may match words in the text (a later release; unused now)."""
+
+    def excludes_category(self, category: str | None) -> bool:
+        wanted = {c.casefold() for c in self.exclude_categories}
+        return category is not None and category.casefold() in wanted
+
+
 class SearchConfig(_Section):
     semantic: SemanticConfig = SemanticConfig()
+    text: TextSearchConfig = TextSearchConfig()
 
 
 class ScheduleConfig(_Section):
@@ -1025,17 +1059,24 @@ class Config(_Section):
             category = self.category(entry.category)
             layout = entry.layout or (category.layout if category else None)
             if layout:
-                kept = "renamed" if entry.rename else "kept"
+                kept = "renamed" if self.renames_by_rule(entry) else "kept"
                 msg_id = f"settings.rules.fixed_layout_{kept}"
                 parts.append(t(msg_id, category=entry.category, layout=layout))
             else:
                 msg_id = (
-                    "settings.rules.fixed_renamed" if entry.rename else "settings.rules.fixed_kept"
+                    "settings.rules.fixed_renamed"
+                    if self.renames_by_rule(entry)
+                    else "settings.rules.fixed_kept"
                 )
                 parts.append(t(msg_id, category=entry.category))
         else:
             parts.append(t("settings.rules.ai"))
         return " ".join(parts)  # each rule is a sentence of its own
+
+    def renames_by_rule(self, entry: InputConfig) -> bool:
+        """Files from ``entry`` (a fixed category) get ``naming.pattern`` applied to
+        their name: its ``rename: true``, unless ``naming.keep_original`` keeps every name."""
+        return entry.rename and not self.naming.keep_original
 
     def folders_for(self, entry: InputConfig) -> Literal["as_unit", "ignore"]:
         return entry.folders or self.folders
@@ -1054,7 +1095,7 @@ class Config(_Section):
 # ``flib check-config`` warns when one is set to anything but its default. The PR
 # that activates an option removes it from here. Planned providers are tracked in
 # ``providers.PLANNED`` instead.
-INACTIVE_OPTIONS: dict[str, str] = {}
+INACTIVE_OPTIONS: dict[str, str] = {"search.text.mcp": "the MCP slice of search inside files"}
 
 
 def _option_value_and_default(config: Config, dotted: str) -> tuple[Any, Any]:
