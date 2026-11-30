@@ -1,4 +1,4 @@
-"""The public evaluation corpus: about 150 synthetic downloads with gold labels.
+"""The public evaluation corpus: 160 synthetic downloads with gold labels.
 
 Everything here is invented. Organisations are fictitious, there are no real
 people, no real document numbers and nothing copied from a real file. The

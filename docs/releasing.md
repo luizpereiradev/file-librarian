@@ -74,7 +74,7 @@ before 1.0, a minor bump may break things and must say so).
    When the pull request's Tests pass (test-bot builds and checks the
    bottles), run the tap's **Publish bottles** workflow with its number: it
    uploads the bottles to a release of the tap and pushes the bottle block. For v0.1.0, the first release,
-   also update the status note ("Status: pre-release of v0.1.0") and the
+   also update the note "Pre-release of v0.1.0" and the
    "Status:" line of the first screen, in the README and on both home pages
    (`docs/index.md`, `docs/pt-BR/index.md`).
 7. **Afterwards:** check the release page renders, that `brew update && brew

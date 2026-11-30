@@ -29,9 +29,9 @@ Two consequences:
 - **A new extractor changes what leaves the Mac.** A format with no extractor
   is sent as metadata only (small files are read for the secret scan, never
   sent). Decide what of the new format is personal data and should never be
-  returned at all, write it in the module docstring, and describe it in the
-  README's Privacy section. `mail.py`, for example, keeps only the domain of
-  every address in the headers.
+  returned at all, write it in the module docstring, and describe it on the
+  Privacy page. `mail.py`, for example, keeps only the domain of every
+  address in the headers.
 
 ## 1. Write the module
 
@@ -148,8 +148,9 @@ be covered, or be gone.
 
 ## 5. Document it
 
-- **README.md:** a row in the table under "What flib reads", and, if the
-  format sends something new, the Privacy section.
+- **[What flib reads](privacy.md#what-flib-reads)** (`docs/privacy.md`, and
+  `docs/pt-BR/privacy.md`): a row in the table, and whatever else the format
+  sends.
 - **CHANGELOG.md:** one entry at the top of `### Added` under
   `## [Unreleased]`, saying what is read and what is never sent.
 - **The module docstring:** what is returned, what is left out and why, and
@@ -161,5 +162,5 @@ be covered, or be gone.
 - [ ] only `ExtractionError` escapes; byte and count caps on untrusted input
 - [ ] `make_<format>` in `tests/_helpers.py`; behaviour tests; a `BUILDERS`
       entry in `test_damaged_files.py`; a secret-scan test in `test_context.py`
-- [ ] README table (and Privacy, if needed) and CHANGELOG
+- [ ] the table in `docs/privacy.md` (both languages) and CHANGELOG
 - [ ] the four checks in CONTRIBUTING.md pass, coverage at or above 93%

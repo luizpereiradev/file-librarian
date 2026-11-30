@@ -28,7 +28,7 @@ Todo comando aceita `--config PATH` (`-c`); sem ele, o flib lê `$FLIB_CONFIG` o
 | [`flib menu`](#flib-menu) | Mostra o flib na barra de menus: a pose do gato diz o que precisa de você, e o menu dele abre o `flib ui` na página certa. |
 | [`flib inspect`](#flib-inspect) | Mostra o que o flib lê de um arquivo antes de qualquer IA entrar em cena: hash, tamanho, origem do download. |
 | [`flib mcp`](#flib-mcp) | Disponibiliza a biblioteca para assistentes de IA: um servidor MCP local via stdio. |
-| [`flib eval`](#flib-eval) | Mede a qualidade da classificação num corpus sintético embutido de cerca de 150 arquivos. |
+| [`flib eval`](#flib-eval) | Mede a qualidade da classificação num corpus sintético embutido de 160 arquivos. |
 | [`flib doctor`](#flib-doctor) | Gera um relatório de diagnóstico para um relato de bug, com nomes, caminhos e segredos ocultados. |
 
 ## flib init
@@ -403,7 +403,7 @@ Mais: [Use pelo Claude](mcp.md).
 
 ## flib eval
 
-Mede a qualidade da classificação num corpus sintético embutido de cerca de 150 arquivos.
+Mede a qualidade da classificação num corpus sintético embutido de 160 arquivos.
 
 O corpus é gravado numa pasta temporária e passa pelo pipeline real em modo de simulação, com um banco de dados descartável: sua configuração, biblioteca, índice e cache nunca são lidos, e nada seu é movido. Antes de enviar qualquer coisa a um provedor que não seja local, mostra o custo estimado e pergunta. Informa a precisão das categorias, a taxa de revisão, se os nomes descritivos foram mantidos, além de custo e velocidade. Veja docs/quality.md.
 
