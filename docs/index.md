@@ -57,9 +57,9 @@ work by what the AI read in it.
   with the cat in the menu bar to say when something needs you and
   [`flib ui`](daily-use.md#the-interface) to review, search and undo.
 - **Finds files again** by their names and the description the AI wrote, or
-  [by meaning](daily-use.md#search-by-meaning-optional). When a document
-  states an amount or a date, flib keeps it, so you can
-  [search and add up by it](daily-use.md#amounts-and-dates).
+  [by meaning](daily-use.md#search-by-meaning-optional). It also notes a
+  document's date and who it comes from, so you can
+  [narrow a search by them](daily-use.md#amounts-and-dates).
 - **Works with Claude:** [`flib mcp`](mcp.md) lets Claude (or any MCP client)
   find files for you, read-only by default. It gets paths, metadata and the
   AI's descriptions, never file content.

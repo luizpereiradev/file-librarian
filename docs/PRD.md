@@ -144,7 +144,7 @@ Todo provedor implementa a mesma interface (`classify(context, rules) -> Classif
 
 ### Servidor MCP
 
-O servidor MCP é a interface de busca principal para quem usa assistentes de IA: em vez de abrir um terminal, o usuário pergunta "cadê o boleto da energia de outubro?" ao Claude ou a qualquer cliente compatível. O comando `flib mcp` sobe o servidor por stdio, lendo o mesmo banco SQLite, sem rede e sem serviço residente.
+O servidor MCP é a interface de busca principal para quem usa assistentes de IA: em vez de abrir um terminal, o usuário pergunta "cadê o manual da impressora que baixei mês passado?" ao Claude ou a qualquer cliente compatível. O comando `flib mcp` sobe o servidor por stdio, lendo o mesmo banco SQLite, sem rede e sem serviço residente.
 
 | Ferramenta | Tipo | O que faz |
 | --- | --- | --- |

@@ -112,7 +112,7 @@ limits:
                              # (no cost cap can stop it); left out = 5 x max_files_per_run
 
 naming:
-  pattern: "{date}_{subject}"   # e.g. 2026-11-16_electricity-invoice.pdf
+  pattern: "{date}_{subject}"   # e.g. 2026-11-16_lease-agreement.pdf
   date_order: DMY               # how to read ambiguous dates in documents: DMY | MDY | YMD
   max_length: 80                # 16-255 characters, extension included
   rename_confidence_threshold: 0.8
@@ -122,9 +122,9 @@ naming:
 # of your language. Setting it replaces the defaults entirely.
 # "hint" goes into the prompt and is the main lever to fix wrong classifications.
 # categories:
-#   - name: Finance
-#     hint: invoices, bills, bank statements, receipts, tax documents
-#     layout: "{year}"       # optional sub-folders: Finance/2026/...
+#   - name: Images
+#     hint: photos, screenshots
+#     layout: "{year}"       # optional sub-folders: Images/2026/...
 #   - name: Contracts
 #     hint: contracts, terms, signed proposals
 #     layout: "{issuer}"     # Contracts/Acme/...; the same company, the same folder
@@ -209,7 +209,7 @@ ui:                          # #113: `flib ui`, the local interface in your brow
   idle_minutes: 10           # 1-1440: the server on 127.0.0.1 ends after this long without use
 
 search:
-  semantic:                  # RF-15: also find files by meaning ("invoice" finds a "bill")
+  semantic:                  # RF-15: also find files by meaning ("résumé" finds a "CV")
     enabled: false           # off by default; when on, each run embeds new and changed rows
     default: false           # true: `flib search` (and the MCP tool) search by meaning without --semantic
     base_url: http://127.0.0.1:11434/v1  # any OpenAI-compatible /embeddings server; Ollama on this Mac

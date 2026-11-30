@@ -1232,8 +1232,8 @@ def _search_form(
 
 
 def _filters_summary(form: SearchForm) -> Markup:
-    """ "Filters", and while the filters are folded, which are on: "Filters · Finance,
-    Invoice" (and how many more of the others)."""
+    """ "Filters", and while the filters are folded, which are on: "Filters · Study,
+    Manual" (and how many more of the others)."""
     chosen = [*form.categories, *(capital(kind_label(k)) for k in form.kinds)]
     others = sum(1 for flag in _more_filters(form) if flag)
     if not chosen and not others:

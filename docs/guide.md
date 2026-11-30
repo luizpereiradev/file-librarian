@@ -23,7 +23,7 @@ Otherwise a file is renamed only when all of these hold:
 ```text
 Study guide - 11 tweaks for coding agents.pdf  ->  2026-11-16_study-guide-11-tweaks-for-coding-agents.pdf
 boarding-pass.pdf                              ->  2026-10-12_boarding-pass.pdf
-scan001.pdf                                    ->  2026-10-05_electricity-bill.pdf
+scan001.pdf                                    ->  2026-10-05_printer-user-manual.pdf
 ```
 
 flib, not the model, builds the final name: `naming.pattern`
@@ -152,12 +152,12 @@ An optional `layout` files a category into sub-folders:
 
 ```yaml
 categories:
-  - name: Finance
-    layout: "{year}/{month}"    # Finance/2026/03/…
+  - name: Images
+    layout: "{year}/{month}"    # Images/2026/03/…
   - name: Contracts
     layout: "{issuer}"          # Contracts/Acme/…
-  - name: Bills
-    layout: "{issuer}/{year}"   # Bills/Power Co/2026/…
+  - name: Health
+    layout: "{issuer}/{year}"   # Health/City Clinic/2026/…
 ```
 
 - `{year}` and `{month}` (two digits): the date the document refers to, else
@@ -172,8 +172,8 @@ levels. `flib check-config` refuses unknown placeholders, empty parts, `.`,
 `..`, `:`, `\` and anything that would not make a plain folder name.
 
 **An unknown value** (no issuer named) stops the file at the deepest folder
-known: with `{year}/{issuer}` it goes to `Finance/2026/`, with
-`{issuer}/{year}` to `Finance/`. So does a name already taken by something
+known: with `{year}/{issuer}` it goes to `Health/2026/`, with
+`{issuer}/{year}` to `Health/`. So does a name already taken by something
 that is not a real folder (a file, a symlink, an iCloud-only folder).
 
 **The same company, the same folder.** Before making an issuer folder, flib
@@ -197,7 +197,7 @@ A new or changed layout affects new files. To file the library into it:
 ```sh
 flib reprocess --apply-layout --simulate            # what would move; moves nothing
 flib reprocess --apply-layout                       # asks, then moves
-flib reprocess --apply-layout --category Finance    # one category only
+flib reprocess --apply-layout --category Images     # one category only
 ```
 
 It does not ask the AI: the date and issuer come from the index (or a recent
@@ -287,7 +287,7 @@ again:
 ```sh
 flib reprocess --simulate          # classify and show what would move; moves nothing
 flib reprocess                     # asks before sending, then before moving
-flib reprocess --category finance --since 2026-01-01 --rename
+flib reprocess --category study --since 2026-01-01 --rename
 ```
 
 - It works on the library only (organized or in review), never on the input

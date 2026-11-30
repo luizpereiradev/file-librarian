@@ -118,7 +118,7 @@ What leaves this Mac, what is read and what is left alone:
 ## Finder tags
 
 Each item moved into a category folder also gets the category name as a
-Finder tag, so Finder's sidebar and Spotlight (`tag:Finance`) find it too.
+Finder tag, so Finder's sidebar and Spotlight (`tag:Contracts`) find it too.
 Your own tags are kept, and `flib undo` removes only the tag flib added.
 
 ## More than one inbox
@@ -225,8 +225,8 @@ A category is one flat folder unless you give it a `layout`:
 
 ```yaml
 categories:
-  - name: Finance
-    layout: "{year}"            # Finance/2026/…
+  - name: Images
+    layout: "{year}"            # Images/2026/…
   - name: Contracts
     layout: "{issuer}"          # Contracts/Acme/…
 ```
@@ -248,13 +248,13 @@ yourself: [the guide](guide.md#sub-folders-inside-a-category).
 ## Duplicates
 
 A file with the same content as one flib already filed (the second
-`report (1).pdf`, or a re-download of something in `Finance`) is moved to
+`report (1).pdf`, or a re-download of something in `Work`) is moved to
 `_Duplicates` (`_Duplicados` in pt-BR) inside the organized folder, under its
 own name. It is never deleted, and it is not sent to the AI, so it costs
 nothing:
 
 ```text
-  dup     report (1).pdf  ->  _Duplicates/report (1).pdf  (same content as Finance/report.pdf)
+  dup     report (1).pdf  ->  _Duplicates/report (1).pdf  (same content as Work/report.pdf)
 ```
 
 flib never empties the folder. `duplicates: leave` turns this off, and

@@ -199,7 +199,7 @@ More: [Daily use](daily-use.md#what-waits-for-you).
 
 Find organized files by name, description or tags, and by category, period or type.
 
-Without a query, the files matching the filters are listed newest first. With --semantic, files are also found by meaning ("invoice" finds a "bill"), if close enough (search.semantic.min_similarity); --no-semantic turns it off for one search when search.semantic.default is true. Duplicates are left out unless --duplicates is given. With search.text.enabled, the words also match the text flib read inside the files, on this Mac ("found in the text: page 4"); --no-text turns it off. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after and --period filter by what the AI read in the document. --sum adds up the amounts of every match instead (never mixing currencies), --by groups them; --sum with no words or filter adds up every filed document.
+Without a query, the files matching the filters are listed newest first. With --semantic, files are also found by meaning ("résumé" finds a "CV"), if close enough (search.semantic.min_similarity); --no-semantic turns it off for one search when search.semantic.default is true. Duplicates are left out unless --duplicates is given. With search.text.enabled, the words also match the text flib read inside the files, on this Mac ("found in the text: page 4"); --no-text turns it off. --issuer, --kind, --min-amount/--max-amount, --currency, --due-before/--due-after and --period filter by what the AI read in the document. --sum adds up the amounts of every match instead (never mixing currencies), --by groups them; --sum with no words or filter adds up every filed document.
 
 ```text
 flib search [OPTIONS] [QUERY]

@@ -3,7 +3,7 @@
 What the classifier gets, in this order:
 
 - the subject, who sent and received it, and the date (``YYYY-MM-DD``).
-  Addresses keep only their **domain**: ``Power Co <…@power.example>``. The
+  Addresses keep only their **domain**: ``Acme <…@acme.example>``. The
   part before the ``@`` identifies a person and says little about what the
   message is, so no header line carries it, not even inside a display name
   or the subject;

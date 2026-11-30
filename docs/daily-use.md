@@ -152,7 +152,7 @@ one of them; accents are ignored and words match as prefixes. Filters combine
 with each other and with a query, or work without one (newest first):
 
 - `--category NAME`: case-insensitive; repeat it or use commas for any of
-  several (`--category finance,contracts`).
+  several (`--category study,work`).
 - `--ext EXT`: with or without the dot; repeat it or use commas.
 - `--since DATE` / `--until DATE`: `YYYY-MM-DD`, both days included, in local
   time: when flib last processed the file, not the document's own date
@@ -229,9 +229,9 @@ With search inside files on, `flib search` also matches the text flib read in
 each filed file, on this Mac, and says where:
 
 ```text
-~/Downloads/Organized/Finance/scan-0042.pdf
-  [Finance] was scan-0042.pdf
-  An electricity bill from October.
+~/Downloads/Organized/Study/scan-0042.pdf
+  [Study] was scan-0042.pdf
+  Lecture notes on cell biology, week 3.
   found in the text: page 3 (and 2 more)
 ```
 
@@ -269,7 +269,7 @@ own, on current Macs); `flib check-config` says when it cannot work.
 accents (`orcamento` finds `orçamento`), must be in the file's name,
 description, tags or text, and at least one in the text. In the text a word
 matches itself and its singular or plural (`contrato` finds `contratos`,
-`invoice` finds `invoices`), never part of a word (`contrat` finds nothing
+`manual` finds `manuals`), never part of a word (`contrat` finds nothing
 there), and a number matches the same whole number only. Words under 3
 letters and the commonest words (the, para, que...) are ignored; there is no
 phrase search; text without spaces between words (Chinese, Japanese, Thai)
@@ -387,7 +387,7 @@ flib reprocess --yes
 When a file lands in the wrong place, correct it:
 
 ```sh
-flib fix ~/Downloads/Organized/Other/scan.pdf --category Finance
+flib fix ~/Downloads/Organized/Other/scan.pdf --category Study
 flib fix ~/Downloads/Organized/_Review/document.pdf --category Contracts --name lease-2026
 ```
 
