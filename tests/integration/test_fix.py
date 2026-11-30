@@ -122,7 +122,7 @@ def test_rename_keeps_the_extension_and_the_folder(downloads: Path, cfg: Config)
     [
         ("invoice.command", r"\.txt to \.command"),
         ("invoice.TXT.app", r"\.txt to \.app"),
-        ("notes 2026.11", r"\.txt to \.11"),  # read as an extension: never dropped .txt
+        ("notes.md", r"\.txt to \.md"),
     ],
 )
 def test_a_new_name_that_changes_the_extension_is_refused(
@@ -133,7 +133,8 @@ def test_a_new_name_that_changes_the_extension_is_refused(
     with pytest.raises(FixError, match=message) as refused:
         fix(cfg, path, name=name)
     assert "--change-extension" in str(refused.value)
-    assert f"or name it {name}.txt" in str(refused.value)  # the way to keep it
+    stem = name.rsplit(".", 1)[0]
+    assert f"or name it {stem}.txt" in str(refused.value)  # the way to keep it
     assert names(library(downloads) / "Finance") == ["a.txt"] and corrections(cfg) == []
     # The same extension in another case is the same extension.
     assert fix(cfg, path, name="Invoice.TXT").destination.name == "Invoice.TXT"
@@ -153,6 +154,8 @@ def _units(downloads: Path, cfg: Config, *names: str) -> None:
     [
         ("Dr. Smith letters", "Dr. Jones letters", "Dr. Jones letters"),
         ("Dr. Smith letters", "Letters", "Letters"),
+        ("Taxes 2025.11", "Taxes 2025.12", "Taxes 2025.12"),
+        ("Release v1.2", "Release v1.3", "Release v1.3"),
         ("Papers.app", "Notes.app", "Notes.app"),
         ("Papers.app", "Notes.APP", "Notes.APP"),
     ],
@@ -186,10 +189,29 @@ def test_a_dot_followed_by_words_is_part_of_the_name(downloads: Path, cfg: Confi
     assert report.destination == folder / "Plan v2. final.txt"
 
 
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("Taxes 2025.11", "Taxes 2025.12", "Taxes 2025.12"),  # digits: not an extension
+        ("Release v1.2", "Release v1.3", "Release v1.3"),
+        ("a.txt", "notes 2026.11", "notes 2026.11.txt"),
+        ("a.txt", "Release v1.3", "Release v1.3.txt"),
+    ],
+)
+def test_a_dot_and_digits_are_part_of_the_name(
+    downloads: Path, cfg: Config, original: str, new: str, kept: str
+) -> None:
+    organize(downloads, cfg, {original: (b"o", answer("Finance"))})
+    folder = library(downloads) / "Finance"
+    assert fix(cfg, folder / original, name=new).destination == folder / kept
+
+
 def test_trailing_dots_never_double_the_extension(downloads: Path, cfg: Config) -> None:
     organize(downloads, cfg, {"a.pdf": (b"a", answer("Finance"))})
     report = fix(cfg, library(downloads) / "Finance" / "a.pdf", name="invoice.")
     assert report.destination.name == "invoice.pdf"
+    report = fix(cfg, report.destination, name="bill. . .")
+    assert report.destination.name == "bill.pdf"
     with pytest.raises(FixError, match="not a plain file name"):
         fix(cfg, report.destination, name="..")
 

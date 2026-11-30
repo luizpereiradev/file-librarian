@@ -759,11 +759,11 @@ All notable changes to this project are documented here. The format follows
   and how to keep it; `--change-extension` does it on purpose. A name typed
   in the web interface's Review page is refused the same way (there is no
   flag there), as the MCP server already did. Only a tail that looks like an
-  extension counts: a dot followed by words is part of the name (`Dr. Smith
-  letters`, `Meeting 10.30 notes`). A name whose end reads as an extension
-  (`notes 2026.11` for a `.txt`) is refused, where before it dropped the
-  `.txt`, and trailing dots go (`invoice.` is `invoice.pdf`, not
-  `invoice..pdf`).
+  extension counts: a dot followed by words or by digits only is part of the
+  name (`Dr. Smith letters`, `Taxes 2025.11`, `Release v1.2`), so such a name
+  gets the file's extension added (`notes 2026.11` for a `.txt` becomes
+  `notes 2026.11.txt`, where before it dropped the `.txt`), and trailing dots
+  go (`invoice.` is `invoice.pdf`, not `invoice..pdf`).
 - **Asking before sending, everywhere, by one rule (behaviour change for
   scripts).** `flib simulate`, the trial of `flib init`, `flib reprocess` and
   `flib retry` decide whether they can ask by their *input*: with a keyboard
@@ -1165,10 +1165,10 @@ All notable changes to this project are documented here. The format follows
   only a date with no time was recognised. A whole ISO timestamp (a
   `YYYY-MM-DD` date, an upper-case `T`, a real time, an optional `Z` or
   offset) now counts as a date after a password word, as a plain date already
-  did; anything else, such as `1-1-1T1:11` or a lower-case `t`, is still
-  caught, as is anything after it on the same value
-  (`2026-12-01T14:02:00Zx9`) is still caught, and keys for API keys, tokens
-  and secrets get no date exception at all.
+  did. Anything looser, such as `1-1-1T1:11` or a lower-case `t`, and
+  anything after the timestamp on the same value (`2026-12-01T14:02:00Zx9`)
+  are still caught, and keys for API keys, tokens and secrets get no date
+  exception at all.
 - **A large password-protected Office file is recognised as protected.**
   flib looked for its encrypted package only in the file's first megabyte,
   so a large protected `.xlsx` that stores its directory further in went to

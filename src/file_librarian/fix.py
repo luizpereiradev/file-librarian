@@ -407,9 +407,10 @@ def _folder(config: Config, row: FileRow, category: str | None) -> tuple[str, st
     return match.name, match.name
 
 
-_EXTENSION = re.compile(r"\.[^\W_]+(?:\.[^\W_]+)?")
-"""What counts as an extension for keeping it: ``.pdf``, ``.tar.gz``, never a tail with
-a space (``Dr. Smith letters``, ``Meeting 10.30 notes``)."""
+_EXTENSION = re.compile(r"\.(?=[^\W_]*[^\W\d_])[^\W_]+(?:\.[^\W_]+)?")
+"""What counts as an extension for keeping it: ``.pdf``, ``.tar.gz``, ``.7z``; never a
+tail with a space (``Dr. Smith letters``, ``Meeting 10.30 notes``) or of digits only
+(``Taxes 2025.11``, ``Release v1.2``)."""
 
 
 def extension_of(name: str) -> str:
@@ -426,7 +427,7 @@ def _name(row: FileRow, name: str, change_extension: bool = False) -> str:
     wanted = unicodedata.normalize("NFC", name.strip())
     if not wanted or safe_component(wanted) != wanted:
         raise FixError(t("term.fix.bad_name", value=repr(name)))
-    wanted = wanted.rstrip(".").rstrip()
+    wanted = re.sub(r"[.\s]+$", "", wanted)
     if not wanted:
         raise FixError(t("term.fix.bad_name", value=repr(name)))
     extension = extension_of(row.current_name)
@@ -437,7 +438,8 @@ def _name(row: FileRow, name: str, change_extension: bool = False) -> str:
         current = extension or t("term.fix.no_extension")
         new = new_extension or t("term.fix.no_extension")
         if extension:
-            text = t("term.fix.extension_or", current=current, new=new, name=wanted + extension)
+            stem = wanted[: len(wanted) - len(new_extension)]
+            text = t("term.fix.extension_or", current=current, new=new, name=stem + extension)
         else:
             text = t("term.fix.extension", current=current, new=new)
         raise ExtensionChangeError(text, extension, new_extension)
