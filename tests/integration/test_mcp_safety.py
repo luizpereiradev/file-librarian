@@ -274,6 +274,21 @@ def test_a_new_name_keeps_the_extension(downloads: Path, name: str) -> None:
     assert again["untrusted"]["destination"].endswith("/b.TXT")
 
 
+def test_a_split_file_keeps_its_part_number_through_mcp(downloads: Path) -> None:
+    cfg = writable(downloads)
+    organize(downloads, cfg, {"archive.7z.001": (b"a", answer()), "backup.001": (b"b", answer())})
+    folder = library(downloads) / "Work"
+    source = folder / "archive.7z.001"
+    refused = error_text(call(cfg, "recategorize_file", path=str(source), name="x.7z.002"))
+    assert "keep the file's extension (.7z.001)" in refused
+    assert "--change-extension" not in refused
+    assert source.exists()
+    kept = ok(call(cfg, "recategorize_file", path=str(source), name="x"))
+    assert kept["untrusted"]["destination"].endswith("/x.7z.001")
+    kept = ok(call(cfg, "recategorize_file", path=str(folder / "backup.001"), name="y"))
+    assert kept["untrusted"]["destination"].endswith("/y.001")
+
+
 def test_a_unit_rename_through_mcp_keeps_its_extension(downloads: Path) -> None:
     cfg = writable(downloads)
     for name in ("Papers.app", "Dr. Smith letters"):

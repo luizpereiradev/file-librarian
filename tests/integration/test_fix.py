@@ -14,7 +14,7 @@ from file_librarian.config import Config
 from file_librarian.db.store import Store
 from file_librarian.executor import recover
 from file_librarian.finder_tags import USER_TAGS, read_tags
-from file_librarian.fix import FixError, FixReport, fix_file
+from file_librarian.fix import FixError, FixReport, extension_of, fix_file
 from file_librarian.fsops import move_no_replace
 from file_librarian.models import Classification, Correction, FileStatus, OperationStatus
 from file_librarian.providers.fake import FakeProvider
@@ -206,6 +206,89 @@ def test_a_dot_and_digits_are_part_of_the_name(
     assert fix(cfg, folder / original, name=new).destination == folder / kept
 
 
+@pytest.mark.parametrize(
+    ("name", "plain", "numbered"),
+    [
+        ("archive.7z.001", "", ".7z.001"),
+        ("archive.ZIP.002", "", ".ZIP.002"),
+        ("archive.tar.gz.003", "", ".tar.gz.003"),
+        ("backup.001", "", ".001"),
+        ("film.part1.rar", ".rar", ".rar"),
+        ("Taxes 2025.11", "", ""),
+        ("Release v1.2", "", ""),
+        ("Taxes.2025", "", ""),
+        ("notes.10", "", ""),
+        ("a.pdf", ".pdf", ".pdf"),
+    ],
+)
+def test_the_numbered_parts_of_a_split_file(name: str, plain: str, numbered: str) -> None:
+    assert extension_of(name) == plain
+    assert extension_of(name, numbered=True) == numbered
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x", "x.7z.001"),
+        ("archive.7z.001", "x.7Z.001", "x.7Z.001"),  # the same extension in another case
+        ("archive.7z.001", "x. .", "x.7z.001"),
+        ("archive.7z.001", "Taxes 2025.11", "Taxes 2025.11.7z.001"),
+        ("archive.tar.gz.003", "x", "x.tar.gz.003"),
+        ("backup.001", "x", "x.001"),
+        ("backup.001", "Release v1.2", "Release v1.2.001"),
+        ("a.pdf", "Report 2025.001", "Report 2025.001.pdf"),  # typed digits: part of the name
+        ("a.txt", "x.7z.001", "x.7z.001.txt"),
+    ],
+)
+def test_a_split_file_keeps_its_numbered_extension(
+    downloads: Path, cfg: Config, original: str, new: str, kept: str
+) -> None:
+    organize(downloads, cfg, {original: (b"o", answer("Finance"))})
+    folder = library(downloads) / "Finance"
+    assert fix(cfg, folder / original, name=new).destination == folder / kept
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "message", "hint"),
+    [
+        ("archive.7z.001", "x.7z.002", r"\.7z\.001 to \.7z\.002", "x.7z.001"),
+        ("archive.7z.001", "x.002", r"\.7z\.001 to \.002", "x.7z.001"),
+        ("archive.7z.001", "x.7z", r"\.7z\.001 to \.7z", "x.7z.001"),
+        ("backup.001", "x.002", r"\.001 to \.002", "x.001"),
+        ("backup.001", "x.zip", r"\.001 to \.zip", "x.001"),
+    ],
+)
+def test_a_new_part_number_is_an_extension_change(
+    downloads: Path, cfg: Config, original: str, new: str, message: str, hint: str
+) -> None:
+    organize(downloads, cfg, {original: (b"o", answer("Finance"))})
+    folder = library(downloads) / "Finance"
+    with pytest.raises(FixError, match=message) as refused:
+        fix(cfg, folder / original, name=new)
+    assert "--change-extension" in str(refused.value) and f"or name it {hint}" in str(refused.value)
+    assert names(folder) == [original]
+    changed = fix(cfg, folder / original, name=new, change_extension=True)
+    assert changed.destination == folder / new
+
+
+@pytest.mark.parametrize("name", ["a/b.7z.002", "..", ".hidden.001"])
+def test_change_extension_on_a_split_file_keeps_the_name_rules(
+    downloads: Path, cfg: Config, name: str
+) -> None:
+    organize(downloads, cfg, {"archive.7z.001": (b"o", answer("Finance"))})
+    folder = library(downloads) / "Finance"
+    with pytest.raises(FixError, match="not a plain file name"):
+        fix(cfg, folder / "archive.7z.001", name=name, change_extension=True)
+    assert names(folder) == ["archive.7z.001"]
+
+
+def test_a_folder_with_a_numbered_name_has_no_extension(downloads: Path, cfg: Config) -> None:
+    _units(downloads, cfg, "Backups 2025.001")
+    report = fix(cfg, library(downloads) / "Finance" / "Backups 2025.001", name="Backups 2026")
+    assert report.destination == library(downloads) / "Finance" / "Backups 2026"
+    assert (report.destination / "inside.txt").exists()
+
+
 def test_trailing_dots_never_double_the_extension(downloads: Path, cfg: Config) -> None:
     organize(downloads, cfg, {"a.pdf": (b"a", answer("Finance"))})
     report = fix(cfg, library(downloads) / "Finance" / "a.pdf", name="invoice.")
@@ -390,6 +473,35 @@ def test_cli_fix(tmp_path: Path, downloads: Path, cfg: Config) -> None:
     changed = runner.invoke(app, args)
     assert changed.exit_code == 0, changed.stderr
     assert (library(downloads) / "Other" / "a.md").exists()
+
+
+def test_cli_fix_keeps_the_part_number_of_a_split_file(
+    tmp_path: Path, downloads: Path, cfg: Config
+) -> None:
+    config_file = tmp_path / "c.yaml"
+    config_file.write_text(
+        f"inputs: [{downloads}]\nprovider: {{name: fake, model: x}}\n", encoding="utf-8"
+    )
+    organize(
+        downloads,
+        cfg,
+        {"archive.7z.001": (b"a", answer("Other")), "backup.001": (b"b", answer("Other"))},
+    )
+    runner = CliRunner()
+    folder = library(downloads) / "Other"
+    for original, kept in (("archive.7z.001", "x.7z.001"), ("backup.001", "y.001")):
+        args = ["fix", str(folder / original), "--name", kept.split(".")[0]]
+        result = runner.invoke(app, [*args, "-c", str(config_file)])
+        assert result.exit_code == 0, result.stderr
+        assert (folder / kept).exists()
+    args = ["fix", str(folder / "x.7z.001"), "--name", "x.7z.002", "-c", str(config_file)]
+    refused = runner.invoke(app, args)
+    assert refused.exit_code == 1 and "--change-extension" in refused.stderr
+    assert "or name it x.7z.001" in refused.stderr
+    assert (folder / "x.7z.001").exists()
+    changed = runner.invoke(app, [*args, "--change-extension"])
+    assert changed.exit_code == 0, changed.stderr
+    assert (folder / "x.7z.002").exists()
 
 
 # --- Finder tags (RF-36) --------------------------------------------------------------
