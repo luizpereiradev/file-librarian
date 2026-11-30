@@ -55,85 +55,55 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
 ## O que ele faz { #what-it-does }
 
 - **Organiza qualquer tipo de arquivo:** fotos e capturas de tela, contratos,
-  apostilas, instaladores, planilhas, recibos. Cada um vai para uma categoria
-  da sua lista e, quando o conteúdo diz o que ele é, ganha um nome que
-  descreve. O que deixa a IA em dúvida espera na revisão por você.
+  apostilas, instaladores, planilhas, recibos, cada um numa categoria da sua
+  lista, com um nome que descreve quando o conteúdo diz o que ele é. O que
+  deixa a IA em dúvida espera na revisão por você.
 - **Roda sozinho,** [todo dia ou conforme os arquivos chegam](daily-use.md#or-as-files-arrive-watch-mode),
   com o gato na barra de menus avisando quando algo precisa de você e o
-  [`flib ui`](daily-use.md#the-interface) para revisar, buscar e desfazer no
-  navegador.
-- **Encontra os arquivos de novo** pelas palavras do nome e da descrição que a
-  IA escreveu depois de lê-los, ou [por significado](daily-use.md#search-by-meaning-optional),
-  se você ativar.
-- **Funciona com o Claude:** o `flib mcp` é um servidor MCP, para que o Claude
-  (ou qualquer cliente MCP) encontre arquivos para você e diga onde um arquivo
-  está e de onde veio. O assistente só pergunta: mover um arquivo ou desfazer
-  é algo que você ativa (`mcp.read_only: false`), com os riscos explicados.
-  Ele recebe caminhos, metadados e as descrições da IA, nunca o conteúdo dos
-  arquivos. [Use pelo Claude](mcp.md) explica como
-  configurar.
-- **Extras para boletos e outros documentos:** quando um documento informa um
-  valor ou uma data, o flib guarda isso, para você encontrá-lo por esses dados
-  e somar quanto pagou a cada emissor
-  ([Contas e valores](daily-use.md#bills-and-amounts)).
+  [`flib ui`](daily-use.md#the-interface) para revisar, buscar e desfazer.
+- **Encontra os arquivos de novo** pelo nome e pela descrição que a IA
+  escreveu, ou [por significado](daily-use.md#search-by-meaning-optional).
+  Quando um documento informa um valor ou uma data, o flib guarda isso, para
+  você [buscar e somar por esses dados](daily-use.md#amounts-and-dates).
+- **Funciona com o Claude:** o [`flib mcp`](mcp.md) deixa o Claude (ou
+  qualquer cliente MCP) encontrar arquivos para você, só para leitura por
+  padrão. Ele recebe caminhos, metadados e as descrições da IA, nunca o
+  conteúdo dos arquivos.
 
 ## Instalação { #install }
 
-Com o [Homebrew](https://brew.sh):
-
 ```sh
 brew install luizpereiradev/tap/flib
-flib init
-flib simulate
+flib init        # algumas perguntas, um teste em cópias dos seus arquivos, a execução diária
+flib simulate    # o que ele faria, sem mover nada (trechos vão para o seu provedor)
 ```
 
-O `flib init` faz algumas perguntas, testa o flib em *cópias* dos seus
-downloads recentes e oferece a execução diária. Depois, o `flib simulate`
-mostra o que ele faria com a sua pasta de verdade, sem mover nada (ele
-classifica de verdade: trechos dos arquivos vão para o seu provedor, ao custo
-de uma execução).
 [Primeiros passos](getting-started.md) explica cada etapa, e também a
-instalação [a partir do código-fonte](getting-started.md#from-source)
-(`git clone` e `./scripts/install.sh`).
-
-## O que sai do seu Mac { #what-leaves-your-mac }
-
-- **Para o provedor de IA que você escolher:** o nome, os metadados e no
-  máximo 4.000 caracteres do texto de cada arquivo novo. Com o
-  [Ollama](providers.md#a-local-model-with-ollama-ollama) e um modelo neste
-  Mac, absolutamente nada (um modelo de nuvem do Ollama, ou um `base_url` em
-  outra máquina, repassa tudo isso).
-- **Nunca:** arquivos com nome de credencial ou com segredos dentro (eles
-  ficam onde estão, sem que nenhuma IA os leia; a busca cobre [o que o flib
-  lê de um arquivo](privacy.md#what-the-secret-scan-covers), e um arquivo que
-  ele não consegue ler vai para a revisão), o seu índice, os seus logs, o seu
-  histórico de desfazer.
-- **Só se você ativar:** a busca por significado e o servidor MCP, cada um
-  dizendo o que envia e para onde. [Privacidade e segurança](privacy.md) tem
-  todos os detalhes.
+instalação [a partir do código-fonte](getting-started.md#from-source).
 
 ## O que ele promete { #what-it-promises }
 
 - **A IA só decide; quem move os arquivos é o código.** Nada é apagado, nada
-  é sobrescrito.
-- **Toda execução pode ser desfeita**, um arquivo ou uma execução inteira.
-- **Segredos ficam onde estão**, e nada é baixado do iCloud.
+  é sobrescrito, e toda execução pode ser desfeita, um arquivo ou uma execução
+  inteira.
+- **O que sai do seu Mac:** o nome, os metadados e no máximo 4.000 caracteres
+  do texto de cada arquivo novo, para o provedor que você escolher; com o
+  [Ollama](providers.md#a-local-model-with-ollama-ollama) e um modelo neste
+  Mac, nada (um modelo de nuvem do Ollama ou um `base_url` em outro lugar
+  repassa tudo isso). Arquivos com nome de credencial ou com segredos ficam onde
+  estão, nunca enviados (a busca cobre [o que o flib lê de um
+  arquivo](privacy.md#what-the-secret-scan-covers), e um arquivo que ele não
+  consegue ler vai para a revisão); o índice, os logs e o histórico de desfazer
+  nunca saem. A
+  busca por significado e o servidor MCP ficam desligados até você ativá-los.
+  [Privacidade e segurança](privacy.md) tem todos os detalhes.
+- **Nada é baixado do iCloud.**
 
-!!! tip "Experimente sem mexer nos seus arquivos"
-    Num clone do repositório, `uv sync && uv run python -m scripts.demo /tmp/flib-demo`
-    monta uma pasta Downloads fictícia depois de alguns dias de flib, totalmente
-    offline, e mostra os comandos para explorá-la. Veja
-    [Primeiros passos](getting-started.md#try-it-on-a-demo-library).
-
-!!! note "Status: pré-lançamento da v0.1.0, ainda não divulgado"
+!!! note "Pré-lançamento da v0.1.0"
     O Homebrew instala o release candidate mais recente (o `flib --version`
     mostra qual, por exemplo `0.1.0rc2`); a v0.1.0 recebe a tag depois de duas
     semanas de uso diário
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)). A CI
-    roda lint, checagem de tipos e a suíte de testes offline no macOS 15, do
-    Python 3.11 ao 3.15. Feito e mantido por uma pessoa só,
-    [luizpereiradev](https://github.com/luizpereiradev): relate um problema
-    numa [issue](https://github.com/luizpereiradev/file-librarian/issues) e uma
-    falha de segurança em particular, como o
+    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
+    Relate uma falha de segurança em particular, como o
     [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
     (em inglês) descreve.

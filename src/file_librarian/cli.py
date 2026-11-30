@@ -4634,7 +4634,7 @@ def eval_command(
         bool, typer.Option("--yes", "-y", help="Do not ask before sending to a paid provider.")
     ] = False,
 ) -> None:
-    """Measure classification quality on a built-in synthetic corpus of about 150 files.
+    """Measure classification quality on a built-in synthetic corpus of 160 files.
 
     The corpus is written to a temporary folder and run through the real
     pipeline in simulate mode with a throwaway database: your configuration,
