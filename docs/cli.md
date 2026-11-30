@@ -39,18 +39,21 @@ Nothing in your folders moves: the trial runs on copies in a temporary folder, w
 
 --yes never sends a file to a remote provider (the trial runs only with a provider on this Mac), never installs a launchd agent and never adds the menu bar item: --schedule and --menu ask for those, once the provider is ready and not in demo mode.
 
+When the folder for organized files already holds folders, it offers them as the categories (only their names are read; the files in them are not read, indexed or moved). --categories answers that without asking; without a keyboard or with --yes, flib's own categories are kept.
+
 ```text
 flib init [OPTIONS]
 ```
 
 | Option | Value | Default | Description |
 | --- | --- | --- | --- |
-| `--yes / -y` | flag |  | Accept every default without asking, except that it sends no file to a remote provider (no trial), schedules nothing and adds no menu bar item. |
+| `--yes / -y` | flag |  | Accept every default without asking, except that it sends no file to a remote provider (no trial), schedules nothing, adds no menu bar item and keeps flib's own categories (--categories takes folders already there). |
 | `--schedule` | flag |  | Schedule the runs without asking (with --yes, the only way); not in demo mode or before the provider is ready. |
 | `--menu` | flag |  | Add the menu bar item at login without asking (with --yes, the only way); not in demo mode or before the provider is ready. |
 | `--force` | flag |  | Replace an existing configuration without asking. |
 | `--sample` | integer | `30` | Recent items to try it on; 0 skips the trial. |
 | `--local` | flag |  | Keep everything on this Mac: a local model through Ollama, local text recognition and local semantic search. |
+| `--categories` | one of `existing`, `default`, `both` |  | When the output folder already holds folders: existing takes them as the categories, default keeps flib's own, both takes the two. Without it, init asks (at a keyboard, without --yes) or keeps the defaults. |
 
 More: [Getting started](getting-started.md#first-run-flib-init).
 

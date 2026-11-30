@@ -8,6 +8,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`flib init` can file into the folders you already have.** When the folder
+  for organized files already holds folders (`Contracts`, `Photos`,
+  `Manuals`, `Notes`...), it lists them and asks: `existing` makes them the
+  categories (plus the catch-all one), `default` keeps flib's own, `both`
+  takes the two. A folder that looks like one of flib's categories keeps its
+  hint and `rename`; over a library flib already filed (its review folder, or
+  folders like its categories) the suggested answer is `both`, so categories
+  with no folder yet are kept. Before the answer it says that the names taken
+  become category names, sent to the AI with each file it classifies unless
+  the AI runs on this Mac. `--categories existing|default|both` answers
+  without asking; with `--yes` or without a keyboard, flib's own categories
+  are kept, said in one line. Making the list reads only the folders' names
+  (one listing, at most 40 offered, no link inside followed, nothing inside
+  opened) and sends nothing; other folders get a neutral hint made from their
+  name, to improve on the Settings page. A name that cannot be a category (a
+  link, too long, invisible or unusual characters, one that looks like flib's
+  own folders or like another folder) is listed with the reason and skipped,
+  so two spellings of one folder never become two categories. The files
+  already in those folders are not read, indexed or moved.
 - **A demo mode in `flib init`, for trying flib without an account.** The
   provider list ends with `demo` ("just try it: no AI and no account, sample
   results"): it writes `provider: {name: fake, model: offline}` and says what

@@ -125,6 +125,8 @@ gives a working setup.
 
 - **Language:** that of the configuration it would replace, else your shell's
   locale (Portuguese gives `pt-BR`, anything else `en`).
+- **Categories:** if the folder for organized files already holds folders, it
+  offers them as the categories ([Folders you already have](configuration.md#folders-you-already-have)).
 - **Provider:** `claude-code` when Claude Code is installed and logged in,
   then `ollama` when Ollama runs on this Mac with a model, otherwise
   `anthropic`, with an offer to store your API key in the Keychain (typed
