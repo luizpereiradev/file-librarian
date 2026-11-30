@@ -1406,3 +1406,62 @@ def test_the_bar_status_cards_and_a_confirmation_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/activity" and tab.ready())
     finally:
         ui.close()
+
+
+def test_organize_now_in_a_real_browser(
+    loopback_network: None, downloads: Path, tmp_path: Path
+) -> None:
+    """Organize now: the button on Status opens the confirmation over it (the focus on
+    the dialog), its button posts through the real origin checks, Status shows what the
+    run did with Activity and Undo, and Undo puts the files back. No CSP violation, no
+    console error. The run is the command's own function in a thread
+    (``test_ui_organize.Launcher``): nothing outside the test's folders."""
+    from tests.unit.test_ui_organize import Launcher
+
+    assert BROWSER is not None
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{json.dumps(str(downloads))}]\nprovider: {{name: fake, model: x}}\n",
+        encoding="utf-8",
+    )
+    files = [put(downloads, f"notes-{i}.txt", f"notes {i}".encode()) for i in range(2)]
+    # An index already made: the page's script never reads one being created.
+    Store.open(load_config(path).database).conn.close()
+    launcher = Launcher()
+    ui = Ui(load_config(path), poll_seconds=0.05, config_path=path, launcher=launcher)
+    ui.start()
+    try:
+        handoff = ui.write_handoff()
+        with headless(BROWSER, tmp_path / "profile") as (tab, _):
+            tab.call("Emulation.setDeviceMetricsOverride", DESKTOP)
+            tab.call("Log.enable")
+            tab.call("Page.addScriptToEvaluateOnNewDocument", {"source": RECORD_VIOLATIONS})
+            tab.call("Page.navigate", {"url": handoff.as_uri()})
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            tab.click(".title-acts a[href='/organize']")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/organize" and tab.ready())
+            assert tab.evaluate("document.activeElement.getAttribute('role')") == "dialog"
+            assert "Organize 2 items" in tab.text()
+            tab.click("form[action='/organize'] button[type=submit]")
+            tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
+            launcher.finish()
+            tab.goto(f"{ui.origin}/status")
+            assert "Organized: 2 organized." in tab.text()
+            assert not any(p.exists() for p in files)
+            tab.click("#organize a[href^='/undo?run=']")
+            tab.wait_for(lambda: "/undo?run=" in tab.url() and tab.ready())
+            tab.click("form[action='/undo'] button[type=submit]")
+            tab.wait_for(lambda: "?n=" in tab.url() and tab.ready())
+            assert all(p.exists() for p in files)
+            assert len(launcher.started) == 1
+            assert tab.evaluate("window.__violations") == []
+            errors = [
+                (m, p)
+                for m, p in tab.events
+                if m == "Runtime.exceptionThrown"
+                or (m == "Runtime.consoleAPICalled" and p.get("type") == "error")
+                or (m == "Log.entryAdded" and p.get("entry", {}).get("level") == "error")
+            ]
+            assert errors == [], errors
+    finally:
+        ui.close()

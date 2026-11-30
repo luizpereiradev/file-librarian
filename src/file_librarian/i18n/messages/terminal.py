@@ -124,6 +124,10 @@ EN: dict[str, Entry] = {
     "term.run.simulation_going_on": (
         "a `flib simulate` is sending these files right now: this run leaves them to the next one."
     ),
+    "term.run.config_changed": (
+        "the configuration file changed since the interface showed what this run would do: "
+        "nothing was looked at or moved. Look again and confirm there, or run `flib run`."
+    ),
     "term.unattended.demo": "demo mode is on (no AI: every new file would go into one folder)",
     "term.unattended.no_key": "there is no Anthropic API key yet (`flib key set` stores one)",
     "term.schedule.refused": (
@@ -2300,6 +2304,10 @@ PT_BR: dict[str, Entry] = {
     "term.run.simulation_going_on": (
         "um `flib simulate` está enviando estes arquivos agora: esta execução os deixa para a "
         "próxima."
+    ),
+    "term.run.config_changed": (
+        "o arquivo de configuração mudou desde que a interface mostrou o que esta execução "
+        "faria: nada foi examinado nem movido. Veja de novo e confirme lá, ou rode `flib run`."
     ),
     "term.unattended.demo": (
         "o modo de demonstração está ligado (sem IA: todo arquivo novo iria para uma pasta só)"

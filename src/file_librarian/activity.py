@@ -173,6 +173,44 @@ def collect(
     return Activity(days, [Day(d, items, quiet.get(d, 0)) for d, items in grouped.items()], capped)
 
 
+def manual_runs_after(config: Config, run_id: int) -> list[RunActivity]:
+    """The runs started by hand (``flib run``, Organize now) after run ``run_id``, oldest
+    first, each as Activity shows it (at most a few: the instance lock lets one run at a
+    time). Read-only, like ``collect``; raises ``ActivityError``."""
+    if not config.database.exists():
+        return []
+    try:
+        with Store.open_read_only(config.database) as store:
+            check_schema(store)
+            runs = [
+                run
+                for run in store.runs_since("", limit=8)
+                if run.id > run_id and run.trigger is RunTrigger.MANUAL
+            ]
+            ids = [r.id for r in runs]
+            sensitive = store.sensitive_by_run(ids)
+            failed = store.failed_by_run(ids)
+            return [
+                _run(store, config, run, sensitive.get(run.id, 0), failed.get(run.id, []))
+                for run in reversed(runs)
+            ]
+    except sqlite3.Error as exc:
+        raise ActivityError("cannot read the index") from exc
+
+
+def newest_run(config: Config) -> int:
+    """The id of the newest run (never a simulation), 0 before the first; read-only."""
+    if not config.database.exists():
+        return 0
+    try:
+        with Store.open_read_only(config.database) as store:
+            check_schema(store)
+            runs = store.runs_since("", limit=1)
+    except sqlite3.Error as exc:
+        raise ActivityError("cannot read the index") from exc
+    return runs[0].id if runs else 0
+
+
 def did_nothing(item: RunActivity) -> bool:
     """A finished run that saw no file and changed, cost and waited for nothing."""
     run = item.run

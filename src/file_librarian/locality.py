@@ -25,6 +25,7 @@ app that started it.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -36,7 +37,7 @@ from file_librarian.config import (
     is_cloud_model,
     is_loopback_url,
 )
-from file_librarian.i18n import english, t
+from file_librarian.i18n import Msg, english, t
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +113,26 @@ def what_leaves(config: Config, *, forwarded: str | None = None) -> list[Leaves]
         if where is not None:
             found.append(Leaves(t("term.local.index"), where))
     return found
+
+
+def destination(config: Config, forwarded: str | None = None) -> Msg:
+    """Where a classification request goes, as ``flib simulate`` and the interface's
+    Organize now say it: the company or the host. ``forwarded``: what
+    ``forwarded_host`` found (a renamed cloud model)."""
+    name = config.provider.name
+    if name == "anthropic":
+        url = os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
+        return t("term.simulate.where.anthropic", host=host(url))
+    if name == "claude-code":
+        return t("term.simulate.where.claude_code")
+    where = host(config.provider.base_url or "")
+    if is_cloud_model(config.provider.model):
+        where = OLLAMA_CLOUD_HOST  # the daemon on this Mac sends it on
+    elif forwarded is not None:
+        where = forwarded
+    if name == "ollama":
+        return t("term.simulate.where.ollama", host=where)
+    return t("term.simulate.where.server", host=where)
 
 
 def remote_host(url: str, model: str) -> str | None:

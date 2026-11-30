@@ -484,6 +484,11 @@ você, que já pode fazer tudo o que você pode.
   com um app próprio recebe só Mostrar no Finder.
 - **Nada é carregado da internet**: só a biblioteca padrão do Python e
   arquivos que vêm com o flib.
+- **Organizar agora pergunta antes.** Com um provedor que não está neste Mac,
+  ele diz para onde cada arquivo novo vai e o que vai junto, e não envia nada
+  até você apertar **Enviar e organizar**. A página não escolhe outras pastas,
+  outro provedor nem outros limites: a execução usa as suas configurações
+  salvas.
 
 O `--no-browser` mostra a própria chave, num link: ela fica no histórico do
 terminal e do navegador, e qualquer um que veja sua tela ou esse histórico

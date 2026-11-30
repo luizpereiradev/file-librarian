@@ -53,7 +53,7 @@ opens that page in the one running. How it keeps the session to you is in
 1 duplicate set aside, the last run and this month's
 cost](assets/screenshots/en/status.webp)
 
-- **Status**: the counts of `flib status`.
+- **Status**: the counts of `flib status`, and [Organize now](#organize-now).
 - **Review**: the files in review, grouped by why and by the AI's suggestion
   ([below](#review)).
 - **Undo**: after each action, and for each run and move on Activity. It shows
@@ -85,6 +85,21 @@ action. Every change goes through the same code, lock and journal as the
 command line, so `flib undo` reverts it too. During a run an action says so
 and does nothing; a file that changed since the page was shown is refused;
 nothing is ever overwritten.
+
+### Organize now
+
+**Organize now…** on the Status page runs `flib run` without a terminal. It
+first shows what will happen: the new items in your input folders, the
+duplicates, what waits for a later run, what stays where it is and why (such
+as files macOS protects while the Mac is locked), and who classifies them.
+When the provider is not on this Mac, it says where each file goes and what
+goes with it, as `flib simulate` does, and the cost cap; nothing is sent until
+you press **Send and organize**. The run uses your saved settings only, with
+the same lock, journal, cost cap and sensitive-file rules, and goes on even if
+the interface closes. Status shows it going on, then what it did, with
+Activity and Undo. A run already going on, folders or settings changed since
+the confirmation, or no provider ready (with a link to Settings) are said, and
+nothing is started.
 
 ## Review
 

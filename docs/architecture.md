@@ -332,6 +332,36 @@ category or any language's review or duplicates folder, accepted by
 every move planned; then the configuration is written, then the files move.
 Undo reverts the move, never the category.
 
+### Organize now
+
+The Status page's **Organize now…** (`ui/organize.py`) links to `GET
+/organize`, a confirmation drawn over Status that only reads: the
+configuration file on disk (the one the run reads), the lock's holder, the
+library, whether the provider can work (a key found, `claude` installed,
+Ollama answering; nothing sent), and the scan a run starts with over the index
+opened read-only. It counts new items, duplicates, what waits for a later run
+and what stays where it is and why. When anything leaves the Mac
+(`locality.what_leaves`) it says where each file goes and what goes with it in
+`flib simulate`'s words (`locality.destination`, shared) and the run's cost
+cap, before anything is sent. `POST /organize` is in `POST_ROUTES` and carries
+the token and a pin only (the file's bytes, the provider and model, the items'
+digests); any other field is 400, so no request picks folders, a provider or
+limits. The post reads everything again and refuses a stale pin; posts are
+taken one at a time, and the repeat of the post that started a run (a double
+click, a resend) goes to that run.
+
+The run is `flib run` itself, a **child process**, not a thread: the server
+ends when idle, on End session or on a signal, and none of these may cut a run
+off. `organize.command` is fixed words (this interpreter, `-I -m file_librarian
+run --config <the server's own path> --expect-config <pin>`), started with
+`start_new_session` (out of reach of the terminal's Ctrl-C), `/dev/null` for
+its input and output, in `/`, never waited on. `--expect-config` (hidden)
+makes `flib run` read the file once and run only if its bytes are the ones the
+page showed, and exit 75 (`cli.EXIT_GAVE_WAY`) when another run holds the lock.
+Status shows the run going on and reloads itself (`<meta http-equiv="refresh">`,
+no script), then reads its run from the index (`activity.manual_runs_after`):
+what it did, a link to Activity, and Undo.
+
 ### Thumbnails
 
 What is served is never the file (`ui/thumbnails.py`). The address carries an
@@ -406,7 +436,7 @@ process running as the user, which can already do anything the user can.
 | Guessing or replaying the link | 256-bit token, constant-time compare, single use, never logged | `test_ui.py` |
 | Script injection | `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'`; no inline code; every value escaped | `test_ui.py`, `test_ui_pages.py` |
 | Clickjacking, cross-origin windows | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `-Resource-Policy: same-origin` | `test_ui.py::test_every_reply_carries_the_security_headers` |
-| Opening, moving or configuring the wrong thing | see the subsections above | `test_ui_pages.py`, `test_ui_review.py`, `test_ui_new_category.py`, `test_ui_settings.py`, `test_config_edit.py`, `test_ui_browser.py` |
+| Opening, moving or configuring the wrong thing | see the subsections above | `test_ui_pages.py`, `test_ui_review.py`, `test_ui_new_category.py`, `test_ui_organize.py`, `test_ui_settings.py`, `test_config_edit.py`, `test_ui_browser.py` |
 | A file rendered through a thumbnail | a PNG the server wrote from Quick Look's pixels, never the file | `test_ui_thumbnails.py`, `test_thumbnails_real.py` (opt-in) |
 | Exhausting it | the request limits above; 503 past 8 threads; the oldest waiting connection dropped | `test_ui.py`, `test_ui_content_length.py` |
 | Leaking through errors | GET and POST only; status phrases or a short page; no traceback; `Cache-Control: no-store` | `test_ui.py` |
@@ -590,7 +620,7 @@ Everything is in `src/file_librarian/`:
 | `poses.py`, `menubar.py`, `menubar_state.py` | the menu bar item |
 | `credentials.py`, `keychain.py` | where an API key comes from; the Keychain through `/usr/bin/security` |
 | `mcp_server.py` | `flib mcp` |
-| `ui/` | `flib ui`: server and session, API, pages, actions, Settings, thumbnails |
+| `ui/` | `flib ui`: server and session, API, pages, actions, Organize now, Settings, thumbnails |
 | `evals/` | `flib eval` ([Measuring quality](quality.md)) |
 
 ## Extension points
