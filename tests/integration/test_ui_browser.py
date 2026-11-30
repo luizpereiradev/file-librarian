@@ -1440,7 +1440,7 @@ def test_organize_now_in_a_real_browser(
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
             tab.click(".title-acts a[href='/organize']")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/organize" and tab.ready())
-            assert tab.evaluate("document.activeElement.getAttribute('role')") == "dialog"
+            tab.wait_for(lambda: tab.evaluate("document.activeElement.className") == "dialog")
             assert "Organize 2 items" in tab.text()
             tab.click("form[action='/organize'] button[type=submit]")
             tab.wait_for(lambda: tab.url() == f"{ui.origin}/status" and tab.ready())
