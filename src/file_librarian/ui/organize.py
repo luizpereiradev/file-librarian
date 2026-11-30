@@ -321,8 +321,8 @@ def confirm_page(path: Path | None, csrf: str, query: str, nonce: str = "") -> P
     if found.refusal is not None or cfg is None:
         main = card(el("h1", heading), refusal(found), _skipped(found), _back())
         return HTTPStatus.OK, layout(heading, "status", main, csrf)
-    leaving = locality.what_leaves(cfg, forwarded=found.forwarded)
-    remote = bool(leaving)
+    leaving = _leaving(cfg, found)
+    remote = bool(leaving) and found.items > 0
     parts: list[Markup | None] = [
         el("h1", heading),
         el("p", t("organize.lead", count=found.new), class_="lead") if found.new else None,
@@ -331,7 +331,7 @@ def confirm_page(path: Path | None, csrf: str, query: str, nonce: str = "") -> P
         _skipped(found),
         _who(cfg, found),
         el("p", t("organize.unchecked"), class_="note") if found.unchecked else None,
-        _disclosure(cfg, found, leaving) if remote and found.sent else None,
+        _disclosure(cfg, found, leaving) if remote else None,
         _cost(cfg) if remote and found.sent else None,
         el("p", t("organize.undo_note"), " ", t("organize.arrivals"), class_="note"),
         el(
@@ -342,8 +342,8 @@ def confirm_page(path: Path | None, csrf: str, query: str, nonce: str = "") -> P
             el("a", t("common.cancel"), href="/status", class_="button"),
             el(
                 "button",
-                t("organize.send", count=found.new)
-                if remote and found.sent
+                t("organize.send", count=found.items)
+                if remote
                 else t("organize.go", count=found.items),
                 type="submit",
                 class_="primary",
@@ -385,14 +385,31 @@ def _who(cfg: Config, found: Preview) -> Markup:
     if cfg.provider.name == "fake":
         return message(demo_line(cfg))
     label = settings.provider_choices(cfg)[0].label
-    if locality.what_leaves(cfg, forwarded=found.forwarded):
+    if _leaving(cfg, found):
         return el("p", t("organize.who", provider=label))
     return message(t("organize.local", provider=label))
 
 
+def _leaving(cfg: Config, found: Preview) -> list[locality.Leaves]:
+    """What this run sends off the Mac (``locality.what_leaves``): the classification
+    request only when some item may be sent to the provider; the index's words to a
+    remote embeddings server whenever something is filed (sensitive files, sensitive
+    names and ``never_send`` matches are never embedded)."""
+    return [
+        item
+        for item in locality.what_leaves(cfg, forwarded=found.forwarded)
+        if found.sent or getattr(item.what, "msg_id", None) != "term.local.to_classify"
+    ]
+
+
 def _disclosure(cfg: Config, found: Preview, leaving: list[locality.Leaves]) -> Markup:
     """What leaves this Mac, said before anything is sent, in the words of
-    ``flib simulate`` (``term.simulate.what``'s parts) and ``locality``."""
+    ``flib simulate`` (``term.simulate.what``'s parts) and ``locality``: how many items
+    at most go to the provider when any may, and every place something goes."""
+    lines = [el("li", t("organize.leaves", what=item.what, where=item.where)) for item in leaving]
+    listed = el("ul", *lines, class_="moves", aria_label=t("organize.leaves_label"))
+    if not found.sent:
+        return banner(esc(t("organize.leaves_only")), kind="note", more=listed)
     extra = ""
     compat = cfg.provider.name in ("openai-compat", "ollama")
     if cfg.vision.enabled and cfg.provider.name == "anthropic":
@@ -409,15 +426,7 @@ def _disclosure(cfg: Config, found: Preview, leaving: list[locality.Leaves]) -> 
         chars=formats.grouped(Decimal(cfg.provider.max_chars_per_file), 0),
         extra=extra,
     )
-    lines = [el("li", t("organize.leaves", what=item.what, where=item.where)) for item in leaving]
-    return banner(
-        esc(prose(sent)),
-        kind="note",
-        more=join(
-            el("p", prose(what)),
-            el("ul", *lines, class_="moves", aria_label=t("organize.leaves_label")),
-        ),
-    )
+    return banner(esc(prose(sent)), kind="note", more=join(el("p", prose(what)), listed))
 
 
 def _cost(cfg: Config) -> Markup:

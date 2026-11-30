@@ -9,6 +9,7 @@ process is checked on its own, with ``subprocess.Popen`` recorded, never run.
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import subprocess
@@ -790,3 +791,32 @@ def test_manual_runs_are_found_past_many_watch_runs(config_file: Path) -> None:
             store.start_run(RunMode.RUN, RunTrigger.WATCH)
     found = activity.manual_runs_after(cfg, before)
     assert [item.run.id for item in found] == [mine]
+
+
+def test_what_leaves_is_said_even_when_no_item_goes_to_the_provider(
+    tmp_path: Path,
+    downloads: Path,
+    new_files: list[Path],
+    launcher: Launcher,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-key")
+    # Every new item is in an input with a fixed category: none is classified, but the
+    # filed items' names, tags and descriptions go to a remote embeddings server.
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"inputs: [{{path: {json.dumps(str(downloads))}, category: Other}}]\n"
+        "provider: {name: anthropic, model: claude-haiku-4-5}\n"
+        "search:\n  semantic:\n    enabled: true\n"
+        "    base_url: https://embeddings.example/v1\n    model: embed-a\n",
+        encoding="utf-8",
+    )
+    found = organize.preview(path)
+    assert found.refusal is None and found.sent == 0 and found.new == 3
+    _code, body = organize.confirm_page(path, "token", "", "n" * 22)
+    card = text_of(body.decode())
+    assert "No new item is sent to be classified, but filing them sends this off the Mac" in card
+    assert "the index's names, tags and descriptions, and search queries" in card
+    assert "embeddings.example" in card
+    assert "to classify, to the Anthropic API" not in card  # nothing goes there
+    assert "Send and organize 3 items" in card and "Organize 3 items" not in card

@@ -345,8 +345,10 @@ and what stays where it is and why. When anything leaves the Mac
 (`locality.what_leaves`) it says how many items at most are sent (the new ones
 less inputs with a fixed category and sensitive names; never fewer than are
 sent), where, and what goes with each in `flib simulate`'s words
-(`locality.destination`, shared), and the run's cost cap, before anything is
-sent. Items that arrive before the run's own scan are taken too, as by any run.
+(`locality.destination`, shared), the run's cost cap, and every other place
+something goes (the index's words to a remote embeddings server, also when no
+item goes to the provider), before anything is sent; its button then says
+"Send and organize". Items that arrive before the run's own scan are taken too, as by any run.
 `POST /organize` is in `POST_ROUTES` and carries the token, a pin (the file's
 bytes, the provider and model, the items' digests) and a nonce the server gave
 that page; any other field is 400, so no request picks folders, a provider or

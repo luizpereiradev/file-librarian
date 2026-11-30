@@ -144,6 +144,9 @@ EN: dict[str, Entry] = {
         "whether a run is still going on; Activity lists it once it ends."
     ),
     "organize.leaves_label": "What leaves this Mac",
+    "organize.leaves_only": (
+        "No new item is sent to be classified, but filing them sends this off the Mac:"
+    ),
     "organize.leaves": "Leaves this Mac: {what}, to {where}.",
     "organize.cap": "This run stops sending at {cap} (`limits.max_cost_usd_per_run`).",
     "organize.no_cap": "No cost cap per run is set (`limits.max_cost_usd_per_run`).",
@@ -359,6 +362,10 @@ PT_BR: dict[str, Entry] = {
         "execução ainda está em andamento; a Atividade a lista quando ela terminar."
     ),
     "organize.leaves_label": "O que sai deste Mac",
+    "organize.leaves_only": (
+        "Nenhum item novo é enviado para ser classificado, mas arquivá-los envia isto para "
+        "fora deste Mac:"
+    ),
     "organize.leaves": "Sai deste Mac: {what}, para {where}.",
     "organize.cap": (
         "Esta execução para de enviar ao chegar a {cap} (`limits.max_cost_usd_per_run`)."
