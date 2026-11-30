@@ -392,7 +392,10 @@ expirarem. Desinstalar o flib deixa o `library.db` em
 
 O `flib inspect` diz quanto de um arquivo está indexado (páginas, caracteres,
 quando), nunca quais palavras; o `flib status` e o `flib doctor` dão só
-contagens. O servidor MCP e a interface ainda não usam o índice de texto.
+contagens. A página Busca da interface procura com ele como o `flib search` e
+mostra só onde um arquivo casou (o número da página, nunca o texto); ela lê a
+chave enquanto o Keychain está desbloqueado, nunca cria uma, e a guarda na
+memória até a sessão terminar. O servidor MCP não usa o índice de texto.
 
 ## Nada sai deste Mac { #nothing-leaves-this-mac }
 

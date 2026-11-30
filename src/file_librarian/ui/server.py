@@ -539,6 +539,8 @@ class Ui:
         self.organizer = organize.Organizer(launcher or organize.launch)
         """Organize now: the one ``flib run`` this server started, if any. The run is a
         process of its own that the server's end never stops (``organize``)."""
+        self.text_key = views.TextKey()
+        """The key of search inside files, read at the first search that needs it."""
         self.reason: str | None = None
         self.on_event = on_event
         self._clock = clock
@@ -1549,6 +1551,7 @@ class _Handler(BaseHTTPRequestHandler):
                 notice=notice,
                 key=key if fields is not None else None,
                 outcome=shown,
+                text_key=ui.text_key,
             )
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
@@ -1815,7 +1818,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _export(self, session: Session) -> None:
         try:
-            code, body, kind = views.search_csv(self.server.ui.config, self._fields())
+            ui = self.server.ui
+            code, body, kind = views.search_csv(ui.config, self._fields(), text_key=ui.text_key)
         except views.BadRequest as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
         if code != HTTPStatus.OK:  # a page saying why, not a file

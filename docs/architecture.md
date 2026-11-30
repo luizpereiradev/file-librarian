@@ -303,6 +303,13 @@ every other page is built on the server and works without JavaScript.
   with no symlink below it). **Open** also needs a regular file without an
   execute bit, an extension in `views.OPENABLE_EXTENSIONS`, no per-file "Open
   With" or Finder type code, and not an alias; anything else gets 403.
+- **Search inside files** calls `search.py` with the `TextQuery` of
+  `textindex.for_search`, as `flib search` does, on the read-only index. The
+  key (`views.TextKey`) is read only by a search whose words can match the
+  text, only when the Keychain says, with no dialog, that it is unlocked
+  (`keychain.unlocked`), with a 3 s timeout; it is kept in memory for the
+  session and never created. A match shows where it was found (field names,
+  a page number), never text.
 - **CSV export**: an attachment (`nosniff`) of up to 5,000 matches; a cell
   that starts like a formula gets a leading apostrophe. **Errors** never carry
   `OSError` or `sqlite3` text, which holds paths.

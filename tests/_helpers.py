@@ -389,6 +389,23 @@ def mark_cloud_only(monkeypatch: pytest.MonkeyPatch, *paths: Path) -> set[Path]:
     return set(paths)
 
 
+# --- the Keychain's lock -------------------------------------------------------------
+
+
+class FakeSecurityFramework:
+    """``keychain._security_framework`` in every test: the fake keychain's lock state
+    (``FAKE_KEYCHAIN_LOCKED``), never the Mac's. ``FAKE_KEYCHAIN_STATUS=unknown``: the
+    framework answers with an error, as when it cannot tell."""
+
+    @staticmethod
+    def SecKeychainGetStatus(keychain: object, status: Any) -> int:
+        assert keychain is None  # the default keychain, the one ``security`` writes to
+        if os.environ.get("FAKE_KEYCHAIN_STATUS") == "unknown":
+            return -25291  # errSecNoAvailableKeychain
+        status._obj.value = 0 if os.environ.get("FAKE_KEYCHAIN_LOCKED") else 0b111
+        return 0
+
+
 # --- macOS Data Protection ------------------------------------------------------
 
 

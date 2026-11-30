@@ -11,7 +11,9 @@ show up in the process list. Nothing here logs or prints a secret.
 
 from __future__ import annotations
 
+import ctypes
 import subprocess
+from functools import cache
 
 SECURITY = "/usr/bin/security"
 SERVICE = "file-librarian"
@@ -31,7 +33,9 @@ class KeychainError(RuntimeError):
     """The Keychain could not be read or written."""
 
 
-def _security(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def _security(
+    *args: str, stdin: str | None = None, timeout: float = _TIMEOUT
+) -> subprocess.CompletedProcess[str]:
     try:
         # Fixed binary and arguments; the secret only ever travels on stdin.
         return subprocess.run(  # noqa: S603
@@ -39,16 +43,17 @@ def _security(*args: str, stdin: str | None = None) -> subprocess.CompletedProce
             input=stdin,
             capture_output=True,
             text=True,
-            timeout=_TIMEOUT,
+            timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise KeychainError(f"cannot run {SECURITY}: {exc}") from exc
 
 
-def read(account: str = ACCOUNT) -> str | None:
-    """The stored secret, or ``None`` if there is none."""
-    result = _security("find-generic-password", "-s", SERVICE, "-a", account, "-w")
+def read(account: str = ACCOUNT, *, timeout: float = _TIMEOUT) -> str | None:
+    """The stored secret, or ``None`` if there is none. ``timeout``: seconds before giving
+    up (a ``KeychainError``)."""
+    result = _security("find-generic-password", "-s", SERVICE, "-a", account, "-w", timeout=timeout)
     if result.returncode == _NOT_FOUND:
         return None
     if result.returncode != 0:
@@ -87,3 +92,31 @@ def delete(account: str = ACCOUNT) -> bool:
     if result.returncode != 0:
         raise KeychainError(f"Keychain delete failed (code {result.returncode})")
     return True
+
+
+_UNLOCKED = 1
+"""``kSecUnlockStateStatus`` in a ``SecKeychainStatus``."""
+
+
+def unlocked() -> bool | None:
+    """Whether the default keychain is unlocked, asked without any dialog (no password
+    prompt, no ``security`` run); ``None`` when it cannot be told. Never raises.
+
+    Reading a locked keychain with ``security`` asks for its password in a dialog and
+    waits for it; the interface asks this first and skips the read instead."""
+    try:
+        status = ctypes.c_uint32(0)
+        code = _security_framework().SecKeychainGetStatus(None, ctypes.byref(status))
+    except (OSError, AttributeError, ctypes.ArgumentError):
+        return None
+    if code != 0:
+        return None
+    return bool(status.value & _UNLOCKED)
+
+
+@cache
+def _security_framework() -> ctypes.CDLL:  # pragma: no cover - the real framework
+    framework = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+    framework.SecKeychainGetStatus.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    framework.SecKeychainGetStatus.restype = ctypes.c_int32
+    return framework

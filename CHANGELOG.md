@@ -104,8 +104,20 @@ All notable changes to this project are documented here. The format follows
   files for `search.text.backfill_seconds`; a scheduled run never creates the
   key, and with the Keychain locked it indexes nothing and `flib status` says
   why. `flib inspect`, `flib status`, `flib check-config` and `flib doctor`
-  give numbers only. Migration 0024 adds empty tables. The MCP server and the
-  interface do not use it yet.
+  give numbers only. Migration 0024 adds empty tables. The MCP server does not
+  use it.
+- **The Search page of `flib ui` searches inside files too,** with
+  `search.text.enabled` on: the same box, through the same search as `flib
+  search` (ranking, exclusions and limits), and each match says where it was
+  found ("Found in the name and inside the file (page 3 and 2 more)"), never a
+  line of the text, which the index does not hold. A word on too many pages is
+  said, as on the command line. The index is opened read-only and the key is
+  never created: the page reads it from the Keychain at the first search that
+  needs it, at most once per search, and keeps it in memory until the session
+  ends. With the Keychain locked (asked first, with no dialog) or the key
+  missing, the page searches names, descriptions and tags and says why in one
+  line; with the option off it is as before. Totals still add up the matches by
+  name, description and tags only.
 
 - **`flib init` offers to install Ollama with Homebrew.** The local setup
   (`flib init --local`, or the `local` answer, whose line now says whether

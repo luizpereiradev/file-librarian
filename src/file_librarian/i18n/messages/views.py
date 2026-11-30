@@ -236,6 +236,57 @@ EN: dict[str, Entry] = {
     "search.clear_filters": "Clear filters",
     "search.filters_more": "{named} and {count} more",
     "search.filters_others": "{count} in use",
+    # Search inside files (search.text)
+    "search.lead_text": (
+        "Find a file by the words in its name, description or tags, or inside it, and "
+        "narrow it down with filters. Accents and capitals do not matter."
+    ),
+    "search.placeholder_text": "Name, description, tag or words inside",
+    "search.title_best": Plural(
+        one="Search: the best match", other="Search: the {count} best matches"
+    ),
+    "search.found_fields": "Found {fields}",
+    "search.found_text": "Found inside the file",
+    "search.found_text_at": "Found inside the file ({at})",
+    "search.found_both": "Found {fields} and inside the file",
+    "search.found_both_at": "Found {fields} and inside the file ({at})",
+    "search.where.name": "in the name",
+    "search.where.description": "in the description",
+    "search.where.tags": "in the tags",
+    "search.part.page": "page {number}",
+    "search.part.slide": "slide {number}",
+    "search.part.part": "part {number}",
+    "search.part.line": "line {number}",
+    "search.part.message": "the message",
+    "search.part.list": "the list of names",
+    "search.part_more": "{first} and {count} more",
+    "search.text_cut": (
+        "{words}: in too many pages to match them all; files with it may be missing below."
+    ),
+    "search.text_unavailable": "Searched names, descriptions and tags only: {why}.",
+    "search.text_why.sqlite": "this Python's SQLite is too old to search inside files",
+    "search.text_why.empty": (
+        "no file's text is indexed yet (`flib reindex` reads the files already filed)"
+    ),
+    "search.text_why.key_missing": (
+        "the key of search inside files is not in the Keychain yet (`flib reindex` makes one)"
+    ),
+    "search.text_why.key_locked": "the Keychain is locked",
+    "search.text_why.key_unchecked": (
+        "the Keychain could not say whether it is unlocked without asking for its password"
+    ),
+    "search.text_why.key_unreadable": "the Keychain could not be read",
+    "search.text_why.key_malformed": (
+        "the key of search inside files in the Keychain is damaged "
+        "(`flib reindex --forget-text`, then `flib reindex`)"
+    ),
+    "search.text_why.other_key": (
+        "the index was made with another key (`flib reindex` rebuilds it)"
+    ),
+    "search.totals_note_text": (
+        "Totals include every match by name, description or tags (not inside files), even "
+        "ones not shown here. Duplicates are not counted."
+    ),
 }
 
 PT_BR: dict[str, Entry] = {
@@ -520,4 +571,57 @@ PT_BR: dict[str, Entry] = {
     "search.clear_filters": "Limpar filtros",
     "search.filters_more": "{named} e mais {count}",
     "search.filters_others": "{count} em uso",
+    # Busca dentro dos arquivos (search.text)
+    "search.lead_text": (
+        "Encontre um arquivo pelas palavras do nome, da descrição ou das tags, ou de dentro "
+        "dele, e refine com filtros. Acentos e maiúsculas não fazem diferença."
+    ),
+    "search.placeholder_text": "Nome, descrição, tag ou texto do arquivo",
+    "search.title_best": Plural(
+        zero="Busca: nenhum resultado",
+        one="Busca: o melhor resultado",
+        other="Busca: os {count} melhores resultados",
+    ),
+    "search.found_fields": "Encontrado {fields}",
+    "search.found_text": "Encontrado dentro do arquivo",
+    "search.found_text_at": "Encontrado dentro do arquivo ({at})",
+    "search.found_both": "Encontrado {fields} e dentro do arquivo",
+    "search.found_both_at": "Encontrado {fields} e dentro do arquivo ({at})",
+    "search.where.name": "no nome",
+    "search.where.description": "na descrição",
+    "search.where.tags": "nas tags",
+    "search.part.page": "página {number}",
+    "search.part.slide": "slide {number}",
+    "search.part.part": "parte {number}",
+    "search.part.line": "linha {number}",
+    "search.part.message": "a mensagem",
+    "search.part.list": "a lista de nomes",
+    "search.part_more": "{first} e mais {count}",
+    "search.text_cut": (
+        "{words}: aparece em páginas demais para ver todas; arquivos com ela podem faltar abaixo."
+    ),
+    "search.text_unavailable": "Busca só nos nomes, descrições e tags: {why}.",
+    "search.text_why.sqlite": (
+        "o SQLite deste Python é antigo demais para buscar dentro dos arquivos"
+    ),
+    "search.text_why.empty": (
+        "o texto de nenhum arquivo foi indexado ainda (`flib reindex` lê os arquivos já arquivados)"
+    ),
+    "search.text_why.key_missing": (
+        "a chave da busca dentro dos arquivos ainda não está nas Chaves (`flib reindex` cria uma)"
+    ),
+    "search.text_why.key_locked": "as Chaves estão bloqueadas",
+    "search.text_why.key_unchecked": (
+        "não foi possível saber se as Chaves estão desbloqueadas sem pedir a senha"
+    ),
+    "search.text_why.key_unreadable": "não foi possível ler as Chaves",
+    "search.text_why.key_malformed": (
+        "a chave da busca dentro dos arquivos está danificada nas Chaves "
+        "(`flib reindex --forget-text`, depois `flib reindex`)"
+    ),
+    "search.text_why.other_key": "o índice foi feito com outra chave (`flib reindex` o refaz)",
+    "search.totals_note_text": (
+        "Os totais incluem todos os resultados pelo nome, descrição ou tags (não os de dentro "
+        "dos arquivos), mesmo os que não aparecem aqui. Duplicados não entram na conta."
+    ),
 }

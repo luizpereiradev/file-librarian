@@ -227,6 +227,12 @@ def load_key(*, create: bool) -> bytes:
         except keychain.KeychainError as exc:
             raise KeyUnavailableError("unreadable", str(exc)) from None
         return key
+    return key_from(value)
+
+
+def key_from(value: str) -> bytes:
+    """The key as the Keychain holds it (hex text) in bytes; raises
+    ``KeyUnavailableError("malformed")``."""
     try:
         key = bytes.fromhex(value)
     except ValueError:
@@ -1126,10 +1132,17 @@ def states(store: Store, file_ids: Sequence[int]) -> dict[int, tuple[str, int | 
     return out
 
 
-def for_search(config: Config, store: Store) -> tuple[TextQuery | None, str | None]:
+def for_search(
+    config: Config, store: Store, *, key: Callable[[], bytes] | None = None
+) -> tuple[TextQuery | None, str | None]:
     """The text query for ``flib search``, or ``None`` and a reason code: ``off``,
     ``sqlite``, ``empty``, ``key_missing``, ``key_unreadable``, ``key_malformed``,
-    ``other_key``. It never creates the key or writes anything."""
+    ``other_key`` (and ``key_<reason>`` for any other reason ``key`` gives). It never
+    creates the key or writes anything.
+
+    ``key``: how to get the key, once every check that needs no Keychain has passed;
+    raises ``KeyUnavailableError``. By default ``load_key(create=False)``; the interface
+    passes its own, which never waits on a dialog (``ui.views.TextKey``)."""
     if not config.search.text.enabled:
         return None, "off"
     if supported() is not None:
@@ -1142,10 +1155,10 @@ def for_search(config: Config, store: Store) -> tuple[TextQuery | None, str | No
     if indexed is None:
         return None, "empty"
     try:
-        key = load_key(create=False)
+        secret = load_key(create=False) if key is None else key()
     except KeyUnavailableError as exc:
         return None, f"key_{exc.reason}"
-    marker = Marker(key)
+    marker = Marker(secret)
     if store.meta(KEY_CHECK) != marker.check():
         return None, "other_key"
     return TextQuery(marker, config), None

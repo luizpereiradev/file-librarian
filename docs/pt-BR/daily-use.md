@@ -296,6 +296,12 @@ texto de fora numa busca. Com `--json`, cada arquivo diz `matched_in`,
 O `flib inspect FILE` diz quanto de um arquivo está indexado, ou por que não;
 o `flib status` dá as contagens.
 
+A página Busca do `flib ui` procura dentro dos arquivos do mesmo jeito, na
+mesma caixa, e diz onde cada arquivo foi achado ("Encontrado no nome e dentro
+do arquivo (página 3)"), nunca uma linha do texto. Ela lê a chave na primeira
+busca que precisa dela e nunca cria uma; com o Keychain bloqueado ou ainda sem
+chave, procura nos nomes, descrições e tags e diz por quê numa linha.
+
 ## Atividade e desfazer { #activity-and-undo }
 
 ![A página Atividade: as execuções dos últimos sete dias, por dia, o que cada

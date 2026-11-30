@@ -14,7 +14,8 @@ or migrated. The forms that change something (Activity's Undo links) go to
   ``POST /search/export`` for CSV): the words and filters of ``flib search``,
   in a form body, never in the address (it would stay in the browser's
   history); totals over every match as ``flib search --sum`` adds them up.
-  Sensitive files never appear: they are counted.
+  Sensitive files never appear: they are counted. With ``search.text.enabled`` the
+  words also match inside files, through the same ``search`` (``TextKey``).
 
 Open and Show in Finder (``POST /files/open``, ``POST /files/reveal``) take a
 file's index id, never a path: the path comes from the index and is checked
@@ -34,6 +35,7 @@ import re
 import sqlite3
 import stat
 import subprocess
+import threading
 import unicodedata
 from array import array
 from collections.abc import Callable, Iterator, Sequence
@@ -46,6 +48,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from file_librarian import activity as activity_mod
+from file_librarian import keychain, textindex
 from file_librarian.config import Config, SemanticConfig, is_within
 from file_librarian.db.store import GROUPS, RunRow, Store
 from file_librarian.embeddings import Embedder, EmbeddingError
@@ -757,6 +760,75 @@ def _for_the_page(error: SearchError) -> str:
     return text if isinstance(text, Msg) else text[:1].upper() + text[1:]
 
 
+KEY_READ_TIMEOUT = 3.0
+"""Seconds a search from the interface waits for the Keychain to give the key of search
+inside files (the command line waits 10)."""
+
+
+class TextKey:
+    """The key of search inside files, for one interface session (``Ui.text_key``).
+
+    Asked for only by a search with words that can match the text, once every check
+    that needs no Keychain has passed (``textindex.for_search``); then kept in memory
+    until the server ends, so a session reads the Keychain at most once per search and
+    usually once in all. Never created and never written: a missing key stays missing.
+
+    Reading a locked keychain would put a password dialog on screen and hold the request
+    until it is answered, so the Keychain is asked first, with no dialog, whether it is
+    unlocked (``keychain.unlocked``); when it is not, or cannot say, the search skips
+    the text and says so. A read that fails or takes longer than ``KEY_READ_TIMEOUT``
+    is not tried again in this session."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._key: bytes | None = None
+        self._refused = False
+
+    def __repr__(self) -> str:
+        return "<TextKey>"  # never the key
+
+    def __call__(self) -> bytes:
+        """The key; raises ``textindex.KeyUnavailableError``."""
+        with self._lock:
+            if self._key is not None:
+                return self._key
+            if self._refused:
+                raise textindex.KeyUnavailableError("unreadable")
+            state = keychain.unlocked()
+            if state is not True:
+                raise textindex.KeyUnavailableError("locked" if state is False else "unchecked")
+            try:
+                value = keychain.read(keychain.TEXT_KEY_ACCOUNT, timeout=KEY_READ_TIMEOUT)
+            except keychain.KeychainError:
+                self._refused = True
+                raise textindex.KeyUnavailableError("unreadable") from None
+            if value is None:
+                raise textindex.KeyUnavailableError("missing")
+            self._key = textindex.key_from(value)
+            return self._key
+
+    def forget(self) -> None:
+        """Drop the key kept (the index was made with another one since)."""
+        with self._lock:
+            self._key = None
+
+
+def _inside(
+    config: Config, store: Store, text: str, text_key: TextKey | None
+) -> tuple[textindex.TextQuery | None, Msg | None]:
+    """Search inside files for the form's words, as ``flib search`` has it, or ``None``
+    and one line saying why not (``None`` when it is off or the words cannot match the
+    text: nothing to say)."""
+    if text_key is None or not config.search.text.enabled or not textindex.query_words(text):
+        return None, None
+    inside, why = textindex.for_search(config, store, key=text_key)
+    if why == "other_key":
+        text_key.forget()
+    if inside is not None or why is None or why == "off":
+        return inside, None
+    return None, t("search.text_unavailable", why=t(f"search.text_why.{why}"))
+
+
 @dataclass(slots=True)
 class Found:
     hits: list[tuple[SearchHit, int | None]] = field(default_factory=list)
@@ -771,6 +843,12 @@ class Found:
     listed; ``None`` for a search by meaning, which keeps only the closest (#127)."""
     error: str | None = None
     categories: list[str] = field(default_factory=list)
+    inside: bool = False
+    """The words were also matched inside files (search inside files ran)."""
+    text_note: str | None = None
+    """Why the words were not matched inside files, when that is worth a line."""
+    cut: list[str] = field(default_factory=list)
+    """Words on too many pages to match them all (``TextQuery.cut``)."""
 
 
 NOTHING = t("search.nothing")
@@ -797,10 +875,17 @@ class _QuickEmbedder(Embedder):
         return self._real.embed(texts)
 
 
-def find(config: Config, form: SearchForm | None, *, totals: bool = True) -> Found:
+def find(
+    config: Config,
+    form: SearchForm | None,
+    *,
+    totals: bool = True,
+    text_key: TextKey | None = None,
+) -> Found:
     """``flib search`` for the form; ``None`` is the empty form (categories only).
     Sensitive matches are left out, and never take the place of one that is shown:
-    up to ``form.limit`` others are kept."""
+    up to ``form.limit`` others are kept. ``text_key``: the session's key of search
+    inside files; without it the words match names, descriptions and tags only."""
     configured = [c.name for c in config.categories]
     found = Found(categories=configured)
     if not config.database.exists():
@@ -827,6 +912,8 @@ def find(config: Config, form: SearchForm | None, *, totals: bool = True) -> Fou
         # Sensitive matches are left out: fetch that many more, so they never take
         # the place of a match that can be shown.
         limit = form.limit + store.stats().by_status[FileStatus.SENSITIVE.value]
+        inside, found.text_note = _inside(config, store, form.q, text_key)
+        found.inside = inside is not None
         if form.semantic and config.search.semantic.enabled:
             outcome = semantic_search(
                 store,
@@ -836,13 +923,21 @@ def find(config: Config, form: SearchForm | None, *, totals: bool = True) -> Fou
                 limit=limit,
                 include_duplicates=form.duplicates,
                 embedder=_QuickEmbedder(config.search.semantic),
+                inside=inside,
             )
             notice = None if outcome.notice is None else core(outcome.notice)
             hits, found.notice, found.weak = outcome.hits, notice, outcome.weak
         else:
             hits = words_search(
-                store, form.q, filters=filters, limit=limit, include_duplicates=form.duplicates
+                store,
+                form.q,
+                filters=filters,
+                limit=limit,
+                include_duplicates=form.duplicates,
+                inside=inside,
             )
+        if inside is not None:
+            found.cut = list(inside.cut)
         for hit in hits:
             if hit.status == FileStatus.SENSITIVE.value:
                 found.sensitive += 1
@@ -852,12 +947,12 @@ def find(config: Config, form: SearchForm | None, *, totals: bool = True) -> Fou
                 found.hits.append((hit, None if row is None else row.id))
         if not form.semantic or not config.search.semantic.enabled:
             # By words, every match is known: all fetched, or counted when there are more.
+            # Inside files too when all were fetched; past the limit only the best are.
             everything = len(hits) < limit
-            found.total = (
-                len(hits) - found.sensitive
-                if everything
-                else count_matches(store, form.q, filters, form.duplicates)
-            )
+            if everything:
+                found.total = len(hits) - found.sensitive
+            elif not found.inside:
+                found.total = count_matches(store, form.q, filters, form.duplicates)
         if totals:
             found.sums = sum_amounts(store, form.q, filters=filters, by=form.by)
     return found
@@ -874,20 +969,24 @@ def search_page(
     notice: str | None = None,
     key: str | None = None,
     outcome: Markup | None = None,
+    text_key: TextKey | None = None,
 ) -> Page:
     """The form, and the results when ``fields`` (a kept search, ``key`` its id) are
-    given. ``outcome``: what an Open or Show in Finder from this page refused (#127)."""
+    given. ``outcome``: what an Open or Show in Finder from this page refused (#127).
+    ``text_key``: the session's key of search inside files (``find``); the empty form
+    never asks for it."""
     form = None if fields is None else SearchForm.parse(fields)
     try:
-        found = find(config, form)
+        found = find(config, form, text_key=text_key)
     except Unreadable as exc:
         main = join(el("h1", t("nav.search")), message(unreadable(exc), error=True))
         return HTTPStatus.SERVICE_UNAVAILABLE, layout(t("nav.search"), "search", main, csrf)
     results = form is not None and found.error is None
     title = t("nav.search")
+    inside_on = text_key is not None and config.search.text.enabled
     parts: list[Markup | None] = [
         el("h1", t("nav.search")),
-        el("p", t("search.lead"), class_="lead"),
+        el("p", t("search.lead_text" if inside_on else "search.lead"), class_="lead"),
         outcome,
         message(notice) if notice else None,
     ]
@@ -897,7 +996,7 @@ def search_page(
         parts.append(no_run_yet("search"))
         return HTTPStatus.OK, layout(title, "search", join(parts), csrf)
     shown_form = form or SearchForm(semantic=_semantic_default(config))
-    parts.append(_search_form(config, csrf, shown_form, found, collapsed=results))
+    parts.append(_search_form(config, csrf, shown_form, found, collapsed=results, inside=inside_on))
     parts.append(_clear_filters(shown_form, csrf))
     if found.error:
         parts.append(message(found.error, error=True))
@@ -917,6 +1016,8 @@ def _title(found: Found, form: SearchForm) -> Msg:
     if found.total is not None and found.total > count:
         return t("search.title_of", shown=count, count=found.total)
     if found.total is None and count >= form.limit:
+        if found.inside and not form.semantic:
+            return t("search.title_best", count=count)
         return t("search.title_capped", count=count)
     return t("search.title_matches", count=count)
 
@@ -943,10 +1044,17 @@ def _semantic_default(config: Config) -> bool:
 
 
 def _search_form(
-    config: Config, csrf: str, form: SearchForm, found: Found, *, collapsed: bool
+    config: Config,
+    csrf: str,
+    form: SearchForm,
+    found: Found,
+    *,
+    collapsed: bool,
+    inside: bool = False,
 ) -> Markup:
     """The search bar, and the filters: open on an empty form, folded once results
-    are shown (the results come right under it)."""
+    are shown (the results come right under it). ``inside``: search inside files is on,
+    and the placeholder says so."""
 
     def text(name: str, label: Msg, value: str | None, **attrs: object) -> Markup:
         return el(
@@ -1057,7 +1165,7 @@ def _search_form(
                     type="search",
                     name="q",
                     value=form.q,
-                    placeholder=t("search.placeholder"),
+                    placeholder=t("search.placeholder_text" if inside else "search.placeholder"),
                     autofocus=True,
                 ),
                 class_="query",
@@ -1169,6 +1277,10 @@ def _results(
     parts: list[Markup | None] = []
     if found.notice:
         parts.append(message(found.notice))
+    if found.text_note:
+        parts.append(message(found.text_note))
+    if found.cut:
+        parts.append(message(t("search.text_cut", words=", ".join(found.cut))))
     if found.sensitive:
         parts.append(message(t("search.sensitive", count=found.sensitive)))
     count = len(found.hits)
@@ -1197,7 +1309,9 @@ def _results(
     if found.sums is not None and (found.hits or found.sums.totals):
         words = fts_query(form.q) is not None
         hidden = found.total is None or found.total > len(found.hits)
-        parts.append(_sums(found.sums, semantic=form.semantic, words=words, hidden=hidden))
+        parts.append(
+            _sums(found.sums, semantic=form.semantic, words=words, hidden=hidden, text=found.inside)
+        )
     if found.hits:
         items = [_hit(hit, i, config, csrf, back) for hit, i in found.hits]
         parts.append(el("ol", *items, class_="hits", aria_label=t("search.matches_label")))
@@ -1248,6 +1362,8 @@ def _hit(
             class_="where",
         ),
     ]
+    if hit.matched_in:
+        details.append(el("div", found_in(hit), class_="note"))
     if hit.duplicate_of is not None:
         original = el("bdi", short(Path(hit.duplicate_of), config), dir="ltr")
         details.append(el("div", t("search.duplicate_of", path=original), class_="note"))
@@ -1268,6 +1384,43 @@ def _hit(
         can_open = openable(path)
         details.append(file_actions(file_id, shown(path.name), csrf, can_open=can_open, back=back))
     return el("li", *details, class_="hit")
+
+
+WHERE_FIELDS = ("name", "description", "tags")
+"""Where search inside files found the words, other than the text (``matched_in``)."""
+PART_KINDS = frozenset({"page", "slide", "part", "line", "message", "list"})
+"""The kinds of part a file's text is indexed in (``extractors.base.PartKind``)."""
+
+
+def found_in(hit: SearchHit) -> Msg:
+    """Where the words were found, from ``matched_in`` and ``text_where``: "Found in the
+    name and inside the file (page 4 and 2 more)". Numbers flib counted, never a word
+    of the text (the index holds none)."""
+    places = [t(f"search.where.{m}") for m in hit.matched_in if m in WHERE_FIELDS]
+    fields = join(*(join(", " if i else None, place) for i, place in enumerate(places)))
+    if "text" not in hit.matched_in:
+        return t("search.found_fields", fields=fields)
+    at = _text_at(hit.text_where)
+    if not places:
+        return t("search.found_text") if at is None else t("search.found_text_at", at=at)
+    if at is None:
+        return t("search.found_both", fields=fields)
+    return t("search.found_both_at", fields=fields, at=at)
+
+
+def _text_at(where: dict[str, object] | None) -> Msg | None:
+    """The first part holding the words (``page 4``), and how many more; ``None`` when
+    the index does not say."""
+    locations = None if where is None else where.get("locations")
+    count = None if where is None else where.get("count")
+    first = locations[0] if isinstance(locations, list) and locations else None
+    if not isinstance(first, dict) or not isinstance(count, int):
+        return None
+    kind, number = first.get("kind"), first.get("number")
+    if kind not in PART_KINDS or not isinstance(number, int):
+        return None
+    said = t(f"search.part.{kind}", number=number)
+    return t("search.part_more", first=said, count=count - 1) if count > 1 else said
 
 
 FILE_STATES = {
@@ -1331,11 +1484,15 @@ def fields_line(hit: SearchHit) -> Markup | None:
     return join(*(join(" · " if i else None, part) for i, part in enumerate(parts)))
 
 
-def _sums(sums: Sums, *, semantic: bool, words: bool = True, hidden: bool = False) -> Markup:
+def _sums(
+    sums: Sums, *, semantic: bool, words: bool = True, hidden: bool = False, text: bool = False
+) -> Markup:
     """The totals in one line (``Total: BRL 1,850.00 (1) · USD 48.00 (1)``), what they
     cover under it, and the table by group when one was asked for. ``words``: the search
     had words (the totals add up every match by them); without, every match of the
-    filters. ``hidden``: some matches are not listed; only then does the note say so."""
+    filters. ``hidden``: some matches are not listed; only then does the note say so.
+    ``text``: the words were matched inside files too, which the totals leave out (as
+    ``flib search --sum``, they match names, descriptions and tags only)."""
     parts: list[Markup | None] = []
     if sums.totals:
         amounts = [
@@ -1350,7 +1507,9 @@ def _sums(sums: Sums, *, semantic: bool, words: bool = True, hidden: bool = Fals
         parts.append(el("p", t("search.total_line", amounts=join(*amounts)), class_="sum-line"))
     else:
         parts.append(el("p", t("search.no_amounts"), class_="sum-line"))
-    if words and semantic:
+    if words and text:
+        note = t("search.totals_note_text")
+    elif words and semantic:
         note = t("search.totals_note_semantic")
     else:
         note = t("search.totals_note_more") if hidden else t("search.totals_note")
@@ -1436,12 +1595,15 @@ CUT_ROW = "search.csv_cut"
 """The message of the CSV's last row when it was cut, in the language of the request."""
 
 
-def search_csv(config: Config, fields: dict[str, list[str]]) -> tuple[int, bytes, str]:
+def search_csv(
+    config: Config, fields: dict[str, list[str]], *, text_key: TextKey | None = None
+) -> tuple[int, bytes, str]:
     """The matches as CSV (status, body, type), or an error page. Up to ``EXPORT_LIMIT``
-    matches, not the page's limit; a last row says so when there were more."""
+    matches, not the page's limit; a last row says so when there were more. The same
+    matches as the page (``text_key``: inside files too)."""
     form = dataclasses.replace(SearchForm.parse(fields), limit=EXPORT_LIMIT + 1)
     try:
-        found = find(config, form, totals=False)
+        found = find(config, form, totals=False, text_key=text_key)
     except Unreadable as exc:
         return _plain_error(HTTPStatus.SERVICE_UNAVAILABLE, str(exc))
     if found.error:

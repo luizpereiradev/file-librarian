@@ -367,8 +367,11 @@ Machine backup holds both, the Keychain locked with your login password.
   removes it.
 
 `flib inspect` says how much of a file is indexed (pages, characters, when),
-never which words; `flib status` and `flib doctor` give counts only. The MCP
-server and the interface do not use the text index yet.
+never which words; `flib status` and `flib doctor` give counts only. The
+interface's Search page matches with it as `flib search` does and shows only
+where a file matched (a page number, never its text); it reads the key while
+the Keychain is unlocked, never makes one, and keeps it in memory until the
+session ends. The MCP server does not use the text index.
 
 ## Nothing leaves this Mac
 

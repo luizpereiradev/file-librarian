@@ -2,7 +2,8 @@
 
 Every test runs with HOME pointed at a temporary directory and with outbound
 connections and DNS lookups disabled, and with a throwaway keychain in place of
-the user's login Keychain and fakes of launchctl, sips, osascript, defaults, the OCR helper,
+the user's login Keychain (and its lock state) and fakes of launchctl, sips, osascript,
+defaults, the OCR helper,
 the tools that build and launch the notifier app, the ``open`` that ``flib ui`` uses to open a
 browser, the ``qlmanage`` that draws its thumbnails, and claude (and of the screen lock and
 Data Protection classes), with no Homebrew to be found (``fake_brew.py`` where a test
@@ -37,7 +38,7 @@ from tests._diagnostics import (  # noqa: F401 - hooks, found by name
     pytest_runtest_logstart,
     pytest_testnodedown,
 )
-from tests._helpers import FakeClaude, FakeProtection, fake_config
+from tests._helpers import FakeClaude, FakeProtection, FakeSecurityFramework, fake_config
 from tests.fake_openai import FakeOpenAI
 
 # --- parallel runs (pytest-xdist) ----------------------------------------------------------
@@ -293,6 +294,8 @@ def fake_keychain(
     monkeypatch.setenv("FAKE_KEYCHAIN", str(folder / "items.json"))
     monkeypatch.delenv("FAKE_KEYCHAIN_LOCKED", raising=False)
     monkeypatch.setattr("file_librarian.keychain.SECURITY", str(script))
+    # The lock check asks the Security framework: here, the fake keychain's state.
+    monkeypatch.setattr("file_librarian.keychain._security_framework", FakeSecurityFramework)
     return folder / "items.json"
 
 
