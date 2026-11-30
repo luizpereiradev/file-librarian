@@ -17,7 +17,7 @@ interface altera o essencial para você, com as mesmas verificações.
 | `language` | `en` | `en` ou `pt-BR`: o idioma dos nomes e descrições gerados, das pastas padrão (`Organized`/`_Review` ou `Organizado`/`_Revisar`) e das categorias, da interface web (`flib ui`), do item da barra de menus, das notificações e do que a linha de comando mostra para você ([Idioma](#language)) |
 | `inputs` | `[~/Downloads]` | As pastas a manter organizadas; cada uma pode ter regras próprias ([Mais de uma caixa de entrada](#more-than-one-inbox)) |
 | `output_root` | `~/Downloads/Organized` | Onde as pastas de categoria são criadas |
-| `categories` | 5 em `en`, 15 em `pt-BR`; o `flib init` grava 15 numa configuração nova, nos dois idiomas | A lista fechada da qual a IA escolhe; uma lista sua substitui as padrão por completo, então liste também as que quer manter (o `flib check-config` diz qual padrão ficou de fora); cada `hint` orienta a escolha, `rename: false` mantém os nomes originais, `layout` distribui em subpastas ([Subpastas](#sub-folders-by-year-or-issuer)) |
+| `categories` | 5 em `en`, 15 em `pt-BR`; o `flib init` grava 15 numa configuração nova, nos dois idiomas, ou usa as [pastas que você já tem](#folders-you-already-have) | A lista fechada da qual a IA escolhe; uma lista sua substitui as padrão por completo, então liste também as que quer manter (o `flib check-config` diz qual padrão ficou de fora); cada `hint` orienta a escolha, `rename: false` mantém os nomes originais, `layout` distribui em subpastas ([Subpastas](#sub-folders-by-year-or-issuer)) |
 | `never_send` | `*.pem`, `*.key`, `.env*` no exemplo | Padrões classificados só pelos metadados ([Arquivos sensíveis](privacy.md#sensitive-files-and-never_send)) |
 | `limits.confidence_threshold` | `0.7` | Abaixo disso, o arquivo vai para revisão |
 | `limits.max_cost_usd_per_run`, `max_cost_usd_per_day`, `max_files_per_run`, `max_files_per_day` | veja [Custos e limites](providers.md#costs-and-caps) | Quanto uma execução, e um dia de execuções automáticas, pode gastar e enviar |
@@ -64,6 +64,60 @@ idioma usado para qualquer valor que o flib não conheça.
 
 Scripts devem ler o `--json`: as chaves, valores e mensagens dele nunca mudam
 com o idioma.
+
+## Pastas que você já tem { #folders-you-already-have }
+
+Se você já guarda os seus arquivos em pastas, o `flib init` pode arquivar
+nelas em vez de criar as dele. Aponte "Para onde vão os arquivos organizados"
+para a pasta que as contém, por exemplo `~/Documents` com `Contratos`,
+`Fotos`, `Manuais` e `Notas` dentro, e ele lista essas pastas e pergunta:
+
+- `existing`: elas viram as categorias, mais a categoria para o resto
+  (`Outros`, `Other`) para o que não couber em nenhuma; uma pasta parecida com
+  ela, em qualquer dos dois idiomas, é usada para isso.
+- `default`: as categorias do próprio flib, como quando a pasta está vazia.
+- `both`: as categorias do flib e as suas pastas.
+
+Uma pasta parecida com uma das categorias do flib, em qualquer dos dois
+idiomas (`contratos` para `Contratos`), mantém a dica e o `rename` dessa
+categoria, com a sua grafia. Quando a pasta de revisão ou de duplicados do
+flib está lá, ou uma pasta parece uma das categorias dele, isso parece uma
+biblioteca que o flib já organizou: a resposta sugerida passa a ser `both`,
+para que as categorias do flib que nunca receberam um arquivo (e por isso
+ainda não têm pasta) não se percam. Senão, é `existing`. O `flib init
+--categories existing|default|both` responde sem perguntar; com `--yes`, ou
+sem um teclado para responder, ficam as categorias do próprio flib, e ele diz
+isso numa linha.
+
+O que sai deste Mac, o que é lido e o que fica em paz:
+
+- **Os nomes das categorias vão para a IA.** As pastas que você usar viram
+  nomes de categoria, e os nomes das categorias vão com cada arquivo que a IA
+  classifica, a partir do teste, a menos que a IA rode neste Mac (Ollama,
+  demo). O `flib init` diz isso antes de você responder. Montar a lista em si
+  não envia nada.
+- Só os nomes das pastas no primeiro nível dessa pasta são lidos: no máximo
+  2000 entradas, no máximo 40 oferecidas (ele avisa quando a pasta tem mais,
+  e pode faltar alguma). Nada dentro delas é listado ou aberto, e nenhum link
+  dentro dela é seguido (um link aparece como não usado).
+- Uma pasta que não é do flib ganha uma dica neutra feita só do nome
+  ("arquivos que pertencem a Fotos"). A dica diz à IA o que vai numa
+  categoria, então uma melhor ajuda: edite-a na página Configurações do
+  `flib ui` ou no arquivo.
+- Os arquivos que já estão nessas pastas ficam como estão: o flib não os lê,
+  não os indexa, não os renomeia e não os move. Os arquivos novos da pasta a
+  organizar são arquivados lá e renomeados com o seu [padrão de
+  nomes](#names) (`naming.keep_original: true` mantém os nomes deles).
+- Pastas ocultas (começando com `.` ou `$`), pacotes (`*.app`,
+  `*.photoslibrary`), pastas de software (`node_modules`, `Library`), as
+  pastas do próprio disco quando é o disco (`Users`, `Volumes`) e as da
+  própria pasta pessoal quando é ela (`Desktop`, `Documents`...) nunca são
+  oferecidas. Um nome que não pode ser categoria aparece na lista com o motivo
+  e fica de fora: mais de 64 caracteres, um caractere invisível ou de
+  controle, qualquer coisa além de letras (com ou sem acento), dígitos,
+  espaços e `- & ' + ( ) ,`, um nome parecido com as pastas do próprio flib
+  (`_Revisar`, `_Duplicados`) ou com outra pasta já usada (`F0tos` ao lado de
+  `Fotos`). Duas grafias da mesma pasta nunca viram duas categorias.
 
 ## Tags do Finder { #finder-tags }
 

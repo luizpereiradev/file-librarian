@@ -39,18 +39,21 @@ Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporári
 
 Com --yes ele nunca envia um arquivo a um provedor remoto (o teste só roda com um provedor neste Mac), nunca instala um agente do launchd e nunca adiciona o item na barra de menus: --schedule e --menu pedem isso, quando o provedor estiver pronto e fora do modo de demonstração.
 
+Quando a pasta dos arquivos organizados já tem pastas, ele as oferece como as categorias (só os nomes delas são lidos; os arquivos dentro não são lidos, indexados nem movidos). --categories responde isso sem perguntar; sem um teclado ou com --yes, ficam as categorias do próprio flib.
+
 ```text
 flib init [OPTIONS]
 ```
 
 | Opção | Valor | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `--yes / -y` | flag |  | Aceita todos os padrões sem perguntar, exceto que não envia nenhum arquivo a um provedor remoto (sem teste), não agenda nada e não adiciona o item na barra de menus. |
+| `--yes / -y` | flag |  | Aceita todos os padrões sem perguntar, exceto que não envia nenhum arquivo a um provedor remoto (sem teste), não agenda nada, não adiciona o item na barra de menus e mantém as categorias do próprio flib (--categories usa as pastas que já estão lá). |
 | `--schedule` | flag |  | Agenda as execuções sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto. |
 | `--menu` | flag |  | Adiciona o item na barra de menus ao iniciar a sessão, sem perguntar (com --yes, o único jeito); não no modo de demonstração nem antes de o provedor estar pronto. |
 | `--force` | flag |  | Substitui uma configuração existente sem perguntar. |
 | `--sample` | inteiro | `30` | Quantos itens recentes usar no teste; 0 pula o teste. |
 | `--local` | flag |  | Mantém tudo neste Mac: um modelo local pelo Ollama, reconhecimento de texto local e busca por significado local. |
+| `--categories` | um de `existing`, `default`, `both` |  | Quando a pasta de saída já tem pastas: existing as usa como as categorias, default mantém as do próprio flib, both usa as duas. Sem ela, o init pergunta (com um teclado, sem --yes) ou mantém os padrões. |
 
 Mais: [Primeiros passos](getting-started.md#first-run-flib-init).
 

@@ -90,6 +90,55 @@ def folder_key(name: str) -> str:
     return unicodedata.normalize("NFC", name).casefold()
 
 
+NAME_PUNCTUATION = frozenset("-&'+(),")
+"""The ASCII punctuation a category name that did not come from a person typing it (the
+model's suggestion, an existing folder's name) may hold, besides single spaces."""
+ASCII_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def _allowed_in_name(c: str) -> bool:
+    """One character of such a name: by an allow-list, never a deny-list. A letter only
+    when it is an ASCII letter, or one with accents on it: its decomposed form (NFD) is
+    an ASCII letter followed by combining marks only (ç ã é ú ü ñ pass: Saúde, Educação,
+    Café). Every other letter is refused, also Latin ones that look like another (the
+    dotless i, the long s, the Latin iota, the f with a hook, the d and o with a stroke,
+    eth, kra) and those that are no ASCII letter with an accent (ß, æ, œ, ĳ): such a name
+    can still be typed on the Settings page."""
+    if c in NAME_PUNCTUATION or c == " " or "0" <= c <= "9":
+        return True
+    decomposed = unicodedata.normalize("NFD", c)
+    return decomposed[0] in ASCII_LETTERS and all(unicodedata.combining(m) for m in decomposed[1:])
+
+
+def plain_name(name: str) -> bool:
+    """A category name a person reads as what it is: only ASCII letters (with accents or
+    not), ASCII digits, single spaces and ``- & ' + ( ) ,``, starting with a letter or
+    digit and ending with one or a closing parenthesis. Nothing invisible,
+    blank-rendering, of another script or of a look-alike letter can pass, by
+    construction. For names no person typed: the model's suggestion (Review) and an
+    existing folder's (``flib init``)."""
+    if not name or not all(_allowed_in_name(c) for c in name) or "  " in name:
+        return False
+    return name[0].isalnum() and (name[-1].isalnum() or name[-1] == ")")
+
+
+LOOK_ALIKE = str.maketrans({"0": "o", "1": "l", "i": "l"})
+"""Characters a reader takes for one another once case is folded: ``0``/``o``, and
+``1``/``I``/``l`` (``i``, since ``I`` folds to it): ``0ther``, ``BiIls`` and ``Bi11s``
+are twins of ``Other`` and ``Bills``."""
+
+
+def look_alike_key(name: str) -> str:
+    """How alike two names look to a person: compatibility forms folded, accents dropped,
+    case folded, every space and punctuation mark dropped, and the digits and letters a
+    reader confuses made one (``LOOK_ALIKE``): ``Finance.``, ``Fin ance``, ``Finança``,
+    ``F1nance`` and ``0ther`` are all twins of a category spelled the plain way. Two
+    names with the same key are never both categories when one was not typed."""
+    decomposed = unicodedata.normalize("NFKD", name)
+    kept = "".join(c for c in decomposed if c.isalnum() and not unicodedata.combining(c))
+    return kept.casefold().translate(LOOK_ALIKE)
+
+
 PACKAGE_SUFFIXES = frozenset(
     {
         ".app", ".appex", ".bundle", ".component", ".dext", ".framework", ".kext",

@@ -17,7 +17,7 @@ for you, with the same checks.
 | `language` | `en` | `en` or `pt-BR`: the language of generated names and descriptions, of the default folders (`Organized`/`_Review` or `Organizado`/`_Revisar`) and categories, of the web interface (`flib ui`), the menu bar item, the notifications and what the command line prints for you ([Language](#language)) |
 | `inputs` | `[~/Downloads]` | The folders to keep organized; each can have its own rules ([More than one inbox](#more-than-one-inbox)) |
 | `output_root` | `~/Downloads/Organized` | Where category folders are created |
-| `categories` | 5 in `en`, 15 in `pt-BR`; `flib init` writes 15 into a new configuration in either language | The closed list the AI chooses from; a list you set replaces the defaults entirely, so list the ones you keep too (`flib check-config` names any default left out); each `hint` steers it, `rename: false` keeps original names, `layout` files into sub-folders ([Sub-folders](#sub-folders-by-year-or-issuer)) |
+| `categories` | 5 in `en`, 15 in `pt-BR`; `flib init` writes 15 into a new configuration in either language, or takes the [folders you already have](#folders-you-already-have) | The closed list the AI chooses from; a list you set replaces the defaults entirely, so list the ones you keep too (`flib check-config` names any default left out); each `hint` steers it, `rename: false` keeps original names, `layout` files into sub-folders ([Sub-folders](#sub-folders-by-year-or-issuer)) |
 | `never_send` | `*.pem`, `*.key`, `.env*` in the example | Patterns classified from metadata only ([Sensitive files](privacy.md#sensitive-files-and-never_send)) |
 | `limits.confidence_threshold` | `0.7` | Below this, a file goes to review |
 | `limits.max_cost_usd_per_run`, `max_cost_usd_per_day`, `max_files_per_run`, `max_files_per_day` | see [Costs and caps](providers.md#costs-and-caps) | What a run, and a day of automatic runs, may spend and send |
@@ -62,6 +62,58 @@ the fallback for any value flib does not know.
 
 Scripts should read `--json`: its keys, values and messages never change with
 the language.
+
+## Folders you already have
+
+If you already keep your files in folders, `flib init` can file into them
+instead of creating its own. Point "Where organized files go" at the folder
+that holds them, say `~/Documents` with `Contracts`, `Photos`, `Manuals` and
+`Notes` in it, and it lists those folders and asks:
+
+- `existing`: they become the categories, plus the catch-all one (`Other`,
+  `Outros`) for what fits none of them; a folder that looks like the catch-all,
+  in either language, is used for it.
+- `default`: flib's own categories, as when the folder is empty.
+- `both`: flib's own categories and your folders.
+
+A folder that looks like one of flib's categories, in either language
+(`contracts` for `Contracts`), keeps that category's hint and its `rename`,
+with your spelling. When flib's review or duplicates folder is there, or a
+folder looks like one of its categories, it looks like a library flib already
+filed: the suggested answer is then `both`, so flib's categories that never
+got a file (and so have no folder yet) are not lost. Otherwise it is
+`existing`. `flib init --categories existing|default|both` answers without
+asking; with `--yes`, or without a keyboard to answer, flib's own categories
+are kept and it says so in one line.
+
+What leaves this Mac, what is read and what is left alone:
+
+- **Category names go to the AI.** The folders you take become category
+  names, and category names are sent with each file the AI classifies, from
+  the trial on, unless the AI runs on this Mac (Ollama, demo). `flib init` says
+  so before you answer. Making the list itself sends nothing.
+- Only the names of the folders at the top of that folder are read: at most
+  2000 entries, at most 40 offered (it says when a folder holds more, so some
+  may be missing). Nothing inside them is listed or opened, and no link inside
+  it is followed (a link is listed as skipped).
+- A folder that is not one of flib's gets a neutral hint made from its name
+  ("files that belong in Photos"). A hint tells the AI what belongs in a
+  category, so a better one helps: edit it on the Settings page of `flib ui` or
+  in the file.
+- The files already in those folders stay as they are: flib does not read,
+  index, rename or move them. New files from the folder to organize are filed
+  there and renamed with your [naming pattern](#names) (`naming.keep_original:
+  true` keeps their names).
+- Hidden folders (a leading `.` or `$`), packages and bundles (`*.app`,
+  `*.photoslibrary`), folders of software (`node_modules`, `Library`), the
+  disk's own folders when it is the disk (`Users`, `Volumes`) and the home
+  folder's own when it is the home folder (`Desktop`, `Documents`...) are never
+  offered. A name that cannot be a category is listed with the reason and
+  skipped: more than 64 characters, an invisible or control character,
+  anything but letters (with accents or not), digits, spaces and
+  `- & ' + ( ) ,`, a name that looks like flib's own folders (`_Review`,
+  `_Duplicates`) or like another folder already taken (`Ph0tos` next to
+  `Photos`). Two spellings of one folder never become two categories.
 
 ## Finder tags
 

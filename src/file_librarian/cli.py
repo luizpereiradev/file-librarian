@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import enum
 import json
 import os
 import shlex
@@ -2896,11 +2897,29 @@ VISION_NOTE = t("term.init.vision_note")
 """What vision sends and costs, said before the question (rendered again when printed)."""
 
 
+class CategoriesFrom(enum.StrEnum):
+    """``flib init --categories``: where a new configuration's categories come from when
+    the output folder already holds folders."""
+
+    EXISTING = "existing"
+    DEFAULT = "default"
+    BOTH = "both"
+
+
 class _Asker:
     """Typer prompts or, with ``--yes``, their defaults, printed so the transcript reads alike."""
 
-    def __init__(self, yes: bool, *, schedule: bool = False, menu: bool = False) -> None:
+    def __init__(
+        self,
+        yes: bool,
+        *,
+        schedule: bool = False,
+        menu: bool = False,
+        categories: CategoriesFrom | None = None,
+    ) -> None:
         self.yes = yes
+        self.categories = categories
+        """``--categories``: what to do with folders already in the output folder."""
         self.schedule = schedule
         """``--schedule``: schedule the runs without asking (with ``--yes``, the only way)."""
         self.menu = menu
@@ -2967,7 +2986,8 @@ def init(
             "--yes",
             "-y",
             help="Accept every default without asking, except that it sends no file to a "
-            "remote provider (no trial), schedules nothing and adds no menu bar item.",
+            "remote provider (no trial), schedules nothing, adds no menu bar item and keeps "
+            "flib's own categories (--categories takes folders already there).",
         ),
     ] = False,
     schedule: Annotated[
@@ -3003,6 +3023,15 @@ def init(
             "recognition and local semantic search.",
         ),
     ] = False,
+    categories: Annotated[
+        CategoriesFrom | None,
+        typer.Option(
+            "--categories",
+            help="When the output folder already holds folders: existing takes them as the "
+            "categories, default keeps flib's own, both takes the two. Without it, init asks "
+            "(at a keyboard, without --yes) or keeps the defaults.",
+        ),
+    ] = None,
 ) -> None:
     """Set flib up step by step, then try it on copies of your recent files.
 
@@ -3017,8 +3046,13 @@ def init(
     provider on this Mac), never installs a launchd agent and never adds the menu
     bar item: --schedule and --menu ask for those, once the provider is ready and
     not in demo mode.
+
+    When the folder for organized files already holds folders, it offers them as
+    the categories (only their names are read; the files in them are not read,
+    indexed or moved). --categories answers that without asking; without a
+    keyboard or with --yes, flib's own categories are kept.
     """
-    ask = _Asker(yes, schedule=schedule, menu=menu)
+    ask = _Asker(yes, schedule=schedule, menu=menu, categories=categories)
     path = config or default_config_path()
     suggested = _init_language(path)
     _echo(t("term.init.welcome"))
@@ -3055,6 +3089,8 @@ def _init_steps(
     )
     if exists and not overwrite:
         _echo(t("term.init.keeping", path=str(path)))
+        if ask.categories is not None:
+            _echo(t("term.init.existing.kept_config"))
     else:
         if local and not _local_setup(ask):
             raise typer.Exit(EXIT_ERROR)
@@ -3129,6 +3165,7 @@ def _ask_answers(
                 _fatal(exc.text())
             _echo(t("term.error", text=exc.text()), err=True)
             _echo(t("term.init.folders_again"), err=True)
+    answers = _ask_categories(ask, answers)
     answers = _ask_more_inboxes(ask, answers)
     choice = _ProviderChoice("local") if local else _ask_provider(ask)
     while choice.provider == "local" and not local:
@@ -3354,6 +3391,86 @@ def _ask_more_inboxes(ask: _Asker, answers: onboarding.Answers) -> onboarding.An
             answers, dataclasses.replace(answers, screenshots=shots), t("term.init.the_shots")
         )
     return answers
+
+
+LISTED_SKIPS = 10
+"""Folders listed as not taken as categories, at most; the rest are counted."""
+SHOWN_NAME = 60
+"""A folder's name is cut to this many characters when listed."""
+
+
+def _folder_name(name: str) -> str:
+    """A folder's name as listed: cut when very long (``_echo`` escapes what a terminal
+    would act on)."""
+    return name if len(name) <= SHOWN_NAME else name[: SHOWN_NAME - 1] + "\u2026"
+
+
+def _category_choice(ask: _Asker, library: bool) -> CategoriesFrom:
+    """``--categories``, else the question; without a keyboard, or with ``--yes``, the
+    defaults, said in one line (what a script runs never depends on a folder's names).
+    ``library``: the folder looks like a library flib already filed, so the question
+    suggests ``both``, which keeps flib's categories that have no folder yet."""
+    if ask.categories is not None:
+        _echo(t("term.init.existing.flag", choice=ask.categories.value))
+        return ask.categories
+    if ask.yes:
+        _echo(t("term.init.existing.not_with_yes"))
+        return CategoriesFrom.DEFAULT
+    if not _at_terminal():
+        _echo(t("term.init.existing.no_keyboard"))
+        return CategoriesFrom.DEFAULT
+    _echo("")
+    _echo(t("term.init.existing.options"))
+    suggested = CategoriesFrom.BOTH if library else CategoriesFrom.EXISTING
+    if library:
+        _echo(t("term.init.existing.like_a_library"))
+    options = [c.value for c in CategoriesFrom]
+    return CategoriesFrom(ask.choice(t("term.init.existing.question"), options, suggested.value))
+
+
+def _ask_categories(ask: _Asker, answers: onboarding.Answers) -> onboarding.Answers:
+    """Offer the folders already in the output folder as the categories. Only their
+    names are read (``onboarding.existing_folders``); making the list sends nothing (the
+    names taken go to the AI as category names, said first), and the files in them stay
+    where they are, unread and not indexed."""
+    found = onboarding.existing_folders(answers.output_root, answers.review_folder)
+    root = onboarding.display_path(answers.output_root)
+    if not found.names and not found.skipped:
+        if ask.categories not in (None, CategoriesFrom.DEFAULT):
+            _echo(t("term.init.existing.nothing", root=root))
+        return answers
+    _echo("")
+    if found.names:
+        _echo(t("term.init.existing.found", count=len(found.names), root=root))
+        _echo("  " + ", ".join(_folder_name(n) for n in found.names))
+    if found.left_out:
+        _echo(t("term.init.existing.left_out", limit=onboarding.MAX_OFFERED_FOLDERS))
+    if found.cut:
+        _echo(t("term.init.existing.cut", limit=onboarding.MAX_LISTED_ENTRIES))
+    for name, why in found.skipped[:LISTED_SKIPS]:
+        _echo(t("term.init.existing.skipped", name=_folder_name(name), why=why))
+    if len(found.skipped) > LISTED_SKIPS:
+        _echo(t("term.init.existing.more_skipped", count=len(found.skipped) - LISTED_SKIPS))
+    if not found.names:
+        _echo(t("term.init.existing.none_usable"))
+        return answers
+    # Said before the answer: the names chosen go to the AI with every file it classifies.
+    _echo(t("term.init.existing.sent"))
+    choice = _category_choice(ask, found.like_a_library)
+    categories = onboarding.existing_categories(found.names, choice.value, answers.language)
+    if categories is None:
+        _echo(t("term.init.existing.defaults"))
+        return answers
+    candidate = dataclasses.replace(answers, categories=categories)
+    try:
+        written = onboarding.check_answers(candidate)
+    except ConfigError as exc:
+        _echo(t("term.init.existing.refused", error=exc.text()), err=True)
+        return answers
+    _echo(t("term.init.existing.taken", count=len(categories)))
+    _echo(t("term.init.existing.renamed", pattern=written.naming.pattern))
+    _echo(t("term.init.existing.untouched"))
+    return candidate
 
 
 def _user_path(raw: str) -> Path:
