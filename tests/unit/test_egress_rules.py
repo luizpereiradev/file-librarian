@@ -325,6 +325,11 @@ def test_two_connections_opening_an_older_index_together_both_succeed(tmp_path: 
         "Senha: 19850312",
         "Senha alterada para: Hunter2!x9",  # a qualifier word, but a real value
         "Password changed to: Hunter2!x9",
+        # A date-time counts only as the whole value, and never after a secret's key.
+        "Password changed: 2026-12-01T14:02:00Zx9",
+        "Password changed: 2026-12T14:02Z",
+        "api_key=2026-12-01T14:02:00Z",
+        "client_secret: 2026-12-01T14:02:00Z",
     ],
 )
 def test_password_lines_in_any_language_are_withheld(downloads: Path, line: str) -> None:
@@ -350,6 +355,9 @@ def test_password_lines_in_any_language_are_withheld(downloads: Path, line: str)
         "Senha expira em: 2026-12-01",
         "Validade da senha: 2026-12",
         "senha alterada em: 01/12/2026",
+        "Password changed: 2026-12-01T14:02:00Z",  # a timestamp, not a password
+        "Senha alterada em: 2026-12-01T14:02-03:00",
+        "Password last updated = 2026-12-01T14:02:00.123+0000",
         "{radio:!0,checkbox:!0,file:!0,password:!0,image:!0}",  # minified code
     ],
 )

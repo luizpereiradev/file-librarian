@@ -22,7 +22,7 @@ from file_librarian.context import PROTECTED, SCAN_WINDOW, build_context_safely
 from file_librarian.extractors import base
 from file_librarian.models import FileStatus, ReviewReason, explain_review
 from file_librarian.providers.fake import FakeProvider
-from tests._helpers import answer, candidate, fake_config, put, row_for
+from tests._helpers import answer, candidate, compound_file, fake_config, put, row_for
 
 SECRET_LINE = "senha do banco: Hunter2!x9"  # noqa: S105 - synthetic
 
@@ -153,10 +153,7 @@ def _protected_pdf(path: Path) -> Path:
 def _protected_office(path: Path) -> Path:
     """What Office writes for a password-protected .docx/.xlsx: an OLE compound file
     whose directory names an ``EncryptedPackage`` stream."""
-    head = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 504
-    entry = "EncryptedPackage".encode("utf-16-le").ljust(64, b"\x00")
-    path.write_bytes(head + entry + b"\x00" * 2048)
-    return path
+    return compound_file(path)
 
 
 @pytest.mark.parametrize("name", ["payslip.pdf", "statement.xlsx", "contract.docx"])

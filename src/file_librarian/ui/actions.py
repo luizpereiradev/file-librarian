@@ -53,6 +53,7 @@ from file_librarian.executor import recover
 from file_librarian.fix import (
     NOT_WRITTEN,
     BatchReport,
+    ExtensionChangeError,
     FixError,
     FixItem,
     FixReport,
@@ -301,6 +302,9 @@ def without_path(text: str, path: Path) -> str:
 def fix_text(exc: FixError, path: Path) -> str:
     if isinstance(exc.__cause__, (OSError, ValueError)):
         return t("review.fix_failed")
+    if isinstance(exc, ExtensionChangeError):
+        extension = exc.current or t("term.fix.no_extension")
+        return t("review.keeps_extension", extension=extension)
     text = english(exc)
     if "is not a plain file name" in text:
         return t("review.bad_name")

@@ -57,6 +57,9 @@ With `mcp.read_only: false` in your configuration, two more tools are offered:
 | `recategorize_file` | Move a file to another configured category and/or rename it, like `flib fix`; the name keeps the file's extension |
 | `undo` | Revert one run, given its number, or the last move of one file, like `flib undo`; never a `flib reprocess` run, which you undo in the terminal |
 
+In demo mode these work as usual: a fix or an undo through MCP is not an
+automatic run, and only automatic runs (the daily run, watch mode) are paused.
+
 ```yaml
 mcp:
   read_only: false

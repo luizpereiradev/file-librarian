@@ -107,13 +107,42 @@ def test_rename_keeps_the_extension_and_the_folder(downloads: Path, cfg: Config)
     assert report.destination == library(downloads) / "Finance" / "october invoice.txt"
     assert report.name == ("a.txt", "october invoice.txt") and report.category is None
     # A file in review can be renamed and stay there.
-    review = fix(cfg, library(downloads) / "_Review" / "b.txt", name="b.md")
+    review = fix(cfg, library(downloads) / "_Review" / "b.txt", name="b.md", change_extension=True)
     assert review.destination == library(downloads) / "_Review" / "b.md"
     assert row_for(cfg, "b.txt").status is FileStatus.REVIEW
     assert corrections(cfg) == [
         ("name", "a.txt", "october invoice.txt"),
         ("name", "b.txt", "b.md"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        ("invoice.command", r"\.txt to \.command"),
+        ("invoice.TXT.app", r"\.txt to \.app"),
+        ("notes 2026.11", r"\.txt to \.11"),  # read as an extension: never dropped .txt
+    ],
+)
+def test_a_new_name_that_changes_the_extension_is_refused(
+    downloads: Path, cfg: Config, name: str, message: str
+) -> None:
+    organize(downloads, cfg, {"a.txt": (b"a", answer("Finance"))})
+    path = library(downloads) / "Finance" / "a.txt"
+    with pytest.raises(FixError, match=message) as refused:
+        fix(cfg, path, name=name)
+    assert "--change-extension" in str(refused.value)
+    assert names(library(downloads) / "Finance") == ["a.txt"] and corrections(cfg) == []
+    # The same extension in another case is the same extension.
+    assert fix(cfg, path, name="Invoice.TXT").destination.name == "Invoice.TXT"
+
+
+def test_change_extension_renames_on_purpose(downloads: Path, cfg: Config) -> None:
+    organize(downloads, cfg, {"a.txt": (b"a", answer("Finance"))})
+    report = fix(
+        cfg, library(downloads) / "Finance" / "a.txt", name="notes.md", change_extension=True
+    )
+    assert report.destination == library(downloads) / "Finance" / "notes.md"
 
 
 def test_taken_names_get_a_counter(downloads: Path, cfg: Config) -> None:
@@ -237,7 +266,7 @@ def test_never_send_and_sensitive_files_are_never_examples(downloads: Path) -> N
     fix(cfg, library(downloads) / "Other" / "plan.secret", category="Finance")
     fix(cfg, library(downloads) / "Other" / "ok.txt", category="Finance")
     # Renamed to a never_send name: neither name may teach anything.
-    fix(cfg, library(downloads) / "Other" / "draft.txt", name="draft.secret")
+    fix(cfg, library(downloads) / "Other" / "draft.txt", name="draft.secret", change_extension=True)
     with Store.open(cfg.database) as store:
         # A sensitive row (as reconcile may record a rename for) is left out too.
         row = next(r for r in store.all_files() if r.original_name == "ok.txt")
@@ -274,6 +303,14 @@ def test_cli_fix(tmp_path: Path, downloads: Path, cfg: Config) -> None:
     assert row_for(cfg, "a.txt").category == "Other"
     failed = runner.invoke(app, ["fix", path, "-c", str(config_file)])
     assert failed.exit_code == 1 and "say what to change" in failed.stderr
+    renamed = str(library(downloads) / "Other" / "a.txt")
+    refused = runner.invoke(app, ["fix", renamed, "--name", "a.command", "-c", str(config_file)])
+    assert refused.exit_code == 1 and "--change-extension" in refused.stderr
+    assert (library(downloads) / "Other" / "a.txt").exists()
+    args = ["fix", renamed, "--name", "a.md", "--change-extension", "-c", str(config_file)]
+    changed = runner.invoke(app, args)
+    assert changed.exit_code == 0, changed.stderr
+    assert (library(downloads) / "Other" / "a.md").exists()
 
 
 # --- Finder tags (RF-36) --------------------------------------------------------------

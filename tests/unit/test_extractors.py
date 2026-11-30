@@ -10,7 +10,7 @@ import pytest
 from pypdf import PdfWriter
 
 from file_librarian.extractors import ExtractionError, extractor_for, mail
-from tests._helpers import make_docx, make_eml, make_pdf, make_pptx, make_xlsx
+from tests._helpers import compound_file, make_docx, make_eml, make_pdf, make_pptx, make_xlsx
 
 
 def extract(path: Path, max_chars: int = 4000) -> str | None:
@@ -96,13 +96,11 @@ def test_office_opens_the_zip_once(
 def test_password_protected_office_is_an_extraction_error(tmp_path: Path, name: str) -> None:
     from file_librarian.extractors.base import ProtectedError
 
-    path = tmp_path / name
-    ole = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 504  # an OLE container
-    path.write_bytes(ole + "EncryptedPackage".encode("utf-16-le") + b"\0" * 512)
+    path = compound_file(tmp_path / name)  # an OLE container with an encrypted package
     with pytest.raises(ProtectedError, match="password-protected"):  # an ExtractionError
         extract(path)
     renamed = tmp_path / f"old-binary{path.suffix}"  # a legacy .doc renamed: no package
-    renamed.write_bytes(ole + b"WordDocument".ljust(64, b"\0") + b"\0" * 512)
+    compound_file(renamed, (("WordDocument", 2),))
     with pytest.raises(ExtractionError, match="damaged") as old:
         extract(renamed)
     assert not isinstance(old.value, ProtectedError)
@@ -111,6 +109,85 @@ def test_password_protected_office_is_an_extraction_error(tmp_path: Path, name: 
     with pytest.raises(ExtractionError, match="damaged") as info:
         extract(damaged)
     assert not isinstance(info.value, ProtectedError)
+
+
+@pytest.mark.parametrize(
+    "sector",
+    [
+        3000,  # past the first megabyte
+        109 * 128 + 500,  # past what the header's table index reaches: the DIFAT chain
+    ],
+)
+def test_a_large_protected_office_file_is_recognised(tmp_path: Path, sector: int) -> None:
+    from file_librarian.extractors.office import encrypted_ooxml
+
+    path = compound_file(tmp_path / "large.xlsx", directory_sector=sector)
+    assert path.stat().st_size > 1024 * 1024
+    assert encrypted_ooxml(path)
+
+
+def _patched(path: Path, offset: int, data: bytes) -> Path:
+    with path.open("r+b") as fh:
+        fh.seek(offset)
+        fh.write(data)
+    return path
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "package is a storage",
+        "package below a storage",
+        "name only in the data",
+        "directory past the end",
+        "directory chain loops",
+        "sibling loop",
+        "cut short",
+        "unknown version",
+        "table index past its count",
+    ],
+)
+def test_a_malformed_compound_file_is_never_taken_for_a_protected_one(
+    tmp_path: Path, damage: str
+) -> None:
+    """Every doubt keeps the safe side: not protected, so it waits in review."""
+    import struct
+
+    from file_librarian.extractors.office import encrypted_ooxml
+
+    path = tmp_path / "odd.docx"
+    if damage == "package is a storage":
+        compound_file(path, (("EncryptedPackage", 1),))
+    elif damage == "package below a storage":
+        compound_file(path, (("Storage", 1), ("Other", 2)))
+        # the second entry is renamed and moved under the first (its child)
+        name = ("EncryptedPackage\0").encode("utf-16-le")
+        _patched(path, 1024 + 2 * 128, name.ljust(64, b"\0") + struct.pack("<H", len(name)))
+        _patched(path, 1024 + 128 + 72, struct.pack("<II", 0xFFFFFFFF, 2))  # right, child
+    elif damage == "name only in the data":
+        compound_file(path, (("WordDocument", 2),), directory_sector=4)
+        _patched(path, 512 * 3, "EncryptedPackage".encode("utf-16-le"))
+    elif damage == "directory past the end":
+        compound_file(path)
+        _patched(path, 48, struct.pack("<I", 10_000))
+    elif damage == "directory chain loops":
+        compound_file(path)
+        _patched(path, 512 + 4, struct.pack("<I", 1))  # sector 1 follows itself
+    elif damage == "sibling loop":
+        compound_file(path)
+        _patched(path, 1024 + 2 * 128 + 72, struct.pack("<I", 1))  # back to the first
+        _patched(path, 1024 + 2 * 128 + 66, b"\x01")  # neither entry is the package
+        _patched(path, 1024 + 128 + 66, b"\x01")
+    elif damage == "cut short":
+        compound_file(path)
+        path.write_bytes(path.read_bytes()[:700])
+    elif damage == "unknown version":
+        compound_file(path)
+        _patched(path, 26, struct.pack("<H", 7))
+    elif damage == "table index past its count":
+        compound_file(path, directory_sector=3000)
+        _patched(path, 44, struct.pack("<I", 1))  # the directory's table sector is beyond
+    assert not encrypted_ooxml(path)
 
 
 def test_office_with_dtd_is_refused(tmp_path: Path) -> None:

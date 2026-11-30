@@ -338,6 +338,15 @@ def test_a_new_name_goes_through_the_fix_sanitiser(
     assert snapshot(cfg)[1] == before[1]
 
 
+@pytest.mark.parametrize("name", ["holiday.command", "holiday.png.app"])
+def test_a_new_name_never_changes_the_extension(client: UiClient, cfg: Config, name: str) -> None:
+    before = snapshot(cfg)
+    page = accept(client, cfg, "shot-1.png", name=name)
+    assert "must keep the file" in page.text and "(.png)" in page.text
+    assert "--change-extension" not in page.text  # a terminal flag, not for this page
+    assert snapshot(cfg)[1] == before[1]
+
+
 def test_a_name_too_long_is_refused(client: UiClient, cfg: Config) -> None:
     page = accept(client, cfg, "shot-1.png", name="x" * 300)
     assert "longer than macOS allows" in page.text

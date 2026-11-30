@@ -2483,6 +2483,13 @@ def fix(
         str | None,
         typer.Option("--name", help="Its new file name; the extension is kept if left out."),
     ] = None,
+    change_extension: Annotated[
+        bool,
+        typer.Option(
+            "--change-extension",
+            help="Let --name change the file's extension (refused without it).",
+        ),
+    ] = False,
     done: Annotated[
         bool | None, typer.Option("--done/--not-done", hidden=True, show_default=False)
     ] = None,
@@ -2496,7 +2503,9 @@ def fix(
     try:
         with instance_lock(cfg.database), Store.open(cfg.database) as store:
             recover(store, cfg)  # finish the journal before adding to it
-            report = fix_file(cfg, store, file, category=category, name=name)
+            report = fix_file(
+                cfg, store, file, category=category, name=name, change_extension=change_extension
+            )
     except (FixError, AlreadyRunningError) as exc:
         _fatal(str(exc))
     source, destination = _short(report.source, cfg), _short(report.destination, cfg)
@@ -3852,7 +3861,8 @@ def _print_menu_status() -> None:
 def _organize_from_menu(config: Path | None) -> None:
     """Organize now, from the menu: exactly what the daily agent does when it is the
     agent of this configuration (``launchctl kickstart``), else a run here. Never a
-    second run: with one going on, it says so (the menu shows it too)."""
+    second run: with one going on, it says so (the menu shows it too). In demo mode the
+    daily agent's run is paused, so it is not started, and the menu says so."""
     cfg = _load(config, warn_orphans=False)
     if holder(cfg.database) is not None:
         menubar_state.changed(cfg.database)
@@ -3865,6 +3875,9 @@ def _organize_from_menu(config: Path | None) -> None:
         and os.path.realpath(scheduled) == os.path.realpath(path)
         and scheduler.daily_agent_loaded()
     ):
+        if demo_mode(cfg):  # the daily run would only say it is paused
+            _echo(t("term.menu.demo_paused"))
+            return
         try:
             scheduler.kickstart(scheduler.LABEL)
         except scheduler.ScheduleError as exc:

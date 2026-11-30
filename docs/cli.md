@@ -263,6 +263,7 @@ flib fix [OPTIONS] FILE
 | `FILE` |  |  | An organized file, by its current path. |
 | `--category` | text |  | The category it belongs to. |
 | `--name` | text |  | Its new file name; the extension is kept if left out. |
+| `--change-extension` | flag |  | Let --name change the file's extension (refused without it). |
 
 More: [Daily use](daily-use.md#teaching-it).
 

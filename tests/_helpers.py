@@ -72,6 +72,88 @@ def make_old(path: Path) -> Path:
     return path
 
 
+def compound_file(
+    path: Path,
+    entries: tuple[tuple[str, int], ...] = (("EncryptedPackage", 2), ("\x06DataSpaces", 1)),
+    *,
+    directory_sector: int = 1,
+) -> Path:
+    """Write an OLE compound file (version 3, 512-byte sectors) whose root storage holds
+    ``entries`` (name, type: 1 a storage, 2 a stream), with its directory in sector
+    ``directory_sector``: what Office writes for a protected .docx/.xlsx/.pptx, with
+    the default entries. A far ``directory_sector`` gives a large file (written sparse)
+    whose allocation table needs the DIFAT chain past 109 table sectors."""
+    import math
+    import struct
+
+    free, end, fat_mark, difat_mark = 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFD, 0xFFFFFFFC
+    total = directory_sector + 1
+    fat_count = math.ceil(total / 128)
+    difat_count = math.ceil(max(0, fat_count - 109) / 127)
+    if fat_count + difat_count > directory_sector:
+        raise ValueError("directory_sector too close to the start for its tables")
+    fat = [free] * (fat_count * 128)
+    for sector in range(fat_count):
+        fat[sector] = fat_mark
+    for sector in range(fat_count, fat_count + difat_count):
+        fat[sector] = difat_mark
+    fat[directory_sector] = end
+    data_start = fat_count + difat_count
+    for sector in range(data_start, directory_sector):  # the package's data
+        fat[sector] = sector + 1 if sector + 1 < directory_sector else end
+    package_size = (directory_sector - data_start) * 512
+
+    fat_ids = list(range(fat_count))
+    header = bytearray(512)
+    header[:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    struct.pack_into("<HHHHH", header, 24, 0x3E, 3, 0xFFFE, 9, 6)
+    struct.pack_into("<II", header, 44, fat_count, directory_sector)
+    struct.pack_into("<I", header, 56, 4096)
+    struct.pack_into("<II", header, 60, end, 0)
+    first_difat = fat_count if difat_count else end
+    struct.pack_into("<II", header, 68, first_difat, difat_count)
+    in_header = (fat_ids + [free] * 109)[:109]
+    struct.pack_into("<109I", header, 76, *in_header)
+
+    def entry(name: str, kind: int, child: int, right: int, start: int, size: int) -> bytes:
+        raw = bytearray(128)
+        encoded = (name + "\0").encode("utf-16-le")
+        raw[: len(encoded)] = encoded
+        struct.pack_into("<HBB", raw, 64, len(encoded), kind, 1)
+        struct.pack_into("<III", raw, 68, free, right, child)
+        struct.pack_into("<IQ", raw, 116, start, size)
+        return bytes(raw)
+
+    directory = [entry("Root Entry", 5, 1 if entries else free, free, end, 0)]
+    for index, (name, kind) in enumerate(entries, start=1):
+        right = index + 1 if index < len(entries) else free
+        has_data = kind == 2 and name == "EncryptedPackage" and package_size
+        directory.append(
+            entry(name, kind, free, right, data_start if has_data else end,
+                  package_size if has_data else 0)
+        )  # fmt: skip
+    while len(directory) % 4:
+        directory.append(bytes(128))
+    if len(directory) > 4:
+        raise ValueError("one directory sector holds four entries")
+
+    with path.open("wb") as fh:
+        fh.write(header)
+        for index in range(fat_count):
+            fh.seek((index + 1) * 512)
+            fh.write(struct.pack("<128I", *fat[index * 128 : (index + 1) * 128]))
+        rest = fat_ids[109:]
+        for index in range(difat_count):
+            sector = fat_count + index
+            chunk = (rest[index * 127 : (index + 1) * 127] + [free] * 127)[:127]
+            following = sector + 1 if index + 1 < difat_count else end
+            fh.seek((sector + 1) * 512)
+            fh.write(struct.pack("<128I", *chunk, following))
+        fh.seek((directory_sector + 1) * 512)
+        fh.write(b"".join(directory))
+    return path
+
+
 def put(folder: Path, name: str, content: bytes = b"data", *, mtime: float = OLD) -> Path:
     """Write ``folder/name`` (creating parents), modified at ``mtime``."""
     path = folder / name

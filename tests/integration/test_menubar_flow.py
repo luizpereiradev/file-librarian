@@ -642,6 +642,26 @@ def test_organize_now_starts_the_daily_agent_of_this_configuration(
     assert calls(fake_launchd.with_name("kicks.jsonl")) == [[scheduler.LABEL, False]]
 
 
+def test_organize_now_in_demo_mode_says_the_daily_run_is_paused(
+    installed: Config,
+    config_file: Path,
+    fake_launchd: Path,
+    downloads: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Set up before the configuration switched to the demo provider: the daily agent
+    would only exit as paused, so it is not started and the menu says so."""
+    runner.invoke(app, ["schedule", "-c", str(config_file), "--no-check"])
+    monkeypatch.setattr("file_librarian.cli.demo_mode", lambda _cfg: True)
+    put(downloads, "a.pdf", b"a")
+    result = runner.invoke(app, ["menu", "--organize", "-c", str(config_file)])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Paused in demo mode" in result.stdout
+    assert "Started the daily run" not in result.stdout
+    assert calls(fake_launchd.with_name("kicks.jsonl")) == []
+    assert (downloads / "a.pdf").exists()
+
+
 def test_organize_now_when_launchd_refuses(
     installed: Config, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

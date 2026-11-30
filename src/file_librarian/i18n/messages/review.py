@@ -42,6 +42,10 @@ EN: dict[str, Entry] = {
     "review.unreadable": ("flib cannot read its index now. Nothing was done."),
     "review.fix_failed": "It could not be moved. Nothing was changed.",
     "review.bad_name": "The new name is not a plain file name (no '/', ':' or leading '.').",
+    "review.keeps_extension": (
+        "The new name must keep the file's extension ({extension}): another extension "
+        "changes what opens it. Nothing was changed."
+    ),
     "review.warning": "{text}.",
     "review.numbered": "is its new name: {source} was taken in {folder}/.",
     "review.now_in": "is now in {folder}.",
@@ -492,6 +496,10 @@ PT_BR: dict[str, Entry] = {
     "review.fix_failed": "Não foi possível movê-lo. Nada mudou.",
     "review.bad_name": (
         "O novo nome não é um nome de arquivo simples (sem '/', ':' nem '.' no começo)."
+    ),
+    "review.keeps_extension": (
+        "O novo nome precisa manter a extensão do arquivo ({extension}): outra extensão "
+        "muda o que o abre. Nada mudou."
     ),
     "review.warning": "{text}.",
     "review.numbered": "é o novo nome: {source} já existia em {folder}/.",

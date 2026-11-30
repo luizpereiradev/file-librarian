@@ -59,6 +59,16 @@ class FixError(ValueError):
     """The correction cannot be applied; nothing was changed."""
 
 
+class ExtensionChangeError(FixError):
+    """The new name would change the file's extension (``invoice.pdf`` to
+    ``invoice.command``), which only an explicit ``change_extension`` allows."""
+
+    def __init__(self, message: str, current: str, wanted: str) -> None:
+        super().__init__(message)
+        self.current = current
+        self.wanted = wanted
+
+
 @dataclass(frozen=True, slots=True)
 class FixReport:
     run_id: int
@@ -81,12 +91,22 @@ def fix_file(
     name: str | None = None,
     trigger: RunTrigger = RunTrigger.MANUAL,
     file_id: int | None = None,
+    change_extension: bool = False,
 ) -> FixReport:
     """Move one indexed file to ``category`` and/or rename it to ``name``.
 
     ``file_id``: the index row to fix, as the interface names it; ``path`` is then
-    only used in messages (several rows can share a path, #115)."""
-    planned = plan_fix(config, store, path, category=category, name=name, file_id=file_id)
+    only used in messages (several rows can share a path, #115). A ``name`` that
+    changes the file's extension is refused unless ``change_extension``."""
+    planned = plan_fix(
+        config,
+        store,
+        path,
+        category=category,
+        name=name,
+        file_id=file_id,
+        change_extension=change_extension,
+    )
     run_id = store.start_run(RunMode.RUN, trigger)
     return _apply(config, store, planned, run_id)
 
@@ -110,6 +130,7 @@ def plan_fix(
     category: str | None = None,
     name: str | None = None,
     file_id: int | None = None,
+    change_extension: bool = False,
 ) -> PlannedFix:
     """Check a fix without doing it; raises ``FixError`` with what is wrong.
 
@@ -135,7 +156,7 @@ def plan_fix(
         raise FixError(t("term.fix.changed", path=str(path)))
 
     folder, new_category = _folder(config, row, category)
-    new_name = _name(row, name) if name is not None else row.current_name
+    new_name = _name(row, name, change_extension) if name is not None else row.current_name
     destination = config.output_root / folder / new_name
     if row.status is FileStatus.ORGANIZED and new_category == row.category:
         # Same category: it stays in its sub-folder (a layout's, or one the user made).
@@ -385,14 +406,23 @@ def _folder(config: Config, row: FileRow, category: str | None) -> tuple[str, st
     return match.name, match.name
 
 
-def _name(row: FileRow, name: str) -> str:
-    """The user's new name as a single file name; the old extension is kept if left out."""
+def _name(row: FileRow, name: str, change_extension: bool = False) -> str:
+    """The user's new name as a single file name; the old extension is kept if left out.
+    One that ends in another extension is refused unless ``change_extension``: a new
+    extension changes what opens the file (``invoice.pdf`` to ``invoice.command``)."""
     wanted = unicodedata.normalize("NFC", name.strip())
     if not wanted or safe_component(wanted) != wanted:
         raise FixError(t("term.fix.bad_name", value=repr(name)))
     _, extension = split_name(row.current_name)
     if not row.is_unit and extension and not split_name(wanted)[1]:
         wanted += extension
+    _, new_extension = split_name(wanted)
+    if new_extension.casefold() != extension.casefold() and not change_extension:
+        current = extension or t("term.fix.no_extension")
+        new = new_extension or t("term.fix.no_extension")
+        raise ExtensionChangeError(
+            t("term.fix.extension", current=current, new=new), extension, new_extension
+        )
     if len(wanted.encode("utf-8")) > _MAX_NAME_BYTES:
         raise FixError(t("term.fix.too_long"))
     return wanted

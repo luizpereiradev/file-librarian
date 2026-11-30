@@ -549,6 +549,11 @@ EN: dict[str, Entry] = {
     "term.fix.not_moved": "could not move {source}: {error}",
     "term.fix.unknown_category": "unknown category {value} (configured: {known})",
     "term.fix.bad_name": "{value} is not a plain file name (no '/', ':' or leading '.')",
+    "term.fix.extension": (
+        "the new name changes the file's extension ({current} to {new}), which changes "
+        "what opens it; add --change-extension to do it on purpose"
+    ),
+    "term.fix.no_extension": "no extension",
     "term.fix.too_long": "the new name is longer than macOS allows (255 bytes)",
     "term.removed.due": (
         "`flib due` was removed: flib no longer tracks due dates or reminds you of them. "
@@ -958,6 +963,10 @@ EN: dict[str, Entry] = {
     "term.menu.shows": "  it shows: {pose}, {line}",
     "term.menu.running": "A run is in progress; it organizes what is there.",
     "term.menu.kickstarted": "Started the daily run now, as launchd starts it.",
+    "term.menu.demo_paused": (
+        "Paused in demo mode: the daily run does nothing, so it was not started. `flib run` "
+        "organizes by hand, and `flib init` sets up a real AI."
+    ),
     "term.menu.not_built": "the menu bar app is not built",
     "term.menu.incomplete": "the menu bar app is incomplete",
     "term.menu.out_of_date": "the menu bar app is out of date",
@@ -2736,6 +2745,11 @@ PT_BR: dict[str, Entry] = {
     "term.fix.bad_name": (
         "{value} não é um nome de arquivo simples (sem '/', ':' nem '.' no início)"
     ),
+    "term.fix.extension": (
+        "o novo nome muda a extensão do arquivo ({current} para {new}), o que muda o "
+        "que o abre; acrescente --change-extension para fazer isso de propósito"
+    ),
+    "term.fix.no_extension": "sem extensão",
     "term.fix.too_long": "o novo nome é maior do que o macOS permite (255 bytes)",
     "term.removed.due": (
         "`flib due` foi removido: o flib não acompanha mais vencimentos nem lembra deles. "
@@ -3211,6 +3225,10 @@ PT_BR: dict[str, Entry] = {
     "term.menu.shows": "  ele mostra: {pose}, {line}",
     "term.menu.running": "Uma execução está em andamento; ela organiza o que estiver lá.",
     "term.menu.kickstarted": "A execução diária começou agora, do jeito que o launchd a inicia.",
+    "term.menu.demo_paused": (
+        "Pausada no modo de demonstração: a execução diária não faz nada, então não foi "
+        "iniciada. O `flib run` organiza à mão, e o `flib init` configura uma IA de verdade."
+    ),
     "term.menu.not_built": "o app da barra de menus não foi criado",
     "term.menu.incomplete": "o app da barra de menus está incompleto",
     "term.menu.out_of_date": "o app da barra de menus está desatualizado",
