@@ -20,6 +20,17 @@ Each image also carries ``.metadata_never_index`` and ``.fseventsd/no_log``
 from the start, so Spotlight and ``fseventsd`` keep off the volume, and a
 detach that still fails says who held it and what was tried
 (``tests/_diagnostics.py``).
+
+Waiting. ``hdiutil`` answers before the disk image framework has caught up:
+``create`` returns while the attachment it formatted the image on is still
+listed, and a ``detach`` of a leftover returns while it is. So nothing counts
+the attachments of an image right after a command: ``settled`` waits, for at
+most ``SETTLE_TIMEOUT`` seconds, until the count is the expected one, and
+``create`` waits until its own attachment is gone. A leftover is detached with
+the same patience as a volume (``release`` tries again for 15 seconds): right
+after the command that failed it can be busy. What the tests do to a volume
+behind the fixture's back (``by_another_program``) is retried like any other
+command on a busy runner: a fresh volume can be "Resource busy" for a moment.
 """
 
 from __future__ import annotations
@@ -32,7 +43,7 @@ import shutil
 import subprocess
 import time
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Collection, Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -64,6 +75,9 @@ DISKUTIL = "diskutil"
 RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0)
 """Seconds to wait before each further try: five tries over 15 seconds. A busy
 volume on a loaded runner needs seconds to be let go of, not fractions."""
+SETTLE_TIMEOUT = 30.0
+"""Seconds ``hdiutil info`` is given to list what the last command left."""
+POLL = 0.25
 NEVER_INDEX = (".metadata_never_index", ".fseventsd/no_log")
 """Put in each image when it is created: Spotlight never indexes the volume and
 ``fseventsd`` keeps no log on it, so neither holds it when it is detached."""
@@ -127,36 +141,116 @@ def whole_disk(entities: Entities) -> str:
     return (mapped or disks)[0]
 
 
-def release(image: Path, keep: str | None = None) -> list[str]:
-    """Detach every attachment of ``image`` but the one whose device is ``keep``;
+def devices(image: Path) -> set[str] | None:
+    """The own device of each attachment of ``image`` that still has a node in
+    ``/dev``; ``None`` when ``hdiutil info`` fails."""
+    listed = attachments(image)
+    if listed is None:
+        return None
+    return {disk for entities in listed if entities and present(disk := whole_disk(entities))}
+
+
+def wait_until(condition: Callable[[], bool], timeout: float = SETTLE_TIMEOUT) -> bool:
+    """Whether ``condition`` held within ``timeout`` seconds, asked every ``POLL``."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(POLL)
+    return True
+
+
+def describe(listed: list[Entities] | None) -> str:
+    """The attachments ``hdiutil info`` listed, each device with whether it has a node."""
+    if listed is None:
+        return "hdiutil info failed"
+
+    def node(device: str) -> str:
+        return device if present(device) else f"{device} (no node)"
+
+    each = [", ".join(node(e["dev-entry"]) for e in es) or "(no devices)" for es in listed]
+    return "; ".join(each) or "(none)"
+
+
+def settled(image: Path, count: int) -> list[Entities]:
+    """The attachments of ``image`` once ``count`` of them are listed, waiting at most
+    ``SETTLE_TIMEOUT`` seconds: ``hdiutil`` answers before ``hdiutil info`` lists
+    what it did. One still listed whose device is gone is not attached (``gone``),
+    so if the listing has not caught up by then, the ones with a device are what
+    is left. Fails the test when that is not ``count`` either."""
+    last: list[Entities] | None = None
+
+    def listed() -> bool:
+        nonlocal last
+        last = attachments(image)
+        return last is not None and len(last) == count
+
+    if wait_until(listed):
+        assert last is not None
+        return last
+    alive = [e for e in last or [] if e and present(whole_disk(e))]
+    assert len(alive) == count, (
+        f"{count} attachment(s) of {image} expected, "
+        f"{len(alive)} after {SETTLE_TIMEOUT:.0f}s: {describe(last)}"
+    )
+    return alive
+
+
+def by_another_program(*command: str, done: Callable[[], bool]) -> None:
+    """Run ``command`` as another program would on a test's volume, until ``done``.
+
+    Tried again as any command on a busy runner is (a volume just attached can be
+    "Resource busy" for a moment), then given ``SETTLE_TIMEOUT`` seconds to have
+    taken effect. Fails the test, with every answer, when it never does."""
+    tried = []
+    for delay in (*RETRY_DELAYS, None):
+        result = _run(*command, timeout=60)
+        said = (result.stderr or result.stdout).strip().replace("\n", " / ")
+        tried.append(f"exit {result.returncode} {said}")
+        if result.returncode == 0 or done():
+            break
+        if delay is not None:
+            time.sleep(delay)
+    assert wait_until(done), f"{' '.join(command)} never took effect:\n" + "\n".join(tried)
+
+
+def release(image: Path, keep: Collection[str] = ()) -> list[str]:
+    """Detach every attachment of ``image`` but the ones whose device is in ``keep``;
     what was found, for the diagnostics (empty: nothing was).
 
-    Best effort, never an error: such an attachment is a leftover (of a ``create``
-    or an ``attach`` that failed after it attached the image), mounted nowhere,
-    and says nothing about the volume a test uses."""
+    Never an error: such an attachment is a leftover (of a ``create`` or an
+    ``attach`` that failed after it attached the image), mounted nowhere, and says
+    nothing about the volume a test uses. Tried again, waiting longer each time, as
+    long as its device is there: right after the failed command it can be "Resource
+    busy", and one try left it attached for good."""
     found = []
     for entities in attachments(image) or []:
         if not entities:
             continue
         disk = whole_disk(entities)
-        if disk == keep:
+        if disk in keep:
             continue
         mounts = [str(e["mount-point"]) for e in entities if "mount-point" in e]
         if not present(disk):  # only listed: nothing left to detach
             found.append(f"{disk} (mounted on {', '.join(mounts) or 'nothing'}): no device node")
             continue
-        for command in ((HDIUTIL, "detach", "-force", disk), (DISKUTIL, "eject", disk)):
-            if not present(disk):
+        for delay in (*RETRY_DELAYS, None):
+            for command in ((HDIUTIL, "detach", "-force", disk), (DISKUTIL, "eject", disk)):
+                if not present(disk):
+                    break
+                _run(*command, timeout=60)
+            if not present(disk) or delay is None:
                 break
-            _run(*command, timeout=60)
+            time.sleep(delay)
         state = "still there" if present(disk) else "detached"
         found.append(f"{disk} (mounted on {', '.join(mounts) or 'nothing'}): {state}")
     return found
 
 
-def hdiutil(*args: str, image: Path) -> str:
+def hdiutil(*args: str, image: Path, keep: Collection[str] = ()) -> str:
     """Run ``hdiutil`` (``create``, ``attach``) on ``image``, trying again when it
-    fails; its output.
+    fails; its output. What a failed try left attached is detached, but never the
+    attachments on ``keep`` (they were there before it).
 
     On a loaded machine (CI runners) a ``create`` or ``attach`` right after
     another image can fail once. Waiting a little fixes it, once what the failed
@@ -169,7 +263,7 @@ def hdiutil(*args: str, image: Path) -> str:
         result = _run(HDIUTIL, *args)
         if result.returncode == 0:
             return result.stdout
-        left = release(image)
+        left = release(image, keep=keep)
         _diagnostics.note(
             f"hdiutil {args[0]} {image} failed (exit {result.returncode})",
             f"{result.stderr.strip()}\nleft attached by it: {'; '.join(left) or '(none)'}",
@@ -200,7 +294,7 @@ class Volume:
         self.device = whole_disk(plistlib.loads(out.encode())["system-entities"])
         # Only this attachment is the test's. Any other one of this path is a
         # leftover: detached now, so that it never passes for this volume.
-        if found := release(self.image, keep=self.device):
+        if found := release(self.image, keep={self.device}):
             _diagnostics.note(f"leftover attachments of {self.image}", "\n".join(found))
 
     def mounted(self) -> bool:
@@ -326,15 +420,25 @@ def holders(volume: Volume) -> str:
 
 
 def create(fs: str, image: Path) -> None:
-    """A new image of ``fs`` at ``image`` (replacing any), with ``NEVER_INDEX`` in it."""
+    """A new image of ``fs`` at ``image`` (replacing any), with ``NEVER_INDEX`` in it,
+    once the attachment ``hdiutil create`` formatted it on is gone.
+
+    ``create`` returns while that attachment can still be listed, and still have
+    its device: counted, or attached over, it passed for another one. The ones
+    that were there before (a leftover a test made on purpose) are left alone."""
     seed = image.parent / "seed"
     for name in NEVER_INDEX:
         (seed / name).parent.mkdir(parents=True, exist_ok=True)
         (seed / name).touch()
+    before = devices(image) or set()
     hdiutil(
         "create", "-quiet", "-ov", "-size", "32m", "-fs", fs, "-volname", "flibtest",
-        "-format", "UDRW", "-srcfolder", str(seed), str(image), image=image,
+        "-format", "UDRW", "-srcfolder", str(seed), str(image), image=image, keep=before,
     )  # fmt: skip
+    if not wait_until(lambda: (now := devices(image)) is not None and now <= before):
+        # Still attached: a leftover of this create, detached like any other.
+        found = release(image, keep=before)
+        _diagnostics.note(f"hdiutil create {image} left it attached", "\n".join(found))
 
 
 @pytest.fixture(params=["APFS", "Case-sensitive APFS", "HFS+", "ExFAT"])
@@ -484,11 +588,11 @@ FAILED_ON_CI = ["APFS", "HFS+"]
 def leftover(fs: str, image: Path) -> None:
     """What a ``create`` that failed after it attached the image left on CI (#162):
     the image attached once more, mounted nowhere, then replaced (``-ov``)."""
-    assert (
-        _run(HDIUTIL, "attach", "-nomount", "-noverify", "-noautofsck", str(image)).returncode == 0
-    )
+    settled(image, 0)
+    hdiutil("attach", "-nomount", "-noverify", "-noautofsck", str(image), image=image)
+    settled(image, 1)
     create(fs, image)
-    assert len(attachments(image) or []) == 1
+    settled(image, 1)  # the leftover alone: create's own attachment is gone
 
 
 @pytest.mark.parametrize("fs", FAILED_ON_CI)
@@ -504,11 +608,11 @@ def test_a_leftover_attachment_of_the_image_is_never_its_volume(
         with monkeypatch.context() as patch:
             patch.setitem(globals(), "release", lambda image, keep=None: [])
             disk.attach()  # as on CI: the leftover still there once the test's volume is
-        assert len(attachments(image) or []) == 2
+        assert len(settled(image, 2)) == 2
         disk.detach()  # was: "No such file or directory" five times, the leftover listed
         assert not disk.mounted()
         assert len(disk.tried) == 1  # once, on the volume's own device
-        assert attachments(image) == []  # and the leftover detached after it
+        assert settled(image, 0) == []  # and the leftover detached after it
     finally:
         disk.last_try()
 
@@ -522,27 +626,33 @@ def test_attaching_detaches_a_leftover_of_the_image(fs: str, tmp_path: Path) -> 
     disk = Volume(fs, image, tmp_path / "mnt")
     try:
         disk.attach()
-        [mine] = attachments(image) or [[], []]
+        [mine] = settled(image, 1)
         assert whole_disk(mine) == disk.device
         disk.detach()
-        assert attachments(image) == []
+        assert settled(image, 0) == []
     finally:
         disk.last_try()
 
 
 @pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
 def test_detach_after_the_volume_was_unmounted_behind_its_back(volume: Volume) -> None:
-    assert _run(DISKUTIL, "unmount", "force", str(volume.mountpoint)).returncode == 0
-    assert not volume.mounted()
+    by_another_program(
+        DISKUTIL, "unmount", "force", str(volume.mountpoint), done=lambda: not volume.mounted()
+    )
     volume.detach()
     assert not volume.attached()
-    assert attachments(volume.image) == []
+    assert settled(volume.image, 0) == []
+
+
+def unplugged(volume: Volume, device: str) -> Callable[[], bool]:
+    """Whether ``device`` is gone from ``/dev`` and nothing is mounted for ``volume``."""
+    return lambda: not present(device) and not volume.mounted()
 
 
 @pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
 def test_detach_after_the_device_was_ejected_behind_its_back(volume: Volume) -> None:
     assert volume.device is not None
-    assert _run(DISKUTIL, "eject", volume.device).returncode == 0
+    by_another_program(DISKUTIL, "eject", volume.device, done=unplugged(volume, volume.device))
     volume.detach()
     assert volume.tried == []  # nothing run on a device that is no longer there
     assert not volume.attached()
@@ -551,15 +661,17 @@ def test_detach_after_the_device_was_ejected_behind_its_back(volume: Volume) -> 
 @pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
 def test_detach_after_the_image_was_attached_again_behind_its_back(volume: Volume) -> None:
     assert volume.device is not None
-    assert _run(HDIUTIL, "detach", volume.device).returncode == 0
-    again = _run(
-        HDIUTIL, "attach", "-nobrowse", "-noautoopen", "-noverify", "-noautofsck",
-        "-mountpoint", str(volume.mountpoint), str(volume.image),
+    # A plain detach, as another program would: "Resource busy" at first on CI.
+    by_another_program(HDIUTIL, "detach", volume.device, done=unplugged(volume, volume.device))
+    settled(volume.image, 0)
+    hdiutil(
+        "attach", "-nobrowse", "-noautoopen", "-noverify", "-noautofsck",
+        "-mountpoint", str(volume.mountpoint), str(volume.image), image=volume.image,
     )  # fmt: skip
-    assert again.returncode == 0 and volume.mounted()
+    assert volume.mounted()
     volume.detach()
     assert not volume.mounted()
-    assert attachments(volume.image) == []
+    assert settled(volume.image, 0) == []
 
 
 @pytest.mark.parametrize("volume", FAILED_ON_CI, indirect=True)
