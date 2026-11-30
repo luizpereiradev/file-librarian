@@ -113,19 +113,35 @@ EN: dict[str, Entry] = {
     "organize.skipped_locked": "A run while the Mac is unlocked takes them.",
     "organize.who": "Classified by {provider}.",
     "organize.local": "Classified by {provider}: nothing leaves this Mac.",
-    "organize.what": Plural(
-        one="Before it is filed, the new item is sent to {where}: its name, size and download "
-        "date, the address it came from (without what follows `?` or `#`, anything that "
-        "looks like a token replaced), and up to {chars} characters of its text (for a "
-        "folder, the names inside it){extra}. Your earlier category corrections go along as "
-        "examples. A file matching `never_send` goes without its text and with only the site "
-        "it came from; sensitive files are never sent.",
-        other="Before they are filed, each of the {count} new items is sent to {where}: its "
-        "name, size and download date, the address it came from (without what follows `?` or "
-        "`#`, anything that looks like a token replaced), and up to {chars} characters of its "
-        "text (for a folder, the names inside it){extra}. Your earlier category corrections go "
-        "along as examples. A file matching `never_send` goes without its text and with only "
-        "the site it came from; sensitive files are never sent.",
+    "organize.what": (
+        "Each item sent goes with its name, size and download date, the address it came "
+        "from (without what follows `?` or `#`, anything that looks like a token replaced), "
+        "and up to {chars} characters of its text (for a folder, the names inside it){extra}. "
+        "Your earlier category corrections go along as examples. A file matching "
+        "`never_send` goes without its text and with only the site it came from; sensitive "
+        "files are never sent."
+    ),
+    "organize.sent": Plural(
+        one="At most {count} new item is sent to {where} to be classified; items that need "
+        "no AI (an input with a fixed category, a sensitive name, duplicates) are not sent.",
+        other="At most {count} new items are sent to {where} to be classified; items that "
+        "need no AI (an input with a fixed category, a sensitive name, duplicates) are not "
+        "sent.",
+    ),
+    "organize.unchecked": (
+        "Ollama on another computer is asked whether it is ready only when you press the button."
+    ),
+    "organize.arrivals": (
+        "Items that arrive in the input folders before the run starts are organized too, as "
+        "by any run."
+    ),
+    "organize.changed_at_start": (
+        "The settings changed between your confirmation and the start of the run: nothing "
+        "was looked at or moved. Open Organize now again to see what it would do now."
+    ),
+    "organize.long": (
+        "It has been going on for more than 30 minutes. `flib status` in Terminal says "
+        "whether a run is still going on; Activity lists it once it ends."
     ),
     "organize.leaves_label": "What leaves this Mac",
     "organize.leaves": "Leaves this Mac: {what}, to {where}.",
@@ -195,8 +211,8 @@ EN: dict[str, Entry] = {
         "Another run started first and organizes these files; nothing else was started."
     ),
     "organize.failed": (
-        "The run stopped before it finished. Activity lists what it did; `flib run` in "
-        "Terminal says why."
+        "The run stopped before it finished. Activity lists what it did, `flib status` says "
+        "what failed, and `flib doctor` checks the setup."
     ),
     "organize.done": "Organized: {done}.",
     "organize.done_nothing": "The run finished; it moved nothing.",
@@ -309,21 +325,38 @@ PT_BR: dict[str, Entry] = {
     "organize.skipped_locked": "Uma execução com o Mac desbloqueado os pega.",
     "organize.who": "Classificado por {provider}.",
     "organize.local": "Classificado por {provider}: nada sai deste Mac.",
-    "organize.what": Plural(
-        zero="Nenhum item novo é enviado para {where} (até {chars} caracteres{extra}).",
-        one="Antes de ser arquivado, o item novo é enviado para {where}: o nome, o tamanho e a "
-        "data de download, o endereço de onde veio (sem o que vem depois de `?` ou `#`, e com "
-        "o que parece um token substituído) e até {chars} caracteres do texto dele (para uma "
-        "pasta, os nomes dentro dela){extra}. Suas correções de categoria anteriores vão "
-        "junto como exemplos. Um arquivo que combina com `never_send` vai sem o texto e só "
-        "com o site de onde veio; arquivos sensíveis nunca são enviados.",
-        other="Antes de serem arquivados, cada um dos {count} itens novos é enviado para {where}: "
-        "o nome, o tamanho e a data de download, o endereço de onde veio (sem o que vem depois "
-        "de `?` ou `#`, e com o que parece um token substituído) e até {chars} caracteres do "
-        "texto dele (para uma pasta, os nomes dentro dela){extra}. Suas correções de "
-        "categoria anteriores vão junto como exemplos. Um arquivo que combina com "
-        "`never_send` vai sem o texto e só com o site de onde veio; arquivos sensíveis nunca "
-        "são enviados.",
+    "organize.what": (
+        "Cada item enviado vai com o nome, o tamanho e a data de download, o endereço de onde "
+        "veio (sem o que vem depois de `?` ou `#`, e com o que parece um token substituído) e "
+        "até {chars} caracteres do texto dele (para uma pasta, os nomes dentro dela){extra}. "
+        "Suas correções de categoria anteriores vão junto como exemplos. Um arquivo que "
+        "combina com `never_send` vai sem o texto e só com o site de onde veio; arquivos "
+        "sensíveis nunca são enviados."
+    ),
+    "organize.sent": Plural(
+        zero="Nenhum item novo é enviado para {where}.",
+        one="No máximo {count} item novo é enviado para {where} para ser classificado; itens "
+        "que não precisam de IA (uma entrada com categoria fixa, um nome sensível, "
+        "duplicados) não são enviados.",
+        other="No máximo {count} itens novos são enviados para {where} para serem "
+        "classificados; itens que não precisam de IA (uma entrada com categoria fixa, um nome "
+        "sensível, duplicados) não são enviados.",
+    ),
+    "organize.unchecked": (
+        "O Ollama em outro computador só é consultado sobre estar pronto quando você aperta o "
+        "botão."
+    ),
+    "organize.arrivals": (
+        "Itens que chegarem às pastas de entrada antes de a execução começar também são "
+        "organizados, como em qualquer execução."
+    ),
+    "organize.changed_at_start": (
+        "As configurações mudaram entre a sua confirmação e o início da execução: nada foi "
+        "examinado nem movido. Abra Organizar agora de novo para ver o que ela faria agora."
+    ),
+    "organize.long": (
+        "Ela está em andamento há mais de 30 minutos. O `flib status` no Terminal diz se uma "
+        "execução ainda está em andamento; a Atividade a lista quando ela terminar."
     ),
     "organize.leaves_label": "O que sai deste Mac",
     "organize.leaves": "Sai deste Mac: {what}, para {where}.",
@@ -401,8 +434,8 @@ PT_BR: dict[str, Entry] = {
         "Outra execução começou antes e organiza estes arquivos; nada mais foi iniciado."
     ),
     "organize.failed": (
-        "A execução parou antes de terminar. A Atividade lista o que ela fez; o `flib run` no "
-        "Terminal diz o porquê."
+        "A execução parou antes de terminar. A Atividade lista o que ela fez, o `flib status` "
+        "diz o que falhou e o `flib doctor` verifica a instalação."
     ),
     "organize.done": "Organizado: {done}.",
     "organize.done_nothing": "A execução terminou; ela não moveu nada.",

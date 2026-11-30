@@ -338,17 +338,23 @@ The Status page's **Organize now…** (`ui/organize.py`) links to `GET
 /organize`, a confirmation drawn over Status that only reads: the
 configuration file on disk (the one the run reads), the lock's holder, the
 library, whether the provider can work (a key found, `claude` installed,
-Ollama answering; nothing sent), and the scan a run starts with over the index
+Ollama answering, asked by the page only on this Mac and by the post elsewhere,
+3 s at most; nothing sent), and the scan a run starts with over the index
 opened read-only. It counts new items, duplicates, what waits for a later run
 and what stays where it is and why. When anything leaves the Mac
-(`locality.what_leaves`) it says where each file goes and what goes with it in
-`flib simulate`'s words (`locality.destination`, shared) and the run's cost
-cap, before anything is sent. `POST /organize` is in `POST_ROUTES` and carries
-the token and a pin only (the file's bytes, the provider and model, the items'
-digests); any other field is 400, so no request picks folders, a provider or
+(`locality.what_leaves`) it says how many items at most are sent (the new ones
+less inputs with a fixed category and sensitive names; never fewer than are
+sent), where, and what goes with each in `flib simulate`'s words
+(`locality.destination`, shared), and the run's cost cap, before anything is
+sent. Items that arrive before the run's own scan are taken too, as by any run.
+`POST /organize` is in `POST_ROUTES` and carries the token, a pin (the file's
+bytes, the provider and model, the items' digests) and a nonce the server gave
+that page; any other field is 400, so no request picks folders, a provider or
 limits. The post reads everything again and refuses a stale pin; posts are
-taken one at a time, and the repeat of the post that started a run (a double
-click, a resend) goes to that run.
+taken one at a time. While the run goes on, and for a nonce that already
+started one (a double click, a resend), the post goes to Status; a run that
+failed or moved nothing is tried again from a new confirmation, which has a new
+nonce.
 
 The run is `flib run` itself, a **child process**, not a thread: the server
 ends when idle, on End session or on a signal, and none of these may cut a run
@@ -357,7 +363,11 @@ run --config <the server's own path> --expect-config <pin>`), started with
 `start_new_session` (out of reach of the terminal's Ctrl-C), `/dev/null` for
 its input and output, in `/`, never waited on. `--expect-config` (hidden)
 makes `flib run` read the file once and run only if its bytes are the ones the
-page showed, and exit 75 (`cli.EXIT_GAVE_WAY`) when another run holds the lock.
+page showed (else exit 76, `cli.EXIT_CONFIG_CHANGED`, and Status asks to look
+again), and exit 75 (`cli.EXIT_GAVE_WAY`) when another run holds the lock. Any
+other failure points to Activity, `flib status` and `flib doctor`. `-I` is how
+the launchd agents and the menu bar start flib too; an install the interpreter
+cannot find that way (not one of the documented installs) shows as a failure.
 Status shows the run going on and reloads itself (`<meta http-equiv="refresh">`,
 no script), then reads its run from the index (`activity.manual_runs_after`):
 what it did, a link to Activity, and Undo.
@@ -488,6 +498,9 @@ and, in a real browser, `test_unsaved_changes_in_a_real_browser`.
 - Many local connections that reconnect as soon as they are dropped can still
   crowd out the session's, and a search by meaning holds a request thread
   while the embeddings server answers.
+- A run Organize now started that never ends shows as going on; after 30
+  minutes Status says to check it with `flib status` in Terminal. The page
+  cannot stop it.
 
 ## Languages
 

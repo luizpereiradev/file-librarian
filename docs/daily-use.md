@@ -99,7 +99,8 @@ the same lock, journal, cost cap and sensitive-file rules, and goes on even if
 the interface closes. Status shows it going on, then what it did, with
 Activity and Undo. A run already going on, folders or settings changed since
 the confirmation, or no provider ready (with a link to Settings) are said, and
-nothing is started.
+nothing is started. Items that arrive before the run starts are organized too,
+as by any run; a run that failed can be tried again from Organize now.
 
 ## Review
 

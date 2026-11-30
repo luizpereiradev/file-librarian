@@ -126,7 +126,7 @@ EN: dict[str, Entry] = {
     ),
     "term.run.config_changed": (
         "the configuration file changed since the interface showed what this run would do: "
-        "nothing was looked at or moved. Look again and confirm there, or run `flib run`."
+        "nothing was looked at or moved. Open Organize now again to see what it would do."
     ),
     "term.unattended.demo": "demo mode is on (no AI: every new file would go into one folder)",
     "term.unattended.no_key": "there is no Anthropic API key yet (`flib key set` stores one)",
@@ -2307,7 +2307,8 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.run.config_changed": (
         "o arquivo de configuração mudou desde que a interface mostrou o que esta execução "
-        "faria: nada foi examinado nem movido. Veja de novo e confirme lá, ou rode `flib run`."
+        "faria: nada foi examinado nem movido. Abra Organizar agora de novo para ver o que "
+        "ela faria."
     ),
     "term.unattended.demo": (
         "o modo de demonstração está ligado (sem IA: todo arquivo novo iria para uma pasta só)"

@@ -17,6 +17,7 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 import typer
@@ -26,6 +27,7 @@ from file_librarian import cli, config_edit
 from file_librarian.config import load_config
 from file_librarian.lock import instance_lock
 from file_librarian.models import RunTrigger
+from file_librarian.providers import ProviderError
 from file_librarian.scanner import ScanError
 from file_librarian.ui import organize
 from file_librarian.ui.server import Ui
@@ -47,6 +49,7 @@ from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is check
 from tests.unit.test_ui_pages import assert_safe
 
 PIN = re.compile(r'name="pin" value="([0-9a-f]{20})"')
+ONCE = re.compile(r'name="once" value="([A-Za-z0-9_-]{16,43})"')
 
 
 class FakeChild:
@@ -135,18 +138,19 @@ def new_files(downloads: Path) -> list[Path]:
     return [put(downloads, f"notes-{i}.txt", f"notes {i}".encode()) for i in range(3)]
 
 
-def confirm(c: UiClient) -> tuple[str, str]:
-    """The confirmation page, and the pin its form carries."""
+def confirm(c: UiClient) -> tuple[str, dict[str, str]]:
+    """The confirmation page, and the pin and nonce its form carries."""
     page = c.get(organize.ROUTE)
     assert page.status == 200
     assert_safe(page.text)
     found = PIN.search(dialog_of(page.text))
-    assert found is not None, text_of(page.text)
-    return page.text, found.group(1)
+    once = ONCE.search(dialog_of(page.text))
+    assert found is not None and once is not None, text_of(page.text)
+    return page.text, {"pin": found.group(1), "once": once.group(1)}
 
 
-def post(c: UiClient, pin: str, **extra: str) -> UiResponse:
-    return c.post_form(organize.ROUTE, {"csrf": c.csrf("/status"), "pin": pin} | extra)
+def post(c: UiClient, form: dict[str, str], **extra: str) -> UiResponse:
+    return c.post_form(organize.ROUTE, {"csrf": c.csrf("/status")} | form | extra)
 
 
 def status(c: UiClient, reply: UiResponse) -> str:
@@ -188,7 +192,7 @@ def test_the_confirmation_says_what_will_be_moved_and_moves_nothing(
     # The form holds the token and the pin: nothing chooses a folder or a provider.
     form = re.search(r'<form method="post" action="/organize".*?</form>', dialog_of(page))
     assert form is not None
-    assert re.findall(r'name="([a-z]+)"', form.group(0)) == ["csrf", "pin"]
+    assert re.findall(r'name="([a-z]+)"', form.group(0)) == ["csrf", "pin", "once"]
     assert launcher.started == [] and all(p.exists() for p in new_files)
 
 
@@ -220,7 +224,7 @@ def test_a_remote_provider_says_what_leaves_the_mac_before_anything_is_sent(
     c = start(serve, path, launcher)
     page, _pin = confirm(c)
     card = text_of(dialog_of(page))
-    assert "each of the 3 new items is sent to Anthropic (api.anthropic.com)" in card
+    assert "At most 3 new items are sent to Anthropic (api.anthropic.com)" in card
     assert "sensitive files are never sent" in card
     assert "Leaves this Mac: file names, metadata and text excerpts to classify" in card
     assert "This run stops sending at US$ 0.25" in card
@@ -318,7 +322,7 @@ def test_while_it_runs_the_page_reloads_itself_and_a_double_click_starts_once(
 ) -> None:
     launcher.release.clear()  # the run waits: it is going on
     _page, pin = confirm(client)
-    body = {"csrf": client.csrf("/status"), "pin": pin}
+    body = {"csrf": client.csrf("/status")} | pin
     first = client.post_form(organize.ROUTE, body)
     second = client.post_form(organize.ROUTE, body)  # the same click again
     assert first.status == second.status == 303
@@ -399,7 +403,7 @@ def test_a_cross_origin_post_is_refused(
     client: UiClient, new_files: list[Path], launcher: Launcher
 ) -> None:
     _page, pin = confirm(client)
-    body = f"csrf={client.csrf('/status')}&pin={pin}".encode()
+    body = urlencode({"csrf": client.csrf("/status")} | pin).encode()
     form = {"Content-Type": "application/x-www-form-urlencoded"}
     for headers in (
         {"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site"},
@@ -417,9 +421,9 @@ def test_a_missing_or_old_csrf_token_is_refused(
     serve: list[Ui], client: UiClient, new_files: list[Path], launcher: Launcher
 ) -> None:
     _page, pin = confirm(client)
-    assert client.post_form(organize.ROUTE, {"pin": pin}).status == 403
-    assert client.post_form(organize.ROUTE, {"csrf": "", "pin": pin}).status == 403
-    assert client.post_form(organize.ROUTE, {"csrf": "x" * 43, "pin": pin}).status == 403
+    assert client.post_form(organize.ROUTE, pin).status == 403
+    assert client.post_form(organize.ROUTE, {"csrf": ""} | pin).status == 403
+    assert client.post_form(organize.ROUTE, {"csrf": "x" * 43} | pin).status == 403
     assert launcher.started == []
 
 
@@ -432,7 +436,7 @@ def test_a_token_of_an_ended_session_is_refused(
     serve[0].close()
     serve.clear()
     second = start(serve, config_file, launcher)
-    assert second.post_form(organize.ROUTE, {"csrf": old, "pin": pin}).status == 403
+    assert second.post_form(organize.ROUTE, {"csrf": old} | pin).status == 403
     assert launcher.started == []
 
 
@@ -447,7 +451,18 @@ def test_no_field_chooses_what_the_run_does(
         ("max_files_per_run", "100000"),
     ):
         assert post(client, pin, **{name: value}).status == 400, name
-    assert post(client, "not-a-pin").status == 400
+    assert post(client, pin | {"pin": "not-a-pin"}).status == 400
+    assert post(client, pin | {"once": "x"}).status == 400
+    assert post(client, {"pin": pin["pin"]}).status == 400  # no nonce
+    # A field given twice, or an extra empty one, is a form the page never sends.
+    twice = [("pin", pin["pin"]), ("pin", pin["pin"]), ("once", pin["once"])]
+    body = urlencode([("csrf", client.csrf("/status")), *twice]).encode()
+    headers = {
+        "Origin": client.origin,
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
+    assert client.request("POST", organize.ROUTE, body=body, headers=headers).status == 400
     assert launcher.started == []
 
 
@@ -455,7 +470,7 @@ def test_get_never_starts_a_run(
     client: UiClient, new_files: list[Path], launcher: Launcher
 ) -> None:
     _page, pin = confirm(client)
-    assert client.get(f"/organize?pin={pin}").status == 400
+    assert client.get(f"/organize?pin={pin['pin']}").status == 400
     client.get("/status")
     assert launcher.started == []
 
@@ -511,7 +526,7 @@ def test_flib_run_expect_config_runs_only_the_file_it_was_shown(
     result = runner.invoke(
         cli.app, ["run", "--config", str(config_file), "--expect-config", "0" * 20]
     )
-    assert result.exit_code == 1
+    assert result.exit_code == cli.EXIT_CONFIG_CHANGED == organize.EXIT_CHANGED
     assert "configuration file changed" in result.output
     assert all(p.exists() for p in new_files)
     pin = config_edit.pin(config_file.read_bytes())
@@ -571,7 +586,11 @@ def test_a_provider_that_is_not_ready_is_said(
 ) -> None:
     # Nothing is asked of a real program or server: the checks are stood in for.
     monkeypatch.setattr("file_librarian.providers.claude_code.find_claude", lambda _p: None)
-    monkeypatch.setattr("file_librarian.providers.ollama.check", lambda _p: (False, "down"))
+
+    def down(*_args: Any, **_kwargs: Any) -> list[str]:
+        raise ProviderError("down")
+
+    monkeypatch.setattr("file_librarian.providers.ollama.installed_models", down)
     path = write_config(tmp_path, downloads, provider=provider)
     found = organize.preview(path)
     assert found.to_settings and said in str(found.refusal)
@@ -608,3 +627,166 @@ def test_inputs_that_cannot_be_read_are_said_without_their_paths(
     monkeypatch.setattr(organize, "scan", refuse)
     said = str(organize.preview(config_file).refusal)
     assert "cannot read the input folders" in said and str(downloads) not in said
+
+
+def test_an_extra_empty_field_is_dropped_as_a_browser_would(
+    client: UiClient, new_files: list[Path], launcher: Launcher
+) -> None:
+    # parse_qs drops a field with no value: it is no choice, and the run starts as asked.
+    _page, form = confirm(client)
+    status(client, post(client, form, extra=""))
+    assert len(launcher.started) == 1
+
+
+def test_a_failed_run_can_be_tried_again_from_a_new_confirmation(
+    client: UiClient, new_files: list[Path], launcher: Launcher
+) -> None:
+    launcher.code = 1  # the provider was down: nothing moved
+    _page, first = confirm(client)
+    status(client, post(client, first))
+    launcher.finish()
+    assert "The run stopped before it finished" in text_of(client.get("/status").text)
+    # The old form again only shows that run; a new confirmation starts a new one.
+    assert post(client, first).headers["Location"] == "/status"
+    assert len(launcher.started) == 1
+    launcher.code = None
+    _page, second = confirm(client)
+    assert second["pin"] == first["pin"] and second["once"] != first["once"]
+    status(client, post(client, second))
+    launcher.finish()
+    assert len(launcher.started) == 2
+    assert launcher.started[1].code == 0 and not any(p.exists() for p in new_files)
+
+
+def test_a_run_that_gave_way_can_be_tried_again(
+    client: UiClient, new_files: list[Path], launcher: Launcher
+) -> None:
+    launcher.code = organize.EXIT_GAVE_WAY
+    _page, form = confirm(client)
+    status(client, post(client, form))
+    launcher.finish()
+    launcher.code = None
+    _page, form = confirm(client)
+    status(client, post(client, form))
+    launcher.finish()
+    assert len(launcher.started) == 2
+
+
+def test_a_nonce_never_given_is_refused_as_changed(
+    client: UiClient, new_files: list[Path], launcher: Launcher
+) -> None:
+    _page, form = confirm(client)
+    page = status(client, post(client, form | {"once": "A" * 22}))
+    assert "changed since this page showed" in text_of(page)
+    assert launcher.started == []
+
+
+def test_settings_changed_at_the_start_say_to_look_again(
+    client: UiClient, new_files: list[Path], launcher: Launcher
+) -> None:
+    launcher.code = organize.EXIT_CHANGED
+    _page, form = confirm(client)
+    status(client, post(client, form))
+    launcher.finish()
+    page = client.get("/status").text
+    shown = text_of(page[page.index('id="organize"') : page.index('<p class="lead"')])
+    assert "Open Organize now again" in shown and "flib run" not in shown
+
+
+def test_a_long_run_says_how_to_check_it(
+    client: UiClient, serve: list[Ui], new_files: list[Path], launcher: Launcher
+) -> None:
+    launcher.release.clear()
+    _page, form = confirm(client)
+    status(client, post(client, form))
+    organizer = serve[0].organizer
+    assert "more than 30 minutes" not in text_of(client.get("/status").text)
+    start = organizer.clock()
+    organizer.clock = lambda: start + organize.LONG_SECONDS + 1
+    page = text_of(client.get("/status").text)
+    assert "more than 30 minutes" in page and "flib status" in page
+    launcher.finish()
+
+
+def test_the_run_is_given_an_absolute_configuration_path(
+    serve: list[Ui],
+    config_file: Path,
+    new_files: list[Path],
+    launcher: Launcher,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(config_file.parent)
+    c = start(serve, Path(config_file.name), launcher)
+    _page, form = confirm(c)
+    status(c, post(c, form))
+    launcher.finish()
+    [child] = launcher.started
+    given = Path(child.argv[child.argv.index("--config") + 1])
+    assert given.is_absolute() and given == config_file
+
+
+def test_flib_ui_hands_the_server_an_absolute_path(
+    config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Path | None] = []
+
+    def fake_run(_cfg: Any, **kwargs: Any) -> str:
+        seen.append(kwargs["config_path"])
+        return "idle"
+
+    monkeypatch.setattr("file_librarian.ui.server.run", fake_run)
+    monkeypatch.chdir(config_file.parent)
+    result = CliRunner().invoke(cli.app, ["ui", "--config", config_file.name, "--no-browser"])
+    assert result.exit_code == 0, result.output
+    assert seen == [config_file]
+
+
+def test_an_ollama_elsewhere_is_never_asked_by_opening_the_page(
+    tmp_path: Path, downloads: Path, new_files: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[object] = []
+
+    def ready(*args: Any, **kwargs: Any) -> list[str]:
+        asked.append((args, kwargs))
+        return ["gemma3:4b"]
+
+    monkeypatch.setattr("file_librarian.providers.ollama.installed_models", ready)
+    path = write_config(
+        tmp_path,
+        downloads,
+        provider="{name: ollama, model: gemma3:4b, base_url: 'http://gpu.example:11434/v1'}",
+    )
+    found = organize.preview(path)
+    assert found.refusal is None and found.unchecked and asked == []
+    _code, body = organize.confirm_page(path, "token", "", "n" * 22)
+    assert "asked whether it is ready only when you press" in text_of(body.decode())
+    assert asked == []
+    posted = organize.preview(path, posted=True)
+    assert posted.refusal is None and not posted.unchecked
+    assert asked == [(("http://gpu.example:11434/v1",), {"timeout": organize.OLLAMA_TIMEOUT})]
+
+
+def test_items_that_are_never_sent_are_not_counted_as_sent(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-key")
+    put(downloads, "notes.txt", b"notes")
+    put(downloads, "id_rsa", b"key material")  # a sensitive name: left in place
+    path = write_config(tmp_path, downloads, provider="{name: anthropic, model: claude-haiku-4-5}")
+    found = organize.preview(path)
+    assert found.sent <= found.new and found.sent == 1
+
+
+def test_manual_runs_are_found_past_many_watch_runs(config_file: Path) -> None:
+    from file_librarian import activity
+    from file_librarian.db.store import Store
+    from file_librarian.models import RunMode
+
+    cfg = load_config(config_file)
+    with Store.open(cfg.database) as store:
+        before = store.start_run(RunMode.RUN, RunTrigger.MANUAL)
+        mine = store.start_run(RunMode.RUN, RunTrigger.MANUAL)
+        for _ in range(12):
+            store.start_run(RunMode.RUN, RunTrigger.WATCH)
+    found = activity.manual_runs_after(cfg, before)
+    assert [item.run.id for item in found] == [mine]

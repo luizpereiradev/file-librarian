@@ -182,17 +182,13 @@ def manual_runs_after(config: Config, run_id: int) -> list[RunActivity]:
     try:
         with Store.open_read_only(config.database) as store:
             check_schema(store)
-            runs = [
-                run
-                for run in store.runs_since("", limit=8)
-                if run.id > run_id and run.trigger is RunTrigger.MANUAL
-            ]
+            runs = store.runs_after(run_id, RunTrigger.MANUAL, limit=8)
             ids = [r.id for r in runs]
             sensitive = store.sensitive_by_run(ids)
             failed = store.failed_by_run(ids)
             return [
                 _run(store, config, run, sensitive.get(run.id, 0), failed.get(run.id, []))
-                for run in reversed(runs)
+                for run in runs
             ]
     except sqlite3.Error as exc:
         raise ActivityError("cannot read the index") from exc

@@ -513,7 +513,8 @@ class Ui:
         if page not in PAGES:
             raise UiError(f"no page {page!r}; one of: {', '.join(PAGES)}")
         self.config = config
-        self.config_path = config_path
+        # Absolute: Organize now's run works in `/`, where a relative path names nothing.
+        self.config_path = None if config_path is None else config_path.absolute()
         """The configuration file the Settings page reads and changes (#117); ``None``:
         it only says so."""
         self.page = page
@@ -1476,7 +1477,10 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             try:
                 code, body = organize.confirm_page(
-                    ui.config_path, session.csrf, urlsplit(self.path).query
+                    ui.config_path,
+                    session.csrf,
+                    urlsplit(self.path).query,
+                    ui.organizer.issue(session.id),
                 )
             except views.BadRequest as exc:
                 raise _Reject(HTTPStatus.BAD_REQUEST) from exc
@@ -1972,30 +1976,36 @@ class _Handler(BaseHTTPRequestHandler):
     def _organize(self, session: Session) -> None:
         """Organize now: start ``flib run`` for the saved configuration (``organize``).
 
-        The form carries the CSRF token and a pin, nothing else (any other field is a
-        400): no request chooses a folder, a provider or a limit. Posts are taken one at a
-        time. The post that started the run, again (a double click, a resent form, Back
-        then the button), and any post while that run goes on, are sent to the Status
-        page, which shows it: never a second run. Otherwise what a run would do is read
-        again and must match the pin of the page the person confirmed; a run or a
-        simulation holding the lock refuses, as every refusal does, with its words on the
-        Status page (post, redirect, get). Started: 303 to the Status page."""
+        The form carries the CSRF token, a pin and a nonce, nothing else (any other
+        field is a 400): no request chooses a folder, a provider or a limit. Posts are
+        taken one at a time. While this server's run goes on, and for a nonce that already
+        started a run (a double click, a resent form, Back then the button), the post is
+        sent to the Status page, which shows that run: never a second one. A nonce this
+        session was not given is refused as changed. Otherwise what a run would do is
+        read again (an Ollama elsewhere is asked only now) and must match the pin of the
+        page the person confirmed; a run or a simulation holding the lock refuses, as
+        every refusal does, with its words on the Status page (post, redirect, get).
+        Started: 303 to the Status page."""
         ui = self.server.ui
         try:
-            pin = organize.a_pin(self._fields())
+            pin, nonce = organize.a_form(self._fields())
         except actions.Malformed as exc:
             raise _Reject(HTTPStatus.BAD_REQUEST) from exc
-        request = organize.request_digest(self._posted)
         with ui.organizer.lock:
-            if ui.organizer.repeated(session.id, request) or ui.organizer.running():
+            given = ui.organizer.nonce(session.id, nonce)
+            if ui.organizer.running() or given == "used":
                 self._redirect("/status")
                 return
-            found = organize.preview(ui.config_path)
-            refused = found.refusal
-            if refused is None and not same(found.pin, pin):
-                refused = organize.CHANGED
-            if refused is None:
-                refused = ui.organizer.start(found, session.id, request)
+            if given != "fresh":
+                found = organize.Preview()
+                refused: str | None = organize.CHANGED
+            else:
+                found = organize.preview(ui.config_path, posted=True)
+                refused = found.refusal
+                if refused is None and not same(found.pin, pin):
+                    refused = organize.CHANGED
+                if refused is None:
+                    refused = ui.organizer.start(found, session.id, nonce)
         if refused is None:
             self._redirect("/status")
             return

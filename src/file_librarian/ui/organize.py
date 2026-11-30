@@ -17,11 +17,14 @@ in the words ``flib simulate`` uses, and what else leaves (``locality.what_leave
 nothing is sent unless that page's button is pressed. With a local provider, or demo
 mode, it still says what will be moved.
 
-**The form carries only a pin**: a digest of the configuration file's bytes and of
-the items the scan found (their contents' digests, never a name). No field chooses a
-folder, a provider or a limit: the run uses the saved configuration and nothing else.
-The post scans again and refuses a pin that no longer matches ("changed since the
-page showed it"), so what runs is what was shown and agreed to.
+**The form carries only a pin and a nonce**: the pin is a digest of the
+configuration file's bytes and of the items the scan found (their contents' digests,
+never a name); the nonce is one this server gave that page, used up by the run it
+starts. No field chooses a folder, a provider or a limit: the run uses the saved
+configuration and nothing else. The post scans again and refuses a pin that no longer
+matches ("changed since the page showed it"), so what runs is what was shown and agreed
+to. Items that arrive between the post and the run's own scan are taken too, as by any
+run.
 
 **The run is ``flib run`` itself**, a child process (``command``): the same lock,
 journal, cost cap, limits, sensitive rules and ``never_send``, its log, the menu bar
@@ -33,26 +36,33 @@ not reach it), with ``/dev/null`` for its input and output, in ``/``, and outliv
 server if it has to; the journal and the index say what it did. It gets
 ``--expect-config <pin of the file>``: it reads the file once and runs only if its
 bytes are still the ones the page showed, so a configuration changed between the
-click and the start (another provider, another folder) never runs unseen.
+click and the start (another provider, another folder) never runs unseen; it
+then exits ``EXIT_CHANGED``, and the page asks to look again.
 
 **One run at a time** is the instance lock's job, as everywhere: the confirmation and
 the post refuse while a run (scheduled, watch, a terminal's, the menu bar's) or a
 simulation holds it; a run that takes it between the post and the child's start
-wins, and the child gives way (exit ``cli.EXIT_GAVE_WAY``), which the page says. A
-double click, a resent form or a second tab posting the same confirmation is sent to
-the run the first one started (``Organizer.repeated``), never a second run; posts are
-taken one at a time.
+wins, and the child gives way (exit ``cli.EXIT_GAVE_WAY``), which the page says.
+Posts are taken one at a time; while this server's run goes on, any post is sent to
+the Status page that shows it. A nonce already used (a double click, a resent form,
+Back then the button) is sent there too, never a second run; a run that failed or
+moved nothing is tried again from a new confirmation, whose nonce is new.
+
+The Ollama readiness check of the confirmation (a ``GET``) asks only an Ollama on this
+Mac; one elsewhere is asked by the post, after its checks, with a short timeout.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -62,7 +72,7 @@ from pathlib import Path
 from typing import Protocol
 
 from file_librarian import activity, credentials, locality, pipeline
-from file_librarian.config import Config
+from file_librarian.config import OLLAMA_BASE_URL, Config, is_loopback_url
 from file_librarian.db.store import Store, load_migrations
 from file_librarian.i18n import Msg, formats, t
 from file_librarian.lock import holder, simulating
@@ -80,6 +90,7 @@ from file_librarian.scanner import (
     scan,
 )
 from file_librarian.scheduler import watch as watch_mod
+from file_librarian.sensitive import sensitive_name
 from file_librarian.status import demo_line
 from file_librarian.ui import actions, settings
 from file_librarian.ui.markup import Markup, banner, csrf_field, el, esc, join, layout, prose
@@ -92,6 +103,15 @@ REFRESH_SECONDS = 5
 run is going on: no script needed."""
 EXIT_GAVE_WAY = 75
 """``cli.EXIT_GAVE_WAY``, kept here so the interface does not import the command line."""
+EXIT_CHANGED = 76
+"""``cli.EXIT_CONFIG_CHANGED``: the configuration file was not the one the page showed."""
+LONG_SECONDS = 30 * 60
+"""A run going on longer than this gets a line on how to check it from Terminal."""
+OLLAMA_TIMEOUT = 3.0
+"""Seconds the readiness check waits for Ollama."""
+NONCES = 32
+"""Nonces kept per server, given and used: a confirmation left open longer than this many
+others is refused as changed, and opened again."""
 SHOWN_SKIPS = (
     SkipReason.LOCKED,
     SkipReason.CLOUD_ONLY,
@@ -135,6 +155,12 @@ class Preview:
     pin: str = ""
     """What the form carries: the file and the items found, as digests."""
     new: int = 0
+    sent: int = 0
+    """At most this many new items go to the provider: the new ones less those of an
+    input with a fixed category and those whose name alone makes them sensitive. Never
+    fewer than are sent (an answer kept from a simulation is counted, not sent)."""
+    unchecked: bool = False
+    """Ollama elsewhere: asked once the button is pressed, not by opening the page."""
     duplicates: int = 0
     later: int = 0
     """Ready, but over ``limits.max_files_per_run``: the next run takes them."""
@@ -147,8 +173,9 @@ class Preview:
         return self.new + self.duplicates
 
 
-def preview(path: Path | None) -> Preview:
-    """What a run would do now with the configuration file at ``path``. Reads only."""
+def preview(path: Path | None, *, posted: bool = False) -> Preview:
+    """What a run would do now with the configuration file at ``path``. Reads only.
+    ``posted``: the post, past its checks, which may ask an Ollama elsewhere."""
     if path is None:
         return Preview(settings.NO_PATH)
     snap = settings.read(path)
@@ -160,9 +187,10 @@ def preview(path: Path | None) -> Preview:
     problem = pipeline.library_problem(cfg)
     if problem is not None:
         return Preview(problem)
-    trouble = provider_problem(cfg)
+    trouble = provider_problem(cfg, remote=posted)
     if trouble is not None:
         return Preview(trouble, to_settings=True)
+    unchecked = not posted and _ollama_elsewhere(cfg)
     try:
         found = _scan(cfg)
     except actions.Refused as exc:
@@ -184,6 +212,8 @@ def preview(path: Path | None) -> Preview:
         config_pin=snap.pin,
         pin=pin,
         new=new,
+        sent=_at_most_sent(cfg, found),
+        unchecked=unchecked,
         duplicates=duplicates,
         later=found.deferred,
         skipped=skipped,
@@ -196,9 +226,30 @@ def _digest(*parts: object) -> str:
     return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[: actions.PIN_LENGTH]
 
 
-def provider_problem(config: Config) -> Msg | None:
+def _at_most_sent(config: Config, found: ScanResult) -> int:
+    """How many new items may go to the provider (``Preview.sent``): an upper bound,
+    known without reading a file."""
+    count = 0
+    for candidate in found.candidates:
+        rules = config.input_rules(candidate.input) if candidate.input is not None else None
+        if rules is not None and rules.category is not None:
+            continue  # an input with a fixed category: never sent
+        detect = config.sensitive.detect_secrets
+        if detect and sensitive_name(candidate.path.name, config.sensitive.allow_names):
+            continue  # left in place, never sent
+        count += 1
+    return count
+
+
+def _ollama_elsewhere(config: Config) -> bool:
+    p = config.provider
+    return p.name == "ollama" and not is_loopback_url(p.base_url or OLLAMA_BASE_URL)
+
+
+def provider_problem(config: Config, *, remote: bool = True) -> Msg | None:
     """Why the configured provider cannot classify now, in words that point to Settings;
-    ``None`` when it can (as far as can be told without sending a file)."""
+    ``None`` when it can (as far as can be told without sending a file). ``remote``:
+    an Ollama elsewhere may be asked (never by opening a page)."""
     p = config.provider
     if not is_implemented(p.name):
         return t("organize.provider.unknown")
@@ -211,11 +262,15 @@ def provider_problem(config: Config) -> Msg | None:
 
         if claude_code.find_claude(p) is None:
             return t("organize.provider.no_claude")
-    elif p.name == "ollama":
+    elif p.name == "ollama" and (remote or not _ollama_elsewhere(config)):
         from file_librarian.providers import ollama
+        from file_librarian.providers.base import ProviderError
 
-        ready, _line = ollama.check(p)
-        if not ready:
+        try:
+            models = ollama.installed_models(p.base_url, timeout=OLLAMA_TIMEOUT)
+        except ProviderError:
+            return t("organize.provider.no_ollama")
+        if not ollama.has_model(models, p.model):
             return t("organize.provider.no_ollama")
     return None
 
@@ -255,8 +310,9 @@ def _skips(found: ScanResult) -> tuple[tuple[SkipReason, int], ...]:
 # --- the confirmation -------------------------------------------------------------------
 
 
-def confirm_page(path: Path | None, csrf: str, query: str) -> Page:
-    """``GET /organize``: what a run would do now, and its button. Takes no query."""
+def confirm_page(path: Path | None, csrf: str, query: str, nonce: str = "") -> Page:
+    """``GET /organize``: what a run would do now, and its button. Takes no query.
+    ``nonce``: the one this page's form carries (``Organizer.issue``)."""
     if query:
         raise BadRequest
     heading = t("organize.title")
@@ -274,18 +330,20 @@ def confirm_page(path: Path | None, csrf: str, query: str) -> Page:
         el("p", t("organize.later", count=found.later), class_="note") if found.later else None,
         _skipped(found),
         _who(cfg, found),
-        _disclosure(cfg, found, leaving) if remote and found.new else None,
-        _cost(cfg) if remote and found.new else None,
-        el("p", t("organize.undo_note"), class_="note"),
+        el("p", t("organize.unchecked"), class_="note") if found.unchecked else None,
+        _disclosure(cfg, found, leaving) if remote and found.sent else None,
+        _cost(cfg) if remote and found.sent else None,
+        el("p", t("organize.undo_note"), " ", t("organize.arrivals"), class_="note"),
         el(
             "form",
             csrf_field(csrf),
             el("input", type="hidden", name="pin", value=found.pin),
+            el("input", type="hidden", name="once", value=nonce),
             el("a", t("common.cancel"), href="/status", class_="button"),
             el(
                 "button",
                 t("organize.send", count=found.new)
-                if remote and found.new
+                if remote and found.sent
                 else t("organize.go", count=found.items),
                 type="submit",
                 class_="primary",
@@ -341,18 +399,24 @@ def _disclosure(cfg: Config, found: Preview, leaving: list[locality.Leaves]) -> 
         extra = t("term.simulate.what_pages")
     elif cfg.vision.enabled and compat and cfg.provider.vision:
         extra = t("term.simulate.what_images")
+    sent = t(
+        "organize.sent",
+        count=found.sent,
+        where=locality.destination(cfg, found.forwarded),
+    )
     what = t(
         "organize.what",
-        count=found.new,
-        where=locality.destination(cfg, found.forwarded),
         chars=formats.grouped(Decimal(cfg.provider.max_chars_per_file), 0),
         extra=extra,
     )
     lines = [el("li", t("organize.leaves", what=item.what, where=item.where)) for item in leaving]
     return banner(
-        esc(prose(what)),
+        esc(prose(sent)),
         kind="note",
-        more=el("ul", *lines, class_="moves", aria_label=t("organize.leaves_label")),
+        more=join(
+            el("p", prose(what)),
+            el("ul", *lines, class_="moves", aria_label=t("organize.leaves_label")),
+        ),
     )
 
 
@@ -422,9 +486,6 @@ class Started:
     after: int
     """The newest run before it: its run is the first by hand after this one."""
     items: int
-    session: str
-    request: bytes
-    """A digest of the post that started it (route and body): its repeat is no new run."""
     config: Config
     """The configuration it was started with: its index says what it did."""
     code: int | None = None
@@ -440,6 +501,8 @@ class State:
     items: int = 0
     since: float = 0.0
     run: activity.RunActivity | None = None
+    long: bool = False
+    """Going on for more than ``LONG_SECONDS``."""
 
 
 @dataclass
@@ -448,28 +511,40 @@ class Organizer:
     (``lock``); the state is read under its own lock by any request thread."""
 
     launcher: Launcher = launch
+    clock: Callable[[], float] = time.time
     lock: threading.Lock = field(default_factory=threading.Lock)
     _state: threading.Lock = field(default_factory=threading.Lock)
     _started: Started | None = None
+    _given: OrderedDict[str, str] = field(default_factory=OrderedDict)
+    _used: OrderedDict[str, str] = field(default_factory=OrderedDict)
 
     def running(self) -> bool:
         with self._state:
             started = self._started
         return started is not None and self._code(started) is None
 
-    def repeated(self, session: str, request: bytes) -> bool:
-        """Whether this post is the one that started the last run, again (a double
-        click, a resent form): it goes to that run, never starts another."""
+    def issue(self, session: str) -> str:
+        """A new nonce for a confirmation page of ``session``."""
+        nonce = secrets.token_urlsafe(16)
         with self._state:
-            started = self._started
-        return (
-            started is not None
-            and hmac.compare_digest(started.session, session)
-            and hmac.compare_digest(started.request, request)
-        )
+            self._given[nonce] = session
+            while len(self._given) > NONCES:
+                self._given.popitem(last=False)
+        return nonce
 
-    def start(self, found: Preview, session: str, request: bytes) -> str | None:
-        """Start the run ``found`` showed; why not, if it could not be started."""
+    def nonce(self, session: str, nonce: str) -> str:
+        """``fresh`` (given to this session, not used), ``used`` (it started a run: a
+        double click, a resent form) or ``unknown``."""
+        with self._state:
+            for kind, kept in (("fresh", self._given), ("used", self._used)):
+                owner = kept.get(nonce)
+                if owner is not None and hmac.compare_digest(owner, session):
+                    return kind
+        return "unknown"
+
+    def start(self, found: Preview, session: str, nonce: str) -> str | None:
+        """Start the run ``found`` showed, using up ``nonce``; why not, if it could not
+        be started."""
         cfg, path = found.config, found.path
         if cfg is None or path is None or found.refusal is not None:
             return found.refusal or NOT_STARTED
@@ -482,7 +557,11 @@ class Organizer:
         except OSError:
             return NOT_STARTED
         with self._state:
-            self._started = Started(child, time.time(), after, found.items, session, request, cfg)
+            self._started = Started(child, self.clock(), after, found.items, cfg)
+            self._given.pop(nonce, None)
+            self._used[nonce] = session
+            while len(self._used) > NONCES:
+                self._used.popitem(last=False)
         return None
 
     def _code(self, started: Started) -> int | None:
@@ -497,13 +576,16 @@ class Organizer:
         with self._state:
             started = self._started
         if started is not None and self._code(started) is None:
-            return State("running", started.items, started.since)
+            long = self.clock() - started.since > LONG_SECONDS
+            return State("running", started.items, started.since, long=long)
         if holder(config.database) is not None:
             return State("busy")
         if started is None:
             return State("idle")
         if started.code == EXIT_GAVE_WAY:
             return State("gave_way")
+        if started.code == EXIT_CHANGED:
+            return State("changed")
         try:
             runs = activity.manual_runs_after(started.config, started.after)
         except activity.ActivityError:
@@ -513,16 +595,18 @@ class Organizer:
         return State(kind, started.items, started.since, run)
 
 
-def request_digest(body: bytes) -> bytes:
-    return hashlib.sha256(ROUTE.encode("ascii") + b"\0" + body).digest()
+NONCE_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 
 
-def a_pin(fields: dict[str, list[str]]) -> str:
-    """The one field the form has besides the token: anything else is a form the page
-    never sends (400), so no request chooses what the run does."""
-    if set(fields) - {"csrf", "pin"}:
+def a_form(fields: dict[str, list[str]]) -> tuple[str, str]:
+    """The pin and the nonce, the form's only fields besides the token: anything else
+    is a form the page never sends (400), so no request chooses what the run does."""
+    if set(fields) - {"csrf", "pin", "once"}:
         raise actions.Malformed("organize")
-    return actions.a_pin(fields)
+    nonce = actions.one(fields, "once")
+    if nonce is None or not 16 <= len(nonce) <= 43 or not set(nonce) <= NONCE_CHARS:
+        raise actions.Malformed("once")
+    return actions.a_pin(fields), nonce
 
 
 # --- on the Status page -----------------------------------------------------------------
@@ -548,11 +632,14 @@ def section(state: State) -> Markup:
     reload = el("a", t("organize.reload"), href="/status", class_="button small")
     if state.kind == "running":
         text = t("organize.running", count=state.items, when=_clock(state.since))
-        return _shown(banner(esc(text), kind="note", actions=reload))
+        long = el("p", prose(t("organize.long"))) if state.long else None
+        return _shown(banner(esc(text), kind="note", actions=reload, more=long))
     if state.kind == "busy":
         return _shown(banner(esc(t("organize.busy_now")), kind="note", actions=reload))
     if state.kind == "gave_way":
         return _shown(banner(esc(t("organize.gave_way")), kind="note"))
+    if state.kind == "changed":
+        return _shown(banner(esc(t("organize.changed_at_start")), kind="note"))
     if state.kind == "failed":
         to = el("a", t("organize.to_activity"), href="/activity", class_="button small")
         return _shown(banner(esc(prose(t("organize.failed"))), error=True, actions=to))

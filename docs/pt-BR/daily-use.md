@@ -103,7 +103,9 @@ e regras de arquivos sensíveis, e continua mesmo se a interface fechar. O
 Status a mostra em andamento e depois o que ela fez, com Atividade e
 Desfazer. Uma execução já em andamento, pastas ou configurações que mudaram
 desde a confirmação, ou nenhum provedor pronto (com um link para as
-Configurações) são avisados, e nada é iniciado.
+Configurações) são avisados, e nada é iniciado. Itens que chegarem antes de a
+execução começar também são organizados, como em qualquer execução; uma
+execução que falhou pode ser tentada de novo pelo Organizar agora.
 
 ## Revisão { #review }
 

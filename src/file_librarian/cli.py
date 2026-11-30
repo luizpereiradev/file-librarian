@@ -137,6 +137,15 @@ EXIT_ERROR = 1
 EXIT_GAVE_WAY = 75
 """``flib run --expect-config`` (the interface's Organize now) found another run holding
 the instance lock: it did nothing. The interface says so rather than "it failed"."""
+EXIT_CONFIG_CHANGED = 76
+"""``flib run --expect-config``: the configuration file is not the one the interface
+showed; nothing was looked at. The interface asks to look again."""
+
+
+class _ConfigChangedError(ConfigError):
+    """The configuration file's bytes are not the ones ``--expect-config`` names."""
+
+
 LOCK_WAIT_SECONDS = 600.0
 """How long an automatic run (daily or watch) waits for another run to finish."""
 INIT_SAMPLE = 30
@@ -950,10 +959,13 @@ def _load(
 
     def check(data: bytes) -> None:
         if expect is not None and not hmac.compare_digest(config_edit.pin(data), expect):
-            raise ConfigError(t("term.run.config_changed"))
+            raise _ConfigChangedError(t("term.run.config_changed"))
 
     try:
         cfg = load_config(config, check=check if expect is not None else None)
+    except _ConfigChangedError as exc:
+        _echo(t("term.error", text=exc.text()), err=True)
+        raise typer.Exit(EXIT_CONFIG_CHANGED) from exc
     except ConfigError as exc:
         _fatal(exc.text())  # in English: the language could not be read
     _speak(cfg if speak else None)
@@ -3870,7 +3882,8 @@ def ui(
             browser=not no_browser,
             echo=_echo,
             warn=lambda line: _echo(line, err=True),
-            config_path=config or default_config_path(),
+            # Absolute: the run Organize now starts works in `/`.
+            config_path=(config or default_config_path()).absolute(),
         )
     except ui_server.UiError as exc:
         _fatal(str(exc))
