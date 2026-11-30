@@ -911,6 +911,7 @@ def test_the_launch_exchange_is_the_only_post_outside_the_route_table() -> None:
         "/review/accept",
         "/review/new-category",
         "/undo",
+        "/organize",
         "/settings/save",
         "/settings/category-remove",
         "/settings/input-add",

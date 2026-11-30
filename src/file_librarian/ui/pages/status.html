@@ -9,6 +9,7 @@
 <link rel="icon" href="/static/icon.png">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/status.js" defer></script>
+{{refresh}}
 </head>
 <body>
 <a class="skip" href="#main">{{t:frame.skip}}</a>
@@ -16,8 +17,12 @@
 <main id="main" tabindex="-1">
   <div class="title-row">
     <h1>{{t:status.title}}</h1>
-    <button type="button" id="refresh" class="small">{{t:status.refresh}}</button>
+    <div class="title-acts">
+      <button type="button" id="refresh" class="small">{{t:status.refresh}}</button>
+      {{organize_action}}
+    </div>
   </div>
+  {{organize}}
   <p class="lead" id="summary" aria-live="polite">{{t:status.loading}}</p>
   <p class="note error" id="outage" role="status" hidden></p>
   <noscript><p class="lead">{{t:status.no_script}}</p></noscript>

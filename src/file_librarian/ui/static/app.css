@@ -886,6 +886,10 @@ tfoot th, tfoot td { border-bottom: 0; }
 
 /* the title row: the title, and a small control beside it */
 .title-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s2) var(--s4); }
+.title-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+
+/* Status: Organize now's run going on, or what it did, under the title */
+.organize-state { margin: var(--s3) 0 var(--s4); }
 
 /* Status: what needs you first, big; what is only information after it, smaller */
 

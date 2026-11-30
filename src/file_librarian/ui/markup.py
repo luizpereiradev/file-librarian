@@ -317,7 +317,12 @@ def layout(
     return _SLOT.sub(lambda m: slots[m.group(1)], LAYOUT).encode("utf-8")
 
 
-_PAGE_SLOT = re.compile(r"\{\{(?:t:([a-z0-9_.]+)|(lang|csrf|messages|header))\}\}")
+PARTS = ("organize", "organize_action", "refresh")
+"""Slots of a packaged page the server fills with markup it built (``el``): the Status
+page's Organize now (``ui/organize.py``)."""
+_PAGE_SLOT = re.compile(
+    r"\{\{(?:t:([a-z0-9_.]+)|(lang|csrf|messages|header|" + "|".join(PARTS) + r"))\}\}"
+)
 
 
 def page(
@@ -326,17 +331,24 @@ def page(
     messages: Mapping[str, object] | None = None,
     *,
     current: str = "",
+    parts: Mapping[str, Markup] | None = None,
 ) -> str:
     """A packaged page (``ui/pages/``) in the language in use, filled in one pass:
     ``{{t:<id>}}`` is that message rendered, ``{{lang}}`` the language, ``{{csrf}}``
     the session's token, ``{{messages}}`` what ``status.js`` reads (JSON, escaped
-    for an attribute), ``{{header}}`` the bar every page has (``current``: its page)."""
+    for an attribute), ``{{header}}`` the bar every page has (``current``: its page),
+    and each of ``PARTS`` what ``parts`` gives (``Markup`` only; empty otherwise)."""
     slots: dict[str, str] = {
         "lang": esc(i18n.current()),
         "csrf": esc(csrf or ""),
         "messages": esc(json.dumps(messages or {}, ensure_ascii=False, separators=(",", ":"))),
         "header": header(current, csrf),
     }
+    for name in PARTS:
+        given = (parts or {}).get(name)
+        if given is not None and not isinstance(given, Markup):
+            raise TypeError(f"{name}: markup built by el() only")
+        slots[name] = given or ""
 
     def fill(match: re.Match[str]) -> str:
         if match.group(1) is not None:

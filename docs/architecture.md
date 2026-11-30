@@ -332,6 +332,48 @@ category or any language's review or duplicates folder, accepted by
 every move planned; then the configuration is written, then the files move.
 Undo reverts the move, never the category.
 
+### Organize now
+
+The Status page's **Organize now…** (`ui/organize.py`) links to `GET
+/organize`, a confirmation drawn over Status that only reads: the
+configuration file on disk (the one the run reads), the lock's holder, the
+library, whether the provider can work (a key found, `claude` installed,
+Ollama answering, asked by the page only on this Mac and by the post elsewhere,
+3 s at most; nothing sent), and the scan a run starts with over the index
+opened read-only. It counts new items, duplicates, what waits for a later run
+and what stays where it is and why. When anything leaves the Mac
+(`locality.what_leaves`) it says how many items at most are sent (the new ones
+less inputs with a fixed category and sensitive names; never fewer than are
+sent), where, and what goes with each in `flib simulate`'s words
+(`locality.destination`, shared), the run's cost cap, and every other place
+something goes (the index's words to a remote embeddings server, also when no
+item goes to the provider), before anything is sent; its button then says
+"Send and organize". Items that arrive before the run's own scan are taken too, as by any run.
+`POST /organize` is in `POST_ROUTES` and carries the token, a pin (the file's
+bytes, the provider and model, the items' digests) and a nonce the server gave
+that page; any other field is 400, so no request picks folders, a provider or
+limits. The post reads everything again and refuses a stale pin; posts are
+taken one at a time. While the run goes on, and for a nonce that already
+started one (a double click, a resend), the post goes to Status; a run that
+failed or moved nothing is tried again from a new confirmation, which has a new
+nonce.
+
+The run is `flib run` itself, a **child process**, not a thread: the server
+ends when idle, on End session or on a signal, and none of these may cut a run
+off. `organize.command` is fixed words (this interpreter, `-I -m file_librarian
+run --config <the server's own path> --expect-config <pin>`), started with
+`start_new_session` (out of reach of the terminal's Ctrl-C), `/dev/null` for
+its input and output, in `/`, never waited on. `--expect-config` (hidden)
+makes `flib run` read the file once and run only if its bytes are the ones the
+page showed (else exit 76, `cli.EXIT_CONFIG_CHANGED`, and Status asks to look
+again), and exit 75 (`cli.EXIT_GAVE_WAY`) when another run holds the lock. Any
+other failure points to Activity, `flib status` and `flib doctor`. `-I` is how
+the launchd agents and the menu bar start flib too; an install the interpreter
+cannot find that way (not one of the documented installs) shows as a failure.
+Status shows the run going on and reloads itself (`<meta http-equiv="refresh">`,
+no script), then reads its run from the index (`activity.manual_runs_after`):
+what it did, a link to Activity, and Undo.
+
 ### Thumbnails
 
 What is served is never the file (`ui/thumbnails.py`). The address carries an
@@ -406,7 +448,7 @@ process running as the user, which can already do anything the user can.
 | Guessing or replaying the link | 256-bit token, constant-time compare, single use, never logged | `test_ui.py` |
 | Script injection | `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'`; no inline code; every value escaped | `test_ui.py`, `test_ui_pages.py` |
 | Clickjacking, cross-origin windows | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `-Resource-Policy: same-origin` | `test_ui.py::test_every_reply_carries_the_security_headers` |
-| Opening, moving or configuring the wrong thing | see the subsections above | `test_ui_pages.py`, `test_ui_review.py`, `test_ui_new_category.py`, `test_ui_settings.py`, `test_config_edit.py`, `test_ui_browser.py` |
+| Opening, moving or configuring the wrong thing | see the subsections above | `test_ui_pages.py`, `test_ui_review.py`, `test_ui_new_category.py`, `test_ui_organize.py`, `test_ui_settings.py`, `test_config_edit.py`, `test_ui_browser.py` |
 | A file rendered through a thumbnail | a PNG the server wrote from Quick Look's pixels, never the file | `test_ui_thumbnails.py`, `test_thumbnails_real.py` (opt-in) |
 | Exhausting it | the request limits above; 503 past 8 threads; the oldest waiting connection dropped | `test_ui.py`, `test_ui_content_length.py` |
 | Leaking through errors | GET and POST only; status phrases or a short page; no traceback; `Cache-Control: no-store` | `test_ui.py` |
@@ -458,6 +500,9 @@ and, in a real browser, `test_unsaved_changes_in_a_real_browser`.
 - Many local connections that reconnect as soon as they are dropped can still
   crowd out the session's, and a search by meaning holds a request thread
   while the embeddings server answers.
+- A run Organize now started that never ends shows as going on; after 30
+  minutes Status says to check it with `flib status` in Terminal. The page
+  cannot stop it.
 
 ## Languages
 
@@ -590,7 +635,7 @@ Everything is in `src/file_librarian/`:
 | `poses.py`, `menubar.py`, `menubar_state.py` | the menu bar item |
 | `credentials.py`, `keychain.py` | where an API key comes from; the Keychain through `/usr/bin/security` |
 | `mcp_server.py` | `flib mcp` |
-| `ui/` | `flib ui`: server and session, API, pages, actions, Settings, thumbnails |
+| `ui/` | `flib ui`: server and session, API, pages, actions, Organize now, Settings, thumbnails |
 | `evals/` | `flib eval` ([Measuring quality](quality.md)) |
 
 ## Extension points

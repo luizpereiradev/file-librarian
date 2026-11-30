@@ -455,6 +455,10 @@ already do anything you can.
   its own gets only Show in Finder.
 - **Nothing is loaded from the internet**: Python's standard library and files
   shipped with flib only.
+- **Organize now asks first.** With a provider that is not on this Mac, it
+  says where each new file goes and what goes with it, and sends nothing until
+  you press **Send and organize**. The page cannot choose other folders,
+  another provider or other limits: the run uses your saved settings.
 
 `--no-browser` prints the key itself, in a link: it stays in the terminal's
 scrollback and the browser's history, and anyone who sees your screen or that

@@ -55,7 +55,7 @@ sessão só para você está em
 deixado no lugar, 1 duplicado separado, a última execução e o custo do
 mês](assets/screenshots/pt-BR/status.webp)
 
-- **Status**: as contagens do `flib status`.
+- **Status**: as contagens do `flib status`, e [Organizar agora](#organize-now).
 - **Revisão**: os arquivos na revisão, agrupados pelo motivo e pela sugestão da
   IA ([abaixo](#review)).
 - **Desfazer**: depois de cada ação, e para cada execução e movimentação na
@@ -88,6 +88,24 @@ ação. Toda mudança passa pelo mesmo código, trava e registro que a linha de
 comando, então o `flib undo` a desfaz também. Durante uma execução, uma ação
 avisa e não faz nada; um arquivo que mudou desde que a página foi mostrada é
 recusado; nada é sobrescrito.
+
+### Organizar agora { #organize-now }
+
+**Organizar agora…**, na página Status, roda o `flib run` sem terminal. Antes,
+ele mostra o que vai acontecer: os itens novos nas suas pastas de entrada, os
+duplicados, o que fica para uma próxima execução, o que fica onde está e por
+quê (como arquivos que o macOS protege com o Mac bloqueado) e quem os
+classifica. Quando o provedor não está neste Mac, ele diz para onde cada
+arquivo vai e o que vai junto, como o `flib simulate` faz, e o limite de
+custo; nada é enviado até você apertar **Enviar e organizar**. A execução usa
+só as suas configurações salvas, com a mesma trava, registro, limite de custo
+e regras de arquivos sensíveis, e continua mesmo se a interface fechar. O
+Status a mostra em andamento e depois o que ela fez, com Atividade e
+Desfazer. Uma execução já em andamento, pastas ou configurações que mudaram
+desde a confirmação, ou nenhum provedor pronto (com um link para as
+Configurações) são avisados, e nada é iniciado. Itens que chegarem antes de a
+execução começar também são organizados, como em qualquer execução; uma
+execução que falhou pode ser tentada de novo pelo Organizar agora.
 
 ## Revisão { #review }
 

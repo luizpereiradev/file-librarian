@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import enum
+import hmac
 import json
 import os
 import shlex
@@ -43,6 +44,7 @@ from pydantic import ValidationError
 from file_librarian import (
     __version__,
     catchup,
+    config_edit,
     credentials,
     homebrew,
     i18n,
@@ -58,7 +60,6 @@ from file_librarian import (
 from file_librarian import status as status_mod
 from file_librarian._lazy import lazy
 from file_librarian.config import (
-    OLLAMA_CLOUD_HOST,
     Config,
     ConfigError,
     ProviderConfig,
@@ -133,6 +134,18 @@ else:
     ui_server = lazy("file_librarian.ui.server")
 
 EXIT_ERROR = 1
+EXIT_GAVE_WAY = 75
+"""``flib run --expect-config`` (the interface's Organize now) found another run holding
+the instance lock: it did nothing. The interface says so rather than "it failed"."""
+EXIT_CONFIG_CHANGED = 76
+"""``flib run --expect-config``: the configuration file is not the one the interface
+showed; nothing was looked at. The interface asks to look again."""
+
+
+class _ConfigChangedError(ConfigError):
+    """The configuration file's bytes are not the ones ``--expect-config`` names."""
+
+
 LOCK_WAIT_SECONDS = 600.0
 """How long an automatic run (daily or watch) waits for another run to finish."""
 INIT_SAMPLE = 30
@@ -886,12 +899,20 @@ def run(
     trigger: Annotated[
         RunTrigger, typer.Option("--trigger", hidden=True, help="Who started the run.")
     ] = RunTrigger.MANUAL,
+    expect_config: Annotated[
+        str | None,
+        typer.Option(
+            "--expect-config",
+            hidden=True,
+            help="Run only if the configuration file is still the one with this pin.",
+        ),
+    ] = None,
 ) -> None:
     """Organize the input folders now: classify, rename, move and index new files."""
     if trigger is RunTrigger.WATCH:
         _watch(config)
         return
-    _pipeline(config, simulate=False, trigger=trigger)
+    _pipeline(config, simulate=False, trigger=trigger, expect_config=expect_config)
 
 
 @app.command()
@@ -923,12 +944,28 @@ def _fatal(message: str) -> NoReturn:
     raise typer.Exit(EXIT_ERROR)
 
 
-def _load(config: Path | None, *, warn_orphans: bool = True, speak: bool = True) -> Config:
+def _load(
+    config: Path | None,
+    *,
+    warn_orphans: bool = True,
+    speak: bool = True,
+    expect: str | None = None,
+) -> Config:
     """The configuration, or the error and exit. ``speak``: what the command prints
     from now on is in its language; ``False`` for output that stays English (``--json``,
-    the MCP server, a run started by launchd, whose output goes to a log)."""
+    the MCP server, a run started by launchd, whose output goes to a log). ``expect``:
+    the pin of the file as the interface showed it (``config_edit.pin``); a file whose
+    bytes differ is refused before it is parsed."""
+
+    def check(data: bytes) -> None:
+        if expect is not None and not hmac.compare_digest(config_edit.pin(data), expect):
+            raise _ConfigChangedError(t("term.run.config_changed"))
+
     try:
-        cfg = load_config(config)
+        cfg = load_config(config, check=check if expect is not None else None)
+    except _ConfigChangedError as exc:
+        _echo(t("term.error", text=exc.text()), err=True)
+        raise typer.Exit(EXIT_CONFIG_CHANGED) from exc
     except ConfigError as exc:
         _fatal(exc.text())  # in English: the language could not be read
     _speak(cfg if speak else None)
@@ -959,6 +996,7 @@ def _pipeline(
     wait: bool = True,
     memory: ScanMemory | None = None,
     yes: bool = False,
+    expect_config: str | None = None,
 ) -> pipeline.Outcome | None:
     """One run (or simulation). ``catch_up``: the second pass of an automatic run that
     waited for the Mac to be unlocked; it never waits again. ``wait=False``: the caller
@@ -966,9 +1004,10 @@ def _pipeline(
 
     An automatic run first waits up to ``LOCK_WAIT_SECONDS`` for another run to end.
     ``None`` when another run still held the instance lock and this one gave way
-    quietly (a catch-up, or a watch run); otherwise that is an error."""
+    quietly (a catch-up, or a watch run); otherwise that is an error. ``expect_config``:
+    a run the interface started (Organize now) runs only on the file it showed."""
     # A run launchd started prints to a log (schedule.out.log, watch.out.log): English.
-    cfg = _load(config_path, speak=not (trigger.automatic and not simulate))
+    cfg = _load(config_path, speak=not (trigger.automatic and not simulate), expect=expect_config)
     scheduled = trigger.automatic and not simulate
     if scheduled and demo_mode(cfg):
         # The daily run, watch mode and their catch-up would file every new download
@@ -1013,6 +1052,9 @@ def _pipeline(
         if trigger is RunTrigger.WATCH:
             _say(t("term.run.not_running", error=exc.args[0]))
             return None
+        if expect_config is not None:
+            _echo(t("term.error", text=str(exc)), err=True)
+            raise typer.Exit(EXIT_GAVE_WAY) from exc
         _fatal(str(exc))
     except (ProviderError, ScanError) as exc:
         if not simulate:
@@ -1188,22 +1230,9 @@ def _forwarded(cfg: Config, provider: Provider) -> str | None:
 
 
 def _destination(cfg: Config, forwarded: str | None = None) -> Msg:
-    """Where a classification request goes: the company or the host (``forwarded``:
+    """Where a classification request goes (``locality.destination``; ``forwarded``:
     where Ollama on this Mac sends a renamed cloud model, see ``_forwarded``)."""
-    name = cfg.provider.name
-    if name == "anthropic":
-        url = os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
-        return t("term.simulate.where.anthropic", host=locality.host(url))
-    if name == "claude-code":
-        return t("term.simulate.where.claude_code")
-    host = locality.host(cfg.provider.base_url or "")
-    if is_cloud_model(cfg.provider.model):
-        host = OLLAMA_CLOUD_HOST  # the daemon on this Mac sends it on
-    elif forwarded is not None:
-        host = forwarded
-    if name == "ollama":
-        return t("term.simulate.where.ollama", host=host)
-    return t("term.simulate.where.server", host=host)
+    return locality.destination(cfg, forwarded)
 
 
 @dataclasses.dataclass(slots=True)
@@ -3853,7 +3882,8 @@ def ui(
             browser=not no_browser,
             echo=_echo,
             warn=lambda line: _echo(line, err=True),
-            config_path=config or default_config_path(),
+            # Absolute: the run Organize now starts works in `/`.
+            config_path=(config or default_config_path()).absolute(),
         )
     except ui_server.UiError as exc:
         _fatal(str(exc))

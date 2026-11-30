@@ -4,7 +4,7 @@ theft, not started yet, open elsewhere, opening) and the handoff file
 
 from __future__ import annotations
 
-from file_librarian.i18n import Entry
+from file_librarian.i18n import Entry, Plural
 
 EN: dict[str, Entry] = {
     # ended.html
@@ -85,6 +85,142 @@ EN: dict[str, Entry] = {
     "status.refresh": "Refresh",
     "status.go_activity": "See what happened",
     "status.set_schedule": "Set a schedule",
+    # Organize now (ui/organize.py): the Status page's button, its confirmation, the run
+    "organize.button": "Organize now…",
+    "organize.title": "Organize now",
+    "organize.lead": Plural(
+        one="flib looks at the {count} new item in your input folders and files it, as "
+        "`flib run` does: classified, renamed and moved into its category, or into review "
+        "when it is not sure.",
+        other="flib looks at the {count} new items in your input folders and files them, as "
+        "`flib run` does: classified, renamed and moved into their categories, or into review "
+        "when it is not sure.",
+    ),
+    "organize.duplicates": Plural(
+        one="{count} item has the same content as a file already filed: it is set aside in "
+        "the duplicates folder, never deleted.",
+        other="{count} items have the same content as files already filed: they are set aside "
+        "in the duplicates folder, never deleted.",
+    ),
+    "organize.later": Plural(
+        one="{count} more is ready and waits for the next run (`limits.max_files_per_run`).",
+        other="{count} more are ready and wait for the next run (`limits.max_files_per_run`).",
+    ),
+    "organize.skipped": Plural(
+        one="{count} item stays where it is for now: {why}.",
+        other="{count} items stay where they are for now: {why}.",
+    ),
+    "organize.skipped_locked": "A run while the Mac is unlocked takes them.",
+    "organize.who": "Classified by {provider}.",
+    "organize.local": "Classified by {provider}: nothing leaves this Mac.",
+    "organize.what": (
+        "Each item sent goes with its name, size and download date, the address it came "
+        "from (without what follows `?` or `#`, anything that looks like a token replaced), "
+        "and up to {chars} characters of its text (for a folder, the names inside it){extra}. "
+        "Your earlier category corrections go along as examples. A file matching "
+        "`never_send` goes without its text and with only the site it came from; sensitive "
+        "files are never sent."
+    ),
+    "organize.sent": Plural(
+        one="At most {count} new item is sent to {where} to be classified; items that need "
+        "no AI (an input with a fixed category, a sensitive name, duplicates) are not sent.",
+        other="At most {count} new items are sent to {where} to be classified; items that "
+        "need no AI (an input with a fixed category, a sensitive name, duplicates) are not "
+        "sent.",
+    ),
+    "organize.unchecked": (
+        "Ollama on another computer is asked whether it is ready only when you press the button."
+    ),
+    "organize.arrivals": (
+        "Items that arrive in the input folders before the run starts are organized too, as "
+        "by any run."
+    ),
+    "organize.changed_at_start": (
+        "The settings changed between your confirmation and the start of the run: nothing "
+        "was looked at or moved. Open Organize now again to see what it would do now."
+    ),
+    "organize.long": (
+        "It has been going on for more than 30 minutes. `flib status` in Terminal says "
+        "whether a run is still going on; Activity lists it once it ends."
+    ),
+    "organize.leaves_label": "What leaves this Mac",
+    "organize.leaves_only": (
+        "No new item is sent to be classified, but filing them sends this off the Mac:"
+    ),
+    "organize.leaves": "Leaves this Mac: {what}, to {where}.",
+    "organize.cap": "This run stops sending at {cap} (`limits.max_cost_usd_per_run`).",
+    "organize.no_cap": "No cost cap per run is set (`limits.max_cost_usd_per_run`).",
+    "organize.undo_note": "Activity lists what it moved, and Undo puts it back.",
+    "organize.send": Plural(
+        one="Send and organize {count} item", other="Send and organize {count} items"
+    ),
+    "organize.go": Plural(one="Organize {count} item", other="Organize {count} items"),
+    "organize.back": "Back to Status",
+    "organize.to_settings": "Open Settings",
+    "organize.nothing_new": "Nothing new to organize in your input folders.",
+    "organize.busy": (
+        "A run is going on (the daily run, watch mode, the menu bar or `flib run`); it "
+        "organizes what is there. Nothing was started."
+    ),
+    "organize.simulating": (
+        "A `flib simulate` is sending these files right now. Nothing was started; try again "
+        "when it is done."
+    ),
+    "organize.changed": (
+        "The input folders or the settings changed since this page showed what a run would "
+        "do. Nothing was started: look again."
+    ),
+    "organize.config_problem": (
+        "The configuration file cannot be used as it is. Nothing was started: the Settings "
+        "page says what to fix."
+    ),
+    "organize.unreadable_inputs": (
+        "flib cannot read the input folders (macOS privacy settings, or a disk that is not "
+        "connected). Nothing was started; `flib doctor` says more."
+    ),
+    "organize.not_started": (
+        "flib could not start the run. Nothing was started; run `flib run` in Terminal."
+    ),
+    "organize.newer_index": (
+        "The index is from a newer flib. Nothing was started; upgrade file-librarian."
+    ),
+    "organize.older_index": (
+        "The index is from an older flib. Nothing was started; run `flib run` once in "
+        "Terminal to update it."
+    ),
+    "organize.provider.unknown": (
+        "The configuration names a provider this flib does not have. Nothing was started."
+    ),
+    "organize.provider.no_key": (
+        "No Anthropic API key is set, so nothing can be classified. Nothing was started: "
+        "set one with `flib key set`, or choose another provider in Settings."
+    ),
+    "organize.provider.no_claude": (
+        "Claude Code (`claude`) is not installed, so nothing can be classified. Nothing was "
+        "started: install it, or choose another provider in Settings."
+    ),
+    "organize.provider.no_ollama": (
+        "Ollama does not answer, or does not have the model, so nothing can be classified. "
+        "Nothing was started: start Ollama (`ollama serve` or the Ollama app), or choose "
+        "another provider in Settings."
+    ),
+    "organize.running": Plural(
+        one="Organizing {count} item, since {when}…",
+        other="Organizing {count} items, since {when}…",
+    ),
+    "organize.busy_now": "A run is going on; it organizes what is there.",
+    "organize.reload": "Reload",
+    "organize.gave_way": (
+        "Another run started first and organizes these files; nothing else was started."
+    ),
+    "organize.failed": (
+        "The run stopped before it finished. Activity lists what it did, `flib status` says "
+        "what failed, and `flib doctor` checks the setup."
+    ),
+    "organize.done": "Organized: {done}.",
+    "organize.done_nothing": "The run finished; it moved nothing.",
+    "organize.to_activity": "See in Activity",
+    "organize.undo": "Undo this run",
 }
 
 PT_BR: dict[str, Entry] = {
@@ -160,4 +296,156 @@ PT_BR: dict[str, Entry] = {
     "status.refresh": "Atualizar",
     "status.go_activity": "Ver na Atividade",
     "status.set_schedule": "Agendar",
+    "organize.button": "Organizar agora…",
+    "organize.title": "Organizar agora",
+    "organize.lead": Plural(
+        zero="Nenhum item novo nas suas pastas de entrada.",
+        one="O flib examina o {count} item novo nas suas pastas de entrada e o arquiva, como "
+        "o `flib run` faz: classificado, renomeado e movido para a categoria dele, ou para a "
+        "revisão quando não tem certeza.",
+        other="O flib examina os {count} itens novos nas suas pastas de entrada e os arquiva, "
+        "como o `flib run` faz: classificados, renomeados e movidos para as categorias deles, "
+        "ou para a revisão quando não tem certeza.",
+    ),
+    "organize.duplicates": Plural(
+        zero="Nenhum item igual a um arquivo já arquivado.",
+        one="{count} item tem o mesmo conteúdo de um arquivo já arquivado: ele fica separado "
+        "na pasta de duplicados, nunca apagado.",
+        other="{count} itens têm o mesmo conteúdo de arquivos já arquivados: eles ficam "
+        "separados na pasta de duplicados, nunca apagados.",
+    ),
+    "organize.later": Plural(
+        zero="Nenhum outro item espera a próxima execução.",
+        one="Mais {count} está pronto e espera a próxima execução (`limits.max_files_per_run`).",
+        other="Mais {count} estão prontos e esperam a próxima execução "
+        "(`limits.max_files_per_run`).",
+    ),
+    "organize.skipped": Plural(
+        zero="Nenhum item fica onde está: {why}.",
+        one="{count} item fica onde está por enquanto: {why}.",
+        other="{count} itens ficam onde estão por enquanto: {why}.",
+    ),
+    "organize.skipped_locked": "Uma execução com o Mac desbloqueado os pega.",
+    "organize.who": "Classificado por {provider}.",
+    "organize.local": "Classificado por {provider}: nada sai deste Mac.",
+    "organize.what": (
+        "Cada item enviado vai com o nome, o tamanho e a data de download, o endereço de onde "
+        "veio (sem o que vem depois de `?` ou `#`, e com o que parece um token substituído) e "
+        "até {chars} caracteres do texto dele (para uma pasta, os nomes dentro dela){extra}. "
+        "Suas correções de categoria anteriores vão junto como exemplos. Um arquivo que "
+        "combina com `never_send` vai sem o texto e só com o site de onde veio; arquivos "
+        "sensíveis nunca são enviados."
+    ),
+    "organize.sent": Plural(
+        zero="Nenhum item novo é enviado para {where}.",
+        one="No máximo {count} item novo é enviado para {where} para ser classificado; itens "
+        "que não precisam de IA (uma entrada com categoria fixa, um nome sensível, "
+        "duplicados) não são enviados.",
+        other="No máximo {count} itens novos são enviados para {where} para serem "
+        "classificados; itens que não precisam de IA (uma entrada com categoria fixa, um nome "
+        "sensível, duplicados) não são enviados.",
+    ),
+    "organize.unchecked": (
+        "O Ollama em outro computador só é consultado sobre estar pronto quando você aperta o "
+        "botão."
+    ),
+    "organize.arrivals": (
+        "Itens que chegarem às pastas de entrada antes de a execução começar também são "
+        "organizados, como em qualquer execução."
+    ),
+    "organize.changed_at_start": (
+        "As configurações mudaram entre a sua confirmação e o início da execução: nada foi "
+        "examinado nem movido. Abra Organizar agora de novo para ver o que ela faria agora."
+    ),
+    "organize.long": (
+        "Ela está em andamento há mais de 30 minutos. O `flib status` no Terminal diz se uma "
+        "execução ainda está em andamento; a Atividade a lista quando ela terminar."
+    ),
+    "organize.leaves_label": "O que sai deste Mac",
+    "organize.leaves_only": (
+        "Nenhum item novo é enviado para ser classificado, mas arquivá-los envia isto para "
+        "fora deste Mac:"
+    ),
+    "organize.leaves": "Sai deste Mac: {what}, para {where}.",
+    "organize.cap": (
+        "Esta execução para de enviar ao chegar a {cap} (`limits.max_cost_usd_per_run`)."
+    ),
+    "organize.no_cap": "Não há limite de custo por execução (`limits.max_cost_usd_per_run`).",
+    "organize.undo_note": "A Atividade lista o que foi movido, e Desfazer põe de volta.",
+    "organize.send": Plural(
+        zero="Enviar e organizar",
+        one="Enviar e organizar {count} item",
+        other="Enviar e organizar {count} itens",
+    ),
+    "organize.go": Plural(
+        zero="Organizar", one="Organizar {count} item", other="Organizar {count} itens"
+    ),
+    "organize.back": "Voltar ao Status",
+    "organize.to_settings": "Abrir Configurações",
+    "organize.nothing_new": "Nada novo para organizar nas suas pastas de entrada.",
+    "organize.busy": (
+        "Uma execução está em andamento (a diária, o modo watch, a barra de menus ou o "
+        "`flib run`); ela organiza o que estiver lá. Nada foi iniciado."
+    ),
+    "organize.simulating": (
+        "Um `flib simulate` está enviando estes arquivos agora. Nada foi iniciado; tente de "
+        "novo quando ele terminar."
+    ),
+    "organize.changed": (
+        "As pastas de entrada ou as configurações mudaram desde que esta página mostrou o que "
+        "uma execução faria. Nada foi iniciado: veja de novo."
+    ),
+    "organize.config_problem": (
+        "O arquivo de configuração não pode ser usado como está. Nada foi iniciado: a página "
+        "Configurações diz o que corrigir."
+    ),
+    "organize.unreadable_inputs": (
+        "O flib não consegue ler as pastas de entrada (ajustes de privacidade do macOS, ou "
+        "um disco que não está conectado). Nada foi iniciado; o `flib doctor` diz mais."
+    ),
+    "organize.not_started": (
+        "O flib não conseguiu iniciar a execução. Nada foi iniciado; rode `flib run` no Terminal."
+    ),
+    "organize.newer_index": (
+        "O índice é de um flib mais novo. Nada foi iniciado; atualize o file-librarian."
+    ),
+    "organize.older_index": (
+        "O índice é de um flib mais antigo. Nada foi iniciado; rode `flib run` uma vez no "
+        "Terminal para atualizá-lo."
+    ),
+    "organize.provider.unknown": (
+        "A configuração indica um provedor que este flib não tem. Nada foi iniciado."
+    ),
+    "organize.provider.no_key": (
+        "Nenhuma chave da API da Anthropic está definida, então nada pode ser classificado. "
+        "Nada foi iniciado: defina uma com `flib key set`, ou escolha outro provedor nas "
+        "Configurações."
+    ),
+    "organize.provider.no_claude": (
+        "O Claude Code (`claude`) não está instalado, então nada pode ser classificado. Nada "
+        "foi iniciado: instale-o, ou escolha outro provedor nas Configurações."
+    ),
+    "organize.provider.no_ollama": (
+        "O Ollama não responde, ou não tem o modelo, então nada pode ser classificado. Nada "
+        "foi iniciado: inicie o Ollama (`ollama serve` ou o app do Ollama), ou escolha outro "
+        "provedor nas Configurações."
+    ),
+    "organize.running": Plural(
+        zero="Organizando, desde {when}…",
+        one="Organizando {count} item, desde {when}…",
+        other="Organizando {count} itens, desde {when}…",
+    ),
+    "organize.busy_now": "Uma execução está em andamento; ela organiza o que estiver lá.",
+    "organize.reload": "Recarregar",
+    "organize.gave_way": (
+        "Outra execução começou antes e organiza estes arquivos; nada mais foi iniciado."
+    ),
+    "organize.failed": (
+        "A execução parou antes de terminar. A Atividade lista o que ela fez, o `flib status` "
+        "diz o que falhou e o `flib doctor` verifica a instalação."
+    ),
+    "organize.done": "Organizado: {done}.",
+    "organize.done_nothing": "A execução terminou; ela não moveu nada.",
+    "organize.to_activity": "Ver na Atividade",
+    "organize.undo": "Desfazer esta execução",
 }

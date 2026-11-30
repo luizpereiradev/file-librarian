@@ -27,6 +27,23 @@ All notable changes to this project are documented here. The format follows
   own folders or like another folder) is listed with the reason and skipped,
   so two spellings of one folder never become two categories. The files
   already in those folders are not read, indexed or moved.
+- **Organize now, in the interface.** The Status page of `flib ui` has an
+  **Organize now…** button that runs `flib run` without a terminal. Its
+  confirmation shows what will happen first: the new items found in the input
+  folders, the duplicates, what waits for a later run, what stays where it is
+  and why (such as files protected while the Mac is locked), who classifies
+  them, and, when the provider is not on this Mac, where each file goes and
+  what goes with it (as `flib simulate` says) and the cost cap: nothing is sent
+  until **Send and organize** is pressed. The run is `flib run` itself, started
+  as a process of its own with the saved configuration only (the form carries a
+  token and a pin, nothing that chooses folders, a provider or limits), so it
+  keeps the same lock, journal, cost cap, limits and sensitive-file rules, and
+  the interface ending never stops it. A page left open while the folders or
+  the settings changed is refused as stale; a double click starts one run; a
+  run already going on (scheduled, watch, the menu bar, a terminal) or a
+  simulation is said, and nothing is started. Status shows the run going on,
+  reloading itself without JavaScript, and then what it did, with links to
+  Activity and Undo. In English and Brazilian Portuguese.
 - **A demo mode in `flib init`, for trying flib without an account.** The
   provider list ends with `demo` ("just try it: no AI and no account, sample
   results"): it writes `provider: {name: fake, model: offline}` and says what
