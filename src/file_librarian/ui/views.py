@@ -770,14 +770,19 @@ class TextKey:
 
     Asked for only by a search with words that can match the text, once every check
     that needs no Keychain has passed (``textindex.for_search``); then kept in memory
-    until the server ends, so a session reads the Keychain at most once per search and
-    usually once in all. Never created and never written: a missing key stays missing.
+    until the server ends, or until a search finds the option off, nothing indexed (as
+    after ``flib reindex --forget-text``) or an index made with another key. A search
+    reads the Keychain at most once, twice when the key it held is no longer the
+    index's; usually a session reads it once in all. Never created and never written:
+    a missing key stays missing.
 
     Reading a locked keychain would put a password dialog on screen and hold the request
-    until it is answered, so the Keychain is asked first, with no dialog, whether it is
-    unlocked (``keychain.unlocked``); when it is not, or cannot say, the search skips
-    the text and says so. A read that fails or takes longer than ``KEY_READ_TIMEOUT``
-    is not tried again in this session."""
+    until it is answered, so the Security framework is asked first, with no dialog,
+    whether the default keychain is unlocked and where it is
+    (``keychain.default_keychain``), and only that keychain is read; when it is not
+    unlocked, or that cannot be told, the search skips the text and says so. A read
+    that fails or takes longer than ``KEY_READ_TIMEOUT`` is not tried again in this
+    session."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -794,11 +799,15 @@ class TextKey:
                 return self._key
             if self._refused:
                 raise textindex.KeyUnavailableError("unreadable")
-            state = keychain.unlocked()
-            if state is not True:
-                raise textindex.KeyUnavailableError("locked" if state is False else "unchecked")
+            unlocked, path = keychain.default_keychain()
+            if unlocked is False:
+                raise textindex.KeyUnavailableError("locked")
+            if unlocked is None or path is None:
+                raise textindex.KeyUnavailableError("unchecked")
             try:
-                value = keychain.read(keychain.TEXT_KEY_ACCOUNT, timeout=KEY_READ_TIMEOUT)
+                value = keychain.read(
+                    keychain.TEXT_KEY_ACCOUNT, timeout=KEY_READ_TIMEOUT, keychain=path
+                )
             except keychain.KeychainError:
                 self._refused = True
                 raise textindex.KeyUnavailableError("unreadable") from None
@@ -807,10 +816,21 @@ class TextKey:
             self._key = textindex.key_from(value)
             return self._key
 
+    @property
+    def held(self) -> bool:
+        """Whether a key is kept now."""
+        with self._lock:
+            return self._key is not None
+
     def forget(self) -> None:
-        """Drop the key kept (the index was made with another one since)."""
+        """Drop the key kept, if any."""
         with self._lock:
             self._key = None
+
+
+DROPS_THE_KEY = frozenset({"off", "empty"})
+"""Why search inside files did not run that drops the key kept: the option is off, or
+nothing is indexed (``flib reindex --forget-text`` deleted the index and the key)."""
 
 
 def _inside(
@@ -819,10 +839,22 @@ def _inside(
     """Search inside files for the form's words, as ``flib search`` has it, or ``None``
     and one line saying why not (``None`` when it is off or the words cannot match the
     text: nothing to say)."""
-    if text_key is None or not config.search.text.enabled or not textindex.query_words(text):
+    if text_key is None:
         return None, None
+    if not config.search.text.enabled:
+        text_key.forget()  # turned off while the server runs: no copy is kept
+        return None, None
+    if not textindex.query_words(text):
+        return None, None
+    held = text_key.held
     inside, why = textindex.for_search(config, store, key=text_key)
     if why == "other_key":
+        text_key.forget()
+        if held:  # the key kept is no longer the index's (another key made since)
+            inside, why = textindex.for_search(config, store, key=text_key)
+            if why == "other_key":
+                text_key.forget()
+    if why in DROPS_THE_KEY:
         text_key.forget()
     if inside is not None or why is None or why == "off":
         return inside, None
@@ -1593,6 +1625,8 @@ EXPORT_LIMIT = 5000
 """Most matches in a CSV export, whatever the page's limit; a last row says when cut."""
 CUT_ROW = "search.csv_cut"
 """The message of the CSV's last row when it was cut, in the language of the request."""
+TEXT_CUT_ROW = "search.csv_text_cut"
+"""The last row when a word was on too many pages to match them all (``Found.cut``)."""
 
 
 def search_csv(
@@ -1633,6 +1667,8 @@ def search_csv(
         )
     if cut:
         writer.writerow([t(CUT_ROW, count=EXPORT_LIMIT).text()])
+    if found.cut:
+        writer.writerow([cell(t(TEXT_CUT_ROW, words=", ".join(found.cut)).text())])
     return HTTPStatus.OK, out.getvalue().encode("utf-8"), "text/csv; charset=utf-8"
 
 

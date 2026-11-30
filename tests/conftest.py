@@ -293,9 +293,10 @@ def fake_keychain(
     script = fake_tools / "keychain" / "security"
     monkeypatch.setenv("FAKE_KEYCHAIN", str(folder / "items.json"))
     monkeypatch.delenv("FAKE_KEYCHAIN_LOCKED", raising=False)
+    monkeypatch.delenv("FAKE_KEYCHAIN_STATUS", raising=False)
     monkeypatch.setattr("file_librarian.keychain.SECURITY", str(script))
-    # The lock check asks the Security framework: here, the fake keychain's state.
-    monkeypatch.setattr("file_librarian.keychain._security_framework", FakeSecurityFramework)
+    # The lock check asks the Security framework: here, the fake keychain's state and path.
+    monkeypatch.setattr("file_librarian.keychain._frameworks", FakeSecurityFramework.frameworks)
     return folder / "items.json"
 
 

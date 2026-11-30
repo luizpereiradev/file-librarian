@@ -306,10 +306,12 @@ every other page is built on the server and works without JavaScript.
 - **Search inside files** calls `search.py` with the `TextQuery` of
   `textindex.for_search`, as `flib search` does, on the read-only index. The
   key (`views.TextKey`) is read only by a search whose words can match the
-  text, only when the Keychain says, with no dialog, that it is unlocked
-  (`keychain.unlocked`), with a 3 s timeout; it is kept in memory for the
-  session and never created. A match shows where it was found (field names,
-  a page number), never text.
+  text, only when the Security framework says, with no dialog, that the
+  default keychain is unlocked (`keychain.default_keychain`), only from that
+  keychain, with a 3 s timeout. It is never created, and kept in memory until
+  the session ends or a search finds the option off, nothing indexed or
+  another key. A match shows where it was found (field names, a page
+  number), never text.
 - **CSV export**: an attachment (`nosniff`) of up to 5,000 matches; a cell
   that starts like a formula gets a leading apostrophe. **Errors** never carry
   `OSError` or `sqlite3` text, which holds paths.
@@ -504,6 +506,9 @@ and, in a real browser, `test_unsaved_changes_in_a_real_browser`.
 - A file crafted against Quick Look is out of flib's hands; the copy, the
   checks, the timeout and `clean_png` bound what it can do to the server and
   the browser.
+- A keychain that locks between the status check and the read of the key of
+  search inside files can still show the system's password dialog, for up to
+  the read's 3 s timeout; that read is then not tried again in the session.
 - Many local connections that reconnect as soon as they are dropped can still
   crowd out the session's, and a search by meaning holds a request thread
   while the embeddings server answers.

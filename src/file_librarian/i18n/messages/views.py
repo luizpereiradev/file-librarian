@@ -166,6 +166,9 @@ EN: dict[str, Entry] = {
     "search.csv_cut": (
         "# cut: more than {count} matches; only the first {count} are here. Narrow the search."
     ),
+    "search.csv_text_cut": (
+        "# cut: {words}: in too many pages to match them all; files with it may be missing."
+    ),
     # Open and Show in Finder
     "open.no_file": "No file was named.",
     "open.not_indexed": "That file is not in the index.",
@@ -486,6 +489,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "search.csv_cut": (
         "# cortado: mais de {count} resultados; só os primeiros {count} estão aqui. Refine a busca."
+    ),
+    "search.csv_text_cut": (
+        "# cortado: {words}: aparece em páginas demais para ver todas; arquivos com ela podem "
+        "faltar."
     ),
     # Abrir e Mostrar no Finder
     "open.no_file": "Nenhum arquivo foi indicado.",

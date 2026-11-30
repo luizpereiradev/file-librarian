@@ -9,13 +9,17 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from typer.testing import CliRunner
 
 from file_librarian import i18n, keychain, pipeline, textindex
+from file_librarian.cli import app
 from file_librarian.config import Config
 from file_librarian.db.store import Store
 from file_librarian.models import Classification
@@ -23,7 +27,14 @@ from file_librarian.providers.fake import FakeProvider
 from file_librarian.search import search as cli_search
 from file_librarian.ui import views
 from file_librarian.ui.server import Ui
-from tests._helpers import fake_config, make_old, make_pages_pdf, put
+from tests._helpers import (
+    FakeSecurityFramework,
+    fake_config,
+    make_old,
+    make_pages_pdf,
+    put,
+    write_config,
+)
 from tests.unit.test_ui import (  # noqa: F401 - fixtures: every server is checked the same way
     events,
     no_hang,
@@ -400,3 +411,141 @@ def test_semantic_search_also_matches_inside(downloads: Path, tmp_path: Path) ->
     run(cfg)
     found = find(cfg, RARE, semantic=True)
     assert names(found) == ["scan-0042.pdf"] and found.inside
+
+
+# --- the key kept: dropped when it should be ------------------------------------------------
+
+
+def reindex(downloads: Path, tmp_path: Path, *args: str) -> None:
+    config_file = write_config(
+        tmp_path, downloads, extra="search: {text: {enabled: true, backfill_seconds: 0}}\n"
+    )
+    result = CliRunner().invoke(app, ["reindex", *args, "-c", str(config_file)])
+    assert result.exit_code == 0, result.output
+
+
+def test_after_forget_text_and_reindex_the_next_search_works(
+    indexed: Config, downloads: Path, tmp_path: Path, key_reads: list[str]
+) -> None:
+    """Another process forgets the index and makes it again with a new key: the key the
+    page kept is no longer the index's; the same search reads the new one and matches."""
+    key = views.TextKey()
+    assert "scan-0042.pdf" in names(find(indexed, "reference", key))
+    reindex(downloads, tmp_path, "--forget-text")
+    reindex(downloads, tmp_path)
+    key_reads.clear()
+    text = page(indexed, "reference", key)
+    assert "Found inside the file (page 3)" in text
+    assert "another key" not in text
+    assert key_reads == [keychain.TEXT_KEY_ACCOUNT]  # one more read, no more
+
+
+def test_a_forgotten_index_stops_matching_and_drops_the_key(
+    indexed: Config, downloads: Path, tmp_path: Path, serve: list[Ui]
+) -> None:
+    c = start(serve, indexed)
+    assert "Found inside the file (page 3)" in search(c, q="reference").text
+    ui = serve[-1]
+    assert ui.text_key.held
+    reindex(downloads, tmp_path, "--forget-text")
+    text = search(c, q="reference").text
+    assert "scan-0042" not in text and "Found " not in text
+    assert "no file&#x27;s text is indexed yet" in text
+    assert not ui.text_key.held
+
+
+def test_turning_the_option_off_drops_the_key(indexed: Config, downloads: Path) -> None:
+    key = views.TextKey()
+    find(indexed, RARE, key)
+    assert key.held
+    off = fake_config(downloads)  # what Settings saves: search.text.enabled false
+    assert "scan-0042.pdf" not in names(find(off, "reference", key))
+    assert not key.held
+
+
+def test_one_slow_failing_read_for_many_searches(
+    indexed: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads: list[float] = []
+
+    def slow(*args: Any, **kw: Any) -> str | None:
+        reads.append(time.monotonic())
+        time.sleep(0.2)
+        raise keychain.KeychainError("timed out")
+
+    monkeypatch.setattr(keychain, "read", slow)
+    key = views.TextKey()
+    reasons: list[str] = []
+
+    def ask() -> None:
+        try:
+            key()
+        except textindex.KeyUnavailableError as exc:
+            reasons.append(exc.reason)
+
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(reads) == 1
+    assert reasons == ["unreadable"] * 6
+
+
+def test_only_the_keychain_whose_lock_was_checked_is_read(
+    indexed: Config, monkeypatch: pytest.MonkeyPatch, fake_keychain: Path
+) -> None:
+    seen: list[tuple[str, ...]] = []
+    real = keychain._security
+
+    def spy(*args: str, **kw: Any) -> Any:
+        seen.append(args)
+        return real(*args, **kw)
+
+    monkeypatch.setattr(keychain, "_security", spy)
+    assert find(indexed, RARE).inside
+    assert seen[-1][-1] == str(fake_keychain)  # the default keychain's path, last
+    monkeypatch.setenv("FAKE_KEYCHAIN_STATUS", "nopath")
+    seen.clear()
+    assert "without asking for its password" in page(indexed, RARE)
+    assert seen == []
+
+
+def test_the_default_keychain_is_released() -> None:
+    FakeSecurityFramework.released.clear()
+    assert keychain.default_keychain()[0] is True
+    assert FakeSecurityFramework.released == [FakeSecurityFramework.REF]
+
+
+def test_the_csv_says_a_word_was_cut(
+    indexed: Config, serve: list[Ui], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(textindex, "MAX_PARTS_PER_MARK", 1)
+    c = start(serve, indexed)
+    export = search(c, "/search/export", q=RARE)
+    assert export.status == 200
+    last = export.text.strip().splitlines()[-1]
+    assert (
+        last == f"# cut: {RARE}: in too many pages to match them all; files with it may be missing."
+    )
+
+
+def test_duplicates_and_excluded_categories_never_match_inside(
+    downloads: Path, serve: list[Ui]
+) -> None:
+    """A duplicate set aside is never indexed, nor a file of a category excluded from
+    the index: neither matches by its text, with duplicates asked for or not."""
+    cfg = text_config(downloads, exclude_categories=["Other"])
+    original = pdf(downloads, "scan-0042.pdf", [f"Reference {RARE} terms"])
+    put(downloads, "scan-0042 copy.pdf", original.read_bytes())
+    run(cfg)
+    pdf(downloads, "plan.pdf", [f"Secret {RARE} plan"])
+    other = Classification(category="Other", suggested_name="p", description="d", confidence=0.9)
+    pipeline.run(cfg, FakeProvider({"plan.pdf": other}), simulate=False)
+    with Store.open_read_only(cfg.database) as store:
+        statuses = {r.original_name: r.status.value for r in store.all_files()}
+    assert statuses["scan-0042 copy.pdf"] == "duplicate" and "plan.pdf" in statuses
+    assert names(find(cfg, RARE, duplicates=True)) == ["scan-0042.pdf"]
+    c = start(serve, cfg)
+    text = search(c, q=RARE, duplicates="1").text
+    assert "plan.pdf" not in text and "copy" not in text

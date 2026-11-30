@@ -113,8 +113,10 @@ All notable changes to this project are documented here. The format follows
   line of the text, which the index does not hold. A word on too many pages is
   said, as on the command line. The index is opened read-only and the key is
   never created: the page reads it from the Keychain at the first search that
-  needs it, at most once per search, and keeps it in memory until the session
-  ends. With the Keychain locked (asked first, with no dialog) or the key
+  needs it, only from the default keychain, and keeps it in memory until the
+  session ends, the option is turned off or the index is forgotten (a key made
+  again since is read at the next search). With the Keychain locked (asked
+  first, with no dialog) or the key
   missing, the page searches names, descriptions and tags and says why in one
   line; with the option off it is as before. Totals still add up the matches by
   name, description and tags only.
