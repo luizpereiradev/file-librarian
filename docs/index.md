@@ -4,20 +4,36 @@ hide:
   - navigation
 ---
 
-<!-- video: to be added when published -->
-
 # flib
 
 **flib organizes what lands in your Mac's Downloads folder, whatever kind of
 file: an AI reads each new file and picks its category and name, deterministic
 code moves it, and a local SQLite index finds it again.**
 
-`untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
-screenshots go to `Images`, disk images to `Installers`, receipts to
-`Finance`. Months later, `flib search "api migration"` finds that statement of
-work by what the AI read in it.
+![flib run files six downloads into Contracts, Images, Installers, Study and Other; the organized folder as a tree; then the Review page of flib ui, where one click accepts a group of four photos](assets/demo/flib-en.gif)
 
-- **Runs on** Apple silicon Macs, tested on macOS 15 Sequoia and macOS 26 Tahoe.
+| In Downloads | After `flib run` |
+| --- | --- |
+| `untitled.docx` | `Contracts/2026-11-29_northbeam-statement-of-work.docx` |
+| `IMG_3318.jpg` | `Images/IMG_3318.jpg` |
+| `setup-latest.dmg` | `Installers/setup-latest.dmg` |
+| `container-networking-notes.pdf` | `Study/2026-11-29_container-networking-notes.pdf` |
+
+Months later, `flib search "api migration"` finds that statement of work by
+what the AI read in it.
+
+```sh
+brew install luizpereiradev/tap/flib
+flib init        # a few questions, a trial on copies of your files, the daily run
+flib simulate    # what it would do, without moving anything (excerpts go to your provider)
+```
+
+[Getting started](getting-started.md) walks through it, and through the
+install [from source](getting-started.md#from-source). No API key yet? Choose
+`demo` in `flib init`: nothing is sent.
+
+- **Runs on** Apple silicon Macs, on the current major release of macOS
+  ([requirements](getting-started.md#requirements)).
 - **Runs fully on your Mac** with Ollama and a model on this Mac (not an
   [Ollama cloud model](providers.md#a-local-model-with-ollama-ollama)).
   Otherwise each new file's name, metadata and up to 4,000 characters of its
@@ -25,8 +41,12 @@ work by what the AI read in it.
 - **Costs,** on the default hosted model, about US$0.07 for 150 sample
   downloads ([measured](quality.md#baselines), text only); each run is capped
   at US$1 by default ([costs and caps](providers.md#costs-and-caps)).
-- **Status:** pre-release, built by one person so far. Feedback
-  is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues).
+- **Status:** pre-release, built by one person so far: Homebrew installs the
+  latest release candidate of v0.1.0. Feedback is welcome in
+  [issues](https://github.com/luizpereiradev/file-librarian/issues); report a
+  security issue privately, as
+  [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
+  describes.
 
 <div class="flib-strip" markdown>
 
@@ -64,17 +84,6 @@ work by what the AI read in it.
   find files for you, read-only by default. It gets paths, metadata and the
   AI's descriptions, never file content.
 
-## Install
-
-```sh
-brew install luizpereiradev/tap/flib
-flib init        # a few questions, a trial on copies of your files, the daily run
-flib simulate    # what it would do, without moving anything (excerpts go to your provider)
-```
-
-[Getting started](getting-started.md) walks through it, and through the
-install [from source](getting-started.md#from-source).
-
 ## What it promises
 
 - **The AI only decides; code moves files.** Nothing is deleted, nothing is
@@ -90,11 +99,3 @@ install [from source](getting-started.md#from-source).
   and the MCP server are off until you turn them on.
   [Privacy and safety](privacy.md) has every detail.
 - **Nothing is downloaded from iCloud.**
-
-!!! note "Pre-release of v0.1.0"
-    Homebrew installs the latest release candidate (`flib --version` prints
-    it, such as `0.1.0rc3`); v0.1.0 is tagged after two weeks of daily use
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
-    Report a security issue privately, as
-    [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
-    describes.

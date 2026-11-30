@@ -5,8 +5,9 @@ the setup tries flib on *copies* of your files first.
 
 ## Requirements
 
-- A Mac with Apple silicon, on macOS 15 Sequoia or macOS 26 Tahoe (CI tests on
-  macOS 15; the Homebrew bottles are built and tested on both).
+- A Mac with Apple silicon, on the current major release of macOS: the only
+  one that gets fixes. (CI runs on macOS 15, and the Homebrew bottles are built
+  and tested on macOS 15 and 26, so flib is known to run there.)
 - [Homebrew](https://brew.sh); or, from source, git and
   [uv](https://docs.astral.sh/uv/) 0.13 or newer (`brew install uv`), which
   installs Python 3.11+ for you.

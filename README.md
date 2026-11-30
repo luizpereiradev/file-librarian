@@ -1,58 +1,26 @@
-<!-- video: to be added when published -->
-
 # file-librarian
 
 <img src="src/file_librarian/assets/icon-1024.png" alt="file-librarian icon: an orange cat shelved between book spines" width="96">
 
-Organizes what lands in your Mac's Downloads folder, whatever kind of file.
+**Organizes what lands in your Mac's Downloads folder, whatever kind of file.**
 Once a day, or as files arrive, `flib` reads each new file, gives it a
-descriptive name, moves it into a category folder and writes a searchable
-description to a local SQLite index. **The AI only decides; deterministic code
-moves files**, nothing is deleted or overwritten, and every run can be undone.
+descriptive name and moves it into a category folder. The AI only decides;
+deterministic code moves files, nothing is deleted or overwritten, and every
+run can be undone.
 
-`untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
-screenshots go to `Images`, disk images to `Installers`, receipts to
-`Finance`. Months later, `flib search "api migration"` finds that statement of
-work by what the AI read in it.
+![flib run files six downloads into Contracts, Images, Installers, Study and
+Other; the organized folder as a tree; then the Review page of flib ui, where
+one click accepts a group of four photos](docs/assets/demo/flib-en.gif)
 
-- **Runs on** Apple silicon Macs, tested on macOS 15 Sequoia and macOS 26 Tahoe.
-- **Runs fully on your Mac** with Ollama and a model on this Mac (not an Ollama
-  cloud model). Otherwise each new file's name, metadata and up to 4,000
-  characters of its text go to the provider you choose
-  ([what leaves your Mac](https://luizpereiradev.github.io/file-librarian/privacy/#what-leaves-your-mac)).
-- **Costs,** on the default hosted model, about US$0.07 for 150 sample downloads
-  ([measured](https://luizpereiradev.github.io/file-librarian/quality/#baselines),
-  text only); each run is capped at US$1 by default.
-- **Status:** pre-release, built by one person so far. Feedback
-  is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues).
+| In Downloads | After `flib run` |
+| --- | --- |
+| `untitled.docx` | `Contracts/2026-11-29_northbeam-statement-of-work.docx` |
+| `IMG_3318.jpg` | `Images/IMG_3318.jpg` |
+| `setup-latest.dmg` | `Installers/setup-latest.dmg` |
+| `container-networking-notes.pdf` | `Study/2026-11-29_container-networking-notes.pdf` |
 
-**Documentation: [luizpereiradev.github.io/file-librarian](https://luizpereiradev.github.io/file-librarian/)**
-([em português](https://luizpereiradev.github.io/file-librarian/pt-BR/))
-
-![The Review page of flib ui: photos the AI was not sure about, grouped under one
-suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
-
-> **Pre-release of v0.1.0.** Homebrew installs the latest release candidate
-> (`flib --version` prints it, such as `0.1.0rc3`); v0.1.0 is tagged after two
-> weeks of daily use ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
-> Report a security issue privately, as [SECURITY.md](SECURITY.md) describes.
-
-## What it does
-
-- **Organizes any kind of file:** photos and screenshots, contracts, study
-  notes, installers, spreadsheets, receipts, each into a category from your
-  own list, with a descriptive name when its content says what it is. Files
-  the AI is not sure about wait in a review folder for you.
-- **Runs by itself,** daily or as files arrive. A cat in the menu bar says
-  when something needs you; `flib ui` opens a local web interface to review,
-  search and undo.
-- **Finds files again** by their names and the description the AI wrote
-  (`flib search`), or by meaning if you turn that on. It also notes a
-  document's date and who it comes from, so you can narrow a search by them.
-- **Works with Claude:** `flib mcp` lets Claude (or any MCP client) find
-  files for you, read-only by default. It gets paths, metadata and the AI's
-  descriptions, never file content
-  ([Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/)).
+Months later, `flib search "api migration"` finds that statement of work by
+what the AI read in it.
 
 ## Install
 
@@ -76,6 +44,38 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 No API key yet? Choose `demo` when `flib init` asks which AI classifies your
 files: nothing is sent, every file goes to `Other`, and automatic runs stay
 paused ([details](https://luizpereiradev.github.io/file-librarian/getting-started/#first-run-flib-init)).
+
+- **Runs on** Apple silicon Macs, on the current major release of macOS.
+- **Runs fully on your Mac** with Ollama and a model on this Mac; otherwise an
+  excerpt of each new file goes to the provider you choose
+  ([what leaves your Mac](#what-leaves-your-mac)).
+- **Costs,** on the default hosted model, about US$0.07 for 150 sample downloads
+  ([measured](https://luizpereiradev.github.io/file-librarian/quality/#baselines),
+  text only); each run is capped at US$1 by default.
+- **Status:** pre-release, built by one person so far: Homebrew installs the
+  latest release candidate of v0.1.0. Feedback is welcome in
+  [issues](https://github.com/luizpereiradev/file-librarian/issues); report a
+  security issue privately, as [SECURITY.md](SECURITY.md) describes.
+
+**Documentation: [luizpereiradev.github.io/file-librarian](https://luizpereiradev.github.io/file-librarian/)**
+([em português](https://luizpereiradev.github.io/file-librarian/pt-BR/))
+
+## What it does
+
+- **Organizes any kind of file:** photos and screenshots, contracts, study
+  notes, installers, spreadsheets, receipts, each into a category from your
+  own list, with a descriptive name when its content says what it is. Files
+  the AI is not sure about wait in a review folder for you.
+- **Runs by itself,** daily or as files arrive. A cat in the menu bar says
+  when something needs you; `flib ui` opens a local web interface to review,
+  search and undo.
+- **Finds files again** by their names and the description the AI wrote
+  (`flib search`), or by meaning if you turn that on. It also notes a
+  document's date and who it comes from, so you can narrow a search by them.
+- **Works with Claude:** `flib mcp` lets Claude (or any MCP client) find
+  files for you, read-only by default. It gets paths, metadata and the AI's
+  descriptions, never file content
+  ([Use it from Claude](https://luizpereiradev.github.io/file-librarian/mcp/)).
 
 ## What leaves your Mac
 

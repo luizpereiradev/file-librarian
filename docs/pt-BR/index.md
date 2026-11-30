@@ -4,8 +4,6 @@ hide:
   - navigation
 ---
 
-<!-- video: to be added when published -->
-
 # flib
 
 **O flib organiza o que cai na pasta Downloads do seu Mac, seja qual for o
@@ -13,13 +11,30 @@ tipo de arquivo: uma IA lê cada arquivo novo e escolhe a categoria e o nome,
 código determinístico move o arquivo, e um índice SQLite local encontra tudo de
 novo.**
 
-`untitled.docx` vira `Contratos/2026-11-28_escopo-de-trabalho-northbeam.docx`;
-capturas de tela vão para `Imagens`, imagens de disco para `Instaladores`,
-recibos para `Financeiro`. Meses depois, `flib search "migração de api"`
-encontra aquele escopo de trabalho pelo que a IA leu nele.
+![O flib run arquiva seis downloads em Contratos, Imagens, Instaladores, Estudos e Outros; a pasta organizada em árvore; depois a página Revisão do flib ui, onde um clique aceita um grupo de quatro fotos](assets/demo/flib-pt-BR.gif)
 
-- **Roda em** Macs com Apple silicon, testado no macOS 15 Sequoia e no macOS 26
-  Tahoe.
+| Em Downloads | Depois do `flib run` |
+| --- | --- |
+| `untitled.docx` | `Contratos/2026-11-29_escopo-de-trabalho-northbeam.docx` |
+| `IMG_3318.jpg` | `Imagens/IMG_3318.jpg` |
+| `setup-latest.dmg` | `Instaladores/setup-latest.dmg` |
+| `container-networking-notes.pdf` | `Estudos/2026-11-29_container-networking-notes.pdf` |
+
+Meses depois, `flib search "migração de api"` encontra aquele escopo de
+trabalho pelo que a IA leu nele.
+
+```sh
+brew install luizpereiradev/tap/flib
+flib init        # algumas perguntas, um teste em cópias dos seus arquivos, a execução diária
+flib simulate    # o que ele faria, sem mover nada (trechos vão para o seu provedor)
+```
+
+[Primeiros passos](getting-started.md) explica cada etapa, e também a
+instalação [a partir do código-fonte](getting-started.md#from-source). Ainda
+sem chave de API? Escolha `demo` no `flib init`: nada é enviado.
+
+- **Roda em** Macs com Apple silicon, na versão principal atual do macOS
+  ([requisitos](getting-started.md#requirements)).
 - **Roda inteiro no seu Mac** com o Ollama e um modelo neste Mac (não um
   [modelo de nuvem do Ollama](providers.md#a-local-model-with-ollama-ollama)).
   Fora isso, o nome, os metadados e até 4.000 caracteres do texto de cada
@@ -29,9 +44,13 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
   exemplo, só texto ([a medição](https://luizpereiradev.github.io/file-librarian/quality/#baselines),
   em inglês); cada execução tem um limite padrão de US$ 1
   ([custos e limites](providers.md#costs-and-caps)).
-- **Status:** versão de pré-lançamento, feita por uma pessoa só, ainda sem
-  usuários de fora. Sugestões e relatos são bem-vindos nas
-  [issues](https://github.com/luizpereiradev/file-librarian/issues).
+- **Status:** versão de pré-lançamento, feita por uma pessoa só até aqui: o
+  Homebrew instala o release candidate mais recente da v0.1.0. Sugestões e
+  relatos são bem-vindos nas
+  [issues](https://github.com/luizpereiradev/file-librarian/issues); relate uma
+  falha de segurança em particular, como o
+  [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
+  (em inglês) descreve.
 
 <div class="flib-strip" markdown>
 
@@ -70,17 +89,6 @@ encontra aquele escopo de trabalho pelo que a IA leu nele.
   padrão. Ele recebe caminhos, metadados e as descrições da IA, nunca o
   conteúdo dos arquivos.
 
-## Instalação { #install }
-
-```sh
-brew install luizpereiradev/tap/flib
-flib init        # algumas perguntas, um teste em cópias dos seus arquivos, a execução diária
-flib simulate    # o que ele faria, sem mover nada (trechos vão para o seu provedor)
-```
-
-[Primeiros passos](getting-started.md) explica cada etapa, e também a
-instalação [a partir do código-fonte](getting-started.md#from-source).
-
 ## O que ele promete { #what-it-promises }
 
 - **A IA só decide; quem move os arquivos é o código.** Nada é apagado, nada
@@ -98,12 +106,3 @@ instalação [a partir do código-fonte](getting-started.md#from-source).
   busca por significado e o servidor MCP ficam desligados até você ativá-los.
   [Privacidade e segurança](privacy.md) tem todos os detalhes.
 - **Nada é baixado do iCloud.**
-
-!!! note "Pré-lançamento da v0.1.0"
-    O Homebrew instala o release candidate mais recente (o `flib --version`
-    mostra qual, por exemplo `0.1.0rc3`); a v0.1.0 recebe a tag depois de duas
-    semanas de uso diário
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
-    Relate uma falha de segurança em particular, como o
-    [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
-    (em inglês) descreve.
