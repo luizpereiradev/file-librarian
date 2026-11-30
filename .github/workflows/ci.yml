@@ -96,9 +96,12 @@ jobs:
           FLIB_TEST_MENU: "1"
         run: uv run pytest -m menu -p no:cacheprovider -n 0
       - name: flib ui in a real browser (headless Chrome from the runner image)
+        # A wait that gives up keeps its report and the page's markup and picture in
+        # the diagnostics (tests/_cdp.py), uploaded below when the job fails (#181).
         if: matrix.python == '3.15'
         env:
           FLIB_TEST_BROWSER: "1"
+          FLIB_TEST_DIAGNOSTICS: ${{ runner.temp }}/test-diagnostics
         run: uv run pytest -m browser -p no:cacheprovider -n 0
       - name: Review thumbnails drawn by the real Quick Look (qlmanage, no window)
         if: matrix.python == '3.15'
