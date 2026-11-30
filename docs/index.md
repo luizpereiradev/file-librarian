@@ -4,65 +4,20 @@ hide:
   - navigation
 ---
 
-<!-- video: to be added when published -->
-
 # flib
 
 **flib organizes what lands in your Mac's Downloads folder, whatever kind of
 file: an AI reads each new file and picks its category and name, deterministic
 code moves it, and a local SQLite index finds it again.**
 
-`untitled.docx` becomes `Contracts/2026-11-28_northbeam-statement-of-work.docx`;
-screenshots go to `Images`, disk images to `Installers`, receipts to
-`Finance`. Months later, `flib search "api migration"` finds that statement of
-work by what the AI read in it.
+![flib run files six downloads: a CSV to Other, a scanned receipt to Finance, notes to Study, a contract to Contracts, a photo to Images and a disk image to Installers; then the organized folder as a tree](assets/demo/run.gif){ .flib-hero }
 
-- **Runs on** Apple silicon Macs, tested on macOS 15 Sequoia and macOS 26 Tahoe.
-- **Runs fully on your Mac** with Ollama and a model on this Mac (not an
-  [Ollama cloud model](providers.md#a-local-model-with-ollama-ollama)).
-  Otherwise each new file's name, metadata and up to 4,000 characters of its
-  text go to the provider you choose ([what leaves your Mac](privacy.md#what-leaves-your-mac)).
-- **Costs,** on the default hosted model, about US$0.07 for 150 sample
-  downloads ([measured](quality.md#baselines), text only); each run is capped
-  at US$1 by default ([costs and caps](providers.md#costs-and-caps)).
-- **Status:** pre-release, built by one person so far. Feedback
-  is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues).
-
-<div class="flib-strip" markdown>
-
-<figure>
-<img src="assets/screenshots/en/menu.webp" alt="The flib cat in the macOS menu bar, its menu open: 5 files to review, 1 failed; Open flib, Review (5), Organize now, Settings, Quit" width="520">
-<figcaption>The cat in the menu bar says what needs you.</figcaption>
-</figure>
-
-<figure>
-<img src="assets/screenshots/en/review.webp" alt="The Review page of flib ui: four photos the AI was not sure about, grouped under one suggestion with Accept all, and a recipe in a category that is not configured" width="720">
-<figcaption>Review: accept the AI's suggestion, or correct it.</figcaption>
-</figure>
-
-<figure>
-<img src="assets/screenshots/en/search.webp" alt="The Search page of flib ui: a search for database finds a database client's disk image in Installers and two PDFs in Study, each with the description the AI wrote" width="720">
-<figcaption>Search: by what a file is about, narrowed by filters.</figcaption>
-</figure>
-
-</div>
-
-## What it does
-
-- **Organizes any kind of file:** photos and screenshots, contracts, study
-  notes, installers, spreadsheets, receipts, each into a category from your
-  own list, with a descriptive name when its content says what it is. Files
-  the AI is not sure about wait in review for you.
-- **Runs by itself,** [daily or as files arrive](daily-use.md#or-as-files-arrive-watch-mode),
-  with the cat in the menu bar to say when something needs you and
-  [`flib ui`](daily-use.md#the-interface) to review, search and undo.
-- **Finds files again** by their names and the description the AI wrote, or
-  [by meaning](daily-use.md#search-by-meaning-optional). It also notes a
-  document's date and who it comes from, so you can
-  [narrow a search by them](daily-use.md#amounts-and-dates).
-- **Works with Claude:** [`flib mcp`](mcp.md) lets Claude (or any MCP client)
-  find files for you, read-only by default. It gets paths, metadata and the
-  AI's descriptions, never file content.
+| In Downloads | | After `flib run` |
+| --- | :-: | --- |
+| `untitled.docx` | → | `Contracts/2026-11-29_northbeam-statement-of-work.docx` |
+| `IMG_3318.jpg` | → | `Images/IMG_3318.jpg` |
+| `setup-latest.dmg` | → | `Installers/setup-latest.dmg` |
+| `container-networking-notes.pdf` | → | `Study/2026-11-29_container-networking-notes.pdf` |
 
 ## Install
 
@@ -73,7 +28,87 @@ flib simulate    # what it would do, without moving anything (excerpts go to you
 ```
 
 [Getting started](getting-started.md) walks through it, and through the
-install [from source](getting-started.md#from-source).
+install [from source](getting-started.md#from-source). **No API key yet?**
+Choose `demo` in `flib init`: nothing is sent.
+
+| | |
+| --- | --- |
+| 🖥️ **Runs on** | Apple silicon Macs, on the current major release of macOS ([requirements](getting-started.md#requirements)) |
+| 🔒 **Fully local** | with Ollama and a model on this Mac (not an [Ollama cloud model](providers.md#a-local-model-with-ollama-ollama)); otherwise an excerpt of each new file goes to the provider you choose ([what leaves your Mac](privacy.md#what-leaves-your-mac)) |
+| 💸 **Costs** | about US$0.07 for 150 sample downloads on the default hosted model ([measured](quality.md#baselines), text only); each run is capped at US$1 by default ([costs and caps](providers.md#costs-and-caps)) |
+| 🚧 **Status** | pre-release, built by one person so far: Homebrew installs the latest release candidate of v0.1.0. Feedback is welcome in [issues](https://github.com/luizpereiradev/file-librarian/issues); report a security issue privately, as [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md) describes |
+
+## What it does
+
+<div class="flib-features" markdown>
+<div class="flib-feature" markdown>
+<img src="assets/demo/auto.gif" alt="The Settings page of flib ui, choosing to run as files arrive; then the cat in the macOS menu bar with its menu open">
+<div markdown>
+**🐈 It runs by itself**
+
+[Every day, or the moment a file arrives](daily-use.md#or-as-files-arrive-watch-mode). A cat in the menu bar raises a paw when something needs you. No rules to write: the categories are yours, and `flib init` can take them from [the folders you already have](configuration.md#folders-you-already-have).
+</div>
+</div>
+<div class="flib-feature" markdown>
+<img src="assets/demo/review.gif" alt="The Review page of flib ui: four photos the AI was not sure about, grouped under one suggestion; one click moves all four to Work">
+<div markdown>
+**🤔 When it isn't sure, it asks**
+
+A file the AI is unsure about waits in review instead of being filed wrong. [`flib ui`](daily-use.md#the-interface) opens a local page where one click accepts a whole group, or you pick another category.
+</div>
+</div>
+<div class="flib-feature" markdown>
+<img src="assets/demo/undo.gif" alt="A confirmation in flib ui: undo moving four files to Work; they go back to review, and nothing is overwritten">
+<div markdown>
+**↩️ Undo anything**
+
+One file or a whole run, from the terminal or the page. Every move is written to a journal first; nothing is ever deleted or overwritten.
+</div>
+</div>
+<div class="flib-feature" markdown>
+<img src="assets/demo/search.gif" alt="A terminal: flib search api finds a project folder and a contract that was downloaded as untitled.docx, each with the description the AI wrote">
+<div markdown>
+**🔎 Find it by what it is**
+
+`flib search` looks in the description the AI wrote, not just the name, so `untitled.docx` turns up when you search for what it was about. Optional: [by meaning](daily-use.md#search-by-meaning-optional), and inside the files' text.
+</div>
+</div>
+<div class="flib-feature" markdown>
+<img src="assets/demo/claude.gif" alt="Claude, with flib connected over MCP, is asked where a scope of work is; it calls flib's search and answers with the file's path and description">
+<div markdown>
+**💬 Ask Claude where a file is**
+
+[`flib mcp`](mcp.md) lets Claude (or any MCP client) search your library. It gets paths and descriptions, never file content, and it is read-only by default.
+</div>
+</div>
+<div class="flib-feature" markdown>
+<img src="assets/demo/category.gif" alt="The Review page offers to add Recipes as a category and move the one file there">
+<div markdown>
+**🗂️ It grows with you**
+
+When a file fits none of your categories, flib suggests a new one and offers to add it. Prefer your own file names? [`naming.keep_original`](configuration.md#keeping-the-original-names) sorts without renaming.
+</div>
+</div>
+<div class="flib-feature" markdown>
+<img src="assets/demo/private.png" alt="A terminal: flib status reports 5 files in review, 1 file left in place as sensitive, duplicates set aside, and the month's cost">
+<div markdown>
+**🔐 Careful with what it sends**
+
+Files with credential names or secrets are left where they are and never sent. Before anything goes to a provider that is not on this Mac, flib says what goes where and asks. With Ollama, nothing leaves at all.
+</div>
+</div>
+</div>
+
+## How it works
+
+The AI only decides; deterministic code moves files.
+
+<div class="flib-flow" markdown>
+1. **A new file lands** in Downloads. A credential name or a secret inside? It is left in place, never sent.
+2. **The AI returns data only:** a category, a name, a description and how sure it is.
+3. **Code checks the answer.** In your list and confident: it moves the file, never overwriting. Otherwise the file waits in review for you.
+4. **A local index and an undo journal** record it, for `flib search`, `flib undo`, `flib ui` and Claude over MCP.
+</div>
 
 ## What it promises
 
@@ -90,11 +125,3 @@ install [from source](getting-started.md#from-source).
   and the MCP server are off until you turn them on.
   [Privacy and safety](privacy.md) has every detail.
 - **Nothing is downloaded from iCloud.**
-
-!!! note "Pre-release of v0.1.0"
-    Homebrew installs the latest release candidate (`flib --version` prints
-    it, such as `0.1.0rc3`); v0.1.0 is tagged after two weeks of daily use
-    ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
-    Report a security issue privately, as
-    [SECURITY.md](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md)
-    describes.

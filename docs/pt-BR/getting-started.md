@@ -5,8 +5,9 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
 
 ## Requisitos { #requirements }
 
-- Um Mac com Apple silicon, no macOS 15 Sequoia ou no macOS 26 Tahoe (a CI
-  testa no macOS 15; os bottles do Homebrew são gerados e testados nos dois).
+- Um Mac com Apple silicon, na versão principal atual do macOS: a única que
+  recebe correções. (A CI roda no macOS 15, e os bottles do Homebrew são
+  gerados e testados no macOS 15 e no 26, então sabe-se que o flib roda neles.)
 - O [Homebrew](https://brew.sh); ou, a partir do código-fonte, o git e o
   [uv](https://docs.astral.sh/uv/) 0.13 ou mais recente (`brew install uv`),
   que instala o Python 3.11+ para você.

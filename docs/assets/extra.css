@@ -1,27 +1,56 @@
-/* The screenshot strip on the home page: three figures side by side, stacked on
-   a phone. */
-.flib-strip {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr 1.4fr;
-  gap: 1rem;
-  align-items: start;
-  margin: 1.5rem 0;
-}
-.flib-strip figure {
-  margin: 0;
-}
-.flib-strip img {
+/* The home page: the hero clip, one row per feature (picture and text side by
+   side, alternating, stacked on a phone) and the four steps of how it works. */
+.md-typeset img.flib-hero,
+.flib-feature img {
   width: 100%;
   height: auto;
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.22);
 }
-.flib-strip figcaption {
-  font-size: 0.75rem;
+.flib-feature {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 1.75rem;
+  align-items: center;
+  margin: 2.25rem 0;
+}
+.flib-feature:nth-child(even) > :first-child {
+  order: 2;
+}
+.flib-feature p:first-child strong {
+  font-size: 1.15em;
+}
+.md-typeset .flib-flow ol {
+  counter-reset: flib-step;
+  list-style: none;
+  margin-left: 0;
+  padding-left: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+}
+.md-typeset .flib-flow ol li {
+  counter-increment: flib-step;
+  margin: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 8px;
+  font-size: 0.8em;
+}
+.md-typeset .flib-flow ol li::before {
+  content: counter(flib-step);
+  display: block;
+  font-weight: 700;
+  font-size: 1.4em;
+  color: var(--md-accent-fg-color);
 }
 @media (max-width: 44em) {
-  .flib-strip {
+  .flib-feature,
+  .md-typeset .flib-flow ol {
     grid-template-columns: 1fr;
+  }
+  .flib-feature:nth-child(even) > :first-child {
+    order: 0;
   }
 }
 /* Screenshots in pages get a hairline so a light page does not melt into the site. */
