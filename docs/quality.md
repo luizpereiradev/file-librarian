@@ -71,10 +71,10 @@ bytes.
   changing a picture or `ocr.js`, record it again on a Mac with
   `uv run python -m file_librarian.evals.corpus --record-ocr`.
 - **Languages**: 71 items in Portuguese, 35 in English, 54 with no text.
-- **Hard cases**: generic names next to descriptive ones, bills from one
-  issuer in three months, ambiguous documents, nine items with too little to
-  go on (they should go to review), ten credential files that must never be
-  sent.
+- **Hard cases**: generic names next to descriptive ones, near-identical
+  documents from one issuer in three months, ambiguous documents, nine items
+  with too little to go on (they should go to review), ten credential files
+  that must never be sent.
 
 The gold labels, in
 [`evals/gold.json`](https://github.com/luizpereiradev/file-librarian/blob/main/src/file_librarian/evals/gold.json),

@@ -161,7 +161,7 @@ filtros se combinam entre si e com uma busca, ou funcionam sem ela (mais
 recentes primeiro):
 
 - `--category NAME`: sem diferenciar maiúsculas; repita ou use vírgulas para
-  qualquer uma de várias (`--category financeiro,contratos`).
+  qualquer uma de várias (`--category estudos,trabalho`).
 - `--ext EXT`: com ou sem o ponto; repita ou use vírgulas.
 - `--since DATE` / `--until DATE`: `YYYY-MM-DD`, os dois dias incluídos, no
   horário local: quando o flib processou o arquivo pela última vez, não a data
@@ -240,9 +240,9 @@ Com a busca dentro dos arquivos ligada, o `flib search` também procura no
 texto que o flib leu em cada arquivo organizado, neste Mac, e diz onde:
 
 ```text
-~/Downloads/Organizados/Finanças/scan-0042.pdf
-  [Finanças] antes: scan-0042.pdf
-  Uma conta de luz de outubro.
+~/Downloads/Organizado/Estudos/scan-0042.pdf
+  [Estudos] antes: scan-0042.pdf
+  Anotações de aula de biologia celular, semana 3.
   encontrado no texto: página 3 (e mais 2)
 ```
 
@@ -282,7 +282,7 @@ SQLite 3.43 ou mais recente (o do próprio Python, nos Macs atuais); o
 acento (`orcamento` acha `orçamento`), precisa estar no nome, na descrição, nas
 tags ou no texto do arquivo, e pelo menos uma no texto. No texto, uma palavra
 casa com ela mesma e com o singular ou o plural (`contrato` acha `contratos`,
-`invoice` acha `invoices`), nunca com parte de uma palavra (`contrat` não acha
+`manual` acha `manuals`), nunca com parte de uma palavra (`contrat` não acha
 nada ali), e um número casa só com o mesmo número inteiro. Palavras com menos
 de 3 letras e as mais comuns (the, para, que...) são ignoradas; não há busca
 por frase; texto sem espaços entre as palavras (chinês, japonês, tailandês) não
@@ -407,7 +407,7 @@ classificar.
 Quando um arquivo vai para o lugar errado, corrija:
 
 ```sh
-flib fix ~/Downloads/Organizado/Outros/scan.pdf --category Financeiro
+flib fix ~/Downloads/Organizado/Outros/scan.pdf --category Estudos
 flib fix ~/Downloads/Organizado/_Revisar/documento.pdf --category Contratos --name aluguel-2026
 ```
 

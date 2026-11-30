@@ -124,7 +124,7 @@ O que sai deste Mac, o que é lido e o que fica em paz:
 
 Cada item movido para uma pasta de categoria também recebe o nome da
 categoria como tag do Finder, então a barra lateral do Finder e o Spotlight
-(`tag:Finance`) também o encontram. Suas próprias tags são mantidas, e o
+(`tag:Contratos`) também o encontram. Suas próprias tags são mantidas, e o
 `flib undo` remove só a tag que o flib adicionou.
 
 ## Mais de uma caixa de entrada { #more-than-one-inbox }
@@ -263,10 +263,10 @@ Uma categoria é uma pasta única, sem subpastas, a menos que você dê a ela um
 
 ```yaml
 categories:
-  - name: Finance
-    layout: "{year}"            # Finance/2026/…
-  - name: Contracts
-    layout: "{issuer}"          # Contracts/Acme/…
+  - name: Imagens
+    layout: "{year}"            # Imagens/2026/…
+  - name: Contratos
+    layout: "{issuer}"          # Contratos/Acme/…
 ```
 
 `{year}` e `{month}` vêm da data do documento (senão da data do download,
@@ -286,12 +286,12 @@ você mesmo moveu: [o guia](https://luizpereiradev.github.io/file-librarian/guid
 ## Duplicados { #duplicates }
 
 Um arquivo com o mesmo conteúdo de um que o flib já arquivou (o segundo
-`report (1).pdf`, ou um novo download de algo que está em `Finance`) é movido
+`report (1).pdf`, ou um novo download de algo que está em `Trabalho`) é movido
 para `_Duplicates` (`_Duplicados` em pt-BR) dentro da pasta organizada, com o
 próprio nome. Ele nunca é apagado e não é enviado à IA, então não custa nada:
 
 ```text
-  dup     report (1).pdf  ->  _Duplicates/report (1).pdf  (same content as Finance/report.pdf)
+  dup     report (1).pdf  ->  _Duplicates/report (1).pdf  (same content as Work/report.pdf)
 ```
 
 O flib nunca esvazia a pasta. `duplicates: leave` desliga esse

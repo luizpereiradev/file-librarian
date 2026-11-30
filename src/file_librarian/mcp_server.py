@@ -621,8 +621,8 @@ def build_server(config: Config) -> MCPServer:
         ),
         semantic: bool | None = Field(
             default=None,
-            description='Also find files by meaning, not just words ("invoice" finds a '
-            '"bill"), when the user enabled semantic search; files found only by meaning '
+            description='Also find files by meaning, not just words ("résumé" finds a '
+            '"CV"), when the user enabled semantic search; files found only by meaning '
             "must be close enough to the query. False searches by words only, even when "
             "the user's default is by meaning. Null uses the user's default. Falls back to "
             "words with a notice when it cannot run.",

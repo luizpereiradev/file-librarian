@@ -3,7 +3,7 @@ and flib's core texts about fixes and undo (``i18n.core``); see
 ``file_librarian.i18n.messages``.
 
 An outcome about one file is shown as the file's name followed by what happened
-to it ("power bill.pdf is now in Finance."): those messages are written as what
+to it ("holiday photo.jpg is now in Images."): those messages are written as what
 follows the name, in both languages.
 """
 

@@ -196,7 +196,7 @@ All notable changes to this project are documented here. The format follows
   on this Mac (an Ollama cloud model is not one).
 - **Progress while classifying**: on a terminal, `flib run`, `flib simulate`
   and the `flib init` trial show one line updated in place ("Classifying 3 of
-  27: invoice.pdf"); nothing in a log, a pipe or a launchd run.
+  27: IMG_2041.jpg"); nothing in a log, a pipe or a launchd run.
 
 - **Add the suggested category from Review** (#155): a file in review because
   the AI chose a category that is not set up ("Category not set up: suggested
@@ -238,7 +238,7 @@ All notable changes to this project are documented here. The format follows
 - **A demo library** (#142): `uv run python -m scripts.demo DIR [--pt-BR]`
   builds, offline and in that folder only, a fictional developer's Downloads
   after a few days of flib (about 40 invented files, backdated runs, a fix, an
-  undo, items in review, bills and invoices), and prints commands confined to its own
+  undo, items in review, a few receipts and invoices among others), and prints commands confined to its own
   `HOME`; `--clean` removes it. The site's screenshots
   (`scripts/screenshots.py`, headless Chrome) and terminal samples
   (`scripts/docs_samples.py`) are taken from it.
@@ -639,7 +639,7 @@ All notable changes to this project are documented here. The format follows
   from it.
 - `flib eval` measures classification quality on a public, synthetic corpus of
   160 downloads (formats flib reads, English and Portuguese, both locales'
-  categories, generic and descriptive names, near-identical bills, items for
+  categories, generic and descriptive names, near-identical documents, items for
   review, credential files) with gold labels in
   `src/file_librarian/evals/gold.json`. It runs the real pipeline in simulate
   mode in a temporary folder with a throwaway database, never reading your
@@ -727,8 +727,8 @@ All notable changes to this project are documented here. The format follows
   without a query.
 - Optional semantic search (`search.semantic.enabled`, off by default):
   `--semantic` (or `search.semantic.default`, which `--no-semantic` and the
-  MCP `semantic: false` turn off for one search) so "power bill" finds an
-  "electricity invoice". Any OpenAI-compatible `/embeddings` server (Ollama
+  MCP `semantic: false` turn off for one search) so "résumé" finds a
+  "CV". Any OpenAI-compatible `/embeddings` server (Ollama
   with `embeddinggemma` by default; key via `FLIB_EMBEDDINGS_API_KEY` or `flib
   key set --provider embeddings`). Only index metadata is embedded, never
   content; `--reindex` backfills; without a server it searches by words.
@@ -805,7 +805,7 @@ All notable changes to this project are documented here. The format follows
 
 - **`flib fix --name` keeps the file's extension unless told otherwise
   (behaviour change for scripts).** A new name that would change it
-  (`invoice.pdf` to `invoice.command`) is refused with a message saying so
+  (`report.pdf` to `report.command`) is refused with a message saying so
   and how to keep it; `--change-extension` does it on purpose. A name typed
   in the web interface's Review page is refused the same way (there is no
   flag there), as the MCP server already did. Only a tail that looks like an
@@ -813,7 +813,7 @@ All notable changes to this project are documented here. The format follows
   name (`Dr. Smith letters`, `Taxes 2025.11`, `Release v1.2`), so such a name
   gets the file's extension added (`notes 2026.11` for a `.txt` becomes
   `notes 2026.11.txt`, where before it dropped the `.txt`), and trailing dots
-  go (`invoice.` is `invoice.pdf`, not `invoice..pdf`).
+  go (`report.` is `report.pdf`, not `report..pdf`).
 - **Asking before sending, everywhere, by one rule (behaviour change for
   scripts).** `flib simulate`, the trial of `flib init`, `flib reprocess` and
   `flib retry` decide whether they can ask by their *input*: with a keyboard

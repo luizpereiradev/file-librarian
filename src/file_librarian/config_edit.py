@@ -13,7 +13,7 @@ reports for each node:
 
 Everything around the edited node, comments and blank lines and the order of
 keys, stays byte for byte. A collection written inline (``{name: fake, model:
-x}``, ``[bill, tax]``) is written again inline as a whole, which drops a
+x}``, ``[pdf, docx]``) is written again inline as a whole, which drops a
 comment inside it. Every edit is checked: the new text must parse to exactly
 the data the edit asked for (the old data with that one change), else
 ``EditError`` and nothing is written. That catches what this approach does not

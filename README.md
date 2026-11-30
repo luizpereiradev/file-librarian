@@ -47,8 +47,8 @@ suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
   when something needs you; `flib ui` opens a local web interface to review,
   search and undo.
 - **Finds files again** by their names and the description the AI wrote
-  (`flib search`), or by meaning if you turn that on. When a document states
-  an amount or a date, flib keeps it, so you can search and add up by it.
+  (`flib search`), or by meaning if you turn that on. It also notes a
+  document's date and who it comes from, so you can narrow a search by them.
 - **Works with Claude:** `flib mcp` lets Claude (or any MCP client) find
   files for you, read-only by default. It gets paths, metadata and the AI's
   descriptions, never file content

@@ -1945,7 +1945,7 @@ def search(
     """Find organized files by name, description or tags, and by category, period or type.
 
     Without a query, the files matching the filters are listed newest first.
-    With --semantic, files are also found by meaning ("invoice" finds a "bill"),
+    With --semantic, files are also found by meaning ("résumé" finds a "CV"),
     if close enough (search.semantic.min_similarity); --no-semantic turns it off
     for one search when search.semantic.default is true.
     Duplicates are left out unless --duplicates is given.
