@@ -33,8 +33,12 @@ def main(argv: list[str]) -> int:
     command, args = argv[0], argv[1:]
     opts = {args[i]: args[i + 1] for i in range(len(args) - 1) if args[i] in ("-s", "-a")}
     key = f"{opts.get('-s')}/{opts.get('-a')}"
+    valued = {i + 1 for i in range(len(args)) if args[i] in ("-s", "-a")}
+    named = [a for i, a in enumerate(args) if i not in valued and not a.startswith("-")]
     if command == "find-generic-password":
-        if key not in items:
+        # A keychain named after the options: only that one is searched (this one is
+        # the default keychain, at FAKE_KEYCHAIN).
+        if key not in items or any(path != store for path in named):
             return 44
         # Like the real tool: the secret only with -w; otherwise its attributes.
         print(

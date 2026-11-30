@@ -27,7 +27,7 @@ from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import urlencode, urlsplit
 
 import pytest
@@ -387,6 +387,51 @@ def mark_cloud_only(monkeypatch: pytest.MonkeyPatch, *paths: Path) -> set[Path]:
     monkeypatch.setattr(os, "scandir", guard("listed", os.scandir))
     monkeypatch.setattr(os, "listdir", guard("listed", os.listdir))
     return set(paths)
+
+
+# --- the Keychain's lock -------------------------------------------------------------
+
+
+class FakeSecurityFramework:
+    """The Security and CoreFoundation calls of ``keychain.default_keychain`` in every
+    test: the fake keychain (``FAKE_KEYCHAIN``) is the default one, locked with
+    ``FAKE_KEYCHAIN_LOCKED``; never the Mac's. ``FAKE_KEYCHAIN_STATUS=unknown``: the
+    status call fails, as when it cannot tell; ``=nopath``: the path call fails."""
+
+    REF = 0x5EC
+    released: ClassVar[list[int]] = []
+
+    @classmethod
+    def frameworks(cls) -> tuple[Any, Any]:
+        return cls, cls
+
+    @classmethod
+    def SecKeychainCopyDefault(cls, ref: Any) -> int:
+        ref._obj.value = cls.REF
+        return 0
+
+    @classmethod
+    def SecKeychainGetStatus(cls, ref: Any, status: Any) -> int:
+        assert ref.value == cls.REF
+        if os.environ.get("FAKE_KEYCHAIN_STATUS") == "unknown":
+            return -25291  # errSecNoAvailableKeychain
+        status._obj.value = 0 if os.environ.get("FAKE_KEYCHAIN_LOCKED") else 0b111
+        return 0
+
+    @classmethod
+    def SecKeychainGetPath(cls, ref: Any, size: Any, name: Any) -> int:
+        assert ref.value == cls.REF
+        if os.environ.get("FAKE_KEYCHAIN_STATUS") == "nopath":
+            return -25291
+        path = os.environ["FAKE_KEYCHAIN"].encode()
+        assert len(path) < size._obj.value
+        name.value = path
+        size._obj.value = len(path)
+        return 0
+
+    @classmethod
+    def CFRelease(cls, ref: Any) -> None:
+        cls.released.append(ref.value)
 
 
 # --- macOS Data Protection ------------------------------------------------------

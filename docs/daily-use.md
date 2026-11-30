@@ -283,6 +283,12 @@ parts) and `text_state`.
 `flib inspect FILE` says how much of a file is indexed, or why not; `flib
 status` gives the counts.
 
+The Search page of `flib ui` matches inside files the same way, from the same
+box, and says where each file was found ("Found in the name and inside the
+file (page 3)"), never a line of its text. It reads the key at the first
+search that needs it and never makes one; with the Keychain locked or no key
+yet, it searches names, descriptions and tags and says why in one line.
+
 ## Activity and undo
 
 ![The Activity page: the runs of the last seven days by day, what each moved

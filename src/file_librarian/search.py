@@ -318,7 +318,8 @@ def search(
     matches newest first; with words, best first. ``hide_sensitive`` leaves out
     the files left in place as sensitive (the MCP server names none).
 
-    ``inside`` (search inside files; only ``flib search`` passes it for now): the
+    ``inside`` (search inside files; ``flib search`` and the interface's Search page
+    pass it, never the MCP server): the
     words also match the text flib indexed, each word in the name, description, tags
     or text; those files are fused below the name and description matches
     (``TEXT_WEIGHT``).

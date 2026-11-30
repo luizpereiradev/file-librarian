@@ -360,15 +360,20 @@ Machine backup holds both, the Keychain locked with your login password.
   write-ahead log, and says so when another program kept the log from being
   emptied or the Keychain could not be changed (then close `flib ui` and MCP
   clients, unlock the Keychain, and run it again). Turn `search.text.enabled`
-  off too, or the next run indexes again.
+  off too, or the next run indexes again. A `flib ui` running meanwhile drops
+  its copy of the key in memory at its next search, or when it ends.
 - Time Machine copies of `library.db` keep the marks until those backups
   expire. Uninstalling flib leaves `library.db` in
   `~/Library/Application Support/file-librarian`; deleting that folder
   removes it.
 
 `flib inspect` says how much of a file is indexed (pages, characters, when),
-never which words; `flib status` and `flib doctor` give counts only. The MCP
-server and the interface do not use the text index yet.
+never which words; `flib status` and `flib doctor` give counts only. The
+interface's Search page matches with it as `flib search` does and shows only
+where a file matched (a page number, never its text); it reads the key while
+the Keychain is unlocked, never makes one, and keeps it in memory until the
+session ends (or a search finds the option off or the index forgotten). The
+MCP server does not use the text index.
 
 ## Nothing leaves this Mac
 

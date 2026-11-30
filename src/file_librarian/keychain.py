@@ -11,7 +11,9 @@ show up in the process list. Nothing here logs or prints a secret.
 
 from __future__ import annotations
 
+import ctypes
 import subprocess
+from functools import cache
 
 SECURITY = "/usr/bin/security"
 SERVICE = "file-librarian"
@@ -31,7 +33,9 @@ class KeychainError(RuntimeError):
     """The Keychain could not be read or written."""
 
 
-def _security(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def _security(
+    *args: str, stdin: str | None = None, timeout: float = _TIMEOUT
+) -> subprocess.CompletedProcess[str]:
     try:
         # Fixed binary and arguments; the secret only ever travels on stdin.
         return subprocess.run(  # noqa: S603
@@ -39,16 +43,23 @@ def _security(*args: str, stdin: str | None = None) -> subprocess.CompletedProce
             input=stdin,
             capture_output=True,
             text=True,
-            timeout=_TIMEOUT,
+            timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise KeychainError(f"cannot run {SECURITY}: {exc}") from exc
 
 
-def read(account: str = ACCOUNT) -> str | None:
-    """The stored secret, or ``None`` if there is none."""
-    result = _security("find-generic-password", "-s", SERVICE, "-a", account, "-w")
+def read(
+    account: str = ACCOUNT, *, timeout: float = _TIMEOUT, keychain: str | None = None
+) -> str | None:
+    """The stored secret, or ``None`` if there is none. ``timeout``: seconds before giving
+    up (a ``KeychainError``). ``keychain``: the path of the one keychain to look in (by
+    default every keychain in the search list, as ``security`` does)."""
+    where = () if keychain is None else (keychain,)
+    result = _security(
+        "find-generic-password", "-s", SERVICE, "-a", account, "-w", *where, timeout=timeout
+    )
     if result.returncode == _NOT_FOUND:
         return None
     if result.returncode != 0:
@@ -87,3 +98,55 @@ def delete(account: str = ACCOUNT) -> bool:
     if result.returncode != 0:
         raise KeychainError(f"Keychain delete failed (code {result.returncode})")
     return True
+
+
+_UNLOCKED = 1
+"""``kSecUnlockStateStatus`` in a ``SecKeychainStatus``."""
+_PATH_MAX = 1024
+
+
+def default_keychain() -> tuple[bool | None, str | None]:
+    """The default keychain (where ``write`` puts a secret): whether it is unlocked, and
+    its path, asked of the Security framework without any dialog (no password prompt,
+    no ``security`` run); ``None`` for what cannot be told. Never raises.
+
+    Reading a locked keychain with ``security`` asks for its password in a dialog and
+    waits for it: the interface asks this first, skips the read when the answer is not
+    "unlocked", and reads only the keychain it asked about (``read(keychain=path)``)."""
+    try:
+        security, foundation = _frameworks()
+        ref = ctypes.c_void_p()
+        if security.SecKeychainCopyDefault(ctypes.byref(ref)) != 0 or not ref.value:
+            return None, None
+        try:
+            status = ctypes.c_uint32(0)
+            if security.SecKeychainGetStatus(ref, ctypes.byref(status)) != 0:
+                return None, None
+            size = ctypes.c_uint32(_PATH_MAX)
+            name = ctypes.create_string_buffer(_PATH_MAX)
+            found = security.SecKeychainGetPath(ref, ctypes.byref(size), name) == 0
+        finally:
+            foundation.CFRelease(ref)
+    except (OSError, AttributeError, ctypes.ArgumentError):
+        return None, None
+    path = name.value.decode("utf-8", "replace") if found and name.value else None
+    if path is not None and not path.startswith("/"):
+        path = None
+    return bool(status.value & _UNLOCKED), path
+
+
+@cache
+def _frameworks() -> tuple[ctypes.CDLL, ctypes.CDLL]:  # pragma: no cover - the real ones
+    security = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+    foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    security.SecKeychainCopyDefault.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    security.SecKeychainCopyDefault.restype = ctypes.c_int32
+    security.SecKeychainGetStatus.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    security.SecKeychainGetStatus.restype = ctypes.c_int32
+    security.SecKeychainGetPath.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.c_char_p,
+    ]  # fmt: skip
+    security.SecKeychainGetPath.restype = ctypes.c_int32
+    foundation.CFRelease.argtypes = [ctypes.c_void_p]
+    foundation.CFRelease.restype = None
+    return security, foundation

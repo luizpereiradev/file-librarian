@@ -359,10 +359,10 @@ def test_each_key_is_read_from_the_keychain_once(
     reads: list[str] = []
     real = keychain._security
 
-    def counted(*args: str, stdin: str | None = None) -> Any:
+    def counted(*args: str, **kw: Any) -> Any:
         if args[0] == "find-generic-password":
             reads.append(args[args.index("-a") + 1])
-        return real(*args, stdin=stdin)
+        return real(*args, **kw)
 
     monkeypatch.setattr(keychain, "_security", counted)
     report = build_report(Options(config_path=config))

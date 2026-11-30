@@ -386,13 +386,19 @@ log de escrita antecipada, e avisa quando outro programa impediu que o log
 fosse esvaziado ou quando as Chaves não puderam ser alteradas (nesse caso,
 feche o `flib ui` e os clientes MCP, desbloqueie as Chaves e rode de novo).
 Desligue também `search.text.enabled`, ou a próxima execução indexa de novo.
+Um `flib ui` aberto nesse meio-tempo descarta a cópia da chave que guarda na
+memória na próxima busca, ou quando termina.
 Cópias do `library.db` no Time Machine guardam as marcas até esses backups
 expirarem. Desinstalar o flib deixa o `library.db` em
 `~/Library/Application Support/file-librarian`; apagar essa pasta o remove.
 
 O `flib inspect` diz quanto de um arquivo está indexado (páginas, caracteres,
 quando), nunca quais palavras; o `flib status` e o `flib doctor` dão só
-contagens. O servidor MCP e a interface ainda não usam o índice de texto.
+contagens. A página Busca da interface procura com ele como o `flib search` e
+mostra só onde um arquivo casou (o número da página, nunca o texto); ela lê a
+chave enquanto o Keychain está desbloqueado, nunca cria uma, e a guarda na
+memória até a sessão terminar (ou até uma busca encontrar a opção desligada ou
+o índice apagado). O servidor MCP não usa o índice de texto.
 
 ## Nada sai deste Mac { #nothing-leaves-this-mac }
 
