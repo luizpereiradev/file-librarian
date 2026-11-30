@@ -8,3 +8,4 @@ under `src/` and `tests/`. Do not import from here.
 | Folder | Spike | Decision |
 | --- | --- | --- |
 | `menu-bar/` | #111, a menu bar item without Xcode | [ADR 0004](../docs/decisions/0004-menu-bar-item.md) |
+| `launcher/` | #175, a launcher that runs only flib | [ADR 0006](../docs/decisions/0006-full-disk-access-launcher.md) |

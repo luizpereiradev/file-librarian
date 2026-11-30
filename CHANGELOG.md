@@ -803,6 +803,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **What Full Disk Access given to `flib-python` covers, stated in full.**
+  Getting started and SECURITY.md now say that it also reaches any program
+  that can change flib's files or its configuration (a scheduled run starts
+  the programs the configuration names). ADR 0006 records why flib does not
+  build a launcher that runs only flib: it would close `flib-python -c` and
+  nothing else, at the cost of a compiler at install time and a new grant at
+  each Python update. The measurements behind it are in
+  `prototypes/launcher/`.
 - **`flib fix --name` keeps the file's extension unless told otherwise
   (behaviour change for scripts).** A new name that would change it
   (`report.pdf` to `report.command`) is refused with a message saying so
