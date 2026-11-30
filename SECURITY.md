@@ -52,7 +52,7 @@ so they are treated as part of the attack surface:
   it has no wheel) are pinned with hashes in `build-constraints.txt`, compiled
   under the quarantine and checked in CI; `scripts/install.sh` and the
   formula build with `--build-constraints build-constraints.txt
-  --require-build-hashes` (the formula from v0.1.0-rc2 on).
+  --require-build-hashes`.
 - **Audited.** `uv audit` checks the lock against OSV on every pull request, on
   `main` and weekly; dependency review blocks pull requests that add a
   vulnerable package.

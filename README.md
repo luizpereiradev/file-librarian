@@ -33,7 +33,7 @@ work by what the AI read in it.
 suggestion, with Accept all](docs/assets/screenshots/en/review.webp)
 
 > **Pre-release of v0.1.0.** Homebrew installs the latest release candidate
-> (`flib --version` prints it, such as `0.1.0rc2`); v0.1.0 is tagged after two
+> (`flib --version` prints it, such as `0.1.0rc3`); v0.1.0 is tagged after two
 > weeks of daily use ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
 > Report a security issue privately, as [SECURITY.md](SECURITY.md) describes.
 

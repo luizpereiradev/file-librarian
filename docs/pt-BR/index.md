@@ -101,7 +101,7 @@ instalação [a partir do código-fonte](getting-started.md#from-source).
 
 !!! note "Pré-lançamento da v0.1.0"
     O Homebrew instala o release candidate mais recente (o `flib --version`
-    mostra qual, por exemplo `0.1.0rc2`); a v0.1.0 recebe a tag depois de duas
+    mostra qual, por exemplo `0.1.0rc3`); a v0.1.0 recebe a tag depois de duas
     semanas de uso diário
     ([#24](https://github.com/luizpereiradev/file-librarian/issues/24)).
     Relate uma falha de segurança em particular, como o
