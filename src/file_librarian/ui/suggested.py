@@ -43,7 +43,7 @@ from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import Path
 
-from file_librarian.config import Config, ConfigError, folder_key
+from file_librarian.config import Config, ConfigError, folder_key, look_alike_key, plain_name
 from file_librarian.config_edit import Append, EditError
 from file_librarian.db.store import FileRow, Store
 from file_librarian.fix import FixError, FixItem, fix_file, fix_files, plan_fix
@@ -119,50 +119,10 @@ class NotOffered:
     why: str
 
 
-PUNCTUATION = frozenset("-&'+(),")
-"""The ASCII punctuation a name the model wrote may hold, besides single spaces."""
-ASCII_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
-
-
-def _allowed(c: str) -> bool:
-    """One character of a name the model wrote: by an allow-list, never a deny-list. A
-    letter only when it is an ASCII letter, or one with accents on it: its decomposed
-    form (NFD) is an ASCII letter followed by combining marks only (ç ã é ú ü ñ pass:
-    Saúde, Educação, Café). Every other letter is refused, also Latin ones that look like
-    another (the dotless i, the long s, the Latin iota, the f with a hook, the d and o with a
-    stroke, eth, kra) and those that are no ASCII letter
-    with an accent (ß, æ, œ, ĳ): such a name can still be added on the Settings page."""
-    if c in PUNCTUATION or c == " " or "0" <= c <= "9":
-        return True
-    decomposed = unicodedata.normalize("NFD", c)
-    return decomposed[0] in ASCII_LETTERS and all(unicodedata.combining(m) for m in decomposed[1:])
-
-
-def plain(name: str) -> bool:
-    """A name the model wrote that a person reads as what it is: only ASCII letters (with
-    accents or not), ASCII digits, single spaces and ``- & ' + ( ) ,``, starting with a
-    letter or digit and ending with one or a closing parenthesis. Nothing invisible,
-    blank-rendering, of another script or of a look-alike letter can pass, by
-    construction."""
-    if not name or not all(_allowed(c) for c in name) or "  " in name:
-        return False
-    return name[0].isalnum() and (name[-1].isalnum() or name[-1] == ")")
-
-
-TWINS = str.maketrans({"0": "o", "1": "l", "i": "l"})
-"""Characters a reader takes for one another once case is folded: ``0``/``o``, and
-``1``/``I``/``l`` (``i``, since ``I`` folds to it): ``0ther``, ``BiIls`` and ``Bi11s``
-are twins of ``Other`` and ``Bills``."""
-
-
-def _looks(name: str) -> str:
-    """How alike two names look to a person: compatibility forms folded, accents dropped,
-    case folded, every space and punctuation mark dropped, and the digits and letters a
-    reader confuses made one (``TWINS``): ``Finance.``, ``Fin ance``, ``Finança``,
-    ``F1nance`` and ``0ther`` are all twins of a category spelled the plain way."""
-    decomposed = unicodedata.normalize("NFKD", name)
-    kept = "".join(c for c in decomposed if c.isalnum() and not unicodedata.combining(c))
-    return kept.casefold().translate(TWINS)
+plain = plain_name
+"""A name the model wrote that a person reads as what it is (``config.plain_name``)."""
+_looks = look_alike_key
+"""How alike two names look to a person (``config.look_alike_key``)."""
 
 
 def _reserved() -> list[tuple[str, str]]:

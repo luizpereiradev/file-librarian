@@ -30,6 +30,7 @@ is deleted afterwards; and it only simulates, so even the copies stay put.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -38,11 +39,13 @@ import stat
 import subprocess
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from file_librarian import hashing, pipeline
 from file_librarian.classifier import Estimate, Progress
@@ -50,13 +53,17 @@ from file_librarian.config import (
     DEFAULT_EMBEDDING_MODEL,
     Config,
     InputConfig,
+    folder_key,
+    is_package_name,
     is_within,
+    look_alike_key,
     parse_config,
+    plain_name,
     same_place,
 )
 from file_librarian.globs import matches_any
-from file_librarian.i18n import t
-from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, Language
+from file_librarian.i18n import Msg, t
+from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, DefaultCategory, Language
 from file_librarian.models import FileStatus
 from file_librarian.providers.base import Provider
 from file_librarian.scanner import DAY, IN_PROGRESS_PATTERNS, item_age
@@ -66,6 +73,8 @@ from file_librarian.setup_hints import example_config
 MAX_ITEM_BYTES = 20 * 1024 * 1024
 """Larger files and folders are left out of the trial: copying them takes too long."""
 MAX_UNIT_ENTRIES = 500
+MAX_CATEGORY_NAME = 64
+"""The longest category name (``config.SafeFolderName``, the Settings page's limit)."""
 DEFAULT_MODELS = {
     "anthropic": "claude-haiku-5-5",
     "claude-code": "haiku",
@@ -252,6 +261,9 @@ class Answers:
     """A screenshots folder, added with a fixed category and a year/month layout."""
     semantic: bool = False
     """Turn on semantic search with ``LOCAL_EMBEDDING_MODEL`` in Ollama (the local setup)."""
+    categories: tuple[DefaultCategory, ...] | None = None
+    """The categories to write instead of the language's starters: folders already in
+    ``output_root`` (``existing_categories``), alone or with the starters."""
 
     @property
     def model(self) -> str:
@@ -276,7 +288,7 @@ def _inputs_block(answers: Answers) -> str:
             "    folders: ignore",
         ]
     if answers.screenshots is not None:
-        category = LOCALES[answers.language].screenshots_category
+        category = screenshots_category(answers)
         lines += [
             "  # Screenshots: filed by year and month with no AI call (and no cost). Only",
             "  # what macOS names as a screenshot or screen recording is taken; folders",
@@ -309,12 +321,25 @@ def _flow(prefix: str, items: tuple[str, ...], width: int = 88) -> list[str]:
     return lines
 
 
+def screenshots_category(answers: Answers) -> str:
+    """The category a screenshots folder is filed into: the language's (Screenshots,
+    Capturas de tela), or a category of the answers that is the same folder on disk
+    (``screenshots``, an existing folder taken as a category)."""
+    name = LOCALES[answers.language].screenshots_category
+    for category in answers.categories or ():
+        if folder_key(category.name) == folder_key(name):
+            return category.name
+    return name
+
+
 def _categories_block(answers: Answers) -> str:
     """The categories, written out when the configuration needs them: the language's
-    starters differ from its defaults (English), or a screenshots folder needs its
-    category. Written out, a category added later never drops the others."""
+    starters differ from its defaults (English), folders already there were taken as
+    categories, or a screenshots folder needs its category. Written out, a category
+    added later never drops the others."""
     locale = LOCALES[answers.language]
-    if answers.screenshots is None and locale.starter_categories is None:
+    chosen = answers.categories
+    if answers.screenshots is None and locale.starter_categories is None and chosen is None:
         return ""
     what = "plus one for screenshots" if answers.screenshots is not None else "written out"
     lines = [
@@ -322,15 +347,21 @@ def _categories_block(answers: Answers) -> str:
         f"# The categories the AI chooses from ({what}). A hint tells the AI what",
         "# belongs in a category; rename: false keeps file names as they are. Add, rename",
         "# or remove them here or on the Settings page of `flib ui`.",
-        "categories:",
     ]
-    for category in locale.starters:
+    if chosen is not None:
+        lines += [
+            "# Folders already in output_root are categories here, each with a hint made",
+            "# from its name only: a better hint helps the AI choose.",
+        ]
+    lines.append("categories:")
+    for category in chosen if chosen is not None else locale.starters:
         lines.append(f"  - name: {_q(category.name)}")
         if category.hint:
             lines.append(f"    hint: {_q(category.hint)}")
         if not category.rename:
             lines.append("    rename: false")
-    if answers.screenshots is not None:
+    taken = {folder_key(c.name) for c in chosen or ()}
+    if answers.screenshots is not None and folder_key(locale.screenshots_category) not in taken:
         lines += [
             f"  - name: {_q(locale.screenshots_category)}",
             "    rename: false",
@@ -500,6 +531,232 @@ def count_matching(folder: Path, patterns: tuple[str, ...]) -> int:
             )
     except OSError:
         return 0
+
+
+# --- Folders already in the output root ----------------------------------------------
+
+MAX_OFFERED_FOLDERS = 40
+"""Folders already in ``output_root`` that ``flib init`` offers as categories, at most."""
+MAX_LISTED_ENTRIES = 2000
+"""Entries of ``output_root`` read, at most, to find them: a folder of thousands of
+items is not read to its end."""
+SYSTEM_FOLDERS = frozenset(
+    folder_key(name)
+    for name in (
+        "Applications", "Library", "System", "node_modules", "__pycache__",
+        "lost+found", "System Volume Information", "Network Trash Folder",
+        "Temporary Items", "venv", "site-packages",
+    )
+)  # fmt: skip
+"""Folders that hold software or the system's own files, never offered as categories."""
+DISK_FOLDERS = frozenset(
+    folder_key(name)
+    for name in ("Users", "Volumes", "private", "opt", "usr", "bin", "sbin", "cores", "dev")
+)  # fmt: skip
+"""More of the system's folders, never offered when ``output_root`` is the disk itself."""
+HOME_FOLDERS = frozenset(
+    folder_key(name)
+    for name in ("Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Public")
+)  # fmt: skip
+"""The standard folders of a home folder, never offered when ``output_root`` is the home
+folder itself: they are places, not kinds of file."""
+CategoryChoice = Literal["existing", "default", "both"]
+CATEGORY_CHOICES: tuple[CategoryChoice, ...] = ("existing", "default", "both")
+
+
+@dataclass(frozen=True, slots=True)
+class ExistingFolders:
+    """The folders at the top of ``output_root`` that can be categories, and why others
+    cannot (each name as found; ``why`` a message)."""
+
+    names: tuple[str, ...] = ()
+    """Usable as category names, in the composed Unicode form (NFC), sorted."""
+    skipped: tuple[tuple[str, Msg], ...] = ()
+    left_out: int = 0
+    """Usable folders past ``MAX_OFFERED_FOLDERS``, not offered."""
+    cut: bool = False
+    """``output_root`` holds more than ``MAX_LISTED_ENTRIES`` entries: not all were read."""
+    flib_folders: bool = False
+    """flib's own review or duplicates folder is there (in any language it speaks)."""
+
+    @property
+    def like_a_library(self) -> bool:
+        """It looks like a library flib already filed: flib's own folders are there, or a
+        folder looks like one of flib's categories (in any language)."""
+        starters = _starters_by_key()
+        return self.flib_folders or any(look_alike_key(n) in starters for n in self.names)
+
+
+def _never_offered(entry: os.DirEntry[str], places: frozenset[str]) -> bool:
+    """Not a candidate at all, and not worth a line: hidden (a dot, a ``$``, the hidden
+    flag), not a folder, a package or bundle (``.app``, ``.photoslibrary``) or a folder
+    of software or the system (``SYSTEM_FOLDERS``, and ``places``: those of the disk or
+    of the home folder, when the root is one of them)."""
+    name = entry.name
+    if name.startswith((".", "$")) or is_package_name(name):
+        return True
+    if folder_key(name) in SYSTEM_FOLDERS or folder_key(name) in places:
+        return True
+    try:
+        st = entry.stat(follow_symlinks=False)
+    except OSError:
+        return True
+    return not stat.S_ISDIR(st.st_mode) or bool(st.st_flags & stat.UF_HIDDEN)
+
+
+def _reserved_names(review_folder: str) -> list[str]:
+    """flib's own folders, in every language it speaks, and the review folder chosen."""
+    names = [review_folder]
+    for locale in LOCALES.values():
+        names += [locale.review_folder, locale.duplicates_folder]
+    return names
+
+
+def _name_problem(name: str, review_folder: str, kept: dict[str, str]) -> Msg | None:
+    """Why the folder ``name`` cannot be a category, or ``None``. The rules of a name no
+    person typed (as Review's "Add the suggested category"): at most 64 characters,
+    nothing invisible, only plain letters, digits and a little punctuation
+    (``config.plain_name``), nothing that looks like flib's own folders or like a
+    folder already taken (``kept``: look-alike key to name, ``config.look_alike_key``),
+    so two spellings of one folder never become two categories."""
+    if len(name) > MAX_CATEGORY_NAME:
+        return t("term.init.existing.why.too_long", limit=MAX_CATEGORY_NAME)
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in name):
+        return t("term.init.existing.why.invisible")
+    composed = unicodedata.normalize("NFC", name)
+    key = look_alike_key(composed)
+    if any(look_alike_key(special) == key for special in _reserved_names(review_folder)):
+        return t("term.init.existing.why.reserved")
+    if not plain_name(composed):
+        return t("term.init.existing.why.characters")
+    if key in kept:
+        return t("term.init.existing.why.like", other=kept[key])
+    return None
+
+
+def _starters_by_key() -> dict[str, int]:
+    """Every language's starter categories by look-alike key, to their place in the list:
+    the languages list the same starters in the same order (Finance is Financeiro)."""
+    found: dict[str, int] = {}
+    for locale in LOCALES.values():
+        for i, starter in enumerate(locale.starters):
+            found.setdefault(look_alike_key(starter.name), i)
+    return found
+
+
+def _places(root: Path) -> frozenset[str]:
+    """The folders never offered because of where ``root`` is: the disk, the home folder."""
+    if same_place(root, Path(root.anchor or "/")):
+        return DISK_FOLDERS
+    if same_place(root, Path.home()):
+        return HOME_FOLDERS
+    return frozenset()
+
+
+def _is_link(entry: os.DirEntry[str]) -> bool | None:
+    """Whether ``entry`` is a link; ``None`` when that cannot be told (some network
+    volumes refuse it): such an entry is left out."""
+    try:
+        return entry.is_symlink()
+    except OSError:
+        return None
+
+
+def _preferred(name: str) -> tuple[str, int, str, str]:
+    """The order look-alikes are taken in, the first winning: by look, then the one with
+    fewer digits a reader takes for letters (``Notes`` before ``N0tes``)."""
+    return (look_alike_key(name), sum(c in "01" for c in name), folder_key(name), name)
+
+
+def existing_folders(root: Path, review_folder: str) -> ExistingFolders:
+    """The folders at the top of ``root`` (``output_root``) that can be categories.
+
+    Only names are read, from one listing of ``root`` (at most ``MAX_LISTED_ENTRIES``
+    entries): nothing inside a folder is listed or opened, no link is followed (a link
+    is listed as skipped), and nothing is written. ``root`` missing, unreadable or
+    empty gives nothing."""
+    try:
+        with os.scandir(root) as listing:
+            entries = list(itertools.islice(listing, MAX_LISTED_ENTRIES + 1))
+    except OSError:
+        return ExistingFolders()
+    cut = len(entries) > MAX_LISTED_ENTRIES
+    places = _places(root)
+    own = {folder_key(n) for n in _reserved_names(review_folder)}
+    candidates: list[str] = []
+    skipped: list[tuple[str, Msg]] = []
+    flib_folders = False
+    for entry in entries[:MAX_LISTED_ENTRIES]:
+        link = _is_link(entry)
+        if link is None:
+            continue
+        if link:
+            if not entry.name.startswith((".", "$")):
+                skipped.append((entry.name, t("term.init.existing.why.link")))
+        elif not _never_offered(entry, places):
+            candidates.append(entry.name)
+            flib_folders = flib_folders or folder_key(entry.name) in own
+    kept: dict[str, str] = {}
+    for name in sorted(candidates, key=_preferred):
+        problem = _name_problem(name, review_folder, kept)
+        if problem is None:
+            composed = unicodedata.normalize("NFC", name)
+            kept[look_alike_key(composed)] = composed
+        else:
+            skipped.append((name, problem))
+    names = sorted(kept.values(), key=lambda n: (folder_key(n), n))
+    return ExistingFolders(
+        tuple(names[:MAX_OFFERED_FOLDERS]),
+        tuple(sorted(skipped, key=lambda s: folder_key(s[0]))),
+        max(0, len(names) - MAX_OFFERED_FOLDERS),
+        cut,
+        flib_folders,
+    )
+
+
+def folder_hint(name: str, language: Language) -> str:
+    """A neutral hint for a folder taken as a category, made from its name only: nothing
+    is read from the folder and nothing is sent to find a better one."""
+    return t("term.init.existing.hint", name=name).text(language)
+
+
+def existing_categories(
+    names: tuple[str, ...], choice: CategoryChoice, language: Language
+) -> tuple[DefaultCategory, ...] | None:
+    """The categories for ``choice``: ``None`` for the language's starters (``default``,
+    or no folder to take); ``existing``, the folders; ``both``, the starters and then the
+    folders. A folder that looks like a starter (in any language) gets that starter's
+    hint and ``rename`` in ``language`` (``Finance`` in Portuguese: Financeiro's), with
+    its own spelling; any other folder gets a hint made from its name. The catch-all
+    category is always there, once and last: a folder that looks like the language's
+    (Other, Outros), else like another language's, else the language's own; another
+    catch-all folder is then an ordinary one."""
+    if choice == "default" or not names:
+        return None
+    starters = LOCALES[language].starters
+    fallback = starters[-1]
+    by_key = {look_alike_key(name): name for name in names}
+    known = _starters_by_key()
+    found: list[DefaultCategory] = []
+    if choice == "both":
+        for starter in starters[:-1]:
+            spelled = by_key.pop(look_alike_key(starter.name), starter.name)
+            found.append(DefaultCategory(spelled, starter.hint, starter.rename))
+    fallbacks = [fallback.name] + [
+        locale.starters[-1].name for locale in LOCALES.values() if locale.language != language
+    ]
+    catch_all = next(
+        (by_key.pop(k) for k in map(look_alike_key, fallbacks) if k in by_key), fallback.name
+    )
+    for key, name in by_key.items():
+        place = known.get(key)
+        if place is None or place >= len(starters) - 1:  # not a starter, or the catch-all
+            found.append(DefaultCategory(name, folder_hint(name, language)))
+        else:
+            same = starters[place]
+            found.append(DefaultCategory(name, same.hint, same.rename))
+    found.append(DefaultCategory(catch_all, fallback.hint, fallback.rename))
+    return tuple(found)
 
 
 # --- The sample ----------------------------------------------------------------------

@@ -1719,6 +1719,87 @@ EN: dict[str, Entry] = {
     "term.init.not_a_folder": "{folder} is not a folder.",
     "term.init.output": "Where organized files go",
     "term.init.review": "Folder in it for files to review",
+    "term.init.existing.found": Plural(
+        one="{root} already holds {count} folder that can be a category:",
+        other="{root} already holds {count} folders that can be categories:",
+    ),
+    "term.init.existing.left_out": (
+        "Only the first {limit} are offered; add more later in Settings or in the file."
+    ),
+    "term.init.existing.skipped": "  not a category: {name} ({why})",
+    "term.init.existing.more_skipped": Plural(
+        one="  and {count} more folder that cannot be a category",
+        other="  and {count} more folders that cannot be categories",
+    ),
+    "term.init.existing.none_usable": (
+        "None of them can be a category, so flib's own categories are used."
+    ),
+    "term.init.existing.nothing": (
+        "{root} holds no folders to take as categories, so flib's own categories are used."
+    ),
+    "term.init.existing.options": (
+        "  existing  file into these folders: they become the categories (plus a "
+        "catch-all one), and flib's other categories are left out\n"
+        "  default   flib's own categories, created as files arrive\n"
+        "  both      flib's own categories and these folders"
+    ),
+    "term.init.existing.question": "Categories",
+    "term.init.existing.flag": "Categories: {choice} (--categories).",
+    "term.init.existing.not_with_yes": (
+        "Categories: default (--yes never takes the folders there; --categories existing or "
+        "both does)."
+    ),
+    "term.init.existing.no_keyboard": (
+        "Categories: default (no keyboard to ask; --categories existing or both takes the "
+        "folders there)."
+    ),
+    "term.init.existing.defaults": "Using flib's own categories.",
+    "term.init.existing.refused": (
+        "Those folders cannot be the categories ({error}); using flib's own categories."
+    ),
+    "term.init.existing.sent": (
+        "The folders you take become category names, and category names are sent to the AI "
+        "with each file it classifies, from the trial on, unless the AI runs on this Mac "
+        "(Ollama, demo). Making this list sent nothing anywhere."
+    ),
+    "term.init.existing.like_a_library": (
+        "This looks like a library flib already filed (its review folder, or folders like its "
+        "categories), so both is suggested: it keeps flib's categories that have no folder "
+        "yet, with their hints."
+    ),
+    "term.init.existing.cut": (
+        "It holds more than {limit} items; only some were looked at, so some folders may be "
+        "missing."
+    ),
+    "term.init.existing.taken": Plural(
+        one="{count} category. A folder that is not one of flib's gets a hint made from its "
+        "name only (the hint tells the AI what belongs there); make the hints better on the "
+        "Settings page of `flib ui` (or in the file).",
+        other="{count} categories. A folder that is not one of flib's gets a hint made from "
+        "its name only (the hint tells the AI what belongs there); make the hints better on "
+        "the Settings page of `flib ui` (or in the file).",
+    ),
+    "term.init.existing.renamed": (
+        "New files filed there are renamed ({pattern}); `naming.keep_original: true` keeps "
+        "their names."
+    ),
+    "term.init.existing.untouched": (
+        "The files already in those folders stay as they are: flib does not read, index, "
+        "rename or move them. Only files that arrive in the folder to organize are filed "
+        "there."
+    ),
+    "term.init.existing.kept_config": (
+        "--categories has no effect: it applies only to a new configuration."
+    ),
+    "term.init.existing.hint": "files that belong in {name}",
+    "term.init.existing.why.link": "a link, not a folder",
+    "term.init.existing.why.too_long": "longer than {limit} characters",
+    "term.init.existing.why.invisible": "it holds invisible or control characters",
+    "term.init.existing.why.characters": (
+        "only letters, digits, spaces and - & ' + ( ) , can be in a category's name"
+    ),
+    "term.init.existing.why.reserved": "it looks like one of flib's own folders",
+    "term.init.existing.why.like": "it looks like {other}",
     "term.init.claude_not_found": "not found",
     "term.init.claude_logged_in": "found, logged in",
     "term.init.claude_logged_out": "found, not logged in",
@@ -4068,6 +4149,90 @@ PT_BR: dict[str, Entry] = {
     "term.init.not_a_folder": "{folder} não é uma pasta.",
     "term.init.output": "Para onde vão os arquivos organizados",
     "term.init.review": "Pasta, dentro dela, para os arquivos a revisar",
+    "term.init.existing.found": Plural(
+        zero="{root} não tem nenhuma pasta que possa ser categoria.",
+        one="{root} já tem {count} pasta que pode ser uma categoria:",
+        other="{root} já tem {count} pastas que podem ser categorias:",
+    ),
+    "term.init.existing.left_out": (
+        "Só as primeiras {limit} são oferecidas; acrescente outras depois em Configurações ou no "
+        "arquivo."
+    ),
+    "term.init.existing.skipped": "  não vira categoria: {name} ({why})",
+    "term.init.existing.more_skipped": Plural(
+        zero="  nenhuma pasta a mais",
+        one="  e mais {count} pasta que não pode ser categoria",
+        other="  e mais {count} pastas que não podem ser categorias",
+    ),
+    "term.init.existing.none_usable": (
+        "Nenhuma delas pode ser categoria; ficam as categorias do próprio flib."
+    ),
+    "term.init.existing.nothing": (
+        "{root} não tem pastas para usar como categorias; ficam as categorias do próprio flib."
+    ),
+    "term.init.existing.options": (
+        "  existing  arquivar nessas pastas: elas viram as categorias (mais uma para o "
+        "resto), e as outras categorias do flib ficam de fora\n"
+        "  default   as categorias do próprio flib, criadas conforme os arquivos chegam\n"
+        "  both      as categorias do flib e essas pastas"
+    ),
+    "term.init.existing.question": "Categorias",
+    "term.init.existing.flag": "Categorias: {choice} (--categories).",
+    "term.init.existing.not_with_yes": (
+        "Categorias: default (--yes nunca usa as pastas que já estão lá; --categories "
+        "existing ou both usa)."
+    ),
+    "term.init.existing.no_keyboard": (
+        "Categorias: default (não há teclado para perguntar; --categories existing ou both "
+        "usa as pastas que já estão lá)."
+    ),
+    "term.init.existing.defaults": "Ficam as categorias do próprio flib.",
+    "term.init.existing.refused": (
+        "Essas pastas não podem ser as categorias ({error}); ficam as categorias do próprio flib."
+    ),
+    "term.init.existing.sent": (
+        "As pastas que você usar viram nomes de categoria, e os nomes das categorias vão para "
+        "a IA com cada arquivo que ela classifica, a partir do teste, a menos que a IA rode "
+        "neste Mac (Ollama, demo). Montar esta lista não enviou nada a lugar nenhum."
+    ),
+    "term.init.existing.like_a_library": (
+        "Isto parece uma biblioteca que o flib já organizou (a pasta de revisão dele, ou "
+        "pastas parecidas com as categorias dele), então both é a sugestão: ela mantém as "
+        "categorias do flib que ainda não têm pasta, com as dicas delas."
+    ),
+    "term.init.existing.cut": (
+        "Ela tem mais de {limit} itens; só uma parte foi vista, então pode faltar alguma pasta."
+    ),
+    "term.init.existing.taken": Plural(
+        zero="Nenhuma categoria.",
+        one="{count} categoria. Uma pasta que não é do flib ganha uma dica feita só do nome "
+        "(a dica diz à IA o que vai nela); melhore as dicas na página Configurações do "
+        "`flib ui` (ou no arquivo).",
+        other="{count} categorias. Uma pasta que não é do flib ganha uma dica feita só do "
+        "nome (a dica diz à IA o que vai nela); melhore as dicas na página Configurações do "
+        "`flib ui` (ou no arquivo).",
+    ),
+    "term.init.existing.renamed": (
+        "Os arquivos novos arquivados lá são renomeados ({pattern}); "
+        "`naming.keep_original: true` mantém os nomes deles."
+    ),
+    "term.init.existing.untouched": (
+        "Os arquivos que já estão nessas pastas ficam como estão: o flib não os lê, não os "
+        "indexa, não os renomeia e não os move. Só os arquivos que chegam na pasta a "
+        "organizar são arquivados lá."
+    ),
+    "term.init.existing.kept_config": (
+        "--categories não tem efeito: vale só para uma configuração nova."
+    ),
+    "term.init.existing.hint": "arquivos que pertencem a {name}",
+    "term.init.existing.why.link": "um link, não uma pasta",
+    "term.init.existing.why.too_long": "mais de {limit} caracteres",
+    "term.init.existing.why.invisible": "tem caracteres invisíveis ou de controle",
+    "term.init.existing.why.characters": (
+        "o nome de uma categoria só pode ter letras, dígitos, espaços e - & ' + ( ) ,"
+    ),
+    "term.init.existing.why.reserved": "parece uma das pastas do próprio flib",
+    "term.init.existing.why.like": "parece {other}",
     "term.init.claude_not_found": "não encontrado",
     "term.init.claude_logged_in": "encontrado, com login feito",
     "term.init.claude_logged_out": "encontrado, sem login",

@@ -136,6 +136,8 @@ dá uma configuração que funciona.
 
 - **Idioma:** o da configuração que ele substituiria, senão o do seu shell
   (português dá `pt-BR`, qualquer outro `en`).
+- **Categorias:** se a pasta dos arquivos organizados já tem pastas, ele as
+  oferece como as categorias ([Pastas que você já tem](configuration.md#folders-you-already-have)).
 - **Provedor:** `claude-code` quando o Claude Code está instalado e logado,
   depois `ollama` quando o Ollama roda neste Mac com um modelo, senão
   `anthropic`, oferecendo guardar a sua chave de API no Keychain (digitada sem
