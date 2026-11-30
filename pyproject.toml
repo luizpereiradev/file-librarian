@@ -1,6 +1,6 @@
 [project]
 name = "file-librarian"
-version = "0.1.0rc2"
+version = "0.1.0rc3"
 description = "Organizes what lands in your Mac's Downloads folder, whatever kind of file: an AI picks each file's category and name, and deterministic code moves it."
 readme = "README.md"
 requires-python = ">=3.11"
