@@ -1632,6 +1632,17 @@ class Store:
         )
         return [RunRow.from_row(r) for r in rows]
 
+    def runs_after(self, run_id: int, trigger: RunTrigger, *, limit: int) -> list[RunRow]:
+        """Runs (never simulations) with ``trigger`` after run ``run_id``, oldest first,
+        at most ``limit``: the trigger is chosen before the limit, so runs of another
+        trigger (many watch runs) never crowd them out."""
+        rows = self.conn.execute(
+            """SELECT * FROM runs WHERE mode = 'run' AND trigger = ? AND id > ?
+               ORDER BY id LIMIT ?""",
+            (trigger.value, run_id, limit),
+        )
+        return [RunRow.from_row(r) for r in rows]
+
     def failed_by_run(self, run_ids: Sequence[int]) -> dict[int, list[tuple[str, str | None]]]:
         """Files each run failed on and left where they were, by run id: each one's name
         and its last error (the page shows only the error's kind, never its details)."""

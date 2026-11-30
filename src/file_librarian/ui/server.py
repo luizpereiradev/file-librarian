@@ -111,7 +111,17 @@ from file_librarian.config import Config
 from file_librarian.i18n import Msg, t
 from file_librarian.i18n.messages import status as status_messages
 from file_librarian.lock import AlreadyRunningError, ui_holder, ui_lock
-from file_librarian.ui import actions, api, markup, review, settings, suggested, thumbnails, views
+from file_librarian.ui import (
+    actions,
+    api,
+    markup,
+    organize,
+    review,
+    settings,
+    suggested,
+    thumbnails,
+    views,
+)
 from file_librarian.ui.page_names import Page
 
 OPEN = "/usr/bin/open"
@@ -498,11 +508,13 @@ class Ui:
         config_path: Path | None = None,
         named: bool = True,
         pictures: thumbnails.Thumbnails | None = None,
+        launcher: organize.Launcher | None = None,
     ) -> None:
         if page not in PAGES:
             raise UiError(f"no page {page!r}; one of: {', '.join(PAGES)}")
         self.config = config
-        self.config_path = config_path
+        # Absolute: Organize now's run works in `/`, where a relative path names nothing.
+        self.config_path = None if config_path is None else config_path.absolute()
         """The configuration file the Settings page reads and changes (#117); ``None``:
         it only says so."""
         self.page = page
@@ -524,6 +536,9 @@ class Ui:
             thumbnails.Thumbnails(index=config.database) if pictures is None else pictures
         )
         """The Review page's pictures (#155): made one at a time, kept by content."""
+        self.organizer = organize.Organizer(launcher or organize.launch)
+        """Organize now: the one ``flib run`` this server started, if any. The run is a
+        process of its own that the server's end never stops (``organize``)."""
         self.reason: str | None = None
         self.on_event = on_event
         self._clock = clock
@@ -1456,6 +1471,21 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 self._action_page(session, path, urlsplit(self.path).query)
             return
+        if path == organize.ROUTE:
+            if session is None:
+                self._ended(HTTPStatus.FORBIDDEN)
+                return
+            try:
+                code, body = organize.confirm_page(
+                    ui.config_path,
+                    session.csrf,
+                    urlsplit(self.path).query,
+                    ui.organizer.issue(session.id),
+                )
+            except views.BadRequest as exc:
+                raise _Reject(HTTPStatus.BAD_REQUEST) from exc
+            self._reply(code, self._over(session, code, body, "status"), _HTML)
+            return
         if path == "/" or path[1:] in PAGES:
             query = urlsplit(self.path).query
             if session is None:
@@ -1468,6 +1498,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._activity_page(session, query)
             elif path == "/settings":
                 self._settings_page(session, query)
+            elif path == "/status":
+                self._status_page(session, query)
             elif path[1:] in VIEWS:
                 try:
                     code, body = VIEWS[path[1:]](ui.config, session.csrf, urlsplit(self.path).query)
@@ -1550,6 +1582,32 @@ class _Handler(BaseHTTPRequestHandler):
             ui.config_path, session.csrf, outcome, gone=gone, running=ui.config
         )
         self._reply(code, body, _HTML)
+
+    def _status_page(self, session: Session, query: str) -> None:
+        """``GET /status``: the packaged page, its counts read by its script, with Organize
+        now built here (its button, the run going on, what it did); ``?n=<id>``: why
+        Organize now refused."""
+        ui = self.server.ui
+        try:
+            key = views.one_choice(views.query_params(query, frozenset({"n"})), "n")
+        except views.BadRequest as exc:
+            raise _Reject(HTTPStatus.BAD_REQUEST) from exc
+        outcome = None if key is None else ui.kept_outcome(session, key)
+        notice = review.outcome_notice(outcome, key is not None and outcome is None)
+        self._reply(HTTPStatus.OK, self._status_html(session.csrf, notice), _HTML)
+
+    def _status_html(self, csrf: str, notice: markup.Markup | None = None) -> bytes:
+        ui = self.server.ui
+        state = ui.organizer.state(ui.config)
+        shown = organize.section(state)
+        parts = {
+            "organize": markup.join(notice, shown) if notice is not None else shown,
+            "organize_action": organize.action(state),
+            "refresh": organize.refresh(state),
+        }
+        bundle = status_messages.bundle(i18n.current())
+        text = markup.page(ui.pages["status"], csrf, bundle, current="status", parts=parts)
+        return text.encode()
 
     def _action_page(self, session: Session, path: str, query: str) -> None:
         """Review, Accept all and Undo: pages that read only, whose forms post the
@@ -1664,6 +1722,8 @@ class _Handler(BaseHTTPRequestHandler):
                 shown, behind = settings.settings_page(
                     ui.config_path, "", None, gone=False, running=ui.config
                 )
+            elif origin == "status":
+                shown, behind = HTTPStatus.OK, self._status_html("")
         except (views.BadRequest, views.Unreadable, OSError, sqlite3.Error):
             behind = None  # the confirmation alone: it says all it needs to
         if shown != HTTPStatus.OK:
@@ -1913,6 +1973,45 @@ class _Handler(BaseHTTPRequestHandler):
         origin = actions.an_origin(fields)
         self._act(session, f"/{origin if origin in review.ORIGINS else 'activity'}", do)
 
+    def _organize(self, session: Session) -> None:
+        """Organize now: start ``flib run`` for the saved configuration (``organize``).
+
+        The form carries the CSRF token, a pin and a nonce, nothing else (any other
+        field is a 400): no request chooses a folder, a provider or a limit. Posts are
+        taken one at a time. While this server's run goes on, and for a nonce that already
+        started a run (a double click, a resent form, Back then the button), the post is
+        sent to the Status page, which shows that run: never a second one. A nonce this
+        session was not given is refused as changed. Otherwise what a run would do is
+        read again (an Ollama elsewhere is asked only now) and must match the pin of the
+        page the person confirmed; a run or a simulation holding the lock refuses, as
+        every refusal does, with its words on the Status page (post, redirect, get).
+        Started: 303 to the Status page."""
+        ui = self.server.ui
+        try:
+            pin, nonce = organize.a_form(self._fields())
+        except actions.Malformed as exc:
+            raise _Reject(HTTPStatus.BAD_REQUEST) from exc
+        with ui.organizer.lock:
+            given = ui.organizer.nonce(session.id, nonce)
+            if ui.organizer.running() or given == "used":
+                self._redirect("/status")
+                return
+            if given != "fresh":
+                found = organize.Preview()
+                refused: str | None = organize.CHANGED
+            else:
+                found = organize.preview(ui.config_path, posted=True)
+                refused = found.refusal
+                if refused is None and not same(found.pin, pin):
+                    refused = organize.CHANGED
+                if refused is None:
+                    refused = ui.organizer.start(found, session.id, nonce)
+        if refused is None:
+            self._redirect("/status")
+            return
+        key = ui.keep_outcome(session, actions.Outcome(refused, error=not found.quiet))
+        self._redirect(f"/status?n={key}")
+
     # --- settings (#117): each change ends in a redirect to the page, like the actions ---
 
     def _change_settings(
@@ -2074,6 +2173,7 @@ POST_ROUTES: dict[str, PostRoute] = {
     "/review/accept": _Handler._review_accept,
     suggested.ROUTE: _Handler._review_new_category,
     "/undo": _Handler._undo,
+    organize.ROUTE: _Handler._organize,
     SAVE_ROUTE: _Handler._settings_save,
     "/settings/category-remove": _Handler._settings_category_remove,
     "/settings/input-add": _Handler._settings_input_add,

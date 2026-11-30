@@ -17,6 +17,7 @@ import os
 import re
 import string
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 from urllib.parse import urlsplit
@@ -1265,11 +1266,15 @@ def _models_in(annotation: Any) -> list[type[BaseModel]]:
     return [m for arg in get_args(annotation) for m in _models_in(arg)]
 
 
-def load_config(path: Path | None = None) -> Config:
-    """Read and validate the configuration file."""
+def load_config(
+    path: Path | None = None, *, check: Callable[[bytes], None] | None = None
+) -> Config:
+    """Read and validate the configuration file. ``check`` sees the file's bytes, read
+    once, before they are parsed, and may raise ``ConfigError``: a run the interface
+    started (``flib run --expect-config``) refuses a file other than the one it showed."""
     path = path or default_config_path()
     try:
-        text = path.read_text(encoding="utf-8")
+        data = path.read_bytes()
     except FileNotFoundError as exc:
         from file_librarian.setup_hints import example_config  # needs the scheduler
 
@@ -1278,6 +1283,9 @@ def load_config(path: Path | None = None) -> Config:
         ) from exc
     except OSError as exc:
         raise ConfigError(t("term.config.unreadable", path=str(path), error=str(exc))) from exc
+    if check is not None:
+        check(data)
+    text = data.decode("utf-8")
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
