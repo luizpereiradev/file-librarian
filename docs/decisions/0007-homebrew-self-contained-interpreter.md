@@ -159,8 +159,7 @@ is refreshed and may name a newer bottle than the one installed (both
 *unverified*), so there would be a fallback for a missing or mismatched bottle,
 and two sources to test. The tap's formula, with flib's own bottle checksum,
 is under `<prefix>/Library/Taps`, which only the account that owns the prefix
-can write (*observed*:
-`<prefix>` and `Library` are not group-writable).
+can write (*observed*: `<prefix>` and `Library` are not group-writable).
 
 ### 4. What a copy does not close
 
@@ -212,7 +211,8 @@ when a bottle is missing or does not match, perhaps 200 more lines; the rest as
 
 **(b) `scripts/install.sh` for the scheduled runs, the CLI from Homebrew.** The
 agents would run a uv tool environment in the home folder, on uv's CPython,
-whose extension modules are built in and whose OpenSSL reads
+whose extension modules (`_ssl`, `_hashlib`, `_sqlite3`, `_lzma`, `_decimal`,
+`_zstd`) are built into the interpreter and whose OpenSSL reads
 `/private/etc/ssl`, owned by root (*observed*; 81 MB for that Python here).
 Boundary: as (a). Cost: two installs of flib that can drift apart, network at
 `flib schedule` time (a new behaviour: uv downloads Python and the wheels,
@@ -242,12 +242,13 @@ cover them too.
 
 ## Decision
 
-**Proposed: flib does not build a self-contained copy (option e).** Every copy
-(a, a′, b, c) costs 80–90 MB per person, a rebuild after any of eight formulae
-changes and a migration of today's grants, and leaves another administrator
-two ways in: the Homebrew commands the person runs, and `sudo`. What it closes
-is one way that needs neither, and only for as long as the person does not run
-`brew`.
+**Proposed: flib does not build a self-contained copy (option e).** Every
+option that moves what `flib-python` loads out of the prefix (a, a′, b, c)
+costs 80 MB or more per person, a rebuild or a second install to keep up with
+upgrades, and a migration of today's grants, and each leaves another
+administrator two ways in: the Homebrew commands the person runs, and `sudo`.
+What it closes is the one way that needs neither, and the person's next
+Homebrew command opens an equivalent one.
 
 The docs keep the warning and change what they promise: on a Mac with other
 administrator accounts, give `flib-python` Full Disk Access only if you trust
@@ -257,8 +258,8 @@ administrators can make you run.
 
 Worth revisiting if Homebrew stops making its folders group-writable for
 administrators (its installers already do so for a non-administrator owning
-account whose primary group is `staff`, *documented*: `Installation.md`), or together
-with a signed build of flib that carries its own Python
+account whose primary group is `staff`, *documented*: `Installation.md`), or
+together with a signed build of flib that carries its own Python
 ([ADR 0006](0006-full-disk-access-launcher.md)'s condition).
 
 ## Consequences
