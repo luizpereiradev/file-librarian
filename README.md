@@ -63,8 +63,8 @@ git clone https://github.com/luizpereiradev/file-librarian.git && cd file-librar
 
 <table>
 <tr>
-<td width="56%"><img src="docs/assets/demo/auto.gif" alt="The Settings page of flib ui, choosing to run as files arrive; then the cat in the macOS menu bar with its menu open: 5 files to review, Open flib, Review, Organize now"></td>
-<td width="44%">
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/auto.gif" alt="The Settings page of flib ui, choosing to run as files arrive; then the cat in the macOS menu bar with its menu open: 5 files to review, Open flib, Review, Organize now" width="420"></td>
+<td width="50%" valign="middle">
 
 ### 🐈 It runs by itself
 
@@ -74,19 +74,19 @@ Every day, or the moment a file arrives. A cat in the menu bar raises a paw when
 </tr>
 
 <tr>
-<td width="44%">
+<td width="50%" valign="middle">
 
 ### 🤔 When it isn't sure, it asks
 
 A file the AI is unsure about waits in review instead of being filed wrong. `flib ui` opens a local page where one click accepts a whole group, or you pick another category.
 
 </td>
-<td width="56%"><img src="docs/assets/demo/review.gif" alt="The Review page of flib ui: four photos the AI was not sure about, grouped under one suggestion; one click moves all four to Work"></td>
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/review.gif" alt="The Review page of flib ui: four photos the AI was not sure about, grouped under one suggestion; one click moves all four to Work" width="420"></td>
 </tr>
 
 <tr>
-<td width="56%"><img src="docs/assets/demo/undo.gif" alt="A confirmation in flib ui: undo moving four files to Work; they go back to review, and nothing is overwritten"></td>
-<td width="44%">
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/undo.gif" alt="A confirmation in flib ui: undo moving four files to Work; they go back to review, and nothing is overwritten" width="420"></td>
+<td width="50%" valign="middle">
 
 ### ↩️ Undo anything
 
@@ -96,19 +96,19 @@ One file or a whole run, from the terminal or the page. Every move is written to
 </tr>
 
 <tr>
-<td width="44%">
+<td width="50%" valign="middle">
 
 ### 🔎 Find it by what it is
 
 `flib search` looks in the description the AI wrote, not just the name, so `untitled.docx` turns up when you search for what it was about. Optional: search by meaning, and search inside the files' text.
 
 </td>
-<td width="56%"><img src="docs/assets/demo/search.gif" alt="A terminal: flib search api finds a project folder and a contract that was downloaded as untitled.docx, each with the description the AI wrote"></td>
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/search.gif" alt="A terminal: flib search api finds a project folder and a contract that was downloaded as untitled.docx, each with the description the AI wrote" width="420"></td>
 </tr>
 
 <tr>
-<td width="56%"><img src="docs/assets/demo/claude.gif" alt="Claude, with flib connected over MCP, is asked where a scope of work is; it calls flib's search and answers with the file's path and description"></td>
-<td width="44%">
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/claude.gif" alt="Claude, with flib connected over MCP, is asked where a scope of work is; it calls flib's search and answers with the file's path and description" width="420"></td>
+<td width="50%" valign="middle">
 
 ### 💬 Ask Claude where a file is
 
@@ -118,19 +118,19 @@ One file or a whole run, from the terminal or the page. Every move is written to
 </tr>
 
 <tr>
-<td width="44%">
+<td width="50%" valign="middle">
 
 ### 🗂️ It grows with you
 
 When a file fits none of your categories, flib suggests a new one and offers to add it. Prefer your own file names? `naming.keep_original` sorts without renaming.
 
 </td>
-<td width="56%"><img src="docs/assets/demo/category.gif" alt="The Review page offers to add Recipes as a category and move the one file there"></td>
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/category.gif" alt="The Review page offers to add Recipes as a category and move the one file there" width="420"></td>
 </tr>
 
 <tr>
-<td width="56%"><img src="docs/assets/demo/private.png" alt="A terminal: flib status reports 5 files in review, 1 file left in place as sensitive, duplicates set aside, and the month's cost"></td>
-<td width="44%">
+<td width="50%" align="center" valign="middle"><img src="docs/assets/demo/private.png" alt="A terminal: flib status reports 5 files in review, 1 file left in place as sensitive, duplicates set aside, and the month's cost" width="420"></td>
+<td width="50%" valign="middle">
 
 ### 🔐 Careful with what it sends
 
