@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import builtins
 import ctypes
-import ctypes.util
 import errno
 import html
 import http.client
@@ -32,7 +31,7 @@ from urllib.parse import urlencode, urlsplit
 
 import pytest
 
-from file_librarian import pipeline
+from file_librarian import libc, pipeline
 from file_librarian.config import Config, parse_config
 from file_librarian.context import build_context
 from file_librarian.db.store import FileRow, Store
@@ -184,7 +183,7 @@ def put(folder: Path, name: str, content: bytes = b"data", *, mtime: float = OLD
 
 def write_xattr(path: Path, name: str, value: bytes) -> None:
     """Set an extended attribute on a synthetic test file (macOS only)."""
-    lib = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    lib = libc.load()
     lib.setxattr.argtypes = [
         ctypes.c_char_p,
         ctypes.c_char_p,
