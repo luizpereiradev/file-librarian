@@ -44,7 +44,8 @@ def main(bottle: Path, keg: Path) -> None:
         if kind(rel) not in ("lib-dynload", "__pycache__"):
             print(f"   {rel}")
     only_keg = sorted(in_keg - in_bottle)
-    print(f"only in the keg: {len(only_keg)}  {collections.Counter(map(kind, only_keg)).most_common(6)}")
+    kinds = collections.Counter(map(kind, only_keg)).most_common(6)
+    print(f"only in the keg: {len(only_keg)}  {kinds}")
     for rel in only_keg:
         if kind(rel) != "__pycache__":
             print(f"   {rel}")
