@@ -1,6 +1,6 @@
 # 6. No launcher in front of Full Disk Access
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 
 ## Context
