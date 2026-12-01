@@ -12,13 +12,14 @@ never writes metadata.
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import errno
 import os
 import plistlib
 import sys
 from functools import cache
 from pathlib import Path
+
+from file_librarian import libc
 
 WHERE_FROMS = "com.apple.metadata:kMDItemWhereFroms"
 
@@ -30,7 +31,7 @@ _MAX_URL_LENGTH = 2048
 
 @cache
 def _libc() -> ctypes.CDLL:
-    lib = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    lib = libc.load()
     lib.getxattr.argtypes = [
         ctypes.c_char_p,
         ctypes.c_char_p,

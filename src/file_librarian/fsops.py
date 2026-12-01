@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-import ctypes.util
 import errno
 import fcntl
 import logging
@@ -60,6 +59,7 @@ from itertools import chain
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
+from file_librarian import libc
 from file_librarian.hashing import content_digest, file_sha256, same_content, unit_manifest
 from file_librarian.models import CopyPhase
 
@@ -107,7 +107,7 @@ class LockedError(OSError):
 
 @cache
 def _libc() -> ctypes.CDLL:
-    lib = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    lib = libc.load()
     lib.renamex_np.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
     lib.renamex_np.restype = ctypes.c_int
     lib.renameatx_np.argtypes = [

@@ -1387,6 +1387,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- **The system C library is loaded by its full path.** flib loaded it by
+  name (behind every rename, copy, Finder tag and download-origin read), so
+  a `libc.dylib` in the folder flib was run from, or in a Homebrew folder
+  other administrators can write to, could be loaded and run instead. It is
+  now always `/usr/lib/libc.dylib`, and a test keeps any library from being
+  loaded by a bare name.
 - An input reached through a folder another account owns, or one in a folder
   others can write to (unless sticky, as `/Users/Shared` is), is no longer
   read: that account could replace it with a link to a private folder of

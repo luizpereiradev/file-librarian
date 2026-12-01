@@ -13,12 +13,12 @@ which never raise: a tag is a convenience and must never fail a move.
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import os
 import plistlib
 from functools import cache
 from pathlib import Path
 
+from file_librarian import libc
 from file_librarian.extractors.origin import read_xattr
 
 USER_TAGS = "com.apple.metadata:_kMDItemUserTags"
@@ -29,7 +29,7 @@ _ENOATTR = 93  # macOS: attribute not found
 
 @cache
 def _libc() -> ctypes.CDLL:
-    lib = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    lib = libc.load()
     lib.setxattr.argtypes = [
         ctypes.c_char_p,
         ctypes.c_char_p,

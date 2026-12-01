@@ -24,13 +24,14 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-import ctypes.util
 import errno
 import os
 import plistlib
 import subprocess
 from functools import cache
 from pathlib import Path
+
+from file_librarian import libc
 
 CLASS_COMPLETE = 1
 """Class A: readable only while the Mac is unlocked."""
@@ -79,7 +80,7 @@ class _ProtectBuffer(ctypes.Structure):
 
 @cache
 def _libc() -> ctypes.CDLL:
-    lib = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    lib = libc.load()
     lib.getattrlist.argtypes = [
         ctypes.c_char_p,
         ctypes.c_void_p,
