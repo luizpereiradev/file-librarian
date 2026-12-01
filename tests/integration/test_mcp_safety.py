@@ -274,19 +274,44 @@ def test_a_new_name_keeps_the_extension(downloads: Path, name: str) -> None:
     assert again["untrusted"]["destination"].endswith("/b.TXT")
 
 
-def test_a_split_file_keeps_its_part_number_through_mcp(downloads: Path) -> None:
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x", "x.7z.001"),
+        ("backup.001", "x", "x.001"),
+        ("IMG.123", "x", "x.123"),
+        ("Notes 2025.001", "Notes 2025.002", "Notes 2025.002"),
+        ("Release.v1.10", "Release.v1.11", "Release.v1.11"),
+    ],
+)
+def test_a_split_file_keeps_its_part_number_through_mcp(
+    downloads: Path, original: str, new: str, kept: str
+) -> None:
     cfg = writable(downloads)
-    organize(downloads, cfg, {"archive.7z.001": (b"a", answer()), "backup.001": (b"b", answer())})
-    folder = library(downloads) / "Work"
-    source = folder / "archive.7z.001"
-    refused = error_text(call(cfg, "recategorize_file", path=str(source), name="x.7z.002"))
-    assert "keep the file's extension (.7z.001)" in refused
+    organize(downloads, cfg, {original: (b"o", answer())})
+    source = library(downloads) / "Work" / original
+    done = ok(call(cfg, "recategorize_file", path=str(source), name=new))
+    assert done["untrusted"]["destination"].endswith(f"/{kept}")
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x.7z.002", ".7z.001"),
+        ("backup.001", "x.002", ".001"),
+        ("backup.001", "x.zip", ".001"),
+    ],
+)
+def test_a_new_part_number_is_refused_through_mcp(
+    downloads: Path, original: str, new: str, kept: str
+) -> None:
+    cfg = writable(downloads)
+    organize(downloads, cfg, {original: (b"o", answer())})
+    source = library(downloads) / "Work" / original
+    refused = error_text(call(cfg, "recategorize_file", path=str(source), name=new))
+    assert f"keep the file's extension ({kept})" in refused
     assert "--change-extension" not in refused
     assert source.exists()
-    kept = ok(call(cfg, "recategorize_file", path=str(source), name="x"))
-    assert kept["untrusted"]["destination"].endswith("/x.7z.001")
-    kept = ok(call(cfg, "recategorize_file", path=str(folder / "backup.001"), name="y"))
-    assert kept["untrusted"]["destination"].endswith("/y.001")
 
 
 def test_a_unit_rename_through_mcp_keeps_its_extension(downloads: Path) -> None:

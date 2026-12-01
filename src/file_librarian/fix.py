@@ -411,18 +411,20 @@ _EXTENSION = re.compile(r"\.(?=[^\W_]*[^\W\d_])[^\W_]+(?:\.[^\W_]+)?")
 """What counts as an extension for keeping it: ``.pdf``, ``.tar.gz``, ``.7z``; never a
 tail with a space (``Dr. Smith letters``, ``Meeting 10.30 notes``) or of digits only
 (``Taxes 2025.11``, ``Release v1.2``). The numbered parts of a split file are the
-exception, and only with ``numbered`` (``extension_of``): a tail of digits after such
-an extension (``.7z.001``, ``.tar.gz.003``) or three digits on their own (``.001``)."""
+exception, and only with ``numbered`` (``extension_of``)."""
 
-_PART = re.compile(r"\.\d+")
-_BARE_PART = re.compile(r"\.\d{3}")
+_PART = re.compile(r"\.[0-9]{3}")
+"""A part number of a split file: exactly three ASCII digits (``.001``)."""
+_ASCII_DIGITS = frozenset("0123456789")
 
 
 def extension_of(name: str, *, numbered: bool = False) -> str:
     """``name``'s extension (``naming.split_name``) when it looks like one, else ``""``.
 
-    With ``numbered``, a part of a split file keeps its number as part of the extension:
-    ``archive.7z.001`` has ``.7z.001``, ``backup.001`` has ``.001``."""
+    With ``numbered``, a part number (``_PART``) belongs to the extension after another
+    extension (``archive.7z.001`` has ``.7z.001``, ``.tar.gz.003`` too) or on its own
+    when the name before it does not end in a digit (``backup.001`` has ``.001``;
+    ``Notes 2025.001`` and ``Version 1.0.001`` have none)."""
     stem, extension = split_name(name)
     if _EXTENSION.fullmatch(extension):
         return extension
@@ -430,7 +432,7 @@ def extension_of(name: str, *, numbered: bool = False) -> str:
         return ""
     if inner := extension_of(stem):
         return inner + extension
-    return extension if _BARE_PART.fullmatch(extension) else ""
+    return extension if stem[-1:] not in _ASCII_DIGITS else ""
 
 
 def _name(row: FileRow, name: str, change_extension: bool = False) -> str:
@@ -448,10 +450,13 @@ def _name(row: FileRow, name: str, change_extension: bool = False) -> str:
     # name is read the same way only for such a file, so ``Report 2025.001`` stays a
     # name for a ``.pdf``. Folders keep plain names (``Backups 2025.001``).
     extension = extension_of(row.current_name, numbered=not row.is_unit)
-    numbered = extension != extension_of(row.current_name)
-    if not row.is_unit and extension and not extension_of(wanted, numbered=numbered):
+    # The file is a numbered part when its part number is in its extension.
+    is_part = extension != extension_of(row.current_name)
+    new_extension = extension_of(wanted, numbered=is_part)
+    if not row.is_unit and extension and not new_extension:
+        # Added back as it was (``Release v1.2`` for ``backup.001`` is ``Release v1.2.001``).
         wanted += extension
-    new_extension = extension_of(wanted, numbered=numbered)
+        new_extension = extension
     if new_extension.casefold() != extension.casefold() and not change_extension:
         current = extension or t("term.fix.no_extension")
         new = new_extension or t("term.fix.no_extension")

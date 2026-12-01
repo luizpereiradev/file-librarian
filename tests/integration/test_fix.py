@@ -219,6 +219,17 @@ def test_a_dot_and_digits_are_part_of_the_name(
         ("Taxes.2025", "", ""),
         ("notes.10", "", ""),
         ("a.pdf", ".pdf", ".pdf"),
+        ("Release.v1.10", "", ""),  # a part number has exactly three digits
+        ("report.pdf.2025", "", ""),
+        ("x.7z.0000000000001", "", ""),
+        ("backup.\u0660\u0660\u0661", "", ""),  # Arabic-Indic digits: not a part
+        ("backup.\uff10\uff10\uff11", "", ""),  # full-width digits: not a part
+        ("IMG.123", "", ".123"),
+        (".hidden.001", "", ".001"),
+        ("Notes 2025.001", "", ""),  # after a digit, three digits are part of the name
+        ("Version 1.0.001", "", ""),
+        ("Chapter 1.100", "", ""),
+        ("v2.000", "", ""),
     ],
 )
 def test_the_numbered_parts_of_a_split_file(name: str, plain: str, numbered: str) -> None:
@@ -236,8 +247,23 @@ def test_the_numbered_parts_of_a_split_file(name: str, plain: str, numbered: str
         ("archive.tar.gz.003", "x", "x.tar.gz.003"),
         ("backup.001", "x", "x.001"),
         ("backup.001", "Release v1.2", "Release v1.2.001"),
+        ("backup.001", "Notes 2025.002", "Notes 2025.002.001"),
         ("a.pdf", "Report 2025.001", "Report 2025.001.pdf"),  # typed digits: part of the name
         ("a.txt", "x.7z.001", "x.7z.001.txt"),
+        ("IMG.123", "x", "x.123"),
+        ("Release.v1.10", "Release.v1.11", "Release.v1.11"),
+        ("Release.v1.10", "x", "x"),
+        ("Meeting.Dec.10", "Meeting.Dec.11", "Meeting.Dec.11"),
+        ("Notes.Nov.2025", "x", "x"),
+        ("report.pdf.2025", "x", "x"),
+        ("x.7z.0000000000001", "y", "y"),
+        ("backup.\u0660\u0660\u0661", "x", "x"),
+        ("backup.\uff10\uff10\uff11", "x", "x"),
+        ("Notes 2025.001", "Notes 2025.002", "Notes 2025.002"),
+        ("Notes 2025.001", "Notes 2026", "Notes 2026"),
+        ("Version 1.0.001", "x", "x"),
+        ("Chapter 1.100", "Chapter 1.101", "Chapter 1.101"),
+        ("v2.000", "v3.001", "v3.001"),
     ],
 )
 def test_a_split_file_keeps_its_numbered_extension(
@@ -256,6 +282,7 @@ def test_a_split_file_keeps_its_numbered_extension(
         ("archive.7z.001", "x.7z", r"\.7z\.001 to \.7z", "x.7z.001"),
         ("backup.001", "x.002", r"\.001 to \.002", "x.001"),
         ("backup.001", "x.zip", r"\.001 to \.zip", "x.001"),
+        ("IMG.123", "x.124", r"\.123 to \.124", "x.123"),
     ],
 )
 def test_a_new_part_number_is_an_extension_change(
@@ -475,33 +502,59 @@ def test_cli_fix(tmp_path: Path, downloads: Path, cfg: Config) -> None:
     assert (library(downloads) / "Other" / "a.md").exists()
 
 
-def test_cli_fix_keeps_the_part_number_of_a_split_file(
-    tmp_path: Path, downloads: Path, cfg: Config
-) -> None:
+def _cli(tmp_path: Path, downloads: Path, cfg: Config, original: str) -> tuple[Path, Path]:
+    """``original`` filed into Other, and a config file for ``flib``."""
     config_file = tmp_path / "c.yaml"
     config_file.write_text(
         f"inputs: [{downloads}]\nprovider: {{name: fake, model: x}}\n", encoding="utf-8"
     )
-    organize(
-        downloads,
-        cfg,
-        {"archive.7z.001": (b"a", answer("Other")), "backup.001": (b"b", answer("Other"))},
-    )
+    organize(downloads, cfg, {original: (b"o", answer("Other"))})
+    return library(downloads) / "Other", config_file
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x", "x.7z.001"),
+        ("backup.001", "x", "x.001"),
+        ("IMG.123", "x", "x.123"),
+        ("a.pdf", "Report 2025.001", "Report 2025.001.pdf"),
+        ("Notes 2025.001", "Notes 2025.002", "Notes 2025.002"),
+        ("Release.v1.10", "Release.v1.11", "Release.v1.11"),
+        ("Taxes 2025.11", "Taxes 2025.12", "Taxes 2025.12"),
+    ],
+)
+def test_cli_fix_keeps_the_part_number_of_a_split_file(
+    tmp_path: Path, downloads: Path, cfg: Config, original: str, new: str, kept: str
+) -> None:
+    folder, config_file = _cli(tmp_path, downloads, cfg, original)
+    args = ["fix", str(folder / original), "--name", new, "-c", str(config_file)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.stderr
+    assert names(folder) == [kept]
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "hint"),
+    [
+        ("archive.7z.001", "x.7z.002", "x.7z.001"),
+        ("backup.001", "x.002", "x.001"),
+        ("backup.001", "x.zip", "x.001"),
+    ],
+)
+def test_cli_fix_refuses_a_new_part_number(
+    tmp_path: Path, downloads: Path, cfg: Config, original: str, new: str, hint: str
+) -> None:
+    folder, config_file = _cli(tmp_path, downloads, cfg, original)
     runner = CliRunner()
-    folder = library(downloads) / "Other"
-    for original, kept in (("archive.7z.001", "x.7z.001"), ("backup.001", "y.001")):
-        args = ["fix", str(folder / original), "--name", kept.split(".")[0]]
-        result = runner.invoke(app, [*args, "-c", str(config_file)])
-        assert result.exit_code == 0, result.stderr
-        assert (folder / kept).exists()
-    args = ["fix", str(folder / "x.7z.001"), "--name", "x.7z.002", "-c", str(config_file)]
+    args = ["fix", str(folder / original), "--name", new, "-c", str(config_file)]
     refused = runner.invoke(app, args)
     assert refused.exit_code == 1 and "--change-extension" in refused.stderr
-    assert "or name it x.7z.001" in refused.stderr
-    assert (folder / "x.7z.001").exists()
+    assert f"or name it {hint}" in refused.stderr
+    assert names(folder) == [original]
     changed = runner.invoke(app, [*args, "--change-extension"])
     assert changed.exit_code == 0, changed.stderr
-    assert (folder / "x.7z.002").exists()
+    assert names(folder) == [new]
 
 
 # --- Finder tags (RF-36) --------------------------------------------------------------
