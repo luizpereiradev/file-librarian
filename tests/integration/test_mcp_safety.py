@@ -274,6 +274,46 @@ def test_a_new_name_keeps_the_extension(downloads: Path, name: str) -> None:
     assert again["untrusted"]["destination"].endswith("/b.TXT")
 
 
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x", "x.7z.001"),
+        ("backup.001", "x", "x.001"),
+        ("IMG.123", "x", "x.123"),
+        ("Notes 2025.001", "Notes 2025.002", "Notes 2025.002"),
+        ("Release.v1.10", "Release.v1.11", "Release.v1.11"),
+    ],
+)
+def test_a_split_file_keeps_its_part_number_through_mcp(
+    downloads: Path, original: str, new: str, kept: str
+) -> None:
+    cfg = writable(downloads)
+    organize(downloads, cfg, {original: (b"o", answer())})
+    source = library(downloads) / "Work" / original
+    done = ok(call(cfg, "recategorize_file", path=str(source), name=new))
+    assert done["untrusted"]["destination"].endswith(f"/{kept}")
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x.7z.002", ".7z.001"),
+        ("backup.001", "x.002", ".001"),
+        ("backup.001", "x.zip", ".001"),
+    ],
+)
+def test_a_new_part_number_is_refused_through_mcp(
+    downloads: Path, original: str, new: str, kept: str
+) -> None:
+    cfg = writable(downloads)
+    organize(downloads, cfg, {original: (b"o", answer())})
+    source = library(downloads) / "Work" / original
+    refused = error_text(call(cfg, "recategorize_file", path=str(source), name=new))
+    assert f"keep the file's extension ({kept})" in refused
+    assert "--change-extension" not in refused
+    assert source.exists()
+
+
 def test_a_unit_rename_through_mcp_keeps_its_extension(downloads: Path) -> None:
     cfg = writable(downloads)
     for name in ("Papers.app", "Dr. Smith letters"):

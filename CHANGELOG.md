@@ -813,7 +813,15 @@ All notable changes to this project are documented here. The format follows
   name (`Dr. Smith letters`, `Taxes 2025.11`, `Release v1.2`), so such a name
   gets the file's extension added (`notes 2026.11` for a `.txt` becomes
   `notes 2026.11.txt`, where before it dropped the `.txt`), and trailing dots
-  go (`report.` is `report.pdf`, not `report..pdf`).
+  go (`report.` is `report.pdf`, not `report..pdf`). The numbered parts of a
+  split file keep their number: renaming `archive.7z.001` to `x` gives
+  `x.7z.001` and `backup.001` gives `x.001`, and `x.7z.002` is a change of
+  extension. A part number is exactly three digits, after an extension or
+  after a name that does not end in a digit; a typed name is read this way
+  only when the file itself is such a part, so `Report 2025.001` typed for a
+  `.pdf` becomes `Report 2025.001.pdf`. Names without an extension that end
+  in a digit and three more (`Notes 2025.001`, `Version 1.0.001`) stay plain
+  names and are renamed freely.
 - **Asking before sending, everywhere, by one rule (behaviour change for
   scripts).** `flib simulate`, the trial of `flib init`, `flib reprocess` and
   `flib retry` decide whether they can ask by their *input*: with a keyboard
