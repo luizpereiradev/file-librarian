@@ -1,8 +1,9 @@
 """Copy Homebrew's python@3.x framework into a new folder and make it run from there.
 
-Run with any Python 3.11+, isolated:
+Run with any Python 3.11+, isolated and without writing bytecode (with Homebrew's
+own Python, `-B` keeps it from writing `__pycache__` into its keg):
 
-    python3 -I copy.py FRAMEWORK DEST [--prefix PREFIX] [--bottles DIR]
+    python3 -I -B copy.py FRAMEWORK DEST [--prefix PREFIX] [--bottles DIR]
 
 FRAMEWORK is a framework version folder, either an installed keg's
 (``/opt/homebrew/opt/python@3.15/Frameworks/Python.framework/Versions/3.15``)
@@ -18,8 +19,8 @@ What it does, and prints:
 1. copies the ``Python`` library, ``Resources`` (with ``Python.app``) and
    ``lib/python3.x`` without the ``test`` package, without the
    ``site-packages`` link Homebrew puts there (it points into the prefix) and
-   without any ``__pycache__`` (bytecode is code too, and a bottle has none:
-   Homebrew compiles it after pouring);
+   without any ``__pycache__`` (bytecode is code too; a bottle has none, and a
+   keg's is whatever its Python wrote while running as the person);
 2. finds every library the copied Mach-O files load from outside macOS
    (``/usr/lib`` and ``/System`` are macOS's own), follows them through the
    libraries they load in turn, and copies each into ``DEST/lib``;

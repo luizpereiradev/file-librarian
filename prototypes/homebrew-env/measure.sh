@@ -3,8 +3,9 @@
 # folder, and prints what each shows (ADR 0007): once from the installed kegs,
 # once from the bottles in Homebrew's download cache after checking each one's
 # sha256 against Homebrew's cached formula data. Only reads Homebrew's prefix
-# and cache; writes and signs only inside the throwaway folder; no LaunchAgent,
-# no privacy setting, no network.
+# and cache (its Python runs with -I -B: no bytecode written into the keg);
+# writes and signs only inside the throwaway folder; no LaunchAgent, no privacy
+# setting, no network.
 #
 #   ./measure.sh                         python@3.15 under /opt/homebrew
 #   FORMULA=python@3.14 ./measure.sh     another Python
@@ -43,6 +44,10 @@ ssl.create_default_context(); print("TLS context: ok")'
     | grep '^dyld.*> /' | grep -v -e "> $1/" -e '> /usr/lib/' -e '> /System/' || echo "   none"
   echo "-- modules imported from the prefix (must be none)"
   "$interp" -I -v -c 'import ssl, sqlite3, json, decimal, email, http.client' 2>&1 | grep -e "$PREFIX" || echo "   none"
+  echo "-- ctypes' name lookup (the copied dyld.py is Homebrew's: it searches the prefix first)"
+  "$interp" -I -c 'import ctypes.macholib.dyld as d, ctypes.util as u
+print("fallback folders:", d.DEFAULT_LIBRARY_FALLBACK[:2], d.DEFAULT_FRAMEWORK_FALLBACK[:1])
+print("find_library(\"c\"):", u.find_library("c"))'
   echo "-- OpenSSL reads the copy's configuration: a provider that does not exist must fail"
   cp "$1/etc/openssl.cnf" "$1/etc/openssl.cnf.keep"
   printf 'openssl_conf = s\n[s]\nproviders = p\n[p]\nx = q\n[q]\nmodule = %s/none.dylib\nactivate = 1\n' "$1" > "$1/etc/openssl.cnf"
@@ -53,7 +58,7 @@ ssl.create_default_context(); print("TLS context: ok")'
 }
 
 echo "## 1. From the installed kegs ($framework)"
-"$python" -I "$here/copy.py" "$framework" "$work/from-kegs" --prefix "$PREFIX" \
+"$python" -I -B "$here/copy.py" "$framework" "$work/from-kegs" --prefix "$PREFIX" \
   | sed "s|$work|WORK|g" | tee "$work/kegs.txt" || exit 1
 # The formulae the copy took libraries from, plus the Python and the certificates.
 formulae="$FORMULA ca-certificates $(sed -n "s|.* from $PREFIX/Cellar/\([^/]*\)/.*|\1|p" "$work/kegs.txt" \
@@ -66,7 +71,7 @@ payload="$(ls "$api"/packages.*.jws.json 2>/dev/null | head -1)"
 [ -n "$payload" ] || { echo "no formula data in $api" >&2; exit 1; }
 mkdir "$work/bottles"
 for f in $formulae; do
-  want="$("$python" -I -c 'import json, sys
+  want="$("$python" -I -B -c 'import json, sys
 d = json.loads(json.load(open(sys.argv[1]))["payload"])["formulae"][sys.argv[2]]
 print(d["bottle_checksum"])' "$payload" "$f")"
   found=""
@@ -81,15 +86,15 @@ print(d["bottle_checksum"])' "$payload" "$f")"
   tar -xzf "$found" -C "$work/bottles" || exit 1
 done
 bottle_framework="$(ls -d "$work/bottles/$FORMULA"/*/Frameworks/Python.framework/Versions/"$minor")"
-"$python" -I "$here/copy.py" "$bottle_framework" "$work/from-bottles" --prefix "$PREFIX" --bottles "$work/bottles" \
+"$python" -I -B "$here/copy.py" "$bottle_framework" "$work/from-bottles" --prefix "$PREFIX" --bottles "$work/bottles" \
   | sed "s|$work|WORK|g" || exit 1
 
 echo
 echo "## 3. The installed keg against its bottle, then the two copies (before either runs)"
 bottle_keg="$(dirname "$(dirname "$(dirname "$(dirname "$bottle_framework")")")")"
-"$python" -I "$here/compare.py" "$bottle_keg" "$PREFIX/Cellar/$FORMULA/$(basename "$bottle_keg")"
+"$python" -I -B "$here/compare.py" "$bottle_keg" "$PREFIX/Cellar/$FORMULA/$(basename "$bottle_keg")"
 echo "--"
-"$python" -I "$here/compare.py" "$work/from-bottles" "$work/from-kegs" | sed "s|$work|WORK|g"
+"$python" -I -B "$here/compare.py" "$work/from-bottles" "$work/from-kegs" | sed "s|$work|WORK|g"
 du -sh "$work/from-kegs" | sed "s|$work|WORK|"
 
 echo
