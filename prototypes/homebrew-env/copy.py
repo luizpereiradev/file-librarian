@@ -52,7 +52,7 @@ LC_RPATH = 0x8000001C
 SYSTEM = ("/usr/lib/", "/System/")
 IDENTIFIER = "io.example.flib-python-copy"
 
-SITECUSTOMIZE = '''\
+SITECUSTOMIZE = """\
 # The copied framework reads nothing from Homebrew's prefix: OpenSSL's
 # configuration, providers and certificates are the copy's own.
 import os
@@ -64,7 +64,7 @@ os.environ["OPENSSL_CONF"] = os.path.join(_here, "etc", "openssl.cnf")
 os.environ["OPENSSL_MODULES"] = os.path.join(_here, "lib", "ossl-modules")
 os.environ["SSL_CERT_FILE"] = os.path.join(_here, "etc", "cert.pem")
 os.environ["SSL_CERT_DIR"] = os.path.join(_here, "etc", "certs")
-'''
+"""
 
 
 def dylibs(data: bytes, commands: set[int] = DYLIB_COMMANDS) -> list[tuple[int, int, str]]:
@@ -104,7 +104,8 @@ def rewrite(path: Path, names: dict[str, str], rpath: str | None = None) -> bool
     done = False
     found = [(s, e, names.get(n)) for s, e, n in dylibs(bytes(data))]
     if rpath is not None:
-        found += [(s, e, rpath) for s, e, n in dylibs(bytes(data), {LC_RPATH}) if not n.startswith("@")]
+        rpaths = dylibs(bytes(data), {LC_RPATH})
+        found += [(s, e, rpath) for s, e, n in rpaths if not n.startswith("@")]
     for start, end, new in found:
         if new is None:
             continue
@@ -123,7 +124,8 @@ def sign(path: Path, identifier: str | None = None) -> None:
     args = ["/usr/bin/codesign", "--force", "--sign", "-"]
     if identifier:
         args += ["--identifier", identifier]
-    subprocess.run([*args, str(path)], check=True, capture_output=True)
+    # A fixed binary; the arguments are constants and a file inside DEST.
+    subprocess.run([*args, str(path)], check=True, capture_output=True)  # noqa: S603
 
 
 def size(path: Path) -> int:
