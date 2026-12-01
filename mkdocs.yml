@@ -125,3 +125,4 @@ nav:
           - decisions/0003-supply-chain.md
           - decisions/0004-menu-bar-item.md
           - decisions/0005-documentation-site.md
+          - decisions/0006-full-disk-access-launcher.md

@@ -107,9 +107,18 @@ What flib does not protect against, stated plainly:
 
 1. **Full Disk Access given to flib's interpreter covers any code run with
    it.** Any process of yours can start that interpreter with other
-   arguments and use the access. On a Homebrew install, other accounts in
-   group `admin` can also reach it (above) until the environment is
-   self-contained (#178).
+   arguments and use the access. It also reaches any process of yours that
+   can change flib's environment (its packages are files in your home folder,
+   or in Homebrew's) or its configuration, since a scheduled run starts the
+   programs the configuration names (`provider.command`) and reads and moves
+   the folders it names, and any process that replaces a program a scheduled
+   run starts: with the `claude-code` provider and no `provider.command`,
+   that is the `claude` found on launchd's `PATH` or in your home folder
+   (`~/.local/bin/claude`, `~/.claude/local/claude`). A launcher that runs only flib would not change
+   that, so flib does not build one
+   ([ADR 0006](docs/decisions/0006-full-disk-access-launcher.md)). On a
+   Homebrew install, other accounts in group `admin` can also reach it
+   (above) until the environment is self-contained (#178).
 2. **Content is scanned for secrets only within limits:** 15 seconds per
    file, the first 256,000 characters, a PDF's first 20 pages, 1 MB for a
    file with no reader for its format, and tarballs up to 512 MB. A secret
