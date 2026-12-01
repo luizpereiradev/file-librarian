@@ -490,7 +490,13 @@ def test_a_run_in_progress_holds_everything(client: UiClient, cfg: Config) -> No
     with instance_lock(cfg.database):  # a run holds the lock
         before = snapshot(cfg)
         page = act(client, "/review/file", id=str(r.id), pin=pin, category="Images")
-        assert str(actions.BUSY) in text_of(page.text) and f"{os.getpid()}" not in page.text
+        shown = text_of(page.text)
+        # The page says a run is going on, never which process: the lock's own words
+        # ("pid 1234") stay out. Looking for the bare number would also find it inside
+        # a pin, a count or a file name.
+        assert str(actions.BUSY) in shown
+        assert not re.search(r"(?i)\bpid\b", shown)
+        assert not re.search(rf"\bpid\W*{os.getpid()}\b", page.text)
         assert "Nothing was done" in page.text
         form = dict(
             re.findall(r'name="(g|ids|pin)" value="([^"]+)"', client.get(
