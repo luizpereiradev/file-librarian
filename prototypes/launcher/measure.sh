@@ -6,11 +6,19 @@
 #
 #   ./measure.sh                    with the default compiler
 #   CC="cc -isysroot <sdk>" ./measure.sh   when the default toolchain cannot link
+#   KEEP=<new folder> ./measure.sh  build there and keep it (for ADR 0006's
+#                                   manual checks); otherwise a temporary
+#                                   folder, deleted on exit
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 CC="${CC:-cc}"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+if [ -n "${KEEP:-}" ]; then
+  [ ! -e "$KEEP" ] || { echo "$KEEP exists: name a new folder" >&2; exit 1; }
+  mkdir -p "$KEEP" && work="$(cd "$KEEP" && pwd)" || exit 1
+else
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+fi
 cd "$work"
 
 python="$(uv python find --managed-python 3.15)" || { echo "no uv-managed CPython 3.15" >&2; exit 1; }
@@ -80,5 +88,9 @@ echo "## 3. What the launcher still runs"
 echo 'import sys; print("a planted .pth ran in", sys.executable.rsplit("/", 1)[-1])' > "$site/zz.pth"
 echo "-- a .pth file in site-packages"; launch run --trigger schedule
 rm "$site/zz.pth"
+cp "$site/file_librarian/__main__.py" main.py.orig
 echo 'print("an edited flib module ran")' >> "$site/file_librarian/__main__.py"
 echo "-- flib's own module, edited"; launch run --trigger schedule
+mv main.py.orig "$site/file_librarian/__main__.py"
+rm -f dr-test
+[ -z "${KEEP:-}" ] || echo "kept in $work (env/bin/flib-launcher is signed with the hardened runtime)"

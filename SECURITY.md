@@ -111,7 +111,10 @@ What flib does not protect against, stated plainly:
    can change flib's environment (its packages are files in your home folder,
    or in Homebrew's) or its configuration, since a scheduled run starts the
    programs the configuration names (`provider.command`) and reads and moves
-   the folders it names. A launcher that runs only flib would not change
+   the folders it names, and any process that replaces a program a scheduled
+   run starts: with the `claude-code` provider and no `provider.command`,
+   that is the `claude` found on launchd's `PATH` or in your home folder
+   (`~/.local/bin/claude`, `~/.claude/local/claude`). A launcher that runs only flib would not change
    that, so flib does not build one
    ([ADR 0006](docs/decisions/0006-full-disk-access-launcher.md)). On a
    Homebrew install, other accounts in group `admin` can also reach it

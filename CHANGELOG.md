@@ -805,8 +805,8 @@ All notable changes to this project are documented here. The format follows
 
 - **What Full Disk Access given to `flib-python` covers, stated in full.**
   Getting started and SECURITY.md now say that it also reaches any program
-  that can change flib's files or its configuration (a scheduled run starts
-  the programs the configuration names). ADR 0006 records why flib does not
+  that can change flib's files, its configuration or the programs a scheduled
+  run starts (such as `claude`). ADR 0006 records why flib does not
   build a launcher that runs only flib: it would close `flib-python -c` and
   nothing else, at the cost of a compiler at install time and a new grant at
   each Python update. The measurements behind it are in

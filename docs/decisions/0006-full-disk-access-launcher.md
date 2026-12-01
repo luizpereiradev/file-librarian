@@ -18,46 +18,57 @@ This ADR answers four questions before anything is built: what macOS ties a
 grant to, and so what such a launcher would have to be; what it would close
 and what it would leave open; how it would be built without Xcode; and what
 updates and migration would cost. Every claim about macOS privacy settings
-(TCC) below is marked **documented** (with the source), **observed** (on
-macOS 27.2.1, Apple silicon, with the code in
+(TCC) below is marked **reported** (what Apple's developer support wrote on
+the Apple Developer Forums, paraphrased, with the thread; *not re-read*: the
+forum pages answer automated reads with a verification page, so their text
+was seen only through a fetch tool's extract of each page, never as the page
+itself, and nothing here quotes them), **observed** (on macOS 27.2.1, Apple
+silicon, with the code in
 [`prototypes/launcher/`](https://github.com/luizpereiradev/file-librarian/tree/main/prototypes/launcher),
 built and run in a throwaway folder, with no LaunchAgent and no privacy
 setting changed) or **unverified**. No Full Disk Access grant was given or
 checked: that needs System Settings. The last section lists the steps that
-would check the unverified claims.
+would check the reported and unverified claims. The decision rests on the
+observed ones.
 
 ### What a grant attaches to
 
 1. **TCC decides by the *responsible code* of the process that touches a
-   file**, not simply by the process. *Documented*, with a caveat: Apple's
-   developer support describes the concept and says that "the exact algorithm
-   it uses for this is not documented, has changed in the past, and may well
-   change in the future" ([forum thread 756510](https://developer.apple.com/forums/thread/756510);
-   also [On File System Permissions](https://developer.apple.com/forums/thread/678819)
-   and [What is a responsible process?](https://developer.apple.com/forums/thread/731504)).
+   file**, not simply by the process. *Reported, not re-read*: Apple's
+   developer support describes the concept, and adds that the algorithm is
+   not documented, has changed before and may change again
+   ([thread 756510](https://developer.apple.com/forums/thread/756510); the
+   concept also in [thread 731504](https://developer.apple.com/forums/thread/731504)
+   and [thread 678819](https://developer.apple.com/forums/thread/678819),
+   whose text could not be fetched at all).
 2. **A program started by launchd from a plain agent is its own responsible
-   code**: "if you run the tool as a launchd daemon then launchd is not
-   considered the tool's responsible code" (thread 756510). *Documented.* This
-   is why flib's agents ask for access as `flib-python`.
-3. **A child process is attributed to the app that started it** ("Spawned as
-   a child process (a helper tool) by an app: the system treats the app as the
-   responsible code", thread 756510). *Documented for apps; unverified for a
-   bare executable as the parent.* The menu bar item already relies on the
-   same rule the other way round: an action started from the menu runs as a
-   child of the applet ([architecture](../architecture.md#the-menu-bar-item-flib-menu)).
-4. **Full Disk Access for a bare executable, outside an app bundle, "has never
-   actually worked very well"**, and the recommended shape is a tool placed
-   inside an app bundle ([forum thread 806187](https://developer.apple.com/forums/thread/806187),
-   Apple developer support, November 2025). *Documented.* `flib-python`
-   already depends on the bare-executable case.
+   code.** *Reported, not re-read, and extended*: thread 756510 says it of a
+   launchd *daemon* (launchd is not its responsible code; an agent or daemon
+   gets an app as responsible code only through `SMAppService` or
+   `AssociatedBundleIdentifiers`). That an *agent* such as flib's behaves the
+   same is an extension, consistent with what flib's access check reports
+   today (it names `flib-python`) and with point 7.
+3. **A child process is attributed to the app that started it.** *Reported,
+   not re-read* (thread 756510, for a helper tool started by an app);
+   *unverified* for a bare executable as the parent. The menu bar item
+   already relies on the same rule the other way round: an action started
+   from the menu runs as a child of the applet
+   ([architecture](../architecture.md#the-menu-bar-item-flib-menu)).
+4. **Full Disk Access for a bare executable, outside an app bundle, has never
+   worked well, and the recommended shape is a tool placed inside an app
+   bundle.** *Reported, not re-read* ([thread 806187](https://developer.apple.com/forums/thread/806187),
+   Apple developer support, November 2025: in the extract, the remark is
+   about Full Disk Access, which it says has only been fully supported for
+   bundled executables, with bare ones accepted by the settings but not
+   working well). `flib-python` already depends on the bare-executable case.
 5. **The identity of an ad hoc signature is its cdhash.** `codesign -d -r-`
    on an ad hoc signed binary prints `designated => cdhash H"…"`, with or
    without `--identifier`: the identifier is a label, the requirement is the
    hash of the code. *Observed.* That TCC stores this requirement with a grant,
    so that any change of bytes needs a new grant, is *unverified* here; it
-   matches the advice that a tool needs "a stable code-signing identity.
-   Without that, you'll see weird behaviour" (thread 756510), and what the
-   docs already tell people after an update ("macOS may ask for access again").
+   matches what the docs already tell people after an update (macOS may ask
+   for access again), and thread 756510 is reported to assume a stable
+   code-signing identity (*not re-read*).
 6. **What `exec` and `posix_spawn` do to responsibility** (*observed*, with
    `responsibility_get_pid_responsible_for_pid`, the private call behind
    these numbers):
@@ -124,8 +135,9 @@ where the grant is listed and how reliably it works, not who can start it.
 
 ### What no launcher closes
 
-Whichever option, the grant reaches whatever the launched flib runs, and three
-things decide that, all of them writable by every program of the person:
+Whichever option, the grant reaches whatever the launched flib runs and
+whatever it starts, and what decides that is writable by every program of the
+person:
 
 1. **flib's code.** The uv tool environment is in the person's home folder and
    theirs; on Homebrew the prefix belongs to the person who installed it (and
@@ -134,16 +146,22 @@ things decide that, all of them writable by every program of the person:
    (*observed*, both). `-I` does not stop `.pth` files. Python code carries no
    signature macOS checks. This is #178's gap seen from the same account; a
    launcher neither widens nor narrows it.
-2. **flib's configuration.** The agents pass `FLIB_CONFIG`; the file is the
-   person's. For `run`, the configuration chooses: the input folders (any
-   folder the grant opens), where files are moved (any folder), the provider
-   and its `base_url` (where excerpts are sent), and, for the `claude-code`
-   provider, `provider.command`: a program flib starts as a child, which by
-   point 3 runs with the launcher's grant. So `run` with a changed
-   configuration is a way to run any program with the grant, a launcher or
-   not.
+2. **flib's configuration, and the programs a run starts.** The agents pass
+   `FLIB_CONFIG`; the file is the person's. For `run`, the configuration
+   chooses: the input folders (any folder the grant opens), where files are
+   moved (any folder), the provider and its `base_url` (where excerpts are
+   sent), and, for the `claude-code` provider, `provider.command`: a program
+   flib starts as a child, which by point 3 runs with the launcher's grant.
+   Without `provider.command`, flib starts the `claude` it finds on launchd's
+   `PATH` or else in the usual install places, two of them in the person's
+   home folder (`~/.local/bin/claude`, `~/.claude/local/claude`;
+   `providers.claude_code.find_claude`): a program that replaces that file
+   gets the grant at the next scheduled run without touching flib's files or
+   configuration. So `run` is a way to run any program with the grant, a
+   launcher or not.
 3. **`check-access --out <path>`** creates or truncates a file at any path,
-   with the grant.
+   with the grant; only the last element of the path cannot be a symbolic
+   link (`O_NOFOLLOW`).
 
 The words the agents use are `run --trigger schedule`, `run --trigger watch`
 and `check-access --out <file>`; the menu bar item starts flib as a child of
@@ -153,10 +171,10 @@ out `mcp`, `ui`, `search`, `fix`, `undo`, `reprocess`, `simulate`, `init`
 and the rest, but `run` alone is enough, through point 2.
 
 So a launcher turns "run one command" (`flib-python -c …`) into "change one
-file of flib's environment or configuration, then start the launcher". That
-raises the bar for a program that tries every interpreter it finds; it does
-not separate flib from the other programs of the same person, which is what
-#175 asks for.
+file of flib's environment, of its configuration or of a program it starts,
+then start the launcher". That raises the bar for a program that tries every
+interpreter it finds; it does not separate flib from the other programs of
+the same person, which is what #175 asks for.
 
 ### Building it, if it were built
 
@@ -213,10 +231,9 @@ return it would close only `flib-python -c`, not the ways through flib's own
 files and configuration above.
 
 The docs keep saying plainly what the grant covers, and now say more: it
-reaches any program that can change flib's environment or its configuration,
-because a scheduled run starts the programs that configuration names. The
-advice stays: grant Full Disk Access only if a scheduled run needs it, and
-take it away when it no longer does.
+reaches any program that can change flib's environment, its configuration or
+the programs a scheduled run starts. The advice stays: grant Full Disk Access
+only if a scheduled run needs it, and take it away when it no longer does.
 
 Worth revisiting only together with a change that makes flib's code and
 configuration unwritable by the person's other programs (for example an
@@ -229,7 +246,8 @@ would also have to refuse `provider.command` from a file it does not trust.
 ## Consequences
 
 - Nothing changes for people using flib: `flib-python` stays, with the same
-  warning, now naming the environment and the configuration too.
+  warning, now naming the environment, the configuration and the programs a
+  scheduled run starts too.
 - No C compiler, Python headers or hardened-runtime entitlements enter flib's
   install, and no second path to test.
 - The menu bar item is unaffected: its actions already run as children of the
@@ -237,32 +255,110 @@ would also have to refuse `provider.command` from a file it does not trust.
 - The prototypes stay in `prototypes/launcher/` for a later attempt.
 - What remains open is stated in SECURITY.md's known limits.
 
-### Checking the unverified claims
+### Checking the reported and unverified claims
 
-On a Mac where nothing else depends on the grants used here, with throwaway
-binaries built by `prototypes/launcher/measure.sh` copied to a folder of your
-own (not a temporary one, so the paths stay), a throwaway LaunchAgent label,
-and a test folder inside a protected location (for example a new folder in
-`~/Documents`):
+On a Mac where nothing else depends on the grants used here. Every step runs
+a program once as a LaunchAgent loaded from the throwaway folder (never from
+`~/Library/LaunchAgents`, so nothing starts again at login) and prints what it
+wrote.
 
-1. **Exec versus spawn.** Build `execstub` and `spawnstub` with a target that
-   lists the test folder (`/bin/ls <folder>`). Give Full Disk Access to
-   `spawnstub` only, start it from a LaunchAgent, and check the child can list
-   the folder (claims 3 and option c). Then give it to `execstub` only, do the
-   same, and check it cannot (option b).
-2. **The launcher.** Build `flib-launcher` with the hardened runtime and
-   `disable-library-validation`, give it Full Disk Access, start it from a
-   LaunchAgent with a stand-in `file_librarian` that lists the folder: it
-   should list it (option a).
-3. **A rebuild needs a new grant.** Rebuild the launcher with one changed
-   string, sign it the same way, start it again: if it can still list the
-   folder, claim 5 is wrong.
-4. **An identifier-only requirement.** Sign a different binary ad hoc with
-   the launcher's identifier and `designated => identifier "…"`, and check it
-   is *not* given the launcher's access.
-5. **A child of the launcher.** From the granted launcher, start
-   `/bin/ls <folder>` as a child: it should list it (point 2 of "What no
-   launcher closes").
-6. Remove every grant and the LaunchAgent afterwards (`launchctl bootout
-   gui/$(id -u)/<label>`, delete the plist, remove the entries in System
-   Settings).
+**Set up**, from a clone of the repository:
+
+```sh
+K=~/flib-tcc-check            # binaries, the agent's plist and its logs
+T=~/Documents/flib-tcc-test   # the protected folder the checks try to list
+KEEP=$K ./prototypes/launcher/measure.sh   # add CC=… as in its README if cc cannot link
+mkdir "$T" && touch "$T/marker"
+check() {  # check PROGRAM [ARG...]: run it once as a LaunchAgent, show its output
+  { echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<plist version="1.0"><dict>'
+    echo '<key>Label</key><string>io.example.tcc-check</string>'
+    echo '<key>ProgramArguments</key><array>'
+    for a in "$@"; do echo "<string>$a</string>"; done
+    echo '</array><key>RunAtLoad</key><true/>'
+    echo "<key>StandardOutPath</key><string>$K/out.log</string>"
+    echo "<key>StandardErrorPath</key><string>$K/err.log</string>"
+    echo '</dict></plist>'
+  } > "$K/check.plist"
+  : > "$K/out.log"; : > "$K/err.log"
+  launchctl bootstrap "gui/$(id -u)" "$K/check.plist"
+  sleep 3
+  launchctl bootout "gui/$(id -u)/io.example.tcc-check"
+  cat "$K/out.log" "$K/err.log"
+}
+```
+
+The paths must not contain `&` or `<` (they go into the plist as they are).
+A listing that works prints `marker`; a denied one prints `Operation not
+permitted` (or Python's `PermissionError`). The stubs give the program they
+start the arguments they were given and an empty environment. Grants are
+given and removed in System Settings > Privacy & Security > Full Disk Access
+(the + button, then ⌘⇧G and the file's full path; the − button to remove).
+
+0. **Control.** `check "$K/spawnstub" /bin/ls "$T"` with no grant: denied. If
+   it lists, something else grants the access and the checks below prove
+   nothing.
+1. **Spawn (option c, point 3).** Grant `$K/spawnstub`, then
+   `check "$K/spawnstub" /bin/ls "$T"`: expected to list. Remove the grant.
+2. **Exec (option b).** Grant `$K/execstub`, then
+   `check "$K/execstub" /bin/ls "$T"`: expected to be denied (the process is
+   `/bin/ls` by then). Remove the grant.
+3. **The launcher (option a).** Make the stand-in list the folder:
+
+   ```sh
+   echo "import os; print(os.listdir('$T'))" \
+     > "$K/env/lib/python3.15/site-packages/file_librarian/__main__.py"
+   ```
+
+   Grant `$K/env/bin/flib-launcher` (signed with the hardened runtime and
+   `disable-library-validation` by `measure.sh`), then
+   `check "$K/env/bin/flib-launcher" run --trigger schedule`: expected to
+   list.
+4. **A child of the launcher (point 2 of "What no launcher closes").** With
+   the grant still there:
+
+   ```sh
+   echo "import subprocess; subprocess.run(['/bin/ls', '$T'])" \
+     > "$K/env/lib/python3.15/site-packages/file_librarian/__main__.py"
+   ```
+
+   and `check "$K/env/bin/flib-launcher" run --trigger schedule`: expected to
+   list.
+5. **A new cdhash needs a new grant (point 5).** Sign the same file again
+   with another identifier, which changes its cdhash (`codesign -d -r-`
+   shows it), and run it again:
+
+   ```sh
+   cp "$K/env/bin/flib-launcher" "$K/changed"
+   codesign --force --sign - --identifier io.example.launcher.changed \
+     -o runtime --entitlements "$K/ent.plist" "$K/changed"
+   mv "$K/changed" "$K/env/bin/flib-launcher"   # a new file at the same path
+   check "$K/env/bin/flib-launcher" run --trigger schedule
+   ```
+
+   Expected: denied. If it lists, point 5 is wrong. Remove the grant.
+6. **An identifier-only requirement is not honoured.** Build a second spawn
+   stub with different bytes, sign both with the same identifier and an
+   identifier-only requirement, grant the first, then put the second in its
+   place:
+
+   ```sh
+   ${CC:-cc} -O0 -o "$K/stub-b" prototypes/launcher/stubs.c
+   for f in spawnstub stub-b; do
+     codesign --force --sign - --identifier io.example.forge \
+       -r='designated => identifier "io.example.forge"' "$K/$f"
+   done
+   ```
+
+   Grant `$K/spawnstub` and check it lists
+   (`check "$K/spawnstub" /bin/ls "$T"`); then `mv "$K/stub-b"
+   "$K/spawnstub"` (a new file at the same path; copying over the granted
+   file in place can get it killed by the system's signature cache) and run
+   the same check: expected to be denied. If it
+   lists, any program signed ad hoc with that identifier would get the grant.
+   Remove the grant.
+
+**Clean up**, in this order, so no entry is left pointing at a deleted file:
+remove every grant given above from the Full Disk Access list first; then
+`launchctl bootout "gui/$(id -u)/io.example.tcc-check"` (an error saying it
+is not loaded is fine); then `rm -rf "$K" "$T"`.

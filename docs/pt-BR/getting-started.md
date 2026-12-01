@@ -195,10 +195,12 @@ Total ao Disco: o `flib-python`, a cópia do interpretador Python que é do
 flib. O acesso que você dá não vale para o Python dos seus outros projetos,
 mas o `flib-python` continua sendo um interpretador completo que qualquer
 programa rodando como você pode iniciar, então eles também podem usar esse
-acesso, assim como qualquer programa que mude os arquivos do flib ou a
-configuração dele. O Acesso Total ao Disco abre todas as pastas protegidas: dê só se a
-execução agendada precisar, e tire quando deixar de usar o agendamento. Depois de atualizar, `flib schedule --refresh`; o macOS pode
-pedir o acesso de novo.
+acesso, assim como qualquer programa que mude os arquivos do flib, a
+configuração dele ou os programas que uma execução agendada inicia (como o
+`claude`). O Acesso Total ao Disco abre todas as pastas protegidas: dê só se
+a execução agendada precisar, e tire quando deixar de usar o agendamento.
+Depois de atualizar, `flib schedule --refresh`; o macOS pode pedir o acesso
+de novo.
 
 Se o Mac estiver dormindo no horário agendado, a execução acontece quando ele
 acordar. Uma execução que encontra arquivos que o macOS protege com o Mac
