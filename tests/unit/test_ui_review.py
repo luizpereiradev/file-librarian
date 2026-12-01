@@ -371,6 +371,48 @@ def test_a_dot_and_digits_are_part_of_a_name_in_review(
     assert (review_folder(cfg) / new).exists()
 
 
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x", "x.7z.001"),
+        ("backup.001", "x", "x.001"),
+        ("IMG.123", "x", "x.123"),
+        ("Notes 2025.001", "Notes 2025.002", "Notes 2025.002"),
+        ("Release.v1.10", "Release.v1.11", "Release.v1.11"),
+    ],
+)
+def test_a_split_file_keeps_its_part_number_in_review(
+    serve: list[Ui], downloads: Path, original: str, new: str, kept: str
+) -> None:
+    cfg = fake_config(downloads)
+    fill(downloads, cfg, {original: answer("Images", confidence=UNSURE)})
+    c = start(serve, cfg)
+    page = accept(c, cfg, original, category="", name=new)
+    assert "is its new name" in page.text
+    assert (review_folder(cfg) / kept).exists()
+
+
+@pytest.mark.parametrize(
+    ("original", "new", "kept"),
+    [
+        ("archive.7z.001", "x.7z.002", ".7z.001"),
+        ("backup.001", "x.002", ".001"),
+        ("backup.001", "x.zip", ".001"),
+    ],
+)
+def test_a_new_part_number_is_refused_in_review(
+    serve: list[Ui], downloads: Path, original: str, new: str, kept: str
+) -> None:
+    cfg = fake_config(downloads)
+    fill(downloads, cfg, {original: answer("Images", confidence=UNSURE)})
+    c = start(serve, cfg)
+    page = accept(c, cfg, original, name=new)
+    assert "must keep the file" in page.text and f"({kept})" in page.text
+    assert "--change-extension" not in page.text
+    assert (review_folder(cfg) / original).exists()
+    assert not (review_folder(cfg) / new).exists()
+
+
 def test_a_file_without_an_extension_is_never_given_one(serve: list[Ui], downloads: Path) -> None:
     cfg = fake_config(downloads)
     fill(downloads, cfg, {"README": answer("Images", confidence=UNSURE)})
