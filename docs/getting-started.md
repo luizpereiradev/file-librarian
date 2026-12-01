@@ -181,7 +181,9 @@ System Settings > Privacy & Security > Full Disk Access: `flib-python`,
 flib's own copy of the Python interpreter. The access you grant does not
 extend to the Python your other projects run, but `flib-python` is still a
 complete interpreter that any program running as you can start, so they can
-use that access too. Full Disk Access opens every protected folder: grant it
+use that access too, as can any program that changes flib's files, its
+configuration or the programs a scheduled run starts (such as `claude`).
+Full Disk Access opens every protected folder: grant it
 only if the scheduled run needs it, and take it away when you stop using the
 schedule. After updating, `flib schedule
 --refresh`; macOS may then ask for access again.

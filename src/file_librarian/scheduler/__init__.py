@@ -30,8 +30,9 @@ your files to all of them. So the agent runs ``flib-python``: a real copy of
 the interpreter placed inside flib's own environment (``<env>/bin``), where
 Python recognises the environment by itself. Access granted to it does not
 extend to the shared interpreter; it is still a complete interpreter any process
-of the user can start, which the docs say (a launcher that runs only
-``-I -m file_librarian`` is the follow-up that would close that).
+of the user can start, which the docs say. A launcher that runs only
+``-I -m file_librarian`` would not close that, since flib's files and its
+configuration are the user's to change (ADR 0006).
 ``prepare_interpreter`` refreshes the copy when the interpreter changes;
 reinstalling flib recreates the environment, so ``scripts/install.sh`` runs
 ``flib schedule --refresh`` afterwards. Installed by Homebrew, a plain copy would
