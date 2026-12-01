@@ -1,6 +1,8 @@
 """Compare an installed keg with the bottle it was poured from, file by file.
 
-Run with any Python 3.11+, isolated:  python3 -I compare.py BOTTLE_KEG KEG
+Run with any Python 3.11+, isolated and without writing bytecode:
+
+    python3 -I -B compare.py BOTTLE_KEG KEG
 
 BOTTLE_KEG is the ``<name>/<version>`` folder of a bottle tarball extracted
 into a new, empty folder (``measure.sh`` takes the tarball from Homebrew's

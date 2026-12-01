@@ -30,11 +30,13 @@ the person's own programs.
 Claims are marked **observed** (on macOS 27.2.1, Apple silicon, Homebrew 7.0,
 `python@3.15` 3.15.2, with the code in
 [`prototypes/homebrew-env/`](https://github.com/luizpereiradev/file-librarian/tree/main/prototypes/homebrew-env),
-which only reads Homebrew's prefix and cache and writes and signs only inside a
-throwaway folder; this Mac has a single administrator, so nothing was tried
+which only reads Homebrew's prefix and cache (Homebrew's Python runs with
+`-I -B`, so it writes no bytecode into its keg) and writes and signs only inside
+a throwaway folder; this Mac has a single administrator, so nothing was tried
 from a second account), **documented** (Homebrew's own documentation, read as
 the Markdown sources in the `docs` folder of the Homebrew/brew repository on
-the date above: `FAQ.md`, `Installation.md`, `Support-Tiers.md`) or
+the date above: `FAQ.md`, `Installation.md`, `Manpage.md`, `Support-Tiers.md`,
+and `install.sh` of the Homebrew/install repository) or
 **unverified**. No Full Disk Access grant was given or checked. The last
 section lists the steps that would check the unverified claims.
 
@@ -71,9 +73,23 @@ group-writable Homebrew folder like those it checks):
 
 - **Run-path folders.** 79 of the framework's files carry `<prefix>/lib`
   (group-writable) as an `LC_RPATH`, and `libsqlite3` its own `Cellar` folder.
-  Nothing loads through `@rpath`, so today they are inert, but a
-  `dlopen("@rpath/…")` would search there. The copy rewrites them to
+  Nothing loads through `@rpath`, so a run-path entry is inert today (a
+  `dlopen("@rpath/…")` would search there). The copy rewrites them to
   `@loader_path`.
+- **ctypes' name lookup is not inert.** Homebrew patches
+  `ctypes/macholib/dyld.py` so that its fallback folders start with
+  `<prefix>/lib` and `<prefix>/opt/openssl@4/lib`, and its framework fallback
+  with `<prefix>/Frameworks`, all group-writable. `ctypes.util.find_library`
+  searches them before `/usr/lib`, and flib calls `find_library("c")` in four
+  modules (`fsops`, `protection`, `finder_tags`, `extractors.origin`) and loads
+  what it returns. Today it returns `/usr/lib/libc.dylib`, because nothing named
+  `libc.dylib` is in the prefix; a `libc.dylib` placed in `<prefix>/lib` would be
+  loaded into `flib-python` instead. The prototype does not close this: it
+  copies the keg's `dyld.py` unchanged (the copy from the bottles keeps the
+  unrelocated placeholders there, which name folders relative to the current
+  one), and `measure.sh` shows the fallback list and `find_library("c")` without
+  changing them. Closing it takes loading the C library by its full path in
+  flib's code, whatever is decided here, or a copy that rewrites those lists.
 - **OpenSSL's configuration.** `libcrypto` reads `openssl.cnf` from its
   compiled-in `OPENSSLDIR`, `<prefix>/etc/openssl@4`, and `etc` is
   group-writable. With `OPENSSL_CONF` pointing at a file that names a provider
@@ -95,9 +111,11 @@ group-writable Homebrew folder like those it checks):
   inside a virtual environment too. `opt` is group-writable, so another
   administrator can create them, and any module flib imports only if present
   would be found there. The copy replaces the file.
-- **Bytecode.** The keg holds 290 `__pycache__` files that its bottle does not
-  (Homebrew compiles them after pouring); bytecode is code. The copy leaves
-  them out and lets Python write its own.
+- **Bytecode.** The keg holds 290 `__pycache__` files that its bottle does not.
+  They are written at run time by any process that runs the keg's Python as
+  the person (their dates spread over two weeks, and 55 of the 153 top-level
+  standard library modules have none), so the count is a snapshot; bytecode is
+  code. The copy leaves them out and lets Python write its own.
 
 **It runs from the copy** (*observed*): with `pyvenv.cfg` `home` inside the
 copy, `sys.prefix` is the environment and `sys.base_prefix` the copied
@@ -140,8 +158,8 @@ the keg at that moment. A keg altered before the copy is copied as it is.
 `python@3.15` keg's files, 3,868 are the bottle's bytes and 97 differ by design,
 because Homebrew relocates a bottle when it pours it (prefix placeholders in
 Mach-O load commands, run-path folders and text files) and signs the changed
-Mach-O files again; the 290 bytecode files and the receipt exist only in the
-keg. So the keg cannot be checked against the bottle without undoing the
+Mach-O files again; the receipt and the bytecode written since (290 files at
+the time) exist only in the keg. So the keg cannot be checked against the bottle without undoing the
 relocation of those 97 files.
 
 **Building from the bottles instead** works the same (*observed*): Homebrew's
@@ -163,11 +181,16 @@ can write (*observed*: `<prefix>` and `Library` are not group-writable).
 
 ### 4. What a copy does not close
 
-1. **The commands the person runs from Homebrew.** `<prefix>/bin`, `opt` and
-   `Cellar` stay writable by group `admin`, without the sticky bit
-   (*observed*), so another administrator can replace any program there,
-   `bin/brew` and `bin/flib` included. The next time the person runs it, it
-   runs as the person, and any program running as the person can start
+1. **The programs the person runs from Homebrew.** `<prefix>/bin`, `sbin`,
+   `share`, `opt` and `Cellar` stay writable by group `admin`, without the
+   sticky bit (*observed*), so another administrator can replace any program
+   there, `bin/brew` and `bin/flib` included. The person runs them more often
+   than they type them: Homebrew's installer tells people to add
+   `eval "$(<prefix>/bin/brew shellenv)"` to `~/.zprofile` (or the file of
+   their shell), so every new Terminal window runs `bin/brew` (*documented*:
+   `Installation.md`, `Manpage.md`, `install.sh`), and every `brew services`
+   agent starts a program from the prefix at login, with no action at all.
+   Whatever runs that way runs as the person, and any program running as the person can start
    `flib-python` with its grant ([ADR 0006](0006-full-disk-access-launcher.md),
    point 7, *observed*) or rewrite the copy, which is the person's own file.
    Homebrew states that it "is designed for one owning account", lists
@@ -176,7 +199,8 @@ can write (*observed*: `<prefix>` and `Library` are not group-writable).
    group-writable for administrators" (*documented*: `FAQ.md`,
    `Support-Tiers.md`). For someone who uses Homebrew, the copy turns "change
    a file under the prefix" into "change a file under the prefix and wait until
-   the person next runs `brew`".
+   the person next opens a shell that runs `brew shellenv`, runs any program
+   from the prefix, or logs in with a `brew services` agent".
 2. **An administrator can become root.** An administrator account can run
    `sudo` with its own password, and root can write the person's
    `~/Library/Application Support` (both *unverified* here: no `sudo` was run,
@@ -187,7 +211,7 @@ can write (*observed*: `<prefix>` and `Library` are not group-writable).
 
 So no file in the person's home is out of reach of another administrator who
 means harm; the copy only removes the one way that needs neither a password nor
-the person's next Homebrew command.
+the person's next shell, Homebrew program or login.
 
 ### 5. The options
 
@@ -235,7 +259,8 @@ copy achieves.
 **(e) Keep the warning and the refusals, and state the boundary.** No new
 code path, no disk, no migration. The check's list of paths could grow to the
 other formulae's libraries, `<prefix>/etc/openssl@x`, `opt/python-tk@3.x`,
-`opt/python-gdbm@3.x` and `<prefix>/lib`. On a Mac with another administrator
+`opt/python-gdbm@3.x`, and `<prefix>/lib` and `<prefix>/Frameworks` (run-path
+folders, and the first folders ctypes' name lookup searches). On a Mac with another administrator
 the warning would not change (`opt`, `Cellar` and `var` are already on the
 path, and flagged), but the refusal for folders every account can write would
 cover them too.
@@ -246,9 +271,10 @@ cover them too.
 option that moves what `flib-python` loads out of the prefix (a, a′, b, c)
 costs 80 MB or more per person, a rebuild or a second install to keep up with
 upgrades, and a migration of today's grants, and each leaves another
-administrator two ways in: the Homebrew commands the person runs, and `sudo`.
-What it closes is the one way that needs neither, and the person's next
-Homebrew command opens an equivalent one.
+administrator two ways in: the Homebrew programs the person runs (every new
+shell and every `brew services` agent among them), and `sudo`. What it closes
+is the one way that needs neither, and the person's next shell, Homebrew
+program or login opens an equivalent one.
 
 The docs keep the warning and change what they promise: on a Mac with other
 administrator accounts, give `flib-python` Full Disk Access only if you trust
@@ -256,10 +282,13 @@ those accounts with your own, wherever flib is installed; the install from
 source narrows what `flib-python` itself loads, not what the other
 administrators can make you run.
 
-Worth revisiting if Homebrew stops making its folders group-writable for
-administrators (its installers already do so for a non-administrator owning
-account whose primary group is `staff`, *documented*: `Installation.md`), or
-together with a signed build of flib that carries its own Python
+Homebrew's own answer is a single owning account: for a non-administrator
+owning account whose primary group is `staff`, its installers remove the group
+and other write bits from the prefix and cache (*documented*:
+`Installation.md`), which already removes the group-admin path this ADR is
+about, with or without a copy. Worth revisiting if Homebrew stops making its
+folders group-writable for administrators as well, or together with a signed
+build of flib that carries its own Python
 ([ADR 0006](0006-full-disk-access-launcher.md)'s condition).
 
 ## Consequences
@@ -268,8 +297,24 @@ together with a signed build of flib that carries its own Python
 - SECURITY.md stops pointing at #178 as the fix ("until the environment is
   self-contained") and states the boundary of section 4, in both languages
   where the getting-started page repeats it.
-- A small follow-up extends `homebrew.load_path` with the paths of section 1
-  that it does not list.
+- flib loads the C library by its full path, in macOS's `/usr/lib`,
+  instead of `ctypes.util.find_library("c")` in `fsops`, `protection`,
+  `finder_tags` and `extractors.origin`, which closes the name lookup of
+  section 1 for every install, whatever is decided here (a separate change).
+- Whatever is decided, `homebrew.load_path` gains what `flib-python` reads from
+  the prefix and does not list today, so that `exposure` warns about it and
+  `prepare` refuses when every account can write it (its own change):
+  - `<prefix>/etc/openssl@N`, its lookup and the folders under it: its
+    configuration can name a provider library, and it holds the link to the
+    certificates;
+  - the real folders of each library outside macOS the framework loads: the
+    `openssl@N`, `sqlite`, `xz`, `zstd` and `mpdecimal` kegs, with
+    OpenSSL's `ossl-modules`;
+  - `opt/python-tk@3.x` and `opt/python-gdbm@3.x`, and their kegs when present:
+    Homebrew's `sitecustomize.py` adds their `libexec` to `sys.path`, and `-I`
+    still imports `sitecustomize`;
+  - `<prefix>/lib` and `<prefix>/Frameworks`: run-path folders, and the first
+    folders ctypes' name lookup searches.
 - The prototypes stay in `prototypes/homebrew-env/` for a later attempt.
 
 ### Checking the unverified claims
@@ -283,10 +328,11 @@ On a Mac where nothing else depends on the accounts and grants used here.
    helper and `$T` of
    [ADR 0006](0006-full-disk-access-launcher.md#checking-the-reported-and-unverified-claims):
    `check ~/flib-copy-check/from-kegs/env/bin/flib-python -I -c "import os; print(os.listdir('$T'))"`,
-   expected to list. Then sign the copy's `lib/libzstd.1.dylib` again with
-   another identifier (`codesign --force --sign - --identifier
-   io.example.changed …`), which changes its bytes and its cdhash, and run the
-   same check: expected to list still, since the grant is the interpreter's.
+   expected to list. Then sign the copy's `framework/Python` (the library every
+   start loads) again with another identifier (`codesign --force --sign -
+   --identifier io.example.changed …`), which changes its bytes and its cdhash,
+   and run the same check: expected to list still, since the grant is the
+   interpreter's.
    Remove the grant and the folder.
 2. **Another administrator can write Homebrew's folders and the person's.**
    With a second administrator account created for the test, signed in as
@@ -294,10 +340,13 @@ On a Mac where nothing else depends on the accounts and grants used here.
    --prefix)/opt/.check"` (expected to work) and
    `sudo touch "/Users/<person>/Library/Application Support/.check"`
    (expected to work after its own password). Delete the file and the account.
-3. **The `sitecustomize` path.** As the second administrator, `mkdir -p
+3. **The `sitecustomize` path.** Only where `$(brew --prefix)/opt/python-tk@3.15`
+   does not exist (otherwise the steps below write into a real keg, and
+   removing the folder would delete it). As the second administrator, `mkdir -p
    "$(brew --prefix)/opt/python-tk@3.15/libexec"` and put an `example_check.py`
    in it that prints a line; as the person, `"$(brew --prefix)/var/flib/bin/flib-python"
-   -I -c 'import example_check'`: expected to print. Remove the folder.
+   -I -c 'import example_check'`: expected to print. Remove
+   `$(brew --prefix)/opt/python-tk@3.15`.
 4. **Cached bottles.** `brew cleanup --dry-run` lists which cached bottles a
    cleanup would delete; `brew update` followed by the prototype after an
    upgrade is published shows a formula data checksum that no longer matches
