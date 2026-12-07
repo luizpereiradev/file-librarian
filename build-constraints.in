@@ -7,4 +7,4 @@
 #     --generate-hashes --no-header -o build-constraints.txt
 hatchling>=1.27
 setuptools
-cython>=3.0
+cython>=3.3.2
