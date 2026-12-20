@@ -60,8 +60,12 @@ _MH_MAGIC_64 = 0xFEEDFACF
 _DYLIB_COMMANDS = {0xC, 0x80000018, 0x8000001F, 0x80000023}
 _MACOS = ("/usr/lib/", "/System/")
 _COMMANDS_LIMIT = 1 << 20
+_READ_LIMIT = 64 << 20
+"""Larger files are not read: no library Homebrew's Python loads comes near it."""
 _LIBRARY_LIMIT = 64
-_OPENSSL_DIRS = ("OPENSSLDIR", "MODULESDIR")
+_WALK_DEPTH = 24
+_WALK_LIMIT = 20000
+_OPENSSL_DIRS = ("OPENSSLDIR", "MODULESDIR", "ENGINESDIR")
 """How OpenSSL's library records its compiled-in folders (``OPENSSLDIR: "<path>"``)."""
 _SPLIT_MODULES = ("tk", "gdbm")
 """Homebrew's separate formulae of standard library modules (``python-tk@3.x``), whose
@@ -129,19 +133,28 @@ def opt_path(path: Path) -> Path:
 
 def dylibs(data: bytes) -> list[tuple[int, int, str]]:
     """The libraries a thin 64-bit Mach-O file loads: (start of the name, end of its
-    load command, name). Raises ``HomebrewError`` for anything else."""
+    load command, name). Raises ``HomebrewError`` for anything else, and for load
+    commands that do not fit in the bytes given or in the size the header declares."""
     if len(data) < 32 or struct.unpack_from("<I", data, 0)[0] != _MH_MAGIC_64:
         raise HomebrewError("not a 64-bit Mach-O executable")
-    ncmds = struct.unpack_from("<I", data, 16)[0]
+    ncmds, sizeofcmds = struct.unpack_from("<2I", data, 16)
+    limit = 32 + sizeofcmds
+    if limit > len(data) or ncmds > sizeofcmds // 8:
+        raise HomebrewError("a load command runs past the end of the file")
     found = []
     offset = 32
     for _ in range(ncmds):
+        if offset + 8 > limit:
+            raise HomebrewError("a load command runs past the end of the file")
         cmd, size = struct.unpack_from("<2I", data, offset)
-        if size < 8 or offset + size > len(data):
+        if size < 8 or offset + size > limit:
             raise HomebrewError("a load command runs past the end of the file")
         if cmd in _DYLIB_COMMANDS:
-            start = offset + struct.unpack_from("<I", data, offset + 8)[0]
-            end = offset + size
+            # dylib_command: cmd, cmdsize, name offset, timestamp, two versions
+            at = struct.unpack_from("<I", data, offset + 8)[0] if size >= 24 else 0
+            if not 24 <= at < size:
+                raise HomebrewError("a library's name is outside its load command")
+            start, end = offset + at, offset + size
             stop = data.find(b"\0", start, end)
             name = data[start : end if stop < 0 else stop].decode("utf-8", "replace")
             found.append((start, end, name))
@@ -428,10 +441,12 @@ def _group_name(gid: int) -> str:
         return str(gid)
 
 
-def _lookups(path: Path, limit: int = 40) -> list[Path]:
+def _lookups(path: Path, limit: int = 40, *, partial: bool = False) -> list[Path]:
     """Every folder a name of ``path`` is looked up in on the way to what it names,
     following links as the system does: whoever can write one of them can make
-    ``path`` name something else."""
+    ``path`` name something else. Too many links (a loop) raise ``HomebrewError``,
+    or, with ``partial``, end the list with the folders gone through so far: those
+    the links of the loop are in."""
     folders: list[Path] = []
     current = Path("/")
     pending = list(path.parts[1:])
@@ -448,6 +463,8 @@ def _lookups(path: Path, limit: int = 40) -> list[Path]:
         if nxt.is_symlink():
             hops += 1
             if hops > limit:
+                if partial:
+                    return list(dict.fromkeys(folders))
                 raise HomebrewError(f"too many links on the way to {path}")
             target = nxt.readlink()
             if target.is_absolute():
@@ -462,41 +479,84 @@ def _lookups(path: Path, limit: int = 40) -> list[Path]:
 
 
 def _walk(top: Path) -> list[Path]:
-    """``top`` and every folder under it (links not followed)."""
+    """``top`` and every folder under it (links not followed), at most
+    ``_WALK_DEPTH`` levels down and ``_WALK_LIMIT`` folders: no folder can make the
+    check slow."""
     found = [top]
+    depth = len(top.parts)
     for root, dirs, _ in os.walk(top):
-        found += [Path(root) / name for name in dirs if not (Path(root) / name).is_symlink()]
+        if len(Path(root).parts) - depth >= _WALK_DEPTH:
+            dirs.clear()
+            continue
+        dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
+        found += [Path(root) / name for name in dirs]
+        if len(found) >= _WALK_LIMIT:
+            return found[:_WALK_LIMIT]
     return found
 
 
 def _reach(path: Path) -> list[Path]:
-    """``_lookups`` of ``path`` without what does not exist: an absent folder is
-    skipped, and whoever can write the folder it would be made in is still on the
-    list."""
-    return [folder for folder in _lookups(path) if os.path.lexists(folder)]
+    """``_lookups`` of a path that may be absent, without what does not exist: an
+    absent folder is skipped, and whoever can write the folder it would be made in
+    is still on the list. A loop of links (Python would just go on without the
+    path) keeps the folders its links are in, and the rest of the check runs."""
+    try:
+        found = _lookups(path, partial=True)
+    except OSError:
+        return []
+    return [folder for folder in found if os.path.lexists(folder)]
+
+
+def _regular(path: Path, most: int) -> bytes | None:
+    """The first ``most`` bytes of the regular file at ``path`` (followed through
+    links), or ``None``: anything but a regular file (a named pipe would block the
+    read, a device would never end) and anything larger than ``_READ_LIMIT``."""
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)  # a pipe swapped in: no wait
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > _READ_LIMIT:
+            return None
+        chunks: list[bytes] = []
+        left = min(most, info.st_size)
+        while left > 0:
+            chunk = os.read(fd, left)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
 
 
 def _loads(path: Path) -> list[str]:
     """The libraries the Mach-O file at ``path`` loads, from its header and load
     commands only (never the whole file). Empty when it is not a file this module
-    reads."""
+    reads, or its load commands do not hold together: that file is left out."""
+    data = _regular(path, 1 << 16)  # the load commands of a library fit, as a rule
+    if data is None or len(data) < 32 or struct.unpack_from("<I", data, 0)[0] != _MH_MAGIC_64:
+        return []
+    size = 32 + min(struct.unpack_from("<I", data, 20)[0], _COMMANDS_LIMIT)
+    if size > len(data):
+        data = _regular(path, size) or b""
     try:
-        with path.open("rb") as fh:
-            head = fh.read(32)
-            if len(head) < 32 or struct.unpack_from("<I", head, 0)[0] != _MH_MAGIC_64:
-                return []
-            size = struct.unpack_from("<I", head, 20)[0]
-            if size > _COMMANDS_LIMIT:
-                return []
-            return [name for _, _, name in dylibs(head + fh.read(size))]
-    except (OSError, HomebrewError):
+        return [name for _, _, name in dylibs(data)]
+    except HomebrewError:
         return []
 
 
 def _libraries(roots: list[Path]) -> list[Path]:
     """The libraries outside macOS that the files in ``roots`` load, and those they
     load in turn, by the names they are loaded by (a name through ``opt`` is a link
-    another administrator can move). Read from their load commands, never run."""
+    another administrator can move), at most ``_LIBRARY_LIMIT``. Read from their
+    load commands, never run."""
     found: dict[str, None] = {}
     pending = [name for path in roots for name in _loads(path)]
     while pending and len(found) < _LIBRARY_LIMIT:
@@ -509,17 +569,22 @@ def _libraries(roots: list[Path]) -> list[Path]:
 
 
 def _openssl(libraries: list[Path]) -> dict[str, Path]:
-    """The folders compiled into the OpenSSL among ``libraries``: ``OPENSSLDIR``,
-    where it reads ``openssl.cnf`` (which can name a provider library to load) and
-    finds the certificates, and ``MODULESDIR``, where its providers are."""
+    """The folders compiled into OpenSSL's ``libcrypto`` among ``libraries``:
+    ``OPENSSLDIR``, where it reads ``openssl.cnf`` (which can name a provider library
+    to load) and finds the certificates; ``MODULESDIR``, where its providers are;
+    and, in OpenSSL 3, ``ENGINESDIR`` (``N/A`` when built without engines)."""
     found: dict[str, Path] = {}
+    read: set[str] = set()
     for library in libraries:
-        if len(found) == len(_OPENSSL_DIRS):
+        real = os.path.realpath(library)
+        if not library.name.startswith("libcrypto") or real in read:
+            continue  # one file by several names (opt and Cellar) is read once
+        read.add(real)
+        data = _regular(library, _READ_LIMIT)
+        if data is not None:
+            _compiled_in(data, found)
+        if "OPENSSLDIR" in found:
             break
-        try:
-            _compiled_in(library.read_bytes(), found)
-        except OSError:
-            continue
     return found
 
 
@@ -537,6 +602,11 @@ def _compiled_in(data: bytes, found: dict[str, Path]) -> None:
             found[key] = Path(value)
 
 
+def _inside(path: Path, root: Path) -> bool:
+    """``path``, followed through its links, is in ``root``."""
+    return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(root))
+
+
 def load_path(brew: Homebrew, name: str) -> list[Path]:
     """What the dedicated interpreter's process loads its code through: the folders on
     the way to its own files, to the framework library and standard library it loads
@@ -551,7 +621,8 @@ def load_path(brew: Homebrew, name: str) -> list[Path]:
       (most through ``opt``): read from their load commands;
     - OpenSSL's ``OPENSSLDIR`` (``<root>/etc/openssl@N``): ``openssl.cnf``, read
       whenever a TLS context is made, can name a provider library to load, and the
-      folder holds the link to the certificates; and its providers' folder;
+      folder holds the link to the certificates; and its providers' (and
+      engines') folders. Walked only when inside the prefix;
     - ``opt/python-tk@3.x/libexec`` and ``opt/python-gdbm@3.x/libexec``, which
       Homebrew's ``sitecustomize`` (in the standard library, imported even with
       ``-I``) adds to ``sys.path`` when they exist. When they do not, ``opt``, where
@@ -585,16 +656,16 @@ def load_path(brew: Homebrew, name: str) -> list[Path]:
         config = openssl["OPENSSLDIR"]
         for item in (config / "openssl.cnf", config / "cert.pem"):
             paths += _reach(item)
-        others.append(config)
-    if "MODULESDIR" in openssl:
-        others.append(openssl["MODULESDIR"])
+    others += openssl.values()
     for split in _SPLIT_MODULES:
         others.append(root / "opt" / f"python-{split}@{version}" / "libexec")
     for item in (root / "lib", root / "Frameworks"):
         paths += _reach(item)
     for top in others:
         paths += _reach(top)
-    for top in (stdlib, site, *others):
+    # Walked only inside the prefix: a folder compiled in elsewhere ("/") is
+    # checked by its own lookup above, never walked.
+    for top in (stdlib, site, *[top for top in others if _inside(top, root)]):
         real = Path(os.path.realpath(top))
         if real.is_dir():
             paths += _walk(real)

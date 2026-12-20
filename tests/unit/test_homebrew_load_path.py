@@ -8,8 +8,13 @@ Nothing real is signed, loaded or run.
 
 from __future__ import annotations
 
+import itertools
+import os
 import plistlib
 import shutil
+import struct
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -212,19 +217,16 @@ def _module(layout: Layout, name: str, *libraries: str) -> None:
     )
 
 
-def _rest_of_the_prefix(layout: Layout) -> dict[str, Path]:
+def _rest_of_the_prefix(layout: Layout, records: str | None = None) -> dict[str, Path]:
     """What Homebrew's Python reads from outside its own keg, faked: an OpenSSL keg
     whose ``libssl`` loads ``libcrypto`` by its Cellar name, ``libcrypto`` recording
     its compiled-in folders, ``etc/openssl@4`` with its configuration and the link to
     the certificates, a ``sqlite`` keg, and the prefix's ``lib`` and ``Frameworks``."""
     root = layout.root
     cellar_lib = root / "Cellar" / "openssl@4" / "4.1.0" / "lib"
-    crypto = (
-        macho("/usr/lib/libSystem.B.dylib")
-        + (
-            f'\0OPENSSLDIR: "{root}/etc/openssl@4"\0MODULESDIR: "{cellar_lib}/ossl-modules"\0'
-        ).encode()
-    )
+    if records is None:
+        records = f'OPENSSLDIR: "{root}/etc/openssl@4"\0MODULESDIR: "{cellar_lib}/ossl-modules"'
+    crypto = macho("/usr/lib/libSystem.B.dylib") + f"\0{records}\0".encode()
     _keg(
         layout,
         "openssl@4",
@@ -343,3 +345,172 @@ def test_a_python_tk_keg_every_account_can_write_is_refused(brew: Layout) -> Non
     (keg / "libexec" / "tkinter").chmod(0o777)
     with pytest.raises(scheduler.ScheduleError, match="tkinter"):
         scheduler.prepare_interpreter()
+
+
+_HEADER = 0xFEEDFACF, 0x0100000C, 0, 2
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(struct.pack("<8I", *_HEADER, 5, 0, 0, 0), id="commands-without-room"),
+        pytest.param(macho("/opt/x/lib/libx.dylib")[:36], id="cut-inside-a-command"),
+        pytest.param(
+            struct.pack("<8I", *_HEADER, 1, 8, 0, 0) + struct.pack("<2I", 0xC, 8),
+            id="library-command-of-eight-bytes",
+        ),
+        pytest.param(
+            struct.pack("<8I", *_HEADER, 0xFFFFFFFF, 16, 0, 0) + b"\0" * 16,
+            id="four-billion-commands",
+        ),
+    ],
+)
+def test_load_commands_that_do_not_hold_together_are_an_error_not_a_crash(
+    tmp_path: Path, data: bytes
+) -> None:
+    """The strict reading flib's own interpreter needs raises ``HomebrewError``; the
+    scan of the prefix leaves such a file out."""
+    with pytest.raises(homebrew.HomebrewError):
+        homebrew.dylibs(data)
+    path = tmp_path / "odd.so"
+    path.write_bytes(data)
+    assert homebrew._loads(path) == []
+
+
+def test_a_truncated_extension_module_is_left_out(brew: Layout) -> None:
+    expected = _rest_of_the_prefix(brew)
+    dynload = brew.framework() / "lib" / SITE / "lib-dynload"
+    (dynload / "_cut.cpython-315-darwin.so").write_bytes(macho("/opt/x/lib/libx.dylib")[:36])
+    paths = _load_path(brew)
+    assert expected["openssl keg"] in paths and expected["sqlite keg"] in paths
+    assert _found(brew) == []
+
+
+def _in_time(call: Callable[[], object], seconds: float = 10) -> object:
+    """``call``'s result, failing (not hanging) when it does not return in time."""
+    result: list[object] = []
+    worker = threading.Thread(target=lambda: result.append(call()), daemon=True)
+    worker.start()
+    worker.join(seconds)
+    assert not worker.is_alive(), "blocked"
+    return result[0]
+
+
+def test_a_named_pipe_or_a_device_where_a_library_is_named_is_not_read(brew: Layout) -> None:
+    expected = _rest_of_the_prefix(brew)
+    library = brew.root / "Cellar" / "sqlite" / "3.54.1" / "lib" / "libsqlite3.dylib"
+    library.unlink()
+    os.mkfifo(library)
+    crypto = expected["libcrypto"]
+    crypto.unlink()
+    crypto.symlink_to("/dev/zero")
+    paths = _in_time(lambda: _load_path(brew))
+    assert isinstance(paths, list)
+    assert expected["sqlite keg"] in paths  # its folder is still on the path
+    assert expected["openssl dir"] not in paths  # nothing read from the device
+
+
+def test_a_library_larger_than_the_limit_is_not_read_in_full(brew: Layout) -> None:
+    expected = _rest_of_the_prefix(brew)
+    with expected["libcrypto"].open("r+b") as fh:
+        fh.truncate(homebrew._READ_LIMIT + 1)  # sparse: nothing written to disk
+    assert expected["openssl dir"] not in _load_path(brew)
+    assert expected["libcrypto"] in _load_path(brew)
+
+
+def test_openssl_folders_outside_the_prefix_are_not_walked(brew: Layout, tmp_path: Path) -> None:
+    """``OPENSSLDIR: "/"`` would walk the whole disk: a folder outside the prefix is
+    looked up, never walked."""
+    elsewhere = Path(os.path.realpath(tmp_path)) / "elsewhere"
+    (elsewhere / "below").mkdir(parents=True)
+    _rest_of_the_prefix(brew, f'OPENSSLDIR: "/"\0MODULESDIR: "{elsewhere}"')
+    paths = _in_time(lambda: _load_path(brew))
+    assert isinstance(paths, list)
+    assert elsewhere in paths and elsewhere / "below" not in paths
+    assert Path("/Users") not in paths and Path("/usr") not in paths
+
+
+def test_openssl_3_engines_folder_is_on_the_path(brew: Layout) -> None:
+    engines = brew.root / "Cellar" / "openssl@4" / "4.1.0" / "lib" / "engines-3"
+    _rest_of_the_prefix(brew, f'OPENSSLDIR: "{brew.root}/etc/openssl@4"\0ENGINESDIR: "{engines}"')
+    (engines / "inner").mkdir(parents=True)
+    paths = _load_path(brew)
+    assert engines in paths and engines / "inner" in paths
+
+
+def test_engines_not_built_is_skipped(brew: Layout) -> None:
+    _rest_of_the_prefix(brew, f'OPENSSLDIR: "{brew.root}/etc/openssl@4"\0ENGINESDIR: "N/A"')
+    paths = _load_path(brew)
+    assert Path("N/A") not in paths and brew.root / "etc" / "openssl@4" in paths
+
+
+def test_a_loop_of_links_on_an_optional_path_does_not_turn_the_check_off(
+    brew: Layout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Python goes on without a ``python-tk`` folder or certificates it cannot reach:
+    the rest is still checked, and the folders the loop's links are in stay listed."""
+    expected = _rest_of_the_prefix(brew)
+    tk = brew.root / "opt" / f"python-tk@{VERSION}"
+    tk.symlink_to(tk.name)  # a link to itself
+    shutil.rmtree(expected["certificates"])
+    expected["certificates"].symlink_to(expected["certificates"].name)
+    scheduler.prepare_interpreter()
+    monkeypatch.setattr(homebrew, "_other_members", lambda _gid: ["another"])
+    expected["openssl dir"].chmod(0o775)
+    paths = _load_path(brew)
+    assert brew.root / "opt" in paths and expected["etc"] in paths
+    assert expected["openssl dir"] in [e.path for e in _found(brew)]
+
+
+def test_the_library_scan_is_bounded_and_survives_a_cycle(tmp_path: Path) -> None:
+    folder = Path(os.path.realpath(tmp_path))
+    names = [folder / f"lib{n}.dylib" for n in range(100)]
+    for name, following in itertools.pairwise(names):
+        name.write_bytes(macho(str(following)))
+    names[-1].write_bytes(macho())
+    root = folder / "root.so"
+    root.write_bytes(macho(str(names[0])))
+    assert len(homebrew._libraries([root])) == homebrew._LIBRARY_LIMIT
+    a, b = folder / "liba.dylib", folder / "libb.dylib"
+    a.write_bytes(macho(str(b)))
+    b.write_bytes(macho(str(a)))
+    root.write_bytes(macho(str(a)))
+    assert homebrew._libraries([root]) == [a, b]
+
+
+def test_a_dangling_certificates_link_is_skipped(brew: Layout) -> None:
+    expected = _rest_of_the_prefix(brew)
+    shutil.rmtree(expected["certificates"])
+    paths = _load_path(brew)
+    assert expected["openssl dir"] in paths and expected["certificates"] not in paths
+    scheduler.prepare_interpreter()
+    assert _found(brew) == []
+
+
+def test_a_python_tk_keg_other_administrators_can_change_is_warned_about(
+    brew: Layout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keg = _keg(brew, f"python-tk@{VERSION}", "3.15.2", {"libexec/tkinter/__init__.py": b""})
+    scheduler.prepare_interpreter()
+    folder = keg / "libexec" / "tkinter"
+    folder.chmod(0o775)
+    assert _found(brew) == []
+    monkeypatch.setattr(homebrew, "_other_members", lambda _gid: ["another"])
+    assert [e.path for e in _found(brew)] == [folder]
+    warning = scheduler.interpreter_exposure()
+    assert warning is not None and str(folder) in warning
+
+
+def test_a_homebrew_like_prefix_with_one_administrator_is_quiet(brew: Layout) -> None:
+    """Homebrew's top folders writable by its group, everything present, this account
+    the group's only member: no warning, no refusal."""
+    _rest_of_the_prefix(brew)
+    _keg(brew, f"python-tk@{VERSION}", "3.15.2", {"libexec/tkinter/__init__.py": b""})
+    _keg(brew, f"python-gdbm@{VERSION}", "3.15.2", {"libexec/_gdbm.so": b"module"})
+    for name in ("etc", "lib", "Frameworks", "opt", "Cellar", "var"):
+        (brew.root / name).mkdir(exist_ok=True)
+        (brew.root / name).chmod(0o775)
+    scheduler.prepare_interpreter()
+    assert scheduler.interpreter_is_current()
+    assert _found(brew) == []
+    assert scheduler.interpreter_exposure() is None

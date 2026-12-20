@@ -1396,12 +1396,15 @@ All notable changes to this project are documented here. The format follows
   mpdecimal on today's `python@3.x`), read from their load commands; OpenSSL's
   configuration folder (`etc/openssl@N`, whose `openssl.cnf` is read whenever
   a TLS context is made and can name a library to load), its certificates and
-  its providers' folder; `opt/python-tk@3.x` and `opt/python-gdbm@3.x`, which
+  its providers' (and, with OpenSSL 3, engines') folder; `opt/python-tk@3.x` and `opt/python-gdbm@3.x`, which
   Homebrew's `sitecustomize` adds to Python's path when they exist; and the
   prefix's `lib` and `Frameworks`, which ctypes searches first for a library
   asked for by name. Each is followed link by link, as the rest of the path
-  is, and one that does not exist is skipped. On a Mac with one
-  administrator nothing new is printed.
+  is, and one that does not exist is skipped. Only regular files of bounded
+  size are read, a file whose load commands do not hold together is left out,
+  folders are walked only inside the prefix and to a bounded depth and count,
+  and a loop of links on one of these paths leaves the rest of the check in
+  place. On a Mac with one administrator nothing new is printed.
 - **The system C library is loaded by its full path.** flib loaded it by
   name (behind every rename, copy, Finder tag and download-origin read), so
   a `libc.dylib` in the folder flib was run from, or in a Homebrew folder
