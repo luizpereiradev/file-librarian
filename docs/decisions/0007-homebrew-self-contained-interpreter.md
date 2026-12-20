@@ -1,6 +1,6 @@
 # 7. No self-contained copy of Homebrew's Python for flib-python
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 
 ## Context

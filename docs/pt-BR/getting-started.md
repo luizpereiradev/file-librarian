@@ -95,9 +95,10 @@ A execução diária, o modo de observação e o item da barra de menus rodam o
 - O `flib-python` carrega o Python e o flib das pastas do Homebrew, que
   qualquer conta de administrador pode alterar; num Mac com outros
   administradores, eles podem usar o Acesso Total ao Disco que você der a ele.
-  O `flib schedule`, o `flib status` e o `flib doctor` avisam quando é assim;
-  então prefira a instalação a partir do código-fonte, que guarda tudo na sua
-  pasta pessoal
+  O `flib schedule`, o `flib status` e o `flib doctor` avisam quando é assim.
+  A instalação a partir do código-fonte guarda na sua pasta pessoal o que o
+  `flib-python` carrega, mas outros administradores ainda podem alterar os
+  programas que você roda: dê a ele Acesso Total ao Disco só se confiar neles
   ([detalhes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#homebrew-and-other-accounts)).
 
 Para atualizar:

@@ -87,8 +87,10 @@ Homebrew install keeps in `$(brew --prefix)/var/flib`. Two cautions:
 - `flib-python` loads Python and flib from Homebrew's folders, which every
   administrator account can change, so on a Mac with other administrators
   they can reach the Full Disk Access you give it. `flib schedule`,
-  `flib status` and `flib doctor` warn when that is so; then prefer the
-  install from source, which keeps everything in your home folder
+  `flib status` and `flib doctor` warn when that is so. The install from
+  source keeps what `flib-python` loads in your home folder, but other
+  administrators can still change the programs you run: give it Full Disk
+  Access only if you trust them
   ([details](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#homebrew-and-other-accounts)).
 
 To update:
