@@ -83,7 +83,13 @@ packages from Homebrew's folders. Homebrew makes its top folders (`var`,
 `opt`, `Cellar` and others) writable by the `admin` group. On a Mac where you
 are the only administrator that is no one else. **On a Mac with other
 administrator accounts, any of them can change what `flib-python` loads, and
-so use the access you gave it.** flib checks every folder on that path:
+so use the access you gave it.** flib checks every folder on that path,
+including what Python reads from the rest of the prefix: the libraries its
+extension modules load (OpenSSL, SQLite and the like, found in their load
+commands), OpenSSL's configuration folder in `etc`, its certificates and
+providers, the `python-tk` and `python-gdbm` folders Homebrew's
+`sitecustomize` adds when they exist, and the prefix's `lib` and
+`Frameworks`, which ctypes searches first for a library asked for by name:
 
 - `flib schedule`, `flib schedule --status`, `flib status` and `flib doctor`
   warn when an account other than yours (and root) can change one of them;
