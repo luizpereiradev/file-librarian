@@ -102,10 +102,12 @@ providers, the `python-tk` and `python-gdbm` folders Homebrew's
   it.
 
 The check is not a defence against another administrator: one could still
-replace a keg with a doctored copy of the same version. If other people
-administer your Mac, install flib with `scripts/install.sh` (its environment
-is in your home folder, which only you can write) rather than Homebrew, or do
-not give `flib-python` Full Disk Access.
+replace a keg with a doctored copy of the same version, or the programs you
+run from Homebrew. If other people administer your Mac, give `flib-python`
+Full Disk Access only if you trust them with your own access, however flib is
+installed: `scripts/install.sh` keeps what `flib-python` loads in your home
+folder, which narrows what they can change, not what they can make you run
+([ADR 0007](docs/decisions/0007-homebrew-self-contained-interpreter.md)).
 
 ## Known limits
 
@@ -124,7 +126,9 @@ What flib does not protect against, stated plainly:
    that, so flib does not build one
    ([ADR 0006](docs/decisions/0006-full-disk-access-launcher.md)). On a
    Homebrew install, other accounts in group `admin` can also reach it
-   (above) until the environment is self-contained (#178).
+   (above); a copy of Python in your own folder would not keep them out, so
+   flib does not make one
+   ([ADR 0007](docs/decisions/0007-homebrew-self-contained-interpreter.md)).
 2. **Content is scanned for secrets only within limits:** 15 seconds per
    file, the first 256,000 characters, a PDF's first 20 pages, 1 MB for a
    file with no reader for its format, and tarballs up to 512 MB. A secret
