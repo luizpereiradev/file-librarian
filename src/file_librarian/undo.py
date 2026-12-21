@@ -28,9 +28,10 @@ import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from file_librarian._lazy import lazy
 from file_librarian.config import Config
-from file_librarian.context import withheld_by_names
 from file_librarian.db.store import IndexChange, OperationRow, Store
 from file_librarian.finder_tags import tag_moved, untag_restored
 from file_librarian.fsops import (
@@ -56,6 +57,13 @@ from file_librarian.protection import LOCKED_NOW
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
 from file_librarian.spotlight import comment_text, follow, uncomment_restored
 
+if TYPE_CHECKING:
+    from file_librarian import context
+else:
+    # Not on the path of `flib --version` (cli imports this module): its extractors are heavy.
+    context = lazy("file_librarian.context")
+
+
 CLOUD_ONLY_NOW = "only in iCloud; download it in Finder and try again"
 """Why undo leaves a filed item macOS evicted to iCloud: checking its content before
 moving it back would read it, and reading it makes macOS download it."""
@@ -78,6 +86,7 @@ class UndoReport:
 def undo_run(
     store: Store, run_id: int | None = None, *, config: Config | None = None
 ) -> UndoReport:
+
     explicit = run_id is not None
     hint: str = "" if explicit else t("term.undo.hint")
     if run_id is None:
@@ -158,7 +167,7 @@ def _recomment(
     if row.status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
         return
     path = row.current_path
-    hidden = config is not None and withheld_by_names(
+    hidden = config is not None and context.withheld_by_names(
         path, (row.original_name, row.current_name), config, is_unit=row.is_unit
     )
     warning = follow(path, change.new_value, change.old_value, config=config, withheld=hidden)

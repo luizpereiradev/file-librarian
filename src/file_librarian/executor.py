@@ -56,10 +56,10 @@ from dataclasses import dataclass, field
 from functools import partial
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from file_librarian._lazy import lazy
 from file_librarian.config import Config
-from file_librarian.context import withheld as content_withheld
 from file_librarian.db.store import FileRow, OperationRow, Store
 from file_librarian.fields import to_minor
 from file_librarian.finder_tags import tag_moved, untag_restored
@@ -100,6 +100,12 @@ from file_librarian.protection import LOCKED_NOW, LockedOutError
 from file_librarian.reconcile import content_at
 from file_librarian.spotlight import comment_filed, comment_text, follow, has_comment, may_comment
 from file_librarian.undo import record_restored, unit_identity
+
+if TYPE_CHECKING:
+    from file_librarian import context
+else:
+    # Not on the path of `flib --version` (cli imports this module): its extractors are heavy.
+    context = lazy("file_librarian.context")
 
 # A full disk or quota is not the file's fault: the item is retried every run.
 _ENVIRONMENTAL = frozenset({errno.ENOSPC, errno.EDQUOT})
@@ -417,7 +423,7 @@ def _place(
         destination,
         item.status,
         record.description,
-        content_withheld(ctx, config),
+        context.withheld(ctx, config),
     )
     warnings = [w for w in (kept, tagged, commented) if w]
     return ItemResult(ctx.path, item.status, destination, item.reason, "; ".join(warnings) or None)
@@ -515,7 +521,7 @@ def _relocate_one(
                 row.description,
                 record.description,
                 config=config,
-                withheld=content_withheld(ctx, config, (row.original_name, row.current_name)),
+                withheld=context.withheld(ctx, config, (row.original_name, row.current_name)),
             )
         return ItemResult(ctx.path, item.status, None, item.reason, warning)
     identity = _unchanged(ctx)
@@ -552,7 +558,7 @@ def _relocate_one(
         item.category,
         record,
         review=item.review,
-        withheld=content_withheld(ctx, config, (row.original_name, row.current_name)),
+        withheld=context.withheld(ctx, config, (row.original_name, row.current_name)),
     )
     if kept:
         warnings.insert(0, kept)
