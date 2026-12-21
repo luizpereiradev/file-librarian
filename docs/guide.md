@@ -174,8 +174,9 @@ and `privacy.descriptions` like every other.
   while vision is off or whose image cannot be prepared, a `never_send`
   match) keeps its name with no call, as without the option.
 - The description is indexed, so search finds a screenshot by what it shows.
+  The index marks these files `filed_by_rule` too, with the AI's answer:
   `flib reprocess` asks again for a name, never for a category, and a
-  category you corrected stays. `--apply-layout` leaves these files in the
+  category you corrected stays (a correction clears the mark). `--apply-layout` leaves these files in the
   input's layout.
 - `naming.keep_original`, or setting the input back to `name: original`,
   turns the option off (`flib check-config` warns about the first): files of

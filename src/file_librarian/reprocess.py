@@ -303,7 +303,7 @@ def select(
             continue
         nested = placed_by_hand(row, moves.get(row.id, []), config)
         keep_name = not rename or nested or "name" in fields
-        if removed is None and (filed_by_rule(row) or ruled_by_input(row, config, fields)):
+        if removed is None and filed_by_rule(row) and not asked_again(row, config):
             first = arrival_name(row)
             if keep_name or not config.naming.keep_original or first == row.current_name:
                 selection.left.append((row.current_path, RULE_FILED))
@@ -356,28 +356,23 @@ def filed_by_rule(row: FileRow) -> bool:
     return row.filed_by_rule and row.status is FileStatus.ORGANIZED
 
 
-def ruled_by_input(row: FileRow, config: Config, corrected: Collection[str] = ()) -> bool:
-    """``row`` came from an input that has a fixed category and no longer names its files
-    by content (``name: original``, ``naming.keep_original``): no AI is asked about its
-    files, so reprocessing leaves it out like a file filed by rule. Not once the user
-    corrected it (``corrected``: its corrected fields): like a file filed by rule, it is
-    then treated like any corrected file."""
-    if row.source_input is None or corrected:
+def asked_again(row: FileRow, config: Config) -> bool:
+    """``row`` is filed by its input's rule but was named by the AI (``name: content``:
+    it has the AI's ``confidence``), and its input still names its files so: reprocessing asks
+    for its name again, its category pinned to the input's (``_pinning_input``). Once
+    the input stops (``name: original``, ``naming.keep_original``, the input removed),
+    it is left out like any file filed by rule: no AI is asked about it."""
+    if not filed_by_rule(row) or row.confidence is None or row.source_input is None:
         return False
-    rules = config.input_rules(row.source_input)
-    return rules.category is not None and not config.names_by_content(rules)
+    return config.names_by_content(config.input_rules(row.source_input))
 
 
 def own_layout(row: FileRow, config: Config) -> str | None:
-    """For a file its input filed in its fixed category (by rule, or named by content,
-    whether the input still names its files so or not), the layout that input gives
+    """For a file filed by rule (named by content or not), the layout its input gives
     files (``None``: the category's). ``--apply-layout`` leaves such a file alone."""
-    if row.source_input is None or row.status is not FileStatus.ORGANIZED:
+    if not filed_by_rule(row) or row.source_input is None:
         return None
-    rules = config.input_rules(row.source_input)
-    if filed_by_rule(row) or (rules.category is not None and row.category == rules.category):
-        return rules.layout
-    return None
+    return config.input_rules(row.source_input).layout
 
 
 def _deep(path: Path, config: Config) -> bool:
@@ -1076,11 +1071,10 @@ def select_fields(
     sent here.
     """
     selection = Selection()
-    corrected = store.corrected_fields()
     for row in store.all_files():
         if not _wanted(row, config, filters, None) or row.kind is not None:
             continue
-        if filed_by_rule(row) or ruled_by_input(row, config, corrected.get(row.id, set())):
+        if filed_by_rule(row) and not asked_again(row, config):
             selection.left.append((row.current_path, RULE_FILED))
             continue
         context, problem = _check(row, config)

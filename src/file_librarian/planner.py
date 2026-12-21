@@ -138,6 +138,9 @@ class PlannedItem:
     come from; the index keeps it so the file never changes folders on its own."""
     by_rule: bool = False
     """Filed into its input's fixed category, with no AI (#89)."""
+    pinned: bool = False
+    """Filed into its input's fixed category, named by the AI (``name: content``): the
+    index marks it filed by its input's rule all the same (``files.filed_by_rule``)."""
     backoff: bool = False
     """A failure that may be the server's: once out of attempts, tried again later."""
     pause: bool = False
@@ -694,6 +697,7 @@ def _plan_one(
         renamed=destination.name != original,
         name_choice=choice,
         layout_date=layout_date,
+        pinned=pin is not None,
     )
 
 

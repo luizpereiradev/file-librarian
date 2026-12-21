@@ -128,7 +128,8 @@ def test_with_the_option_the_ai_names_it_and_the_category_stays(
     row = row_for(cfg, SHOT)
     assert (row.status, row.category) == (FileStatus.ORGANIZED, "Screenshots")
     assert row.description == NAMED.description
-    assert not row.filed_by_rule
+    # Marked filed by its input's rule (its category is the input's), with the AI's answer.
+    assert row.filed_by_rule and row.confidence == NAMED.confidence
     [item] = outcome.plan.items
     assert item.renamed and not item.by_rule
     assert item.classification is not None and item.classification.category == "Screenshots"
