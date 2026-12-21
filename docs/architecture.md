@@ -352,7 +352,7 @@ Ollama answering, asked by the page only on this Mac and by the post elsewhere,
 opened read-only. It counts new items, duplicates, what waits for a later run
 and what stays where it is and why. When anything leaves the Mac
 (`locality.what_leaves`) it says how many items at most are sent (the new ones
-less inputs with a fixed category and sensitive names; never fewer than are
+less inputs with a fixed category that keep names and sensitive names; never fewer than are
 sent), where, and what goes with each in `flib simulate`'s words
 (`locality.destination`, shared), the run's cost cap, and every other place
 something goes (the index's words to a remote embeddings server, also when no

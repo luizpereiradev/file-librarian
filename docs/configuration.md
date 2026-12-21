@@ -134,13 +134,14 @@ inputs:
     folders: ignore
   - path: ~/Pictures/Screenshots     # a folder just for screenshots
     category: Screenshots             # a configured category; no AI, no cost
+    name: content                     # optional: the AI names each by what it shows
     layout: "{year}/{month}"
     only: ["Screenshot*.png", "Screen Recording*.mov"]
     folders: ignore
 ```
 
 The options (`only`, `ignore`, `min_age_days`, a fixed `category` with
-`rename` and `layout`, `folders`, `duplicates`), how age is counted, what is
+`rename`, `name` and `layout`, `folders`, `duplicates`), how age is counted, what is
 refused and what `flib init` offers are in
 [the guide](guide.md#more-than-one-inbox). `flib check-config` prints each
 input with the rules it ends up with. Each input is a separate macOS
@@ -202,7 +203,8 @@ naming:
 
 Every file then keeps the name it arrived with: no name from the AI, no date
 in front, whatever a category's `rename` or a fixed-category input's
-`rename: true` says (`flib check-config` warns about the latter). The name
+`rename: true` or `name: content` says (`flib check-config` warns about those;
+no file of such an input is sent). The name
 changes only where flib's safety rules require it (a `:` or a control
 character becomes `-`, a leading dot goes) and when the name is already
 taken in the folder (`report.pdf` becomes `report-2.pdf`); the extension

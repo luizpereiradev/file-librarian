@@ -456,6 +456,7 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
         mtime_ns=st.st_mtime_ns,
         created=float(getattr(st, "st_birthtime", st.st_mtime)),
         inode=st.st_ino,
+        input=_pinning_input(row, config),
     )
     if not read:
         context = FileContext(
@@ -467,9 +468,21 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
             inode=st.st_ino,
             downloaded=date.fromtimestamp(candidate.created) if candidate.created else None,
             is_unit=row.is_unit,
+            input=candidate.input,
         )
         return context, ""
     return build_context_safely(candidate, config, also_named=(row.original_name,)), ""
+
+
+def _pinning_input(row: FileRow, config: Config) -> Path | None:
+    """The input ``row`` came from when that input names its files by content
+    (``name: content``): asked again, the AI names the file and the category stays the
+    input's (``classifier.pinned_category``). ``None`` otherwise, as for any file
+    already in the library."""
+    source = row.source_input
+    if source is None or not config.names_by_content(config.input_rules(source)):
+        return None
+    return source
 
 
 # --- 2. estimating ------------------------------------------------------------------

@@ -232,8 +232,8 @@ def _at_most_sent(config: Config, found: ScanResult) -> int:
     count = 0
     for candidate in found.candidates:
         rules = config.input_rules(candidate.input) if candidate.input is not None else None
-        if rules is not None and rules.category is not None:
-            continue  # an input with a fixed category: never sent
+        if rules is not None and rules.category is not None and not config.names_by_content(rules):
+            continue  # an input with a fixed category: never sent, unless named by content
         detect = config.sensitive.detect_secrets
         if detect and sensitive_name(candidate.path.name, config.sensitive.allow_names):
             continue  # left in place, never sent

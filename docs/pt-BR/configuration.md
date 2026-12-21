@@ -141,6 +141,7 @@ inputs:
     folders: ignore
   - path: ~/Pictures/Screenshots     # uma pasta só para capturas de tela
     category: Capturas de tela        # uma categoria configurada; sem IA, sem custo
+    name: content                     # opcional: a IA dá nome a cada uma pelo que mostra
     layout: "{year}/{month}"
     only: ["Screenshot*.png", "Screen Recording*.mov"]
     folders: ignore
@@ -153,6 +154,7 @@ inputs:
 | `min_age_days` | `0` | Pega um item só depois de ele ter essa idade em dias (a idade conta desde a última mudança ou chegada na pasta, não desde a última vez que você o abriu) |
 | `category` | (a IA decide) | Tudo o que vem daqui vai para esta categoria configurada, sem chamar a IA |
 | `rename` | `false` | Com `category`: aplica o `naming.pattern` ao nome original (com a data do download) |
+| `name` | `original` | Com `category`: `content` faz a IA dar nome a cada arquivo pelo que ele mostra, e a categoria continua esta (abaixo) |
 | `layout` | o da categoria | Com `category`: as subpastas para os arquivos daqui |
 | `folders` | o `folders` global | `as_unit` ou `ignore` para subpastas e pacotes daqui |
 | `duplicates` | o `duplicates` global | `move` ou `leave` para as cópias achadas aqui |
@@ -161,8 +163,26 @@ inputs:
   ela um `only` (o `flib check-config` avisa quando não há). Esses arquivos
   nunca vão para a IA, mas o texto deles ainda é lido no seu Mac para a busca
   por segredos: uma captura de tela de uma senha fica onde está.
+- **Nome pelo conteúdo.** Com `name: content` numa entrada assim, a IA dá a
+  cada arquivo um nome pelo que ele mostra: `Captura de Tela 2026-12-20 às
+  14.32.11.png` vira `2026-12-20_erro-de-login-no-painel-admin.png`, na
+  categoria da entrada como antes. Vai o que qualquer arquivo envia
+  ([O que sai do seu Mac](privacy.md#what-leaves-your-mac)): o texto que o
+  OCR leu nele no seu Mac, e a própria imagem só com `vision.enabled`. Uma
+  chamada por arquivo, dentro dos limites de custo, do cache, do
+  `never_send`, da busca por segredos e do `privacy.descriptions`, como
+  qualquer outro. A IA recebe só a categoria da entrada, e a resposta não a
+  muda: o arquivo nunca vai para a revisão pela confiança, que decide só se
+  ele é renomeado (`naming.rename_confidence_threshold`). O novo nome segue o
+  `naming.pattern`, com a data do próprio arquivo (a da captura), mesmo numa
+  categoria com `rename: false`; o layout é o da entrada. Um arquivo sem nada
+  para enviar (uma gravação de tela, uma captura sem texto com a visão
+  desligada, um arquivo do `never_send`) mantém o nome, sem chamada. A
+  descrição vai para o índice, então a busca acha uma captura pelo que ela
+  mostra, e o `flib reprocess` pede de novo um nome, nunca uma categoria. O
+  `naming.keep_original` desliga a opção (o `flib check-config` avisa).
 - As entradas não podem se sobrepor, ser a sua pasta pessoal nem ficar dentro
-  de `output_root`; `rename` e `layout` precisam de `category`, e um padrão não
+  de `output_root`; `rename`, `layout` e `name` precisam de `category`, e um padrão não
   pode ter `/`. O `flib check-config` mostra cada entrada com as regras com que
   ela fica.
 - Uma pasta de entrada que não pode ser lida (negada pelo macOS, apagada, num
@@ -170,7 +190,14 @@ inputs:
   organizadas. A execução só falha quando nenhuma entrada pode ser lida.
 - O `flib init` oferece a Mesa (documentos e imagens, `min_age_days: 7`,
   pastas deixadas de lado) e a sua pasta de capturas de tela quando ela não
-  guarda mais nada; as duas vêm com "não" como padrão.
+  guarda mais nada; as duas vêm com "não" como padrão. Com a pasta de
+  capturas incluída, depois da escolha da IA, ele pergunta se as capturas
+  devem ganhar nome pelo que mostram (`name: content`), dizendo para onde vai
+  o texto e que custa uma chamada por captura: "sim" como padrão quando o
+  modelo roda neste Mac, "não" nos outros casos; o modo de demonstração não
+  pergunta. `--screenshots original` ou `--screenshots content` inclui a
+  pasta e responde as duas perguntas sem perguntar (com `--yes`, o único
+  jeito).
 - Cada entrada é uma permissão separada do macOS para a execução diária, que o
   `flib schedule` confere uma a uma. Mais detalhes
   [no guia](https://luizpereiradev.github.io/file-librarian/guide/#more-than-one-inbox) (em inglês).
@@ -237,8 +264,9 @@ naming:
 
 Cada arquivo mantém então o nome com que chegou: nenhum nome da IA, nenhuma
 data na frente, diga o que disser o `rename` de uma categoria ou o
-`rename: true` de uma entrada com categoria fixa (o `flib check-config`
-avisa sobre este). O nome só muda onde as regras de segurança do flib exigem
+`rename: true` ou o `name: content` de uma entrada com categoria fixa (o
+`flib check-config` avisa sobre esses; nenhum arquivo dessa entrada é
+enviado). O nome só muda onde as regras de segurança do flib exigem
 (um `:` ou um caractere de controle vira `-`, um ponto no início sai) e
 quando o nome já existe na pasta (`report.pdf` vira `report-2.pdf`); a
 extensão nunca muda. A IA continua lendo cada arquivo: a descrição e as tags

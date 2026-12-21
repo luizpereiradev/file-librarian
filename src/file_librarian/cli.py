@@ -310,6 +310,8 @@ def check_config(config: ConfigOption = None) -> None:
             _warn(t("term.check.fixed_no_only", path=str(entry.path), category=entry.category))
         if entry.rename and cfg.naming.keep_original:
             _warn(t("term.check.keep_original_rename", path=str(entry.path)))
+        if entry.name == "content" and cfg.naming.keep_original:
+            _warn(t("term.check.keep_original_content", path=str(entry.path)))
         risk = input_folder_risk(entry.path)
         if risk is not None:
             real = os.path.realpath(entry.path)
@@ -2944,6 +2946,14 @@ class CategoriesFrom(enum.StrEnum):
     BOTH = "both"
 
 
+class ScreenshotNames(enum.StrEnum):
+    """``flib init --screenshots``: add the screenshots folder without asking, its files
+    keeping the names macOS gives them or named by what they show."""
+
+    ORIGINAL = "original"
+    CONTENT = "content"
+
+
 class _Asker:
     """Typer prompts or, with ``--yes``, their defaults, printed so the transcript reads alike."""
 
@@ -2954,10 +2964,13 @@ class _Asker:
         schedule: bool = False,
         menu: bool = False,
         categories: CategoriesFrom | None = None,
+        screenshots: ScreenshotNames | None = None,
     ) -> None:
         self.yes = yes
         self.categories = categories
         """``--categories``: what to do with folders already in the output folder."""
+        self.screenshots = screenshots
+        """``--screenshots``: add the screenshots folder, and how its files are named."""
         self.schedule = schedule
         """``--schedule``: schedule the runs without asking (with ``--yes``, the only way)."""
         self.menu = menu
@@ -3070,6 +3083,16 @@ def init(
             "(at a keyboard, without --yes) or keeps the defaults.",
         ),
     ] = None,
+    screenshots: Annotated[
+        ScreenshotNames | None,
+        typer.Option(
+            "--screenshots",
+            help="Add the folder macOS saves screenshots to without asking (with --yes, the "
+            "only way): original keeps their names, with no AI; content names each by what "
+            "it shows, sending the text read from it (one AI call per screenshot; not in "
+            "demo mode).",
+        ),
+    ] = None,
 ) -> None:
     """Set flib up step by step, then try it on copies of your recent files.
 
@@ -3090,7 +3113,7 @@ def init(
     indexed or moved). --categories answers that without asking; without a
     keyboard or with --yes, flib's own categories are kept.
     """
-    ask = _Asker(yes, schedule=schedule, menu=menu, categories=categories)
+    ask = _Asker(yes, schedule=schedule, menu=menu, categories=categories, screenshots=screenshots)
     path = config or default_config_path()
     suggested = _init_language(path)
     _echo(t("term.init.welcome"))
@@ -3212,22 +3235,25 @@ def _ask_answers(
             _echo(t("term.init.other_provider"))
             choice = _ask_provider(ask)
     if choice.provider == DEMO:
+        if answers.screenshots is not None and ask.screenshots is ScreenshotNames.CONTENT:
+            _echo(t("term.init.shots_names_demo"))
         return dataclasses.replace(answers, provider="fake", model_name="offline")
     if choice.provider == "local":
-        return dataclasses.replace(
+        answers = dataclasses.replace(
             answers,
             provider="ollama",
             model_name=onboarding.LOCAL_MODEL,
             vision=onboarding.LOCAL_VISION,
             semantic=True,
         )
+        return _ask_screenshot_names(ask, answers)
     vision = False
     if choice.provider == "anthropic":
         _echo(VISION_NOTE)
         vision = ask.confirm(t("term.init.vision_question"), default=False)
     else:
         _echo(t("term.init.no_vision"))
-    return dataclasses.replace(
+    answers = dataclasses.replace(
         answers,
         provider=choice.provider,
         vision=vision,
@@ -3235,6 +3261,38 @@ def _ask_answers(
         model_name=choice.model,
         base_url=choice.base_url,
     )
+    return _ask_screenshot_names(ask, answers)
+
+
+def _ask_screenshot_names(ask: _Asker, answers: onboarding.Answers) -> onboarding.Answers:
+    """With a screenshots folder added, whether to name screenshots by what they show
+    (``name: content``): said first what that sends, where, and that it is one call per
+    screenshot. Yes by default only when nothing leaves this Mac. ``--screenshots``
+    answers it without asking. Never asked in demo mode (no AI there)."""
+    if answers.screenshots is None:
+        return answers
+    cfg = onboarding.check_answers(dataclasses.replace(answers, screenshot_names=True))
+    leaving = [
+        item
+        for item in locality.what_leaves(cfg)
+        if getattr(item.what, "msg_id", None) == "term.local.to_classify"
+    ]
+    compat = cfg.provider.name in ("openai-compat", "ollama")
+    image = cfg.vision.enabled and (
+        cfg.provider.name == "anthropic" or (compat and cfg.provider.vision)
+    )
+    shown = t("term.init.shots_names_image") if image else ""
+    _echo("")
+    if leaving:
+        _echo(t("term.init.shots_names", image=shown, where=locality.destination(cfg)))
+    else:
+        _echo(t("term.init.shots_names_local", image=shown))
+    if ask.screenshots is not None:
+        _echo(t("term.init.shots_names_flag", choice=ask.screenshots.value))
+        named = ask.screenshots is ScreenshotNames.CONTENT
+    else:
+        named = ask.confirm(t("term.init.shots_names_question"), default=not leaving)
+    return dataclasses.replace(answers, screenshot_names=named)
 
 
 def _local_setup(ask: _Asker) -> bool:
@@ -3424,7 +3482,12 @@ def _ask_more_inboxes(ask: _Asker, answers: onboarding.Answers) -> onboarding.An
     _echo(t("term.init.shots", where=where, count=found, category=category))
     if not found:
         _echo(t("term.init.shots_none"))
-    if ask.confirm(t("term.init.shots_question"), default=False):
+    if ask.screenshots is not None:
+        _echo(t("term.init.shots_flag"))
+        add = True
+    else:
+        add = ask.confirm(t("term.init.shots_question"), default=False)
+    if add:
         answers = _with_inbox(
             answers, dataclasses.replace(answers, screenshots=shots), t("term.init.the_shots")
         )

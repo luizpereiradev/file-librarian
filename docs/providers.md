@@ -159,7 +159,9 @@ A run whose provider prices flib does not know (an `openai-compat` server
 without `price_input_per_mtok`/`price_output_per_mtok`) has no recorded cost
 rather than a cost of zero; `flib status` and the MCP tool `get_stats` count
 those runs apart. Duplicates and files of an input with a fixed category are
-never sent, so they cost nothing.
+never sent, so they cost nothing, unless that input names its files by what
+they show (`name: content`: one call per file with text, or an image with
+vision on).
 
 On the default model a photo or screenshot costs about US$0.0005 with vision
 on and a three-page scan about US$0.001, so roughly 2,000 photos fit in the

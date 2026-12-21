@@ -87,6 +87,7 @@ inputs:
 | `min_age_days` | `0` | Take an item only once it is this many days old (below) |
 | `category` | (the AI decides) | Every file from here goes to this configured category, with no AI call |
 | `rename` | `false` | With `category`: apply `naming.pattern` to the original name (dated by the download date) |
+| `name` | `original` | With `category`: `content` has the AI name each file by what it shows, the category staying this one ([below](#naming-by-content)) |
 | `layout` | the category's | With `category`: the [sub-folders](#sub-folders-inside-a-category) for files from here |
 | `folders` | the global `folders` | `as_unit` or `ignore` for sub-folders and bundles here |
 | `duplicates` | the global `duplicates` | `move` or `leave` for copies found here |
@@ -114,6 +115,26 @@ Their text is still read on your Mac, for the secret scan only: a screenshot
 of a password stays where it is. The index marks them `filed_by_rule`, so
 `flib reprocess` never asks the AI about them.
 
+**Naming by content.** With `name: content` on such an input, the AI names
+each file by what it shows: `Screenshot 2026-12-20 at 14.32.11.png` becomes
+`2026-12-20_login-error-on-the-admin-panel.png`, filed in the input's
+category as before. What is sent is what any file sends
+([What leaves your Mac](privacy.md#what-leaves-your-mac)): the text OCR read
+from it on your Mac, and the image itself only with `vision.enabled`. One
+call per file, under the cost caps, the cache, `never_send`, the secret scan
+and `privacy.descriptions` like every other. The AI is offered the input's
+category alone, and its answer cannot change it: a file is never sent to
+review for its confidence, which decides only whether it is renamed
+(`naming.rename_confidence_threshold`). The new name follows
+`naming.pattern`, dated by the file's own date (a screenshot's capture), also
+under a category with `rename: false`; the layout is the input's. A file
+with nothing to send (a screen recording, a screenshot with no text while
+vision is off, a `never_send` match) keeps its name with no call, as without
+the option. The description is indexed, so search finds a screenshot by what
+it shows, and `flib reprocess` asks again for a name, never for a category.
+`naming.keep_original` turns the option off (`flib check-config` warns).
+{ #naming-by-content }
+
 **Where a file came from.** The index records each file's input: `flib undo`
 puts it back exactly there, and `flib reconcile` recognises a file dragged
 back into any input and leaves it there. `flib status` shows how many files
@@ -121,8 +142,8 @@ each input gave (`flib doctor` writes them as `<input-1>`, `<input-2>`...).
 
 **What is refused.** Inputs that overlap (the same folder twice, through a
 symlink or another spelling, or one inside another), your home folder itself,
-an input inside `output_root`, a `category` not in `categories`, `rename` or
-`layout` without a `category`, an empty `only`, and a pattern with a `/`.
+an input inside `output_root`, a `category` not in `categories`, `rename`,
+`layout` or `name` without a `category`, an empty `only`, and a pattern with a `/`.
 `flib check-config` prints each input with the rules it ends up with.
 
 **`flib init`** offers two more inboxes, both answered no by default:
@@ -134,7 +155,13 @@ an input inside `output_root`, a `category` not in `categories`, `rename` or
   the names macOS gives screenshots and recordings in several languages. It is
   not offered when that folder is your home or a standard folder (Desktop,
   Documents, Downloads...); init then says how to pick one (Cmd+Shift+5 >
-  Options > Other Location).
+  Options > Other Location). Once you add it, and after you choose the AI,
+  init asks whether to [name screenshots by what they show](#naming-by-content)
+  (`name: content`): it says where the text goes and that it costs one call
+  per screenshot. The answer is yes by default when the model runs on this Mac,
+  no otherwise; demo mode does not ask. `--screenshots original` or
+  `--screenshots content` adds the folder and answers both questions without
+  asking (with `--yes`, the only way).
 
 When screenshots are saved to the Desktop (the macOS default) and the Desktop
 is an input, they are classified like any image once old enough. To keep them

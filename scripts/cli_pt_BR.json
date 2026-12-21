@@ -31,6 +31,10 @@
     "en": "When the output folder already holds folders: existing takes them as the categories, default keeps flib's own, both takes the two. Without it, init asks (at a keyboard, without --yes) or keeps the defaults.",
     "pt": "Quando a pasta de saída já tem pastas: existing as usa como as categorias, default mantém as do próprio flib, both usa as duas. Sem ela, o init pergunta (com um teclado, sem --yes) ou mantém os padrões."
   },
+  "init --screenshots": {
+    "en": "Add the folder macOS saves screenshots to without asking (with --yes, the only way): original keeps their names, with no AI; content names each by what it shows, sending the text read from it (one AI call per screenshot; not in demo mode).",
+    "pt": "Inclui sem perguntar a pasta onde o macOS salva as capturas de tela (com --yes, o único jeito): original mantém os nomes delas, sem IA; content dá a cada uma um nome pelo que ela mostra, enviando o texto lido dela (uma chamada de IA por captura; não no modo de demonstração)."
+  },
   "check-config": {
     "en": "Validate the configuration file without touching any file.",
     "pt": "Valida o arquivo de configuração sem mexer em nenhum arquivo."

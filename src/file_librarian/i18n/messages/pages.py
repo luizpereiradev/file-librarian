@@ -122,11 +122,12 @@ EN: dict[str, Entry] = {
         "files are never sent."
     ),
     "organize.sent": Plural(
-        one="At most {count} new item is sent to {where} to be classified; items that need "
-        "no AI (an input with a fixed category, a sensitive name, duplicates) are not sent.",
-        other="At most {count} new items are sent to {where} to be classified; items that "
-        "need no AI (an input with a fixed category, a sensitive name, duplicates) are not "
-        "sent.",
+        one="At most {count} new item is sent to {where} to be classified or named; items "
+        "that need no AI (an input with a fixed category that keeps names, a sensitive name, "
+        "duplicates) are not sent.",
+        other="At most {count} new items are sent to {where} to be classified or named; items "
+        "that need no AI (an input with a fixed category that keeps names, a sensitive name, "
+        "duplicates) are not sent.",
     ),
     "organize.unchecked": (
         "Ollama on another computer is asked whether it is ready only when you press the button."
@@ -338,12 +339,12 @@ PT_BR: dict[str, Entry] = {
     ),
     "organize.sent": Plural(
         zero="Nenhum item novo é enviado para {where}.",
-        one="No máximo {count} item novo é enviado para {where} para ser classificado; itens "
-        "que não precisam de IA (uma entrada com categoria fixa, um nome sensível, "
-        "duplicados) não são enviados.",
+        one="No máximo {count} item novo é enviado para {where} para ser classificado ou "
+        "nomeado; itens que não precisam de IA (uma entrada com categoria fixa que mantém os "
+        "nomes, um nome sensível, duplicados) não são enviados.",
         other="No máximo {count} itens novos são enviados para {where} para serem "
-        "classificados; itens que não precisam de IA (uma entrada com categoria fixa, um nome "
-        "sensível, duplicados) não são enviados.",
+        "classificados ou nomeados; itens que não precisam de IA (uma entrada com categoria "
+        "fixa que mantém os nomes, um nome sensível, duplicados) não são enviados.",
     ),
     "organize.unchecked": (
         "O Ollama em outro computador só é consultado sobre estar pronto quando você aperta o "

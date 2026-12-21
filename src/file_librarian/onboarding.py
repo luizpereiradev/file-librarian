@@ -9,7 +9,9 @@ them:
   offers (#89). The Desktop gets conservative rules (``DESKTOP_ONLY``,
   ``DESKTOP_MIN_AGE_DAYS``, folders left alone) because people keep work in
   progress there; a screenshots folder gets a fixed category, so no AI is
-  asked about it. Where macOS saves screenshots is read with ``defaults``
+  asked about it, unless the person chose to have screenshots named by what
+  they show (``Answers.screenshot_names``: ``name: content``, never in demo
+  mode). Where macOS saves screenshots is read with ``defaults``
   (``DEFAULTS``; tests swap in a fake);
 - ``pick_sample``: the most recent items in the input folders that are worth
   a trial: not hidden, not in progress or ignored, not sensitive or
@@ -259,6 +261,9 @@ class Answers:
     """The Desktop, added with conservative rules (``DESKTOP_ONLY``...)."""
     screenshots: Path | None = None
     """A screenshots folder, added with a fixed category and a year/month layout."""
+    screenshot_names: bool = False
+    """With ``screenshots``: name each by what it shows (``name: content``), one AI call
+    per screenshot with something to send. Never in demo mode."""
     semantic: bool = False
     """Turn on semantic search with ``LOCAL_EMBEDDING_MODEL`` in Ollama (the local setup)."""
     categories: tuple[DefaultCategory, ...] | None = None
@@ -268,6 +273,12 @@ class Answers:
     @property
     def model(self) -> str:
         return self.model_name or DEFAULT_MODELS.get(self.provider, "offline")
+
+    @property
+    def content_names(self) -> bool:
+        """Screenshots named by what they show: asked for, a screenshots folder added,
+        and not in demo mode (no AI there)."""
+        return self.screenshot_names and self.screenshots is not None and self.provider != "fake"
 
 
 def _q(value: str) -> str:
@@ -289,12 +300,25 @@ def _inputs_block(answers: Answers) -> str:
         ]
     if answers.screenshots is not None:
         category = screenshots_category(answers)
+        if answers.content_names:
+            about = [
+                "  # Screenshots: filed by year and month, each named by what it shows: the",
+                "  # text read from it on this Mac (and the image, with vision on) goes to the",
+                "  # provider, one call each. Screen recordings and screenshots with no text",
+                "  # keep their names. Only what macOS names as a screenshot or screen",
+                "  # recording is taken; folders and everything else there are left alone.",
+            ]
+        else:
+            about = [
+                "  # Screenshots: filed by year and month with no AI call (and no cost). Only",
+                "  # what macOS names as a screenshot or screen recording is taken; folders",
+                "  # and everything else there are left alone.",
+            ]
         lines += [
-            "  # Screenshots: filed by year and month with no AI call (and no cost). Only",
-            "  # what macOS names as a screenshot or screen recording is taken; folders",
-            "  # and everything else there are left alone.",
+            *about,
             f"  - path: {_q(display_path(answers.screenshots))}",
             f"    category: {_q(category)}",
+            *(["    name: content"] if answers.content_names else []),
             f"    layout: {_q(SCREENSHOT_LAYOUT)}",
             *_flow("    only: ", SCREENSHOT_ONLY),
             "    folders: ignore",
@@ -821,7 +845,9 @@ def _sample_time(
 def pick_sample(config: Config, size: int, *, now: float | None = None) -> list[Path]:
     """Up to ``size`` of the most recent items worth a trial, newest first.
 
-    Inputs with a fixed category are left out: no AI is asked about their files.
+    Inputs with a fixed category are left out: the trial copies the sample into one
+    folder with no rules, where the AI would choose their category (even with
+    ``name: content``, it only names them).
     """
     now = time.time() if now is None else now
     found: list[tuple[float, Path]] = []

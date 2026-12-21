@@ -66,6 +66,17 @@ cache entry and no content sent anywhere. Their answer carries no
 description; its tags are words of the file's name. A sensitive file among
 them stays in place like any other.
 
+An input with a fixed category and ``name: content`` (screenshots named by what
+they show) is the exception: a file of it with something to send (its text,
+recognised text included, or an image the provider reads with
+``vision.enabled``) goes through ``classify_all`` like any other, so the cost
+caps, the cache, ``privacy`` and the secret scan all apply, but the provider is
+offered that one category (``pinned_rules``, no correction examples) and the
+answer's category is replaced by it whatever the model wrote (``pinned_category``).
+A file of it with nothing to send (a screen recording, a picture with no text
+and vision off, a ``never_send`` match) is filed by rule, with no call: a name
+made from its old name alone is worse than the one it has.
+
 ``correction_examples`` picks the corrections sent along as examples: the
 most recent ``provider.max_examples`` category corrections still in effect,
 never from a sensitive file or one matching ``never_send``. An example carries
@@ -97,6 +108,7 @@ from file_librarian.extractors import ocr, visual
 from file_librarian.models import (
     VISUAL_MEDIA_TYPES,
     Attachment,
+    CategoryRule,
     Classification,
     Correction,
     Decision,
@@ -213,6 +225,31 @@ def wants_attachment(ctx: FileContext, provider: Provider, config: Config) -> bo
         and ctx.visual is not None
         and VISUAL_MEDIA_TYPES[ctx.visual] in provider.attachments
     )
+
+
+def pinned_category(ctx: FileContext, config: Config) -> str | None:
+    """The category of ``ctx``'s input when that input has a fixed category and names its
+    files by content (``Config.names_by_content``): the AI is asked for a name and a
+    description, never for a category. ``None`` for any other file."""
+    if ctx.input is None:
+        return None
+    rules = config.input_rules(ctx.input)
+    return rules.category if config.names_by_content(rules) else None
+
+
+def pinned_rules(rules: Rules, category: str, config: Config) -> Rules:
+    """``rules`` with ``category`` as the only one to choose from: corrections are about
+    choosing a category, so none go along."""
+    found = config.category(category)
+    hint = found.hint if found is not None else None
+    return replace(rules, categories=(CategoryRule(category, hint),), examples=())
+
+
+def _pinned(answer: Classification, category: str | None) -> Classification:
+    """``answer`` with the input's fixed category, whatever the model wrote."""
+    if category is None or answer.category == category:
+        return answer
+    return answer.model_copy(update={"category": category})
 
 
 def correction_examples(rows: Iterable[CorrectionRow], config: Config) -> tuple[Correction, ...]:
@@ -334,8 +371,9 @@ def classify_all(
     text_key = rules_key(provider, rules, config) if cache is not None else ""
     clean = scrubber(config.privacy.descriptions)
     streak: list[int] = []  # where in ``decisions`` the files failing in a row are
+    per_input = _PerInput(provider, rules, config, text_key)
 
-    def ask(sent: FileContext) -> Classification | ProviderError | str:
+    def ask(sent: FileContext, rules: Rules) -> Classification | ProviderError | str:
         """One file, with its retries: the answer, the provider's last error when it
         was retryable (throttled, or the server's or the file's), or why it failed
         (``_CapAfterFailure`` when its retries reached the cost cap)."""
@@ -406,13 +444,14 @@ def classify_all(
         if progress is not None:
             progress(done, total, ctx)
         done += 1
+        pin, asked, base_key = per_input.of(ctx)
         vision = wants_attachment(ctx, provider, config)
-        key = answer_key(ctx, text_key, config, vision=vision) if cache is not None else ""
+        key = answer_key(ctx, base_key, config, vision=vision) if cache is not None else ""
         if cache is not None:
             hit = cache.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS)
             if hit is not None:
                 try:
-                    answer = clean(Classification.model_validate_json(hit))
+                    answer = _pinned(clean(Classification.model_validate_json(hit)), pin)
                     result.decisions.append(Decision(replace(ctx, vision_used=vision), answer))
                     result.cached += 1
                     continue
@@ -429,10 +468,11 @@ def classify_all(
                 incomplete(exc)  # pypdf missing is no trouble with the PDF
                 # Any trouble with the image or PDF: classify from metadata (RF-27).
                 vision = False
-                key = answer_key(ctx, text_key, config, vision=False) if cache is not None else ""
+                key = answer_key(ctx, base_key, config, vision=False) if cache is not None else ""
         result.sent += 1
-        got = ask(sent)
+        got = ask(sent, asked)
         if isinstance(got, Classification):
+            got = _pinned(got, pin)
             streak.clear()
             result.answered += 1
             # The decision keeps no attachment: the bytes are needed for the call only.
@@ -480,6 +520,31 @@ def classify_all(
                 for at in streak:
                     result.decisions[at] = replace(result.decisions[at], pause=True)
     return result
+
+
+class _PerInput:
+    """The rules and cache key a file is classified under: those of the run, or, for a
+    file of an input that names its files by content, its pinned category's (one key
+    per category, worked out once)."""
+
+    def __init__(self, provider: Provider, rules: Rules, config: Config, text_key: str) -> None:
+        self._provider = provider
+        self._rules = rules
+        self._config = config
+        self._text_key = text_key
+        self._pinned: dict[str, tuple[Rules, str]] = {}
+
+    def of(self, ctx: FileContext) -> tuple[str | None, Rules, str]:
+        """``(pinned category or None, rules, cache key of the rules)`` for ``ctx``."""
+        pin = pinned_category(ctx, self._config)
+        if pin is None:
+            return None, self._rules, self._text_key
+        if pin not in self._pinned:
+            asked = pinned_rules(self._rules, pin, self._config)
+            key = rules_key(self._provider, asked, self._config) if self._text_key else ""
+            self._pinned[pin] = (asked, key)
+        asked, key = self._pinned[pin]
+        return pin, asked, key
 
 
 def slow_decision(ctx: FileContext) -> Decision:
@@ -536,20 +601,22 @@ def estimate_contexts(
     """How many answers the cache has, and roughly what asking for the rest costs.
     Sensitive files are never sent: they count in ``files`` only."""
     text_key = rules_key(provider, rules, config)
+    per_input = _PerInput(provider, rules, config, text_key)
     files = cached = to_ask = 0
     cost = most = 0.0
     for ctx in contexts:
         files += 1
         if ctx.sensitive or ctx.metadata.too_slow:
             continue  # never sent
+        _, asked, base_key = per_input.of(ctx)
         vision = wants_attachment(ctx, provider, config)
-        key = answer_key(ctx, text_key, config, vision=vision)
+        key = answer_key(ctx, base_key, config, vision=vision)
         if cache is not None and cache.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS):
             cached += 1
             continue
         to_ask += 1
-        cost += provider.cost_usd(estimated_usage(ctx, rules, config, vision))
-        most += provider.cost_usd(bound_usage(ctx, rules, config, vision))
+        cost += provider.cost_usd(estimated_usage(ctx, asked, config, vision))
+        most += provider.cost_usd(bound_usage(ctx, asked, config, vision))
     return Estimate(files, cached, to_ask, cost, most)
 
 
@@ -598,18 +665,24 @@ def name_tags(name: str) -> list[str]:
 
 
 def rule_decisions(
-    contexts: Iterable[FileContext], config: Config
+    contexts: Iterable[FileContext], config: Config, provider: Provider | None = None
 ) -> tuple[list[Decision], list[FileContext]]:
     """The decisions for files of inputs with a fixed category, and the other contexts.
 
     No provider is involved: the category is the input's, the confidence 1, the
     name the file's own (``rename`` on the input applies the naming pattern to it).
+    A file of an input with ``name: content`` that has something to send is one of the
+    other contexts (``shows_content``; ``provider``: whether it reads the file's image):
+    ``classify_all`` asks for its name with the category pinned.
     """
     decided: list[Decision] = []
     rest: list[FileContext] = []
     for ctx in contexts:
         rules = config.input_rules(ctx.input) if ctx.input is not None else None
         if rules is None or rules.category is None:
+            rest.append(ctx)
+            continue
+        if config.names_by_content(rules) and shows_content(ctx, config, provider):
             rest.append(ctx)
             continue
         if ctx.sensitive:
@@ -629,6 +702,17 @@ def rule_decisions(
         )
         decided.append(Decision(ctx, answer, by_rule=True))
     return decided, rest
+
+
+def shows_content(ctx: FileContext, config: Config, provider: Provider | None) -> bool:
+    """``ctx`` has something the AI can name it from: text to send (recognised text
+    included), or an image the provider reads (``vision.enabled``). Never a sensitive file,
+    one whose reading took too long, or a folder unit (never renamed)."""
+    if ctx.sensitive or ctx.metadata.too_slow or ctx.is_unit:
+        return False
+    if ctx.text:
+        return True
+    return provider is not None and wants_attachment(ctx, provider, config)
 
 
 CHARS_PER_TOKEN = 3
