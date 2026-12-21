@@ -182,6 +182,10 @@ _known(r"only in iCloud; download it in Finder and try again", "core.undo.cloud_
 # Finder tags (warnings of a fix or an undo)
 _known(r"Finder tag " + _QUOTED + r" not set: (?P<why>.*)", "core.tag.not_set")
 _known(r"Finder tag " + _QUOTED + r" not removed: (?P<why>.*)", "core.tag.not_removed")
+# Spotlight comments (warnings of a run, a reprocess or an undo)
+_known(r"Spotlight comment not set: (?P<why>.*)", "core.comment.not_set")
+_known(r"Spotlight comment not removed: (?P<why>.*)", "core.comment.not_removed")
+_known(r"Spotlight comment not updated: (?P<why>.*)", "core.comment.not_updated")
 
 
 def core(text: str) -> str:

@@ -286,6 +286,11 @@ terminal), o diário de desfazer guarda o texto antigo, que não aparece em
 lugar nenhum. O `flib doctor` nunca inclui
 descrições nem tags.
 
+A descrição também é gravada no próprio arquivo arquivado, como
+[comentário do Spotlight](configuration.md#spotlight-comments), então vai
+junto quando você copia, envia por AirDrop ou compacta o arquivo;
+`spotlight.comment: false` desliga isso.
+
 O `flib status`, o item da barra de menus e a notificação periódica não dizem
 o nome de nenhum arquivo, porque a barra de menus fica visível para qualquer
 um que olhe sua tela e as notificações aparecem na tela de bloqueio.

@@ -130,6 +130,7 @@ from file_librarian.providers.prompt import clean_issuer
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
+from file_librarian.spotlight import comment_text, recomment
 
 _REPROCESSABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 # What a reprocess may write where the index has nothing yet (``ReprocessPlan.learned``).
@@ -1253,6 +1254,8 @@ def apply_scrub(store: Store) -> ScrubReport:
 
     The caller holds the instance lock; the rows are read again here, so what
     changed since the plan is scrubbed as it is now.
+    A filed file's Spotlight comment that is still the one flib wrote follows the
+    scrubbed description (one that cannot be changed is left as it is, silently).
     """
     with store.transaction():
         cached = _scrub_cache(store)
@@ -1275,6 +1278,11 @@ def apply_scrub(store: Store) -> ScrubReport:
                 values += 1
         removed = store.delete_embeddings([r.id for r in rows])
         store.finish_run(run_id, seen=len(rows), moved=0, review=0, errors=0, cost_usd=0.0)
+    for row in rows:
+        # A filed file's Spotlight comment, if it is still flib's, says the scrubbed text.
+        new = _scrubbed_values(row).get("description")
+        if new is not None and row.status in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
+            recomment(row.current_path, comment_text(row.description), comment_text(new))
     return ScrubReport(run_id, len(rows), values, removed, cached)
 
 

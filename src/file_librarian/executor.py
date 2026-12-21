@@ -51,7 +51,7 @@ from __future__ import annotations
 import errno
 import logging
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import chain
@@ -97,6 +97,8 @@ from file_librarian.naming import candidate_names
 from file_librarian.planner import Plan, PlannedItem
 from file_librarian.protection import LOCKED_NOW, LockedOutError
 from file_librarian.reconcile import content_at
+from file_librarian.sensitive import sensitive_name, withheld_by_config
+from file_librarian.spotlight import comment_filed, comment_text, recomment
 from file_librarian.undo import record_restored, unit_identity
 
 # A full disk or quota is not the file's fault: the item is retried every run.
@@ -407,7 +409,10 @@ def _place(
         store.set_file_location(file_id, destination, item.status)
         if unit is not None:
             store.set_file_identity(file_id, unit)
-    warnings = [w for w in (kept, _tag(item, destination, config, store, op_id)) if w]
+    tagged = _tag(item, destination, config, store, op_id)
+    names = (ctx.path.name, destination.name)
+    commented = _comment(config, store, op_id, destination, item.status, record.description, names)
+    warnings = [w for w in (kept, tagged, commented) if w]
     return ItemResult(ctx.path, item.status, destination, item.reason, "; ".join(warnings) or None)
 
 
@@ -494,7 +499,14 @@ def _relocate_one(
                 store.set_file_answer(item.file_id, record, run_id=run_id)
             if row.status is FileStatus.REVIEW and item.status is FileStatus.REVIEW:
                 store.set_review(run_id, item.file_id, review, old=row.review)
-        return ItemResult(ctx.path, item.status, None, item.reason)
+        warning = None
+        if record is not None:
+            # Staying put, flib's comment follows the new description (no move to journal
+            # a new comment on, so a file without one gets none here).
+            warning = recomment(
+                ctx.path, comment_text(row.description), comment_text(record.description)
+            )
+        return ItemResult(ctx.path, item.status, None, item.reason, warning)
     identity = _unchanged(ctx)
     if identity is None:
         return ItemResult(ctx.path, FileStatus.SKIPPED, None, "changed since it was checked")
@@ -590,6 +602,17 @@ def finish_relocation(
         elif old is not None and store.last_finder_tag(file_id) == old:
             warning = untag_restored(destination, old)
             warnings = [warning] if warning else []
+    if config is not None and record is not None:
+        # A new description: flib's comment follows it; a file without one gets one.
+        warning = recomment(
+            destination, comment_text(row.description), comment_text(record.description)
+        )
+        names = (row.original_name, row.current_name, destination.name)
+        warning = warning or _comment(
+            config, store, op_id, destination, status, record.description, names
+        )
+        if warning:
+            warnings.append(warning)
     unit = unit_identity(destination, row.sha256) if row.is_unit else None
     if status is not FileStatus.REVIEW:
         review = (None, None)
@@ -640,6 +663,35 @@ def _tag(item: PlannedItem, path: Path, config: Config, store: Store, op_id: int
     if added is not None:
         with store.transaction():
             store.set_operation_tag(op_id, added)
+    return warning
+
+
+def _comment(
+    config: Config,
+    store: Store,
+    op_id: int,
+    path: Path,
+    status: FileStatus,
+    description: str | None,
+    names: Iterable[str],
+) -> str | None:
+    """Write the description of an item flib just filed as its Spotlight comment, and
+    journal it on the move. Returns a warning or ``None``.
+
+    Never for an item whose name looks sensitive or matches ``never_send`` (under any
+    of ``names``): its content was withheld, and so is what was said about it.
+    """
+    if not config.spotlight.comment or status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
+        return None
+    if any(
+        sensitive_name(n, config.sensitive.allow_names) or withheld_by_config(n, config.never_send)
+        for n in names
+    ):
+        return None
+    written, warning = comment_filed(path, comment_text(description))
+    if written is not None:
+        with store.transaction():
+            store.set_operation_comment(op_id, written)
     return warning
 
 

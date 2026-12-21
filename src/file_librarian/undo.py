@@ -11,7 +11,8 @@ library (``fsops.copy_move``), each phase journaled on the entry, which stays
 back an undo a crash cut off. Restored files are marked
 ``skipped`` in the index, so the next run leaves them where you put them (a
 duplicate too: its row lists it in ``FileState.kept``), and
-lose the Finder tag the move added (if any), keeping every other tag.
+lose the Finder tag the move added (if any), keeping every other tag, and the
+Spotlight comment it wrote, if that is still flib's.
 Given the configuration, a file restored into the library (undoing ``flib
 fix`` or ``flib reprocess``) gets back the status and category of the folder
 it returns to, and the Finder tag flib had given it there. An undone entry
@@ -52,6 +53,7 @@ from file_librarian.i18n import t
 from file_librarian.models import CopyPhase, FileStatus, OperationStatus
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
+from file_librarian.spotlight import comment_text, recomment, uncomment_restored
 
 CLOUD_ONLY_NOW = "only in iCloud; download it in Finder and try again"
 """Why undo leaves a filed item macOS evicted to iCloud: checking its content before
@@ -104,7 +106,7 @@ reprocess of a large library (several changes per file) wait on the disk for min
 
 def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> None:
     """Undo index changes (a renamed category, a new description), in this order, and
-    for a Finder tag, the file's tag.
+    for a Finder tag, the file's tag; for a description, flib's Spotlight comment.
 
     Each change is put back only if the value is still the one the run set, and is
     marked undone in the same transaction, so a crash leaves every change of a batch
@@ -118,7 +120,11 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
         if batch:
             with store.transaction():
                 # Not put back when it changed again since (a later fix, say): it stands.
-                report.reverted += sum(1 for c in batch if store.revert_index_change(c))
+                reverted = [c for c in batch if store.revert_index_change(c)]
+            report.reverted += len(reverted)
+            for change in reverted:
+                if change.target == "files.description":
+                    _recomment(store, change, report)
             batch.clear()
 
     for change in changes:
@@ -134,6 +140,20 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
             report.reverted += 1
             _retag(store, change, report)
     flush()
+
+
+def _recomment(store: Store, change: IndexChange, report: UndoReport) -> None:
+    """A filed file's Spotlight comment, back to its old description, if it is still the
+    one flib wrote for the description the run set."""
+    try:
+        row = store.file_by_id(change.row_id)
+    except LookupError:
+        return
+    if row.status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
+        return
+    old, new = comment_text(change.old_value), comment_text(change.new_value)
+    if warning := recomment(row.current_path, new, old):
+        report.warnings.append((row.current_path, warning))
 
 
 def _retag(store: Store, change: IndexChange, report: UndoReport) -> None:
@@ -470,6 +490,11 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
             store.relocate_file(op.file_id, src, status, category)
     if op.finder_tag is not None and (warning := untag_restored(src, op.finder_tag)):
         warnings.append(warning)
+    if op.spotlight_comment is not None:
+        # What this move wrote, or what flib changed it to since with the description.
+        ours = (op.spotlight_comment, comment_text(row.description))
+        if warning := uncomment_restored(src, ours):
+            warnings.append(warning)
     if status is FileStatus.ORGANIZED:
         # Back in a category folder (an undone fix): give back the tag flib set there.
         earlier = store.last_finder_tag(op.file_id)

@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Spotlight finds a filed file by what it is about.** After a move, the
+  file's description (the one the index keeps, already through
+  `privacy.descriptions`) is written as its Spotlight comment, so typing words
+  of it into Spotlight finds a scan saved as `untitled.pdf`. A comment you
+  wrote is never changed; flib changes or removes only a comment that is still
+  exactly the one it wrote. The comment follows a new description
+  (`flib reprocess`, `--scrub-descriptions`), and `flib undo` puts back the
+  earlier one or removes it, from what the operations journal records
+  (migration 0025). Files with no AI description, or whose name looks
+  sensitive or matches `never_send`, get none. Like a Finder tag, it is stored
+  on the file and travels with it. On by default; `spotlight.comment: false`
+  turns it off.
 - **`flib init` can file into the folders you already have.** When the folder
   for organized files already holds folders (`Contracts`, `Photos`,
   `Manuals`, `Notes`...), it lists them and asks: `existing` makes them the
