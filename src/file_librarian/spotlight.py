@@ -10,12 +10,16 @@ the file's extended attributes go.
 
 A comment is flib's only while it is exactly the text flib wrote for the
 description the index holds; any other comment (the user's, or one flib
-cannot parse) is never changed or removed. A file with no AI description (a
-sensitive file, one filed by its input's fixed category, a duplicate) gets
-none.
+cannot parse) is never changed or removed. A file with no AI description (one
+filed by its input's fixed category, a duplicate) gets none, and ``may_comment``
+decides for every other: never with ``spotlight.comment`` off, in demo mode,
+or for an item whose content is withheld (sensitive, ``never_send``).
 
-Callers use ``comment_filed``, ``uncomment_restored`` and ``recomment``,
-which never raise: a comment is a convenience and must never fail a move.
+The text is journaled before the file carries it (on the move, or as the
+index's description), so undo and recovery always recognise flib's own.
+Callers use ``comment_filed``, ``uncomment_restored``, ``recomment`` and
+``follow``, which never raise: a comment is a convenience and must never fail
+a move.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import unicodedata
 from collections.abc import Collection
 from pathlib import Path
 
+from file_librarian.config import Config
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.finder_tags import write_xattr
 
@@ -36,6 +41,19 @@ only guards against one stored by another version."""
 
 _PLACEHOLDER = "No description."
 """What the index holds when the model gave no description: nothing to find a file by."""
+
+
+def may_comment(config: Config | None, *, withheld: bool) -> bool:
+    """Whether flib may write a description on an item now: the option is on, the
+    provider is a real AI (not demo mode), and nothing of the item's content is withheld
+    (``context.withheld``, or ``context.withheld_by_names`` without a context). Without
+    a configuration, never."""
+    return (
+        config is not None
+        and config.spotlight.comment
+        and config.provider.name != "fake"
+        and not withheld
+    )
 
 
 def comment_text(description: str | None) -> str | None:
@@ -66,15 +84,24 @@ def read_comment(path: Path) -> str | None:
     try:
         value = plistlib.loads(raw)
     except Exception as exc:
-        raise ValueError(f"unreadable Spotlight comment on {path}") from exc
+        raise ValueError("unreadable Spotlight comment") from exc
     if not isinstance(value, str):
-        raise ValueError(f"unexpected Spotlight comment on {path}")
+        raise ValueError("unexpected Spotlight comment")
     return value or None
 
 
 def _write(path: Path, text: str | None) -> None:
     value = None if text is None else plistlib.dumps(text, fmt=plistlib.FMT_BINARY)
     write_xattr(path, FINDER_COMMENT, value)
+
+
+def has_comment(path: Path) -> tuple[bool, str | None]:
+    """Whether the file has a comment (any: one flib cannot parse counts), and a warning
+    when it cannot be read."""
+    try:
+        return read_comment(path) is not None, None
+    except (OSError, ValueError) as exc:
+        return True, f"Spotlight comment not set: {_describe(exc)}"
 
 
 def comment_filed(path: Path, text: str | None) -> tuple[str | None, str | None]:
@@ -115,6 +142,26 @@ def recomment(path: Path, old: str | None, new: str | None) -> str | None:
             _write(path, new)
     except (OSError, ValueError) as exc:
         return f"Spotlight comment not updated: {_describe(exc)}"
+    return None
+
+
+def follow(
+    path: Path,
+    old: str | None,
+    new: str | None,
+    *,
+    config: Config | None,
+    withheld: bool,
+) -> str | None:
+    """After a file's description changed from ``old`` to ``new`` (as the index holds
+    them, already committed), flib's comment follows it when ``may_comment`` allows; when
+    it does not, flib's comment goes: at once if the item is withheld, else once the
+    description it says is no longer the index's. Returns a warning or ``None``."""
+    before, after = comment_text(old), comment_text(new)
+    if may_comment(config, withheld=withheld):
+        return recomment(path, before, after)
+    if withheld or before != after:
+        return recomment(path, before, None)
     return None
 
 

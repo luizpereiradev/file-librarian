@@ -137,18 +137,27 @@ quando o nome não diz nada: um escaneamento salvo como `sem titulo.pdf`
 aparece para `renovação do aluguel`. O texto é a descrição exatamente como o
 índice a guarda, já passada pelo
 [`privacy.descriptions`](privacy.md#what-the-index-stores), numa linha só e com
-no máximo 600 caracteres. Um arquivo sensível, um arquivo cujo nome parece
-sensível ou casa com `never_send`, um duplicado e um arquivo arquivado pela
-categoria fixa da sua entrada não recebem comentário.
+no máximo 600 caracteres. Um arquivo sensível, um arquivo ou pasta cujo
+conteúdo é retido pelo `never_send` (o nome dele, ou um nome dentro dele), um
+duplicado e um arquivo arquivado pela categoria fixa da sua entrada não
+recebem comentário, nem nada arquivado no modo demonstração (provedor
+`fake`).
 
 - Um comentário seu nunca é alterado: o flib só grava um onde não há nenhum, e
   depois só altera ou remove um comentário que ainda seja exatamente o que ele
   gravou.
 - Quando a descrição muda (`flib reprocess`, `--scrub-descriptions`), o
   comentário acompanha; o `flib undo` devolve o anterior, e o remove quando o
-  arquivo volta para onde veio.
-- `spotlight.comment: false` para de gravar comentários novos; os já gravados
-  ficam até esses arquivos serem desfeitos.
+  arquivo volta para onde veio. Um arquivo que não pode mais levar a
+  descrição (agora casa com `never_send` ou parece sensível) perde o
+  comentário do flib.
+- `spotlight.comment: false` significa que o flib não grava descrição em
+  lugar nenhum: nem comentários novos, nem atualizações. Um comentário que o
+  flib já gravou fica enquanto a descrição do arquivo não muda; quando ela
+  muda, ou quando o undo devolveria uma anterior, esse comentário é removido
+  em vez de ficar dizendo algo que o índice não diz mais. O `flib undo`
+  continua removendo os comentários que o flib gravou quando devolve os
+  arquivos.
 - Como uma tag do Finder, o comentário fica guardado no próprio arquivo, como
   atributo estendido: vai junto quando o arquivo é copiado para outro disco
   de Mac, enviado por AirDrop ou posto num arquivo compactado que mantém

@@ -270,7 +270,8 @@ terminal only), its undo journal keeps the old text, shown nowhere.
 The description is also written on the filed file itself, as its
 [Spotlight comment](configuration.md#spotlight-comments), so it goes with the
 file when you copy, AirDrop or archive it; `spotlight.comment: false` turns
-that off.
+that off. `flib reprocess --scrub-descriptions` scrubs those comments too,
+and the copy of each one recorded with the move that wrote it.
 
 `flib status`, the menu bar item and the periodic notification name no file,
 because the menu bar is visible to anyone looking at your screen and

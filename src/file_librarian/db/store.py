@@ -1890,8 +1890,15 @@ class Store:
     def set_operation_tag(self, op_id: int, tag: str) -> None:
         self.conn.execute("UPDATE operations SET finder_tag = ? WHERE id = ?", (tag, op_id))
 
-    def set_operation_comment(self, op_id: int, comment: str) -> None:
-        """Journal the Spotlight comment a move wrote (``spotlight.comment_filed``)."""
+    def operation_comments(self) -> list[tuple[int, str]]:
+        """Every journaled Spotlight comment, by operation id (for scrubbing)."""
+        rows = self.conn.execute(
+            "SELECT id, spotlight_comment FROM operations WHERE spotlight_comment IS NOT NULL"
+        )
+        return [(int(r[0]), str(r[1])) for r in rows]
+
+    def set_operation_comment(self, op_id: int, comment: str | None) -> None:
+        """Journal the Spotlight comment a move writes (before writing it)."""
         self.conn.execute(
             "UPDATE operations SET spotlight_comment = ? WHERE id = ?", (comment, op_id)
         )

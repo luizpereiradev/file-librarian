@@ -16,10 +16,13 @@ All notable changes to this project are documented here. The format follows
   exactly the one it wrote. The comment follows a new description
   (`flib reprocess`, `--scrub-descriptions`), and `flib undo` puts back the
   earlier one or removes it, from what the operations journal records
-  (migration 0025). Files with no AI description, or whose name looks
-  sensitive or matches `never_send`, get none. Like a Finder tag, it is stored
-  on the file and travels with it. On by default; `spotlight.comment: false`
-  turns it off.
+  (migration 0025). Files with no AI description, whose content is withheld
+  (sensitive, or `never_send` on their name or a name inside them), or filed
+  in demo mode get none, and a file that may no longer carry its description
+  loses flib's comment. Like a Finder tag, it is stored on the file and
+  travels with it. On by default; with `spotlight.comment: false` flib writes
+  no description anywhere, and removes its own comment once the description
+  it says changes.
 - **`flib init` can file into the folders you already have.** When the folder
   for organized files already holds folders (`Contracts`, `Photos`,
   `Manuals`, `Notes`...), it lists them and asks: `existing` makes them the

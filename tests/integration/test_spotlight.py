@@ -2,28 +2,45 @@
 
 from __future__ import annotations
 
+import contextlib
 import plistlib
 from pathlib import Path
 
 import pytest
 
-from file_librarian import pipeline
+from file_librarian import executor, pipeline
 from file_librarian import reprocess as rp
 from file_librarian.config import Config
 from file_librarian.db.store import Store
+from file_librarian.executor import recover
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.spotlight import FINDER_COMMENT, read_comment
-from file_librarian.undo import undo_file, undo_run
-from tests._helpers import answer, fake_config, library, put, row_for, rows, write_xattr
+from file_librarian.undo import NothingToUndoError, undo_file, undo_run
+from tests._helpers import (
+    Crash,
+    answer,
+    fake_config,
+    library,
+    make_old,
+    put,
+    row_for,
+    rows,
+    write_xattr,
+)
 
 pytestmark = pytest.mark.integration
 
 CATEGORIES = [{"name": "Finance"}, {"name": "Contracts"}, {"name": "Other"}]
 
 
+# A real provider's name: in demo mode (provider ``fake``) flib writes no comment. The
+# answers still come from the FakeProvider each test passes; nothing is sent anywhere.
+REAL = {"name": "anthropic", "model": "claude-haiku-5-5"}
+
+
 def config(downloads: Path, **kw: object) -> Config:
-    return fake_config(downloads, categories=CATEGORIES, **kw)
+    return fake_config(downloads, categories=CATEGORIES, provider=REAL, **kw)
 
 
 def own_comment(path: Path, text: str) -> None:
@@ -189,7 +206,7 @@ def test_scrubbing_descriptions_scrubs_flibs_comment_and_undo_puts_it_back(
 
     cfg = config(downloads)
     with Store.open(cfg.database) as store:
-        rp.apply_scrub(store)
+        rp.apply_scrub(store, cfg)
     clean = row_for(cfg, "flyer.pdf").description
     assert clean is not None and "90000" not in clean
     assert read_comment(flyer) == clean
@@ -198,3 +215,162 @@ def test_scrubbing_descriptions_scrubs_flibs_comment_and_undo_puts_it_back(
     with Store.open(cfg.database) as store:
         undo_run(store, config=cfg)
     assert read_comment(flyer) == raw
+
+
+def _undo_everything(cfg: Config) -> None:
+    """Every run undone, newest first."""
+    runs = [int(r[0]) for r in rows(cfg, "SELECT id FROM runs ORDER BY id DESC")]
+    with Store.open(cfg.database) as store:
+        for run_id in runs:
+            with contextlib.suppress(NothingToUndoError):
+                undo_run(store, run_id, config=cfg)
+
+
+def _crash(*_args: object, **_kwargs: object) -> None:
+    raise Crash
+
+
+def test_a_crash_before_the_index_takes_a_new_description_leaves_no_text_behind(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = config(downloads)
+    put(downloads, "a.pdf")
+    pipeline.run(cfg, FakeProvider(default=answer("Finance", description="Old.")), simulate=False)
+    lib = library(downloads)
+    with monkeypatch.context() as patch:
+        # The reprocess move is done; the transaction recording it dies.
+        patch.setattr(Store, "relocate_file", _crash)
+        with pytest.raises(Crash):
+            _reprocess(cfg, FakeProvider(default=answer("Contracts", description="New.")))
+    moved = lib / "Contracts" / "a.pdf"
+    assert read_comment(moved) == "Old."  # the file never got ahead of the index
+    with Store.open(cfg.database) as store:
+        assert recover(store, cfg) == 1
+    _undo_everything(cfg)
+    assert read_comment(downloads / "a.pdf") is None
+
+
+def test_a_crash_while_journaling_a_comment_leaves_no_text_behind(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = config(downloads)
+    put(downloads, "a.pdf")
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "set_operation_comment", _crash)
+        with pytest.raises(Crash):
+            pipeline.run(cfg, FakeProvider(default=answer(description="Bill.")), simulate=False)
+    assert read_comment(library(downloads) / "Finance" / "a.pdf") is None
+    with Store.open(cfg.database) as store:
+        recover(store, cfg)
+    _undo_everything(cfg)
+    assert read_comment(downloads / "a.pdf") is None
+
+
+def test_a_crash_between_journal_and_write_is_harmless(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = config(downloads)
+    put(downloads, "a.pdf")
+    with monkeypatch.context() as patch:
+        patch.setattr(executor, "comment_filed", _crash)
+        with pytest.raises(Crash):
+            pipeline.run(cfg, FakeProvider(default=answer(description="Bill.")), simulate=False)
+    assert comments(cfg) == {"a.pdf": "Bill."}  # journaled, never written
+    own_comment(library(downloads) / "Finance" / "a.pdf", "my own note")
+    _undo_everything(cfg)
+    assert read_comment(downloads / "a.pdf") == "my own note"
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_a_file_that_may_no_longer_carry_a_description_loses_flibs_comment(
+    downloads: Path, move: bool
+) -> None:
+    cfg = config(downloads)
+    put(downloads, "a.pdf")
+    pipeline.run(cfg, FakeProvider(default=answer("Finance", description="Old.")), simulate=False)
+    withheld = config(downloads, never_send=["a.pdf"])
+    _reprocess(
+        withheld,
+        FakeProvider(default=answer("Contracts" if move else "Finance", description="New.")),
+    )
+    path = library(downloads) / ("Contracts" if move else "Finance") / "a.pdf"
+    assert path.exists()
+    assert read_comment(path) is None
+    # Undoing the reprocess gives back no description either: it is still withheld.
+    with Store.open(withheld.database) as store:
+        undo_run(store, config=withheld)
+    assert read_comment(library(downloads) / "Finance" / "a.pdf") is None
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_with_the_option_off_a_new_description_removes_flibs_stale_comment(
+    downloads: Path, move: bool
+) -> None:
+    cfg = config(downloads)
+    put(downloads, "a.pdf")
+    put(downloads, "same.pdf", b"S")
+    first = FakeProvider(default=answer("Finance", description="Old."))
+    pipeline.run(cfg, first, simulate=False)
+    off = config(downloads, spotlight={"comment": False})
+    _reprocess(
+        off,
+        FakeProvider(
+            {
+                "a.pdf": answer("Contracts" if move else "Finance", description="New."),
+                "same.pdf": answer("Finance", description="Old."),
+            }
+        ),
+    )
+    lib = library(downloads)
+    assert read_comment(lib / ("Contracts" if move else "Finance") / "a.pdf") is None
+    assert read_comment(lib / "Finance" / "same.pdf") == "Old."  # still true: it stays
+
+
+def test_with_the_option_off_scrubbing_removes_flibs_comment(downloads: Path) -> None:
+    raw = "Flyer, call (00) 90000-0000."
+    verbatim = config(downloads, privacy={"descriptions": "verbatim"})
+    put(downloads, "flyer.pdf", b"F")
+    pipeline.run(verbatim, FakeProvider(default=answer("Other", description=raw)), simulate=False)
+    off = config(downloads, spotlight={"comment": False})
+    with Store.open(off.database) as store:
+        rp.apply_scrub(store, off)
+    assert read_comment(library(downloads) / "Other" / "flyer.pdf") is None
+
+
+def test_scrubbing_cleans_the_journaled_comment_and_undo_still_removes_it(
+    downloads: Path,
+) -> None:
+    raw = "Flyer, call (00) 90000-0000."
+    verbatim = config(downloads, privacy={"descriptions": "verbatim"})
+    put(downloads, "flyer.pdf", b"F")
+    pipeline.run(verbatim, FakeProvider(default=answer("Other", description=raw)), simulate=False)
+    cfg = config(downloads)
+    with Store.open(cfg.database) as store:
+        rp.apply_scrub(store, cfg)
+    [journaled] = comments(cfg).values()
+    assert journaled is not None and "90000" not in journaled
+    _undo_everything(cfg)
+    assert read_comment(downloads / "flyer.pdf") is None
+
+
+def test_a_folder_holding_a_withheld_entry_gets_no_comment(downloads: Path) -> None:
+    cfg = config(downloads, never_send=["*.key"])
+    put(downloads, "project/server.key", b"K")
+    put(downloads, "project/readme.txt", b"R")
+    make_old(downloads / "project")
+    pipeline.run(
+        cfg, FakeProvider(default=answer("Other", description="A project.")), simulate=False
+    )
+    folder = library(downloads) / "Other" / "project"
+    assert folder.is_dir()
+    assert read_comment(folder) is None
+    assert comments(cfg) == {"project": None}
+
+
+def test_demo_mode_writes_no_comment(downloads: Path) -> None:
+    demo = fake_config(downloads, categories=CATEGORIES)  # provider: fake
+    put(downloads, "a.pdf")
+    pipeline.run(demo, FakeProvider(echo=True), simulate=False)
+    [filed] = [p for p in library(downloads).rglob("*.pdf")]
+    assert row_for(demo, "a.pdf").description is not None
+    assert read_comment(filed) is None

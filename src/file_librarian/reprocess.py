@@ -99,7 +99,7 @@ from file_librarian.classifier import (
     estimate_contexts,
 )
 from file_librarian.config import Config, folder_key, is_within, layout_segments
-from file_librarian.context import build_context_safely
+from file_librarian.context import build_context_safely, withheld_by_names
 from file_librarian.db.store import FIELD_COLUMNS, FileRow, Store
 from file_librarian.executor import Relocation, RunReport, answer_fields, relocate
 from file_librarian.finder_tags import tag_moved, untag_restored
@@ -130,7 +130,7 @@ from file_librarian.providers.prompt import clean_issuer
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
-from file_librarian.spotlight import comment_text, recomment
+from file_librarian.spotlight import comment_text, follow
 
 _REPROCESSABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 # What a reprocess may write where the index has nothing yet (``ReprocessPlan.learned``).
@@ -1249,17 +1249,20 @@ def _scrubbed_values(row: FileRow) -> dict[str, str | None]:
     return values
 
 
-def apply_scrub(store: Store) -> ScrubReport:
+def apply_scrub(store: Store, config: Config | None = None) -> ScrubReport:
     """Scrub the index as one ``reprocess`` run that ``flib undo`` reverts.
 
     The caller holds the instance lock; the rows are read again here, so what
     changed since the plan is scrubbed as it is now.
-    A filed file's Spotlight comment that is still the one flib wrote follows the
-    scrubbed description (one that cannot be changed is left as it is, silently).
+    The Spotlight comments journaled on moves are scrubbed with the cache. Then a
+    filed file's comment that is still the one flib wrote follows the scrubbed
+    description, or goes where ``spotlight.may_comment`` no longer allows one (one that
+    cannot be changed is left as it is, silently). Without ``config``, it only goes.
     """
     with store.transaction():
         cached = _scrub_cache(store)
         _scrub_pending_records(store)
+        _scrub_operation_comments(store)
     rows = [r for r in store.all_files() if _scrubbed_values(r)]
     if not rows:
         return ScrubReport(None, cached=cached)
@@ -1279,11 +1282,23 @@ def apply_scrub(store: Store) -> ScrubReport:
         removed = store.delete_embeddings([r.id for r in rows])
         store.finish_run(run_id, seen=len(rows), moved=0, review=0, errors=0, cost_usd=0.0)
     for row in rows:
-        # A filed file's Spotlight comment, if it is still flib's, says the scrubbed text.
+        # Now that the index holds the scrubbed text, flib's comment follows it.
         new = _scrubbed_values(row).get("description")
         if new is not None and row.status in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
-            recomment(row.current_path, comment_text(row.description), comment_text(new))
+            path = row.current_path
+            names = (row.original_name, row.current_name)
+            hidden = config is not None and withheld_by_names(
+                path, names, config, is_unit=row.is_unit
+            )
+            follow(path, row.description, new, config=config, withheld=hidden)
     return ScrubReport(run_id, len(rows), values, removed, cached)
+
+
+def _scrub_operation_comments(store: Store) -> None:
+    for op_id, comment in store.operation_comments():
+        new = comment_text(scrub(comment))
+        if new != comment:
+            store.set_operation_comment(op_id, new)
 
 
 def _scrub_cache(store: Store) -> int:

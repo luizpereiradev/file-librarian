@@ -4253,7 +4253,7 @@ def _scrub_descriptions(cfg: Config, *, simulate: bool, yes: bool) -> None:
                     _echo(t("term.reprocess.nothing_changed"))
                     return
             with instance_lock(cfg.database), Store.open(cfg.database) as store:
-                report = reprocess_mod.apply_scrub(store)
+                report = reprocess_mod.apply_scrub(store, cfg)
     except AlreadyRunningError as exc:
         _fatal(str(exc))
     if report.cached:

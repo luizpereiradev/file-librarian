@@ -130,18 +130,25 @@ typing words of it into Spotlight finds the file even when its name says
 nothing: a scan saved as `untitled.pdf` turns up for `lease renewal`. The
 text is the description exactly as the index keeps it, already through
 [`privacy.descriptions`](privacy.md#what-the-index-stores), on one line and at
-most 600 characters. A sensitive file, a file whose name looks sensitive or
-matches `never_send`, a duplicate and a file filed by its input's fixed
-category get no comment.
+most 600 characters. A sensitive file, a file or folder whose content is
+withheld by `never_send` (its name, or a name inside it), a duplicate and a
+file filed by its input's fixed category get no comment, and neither does
+anything filed in demo mode (provider `fake`).
 
 - A comment you wrote is never changed: flib writes one only where there is
   none, and later changes or removes only a comment that is still exactly the
   one it wrote.
 - When the description changes (`flib reprocess`, `--scrub-descriptions`),
   the comment follows; `flib undo` puts the earlier one back, and removes it
-  when the file goes back to where it came from.
-- `spotlight.comment: false` stops new comments; the ones already written
-  stay until those files are undone.
+  when the file goes back to where it came from. A file that may no longer
+  carry its description (it now matches `never_send` or looks sensitive)
+  loses flib's comment instead.
+- `spotlight.comment: false` means flib writes no description anywhere: no
+  new comments and no updates. A comment flib already wrote stays while its
+  file's description stays the same; when the description changes, or when
+  undo would put an earlier one back, that comment is removed rather than
+  left saying something the index no longer does. `flib undo` still removes
+  comments flib wrote when it moves files back.
 - Like a Finder tag, the comment is stored on the file itself, as an extended
   attribute: it goes with the file when it is copied to another Mac disk,
   AirDropped or put in an archive that keeps extended attributes, so whoever

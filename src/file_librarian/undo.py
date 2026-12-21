@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from file_librarian.config import Config
+from file_librarian.context import withheld_by_names
 from file_librarian.db.store import IndexChange, OperationRow, Store
 from file_librarian.finder_tags import tag_moved, untag_restored
 from file_librarian.fsops import (
@@ -53,7 +54,7 @@ from file_librarian.i18n import t
 from file_librarian.models import CopyPhase, FileStatus, OperationStatus
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
-from file_librarian.spotlight import comment_text, recomment, uncomment_restored
+from file_librarian.spotlight import comment_text, follow, uncomment_restored
 
 CLOUD_ONLY_NOW = "only in iCloud; download it in Finder and try again"
 """Why undo leaves a filed item macOS evicted to iCloud: checking its content before
@@ -95,7 +96,7 @@ def undo_run(
     report = UndoReport()
     for op in reversed(ops):
         _undo_one(store, op, report, config)
-    _revert(store, list(reversed(changes)), report)
+    _revert(store, list(reversed(changes)), report, config)
     return report
 
 
@@ -104,7 +105,9 @@ REVERT_BATCH = 500
 reprocess of a large library (several changes per file) wait on the disk for minutes."""
 
 
-def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> None:
+def _revert(
+    store: Store, changes: list[IndexChange], report: UndoReport, config: Config | None = None
+) -> None:
     """Undo index changes (a renamed category, a new description), in this order, and
     for a Finder tag, the file's tag; for a description, flib's Spotlight comment.
 
@@ -124,7 +127,7 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
             report.reverted += len(reverted)
             for change in reverted:
                 if change.target == "files.description":
-                    _recomment(store, change, report)
+                    _recomment(store, change, report, config)
             batch.clear()
 
     for change in changes:
@@ -142,18 +145,25 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
     flush()
 
 
-def _recomment(store: Store, change: IndexChange, report: UndoReport) -> None:
-    """A filed file's Spotlight comment, back to its old description, if it is still the
-    one flib wrote for the description the run set."""
+def _recomment(
+    store: Store, change: IndexChange, report: UndoReport, config: Config | None
+) -> None:
+    """A filed file's Spotlight comment, back to its old description (already back in
+    the index), if it is still the one flib wrote for the description the run set; or
+    removed, where ``spotlight.may_comment`` no longer allows a description on it."""
     try:
         row = store.file_by_id(change.row_id)
     except LookupError:
         return
     if row.status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
         return
-    old, new = comment_text(change.old_value), comment_text(change.new_value)
-    if warning := recomment(row.current_path, new, old):
-        report.warnings.append((row.current_path, warning))
+    path = row.current_path
+    hidden = config is not None and withheld_by_names(
+        path, (row.original_name, row.current_name), config, is_unit=row.is_unit
+    )
+    warning = follow(path, change.new_value, change.old_value, config=config, withheld=hidden)
+    if warning:
+        report.warnings.append((path, warning))
 
 
 def _retag(store: Store, change: IndexChange, report: UndoReport) -> None:
@@ -214,7 +224,7 @@ def undo_file(
             for change in reversed(store.index_changes(op.run_id))
             if store.index_change_file(change) == row.id
         ]
-        _revert(store, mine, report)
+        _revert(store, mine, report, config)
     return report
 
 
@@ -479,6 +489,13 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
     row = store.file_by_id(op.file_id)
     identity = unit_identity(src, row.sha256) if row.is_unit else None
     status, category = op.previous if op.previous is not None else _restored_place(config, src)
+    if op.spotlight_comment is not None:
+        # Before the entry is marked undone: a crash after it cannot leave flib's comment
+        # behind with nothing to retry it. What this move wrote, or what flib changed it
+        # to since with the description (exact match only, so doing it twice is harmless).
+        ours = (op.spotlight_comment, comment_text(row.description))
+        if warning := uncomment_restored(src, ours):
+            warnings.append(warning)
     with store.transaction():
         store.set_operation(op.id, OperationStatus.UNDONE)
         store.drop_corrections(op.id)  # an undone fix teaches nothing
@@ -490,11 +507,6 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
             store.relocate_file(op.file_id, src, status, category)
     if op.finder_tag is not None and (warning := untag_restored(src, op.finder_tag)):
         warnings.append(warning)
-    if op.spotlight_comment is not None:
-        # What this move wrote, or what flib changed it to since with the description.
-        ours = (op.spotlight_comment, comment_text(row.description))
-        if warning := uncomment_restored(src, ours):
-            warnings.append(warning)
     if status is FileStatus.ORGANIZED:
         # Back in a category folder (an undone fix): give back the tag flib set there.
         earlier = store.last_finder_tag(op.file_id)
