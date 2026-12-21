@@ -162,8 +162,9 @@ inputs:
 
 - Uma categoria fixa arquiva tudo o que pega sem olhar o que é, então dê a
   ela um `only` (o `flib check-config` avisa quando não há). Esses arquivos
-  nunca vão para a IA, mas o texto deles ainda é lido no seu Mac para a busca
-  por segredos: uma captura de tela de uma senha fica onde está.
+  nunca vão para a IA (a não ser pelo nome, com `name: content`, abaixo), mas
+  o texto deles ainda é lido no seu Mac para a busca por segredos: uma
+  captura de tela de uma senha fica onde está.
 - **Nome pelo conteúdo.** Com `name: content` numa entrada assim, a IA dá a
   cada arquivo um nome pelo que ele mostra: `Captura de Tela 2026-12-20 às
   14.32.11.png` vira `2026-12-20_erro-de-login-no-painel-admin.png`, na
@@ -180,17 +181,21 @@ inputs:
   para enviar (uma gravação de tela, uma captura sem texto com a visão
   desligada ou cuja imagem não pôde ser preparada, um arquivo do
   `never_send`) mantém o nome, sem chamada. A descrição vai para o índice,
-  então a busca acha uma captura pelo que ela mostra. O `flib reprocess` pede
-  de novo um nome, nunca uma categoria, e uma categoria que você corrigiu
-  fica; o `--apply-layout` deixa esses arquivos no layout da entrada. O
-  `naming.keep_original`, ou a entrada de volta a `name: original`, desliga a
-  opção (o `flib check-config` avisa sobre o primeiro): os arquivos da entrada
-  voltam a ser organizados sem chamada, e o `flib reprocess` deixa de lado os
-  que já ganharam nome, como faz com os organizados pela regra (um que você
-  corrigiu é tratado como qualquer arquivo corrigido).
+  então a busca acha uma captura pelo que ela mostra. O índice marca esses
+  arquivos como `filed_by_rule` também, com a resposta da IA: enquanto a
+  entrada dá nome pelo conteúdo, o `flib reprocess` pede de novo um nome,
+  nunca uma categoria; o `--apply-layout` deixa esses arquivos no layout da
+  entrada. O `naming.keep_original`, ou a entrada de volta a
+  `name: original`, desliga a opção (o `flib check-config` avisa sobre o
+  primeiro): os arquivos da entrada voltam a ser organizados sem chamada, e
+  o `flib reprocess` deixa de fora, sem chamada, os que já ganharam nome,
+  como faz com os organizados pela regra. O mesmo vale quando a entrada sai
+  da configuração. Uma correção (`flib fix`, ou a Revisão) tira a marca: o
+  arquivo vira um arquivo comum, a categoria que você escolheu fica, e o
+  `flib reprocess` o trata como qualquer arquivo corrigido.
 - As entradas não podem se sobrepor, ser a sua pasta pessoal nem ficar dentro
-  de `output_root`; `rename`, `layout` e `name` precisam de `category`, e um padrão não
-  pode ter `/`. O `flib check-config` mostra cada entrada com as regras com que
+  de `output_root`; `rename`, `layout` e `name` precisam de `category`, e um
+  padrão não pode ter `/`. O `flib check-config` mostra cada entrada com as regras com que
   ela fica.
 - Uma pasta de entrada que não pode ser lida (negada pelo macOS, apagada, num
   disco não conectado) é pulada com um aviso; as outras continuam sendo

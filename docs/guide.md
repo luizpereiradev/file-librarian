@@ -113,7 +113,8 @@ description, and their tags are the words of their name. `{year}` and
 `{month}` come from the download date; an `{issuer}` level is never filled.
 Their text is still read on your Mac, for the secret scan only: a screenshot
 of a password stays where it is. The index marks them `filed_by_rule`, so
-`flib reprocess` never asks the AI about them.
+`flib reprocess` never asks the AI about them, except for a name while the
+input [names its files by content](#naming-files-by-what-they-show).
 
 **Where a file came from.** The index records each file's input: `flib undo`
 puts it back exactly there, and `flib reconcile` recognises a file dragged
@@ -123,7 +124,8 @@ each input gave (`flib doctor` writes them as `<input-1>`, `<input-2>`...).
 **What is refused.** Inputs that overlap (the same folder twice, through a
 symlink or another spelling, or one inside another), your home folder itself,
 an input inside `output_root`, a `category` not in `categories`, `rename`,
-`layout` or `name` without a `category`, an empty `only`, and a pattern with a `/`.
+`layout` or `name` without a `category`, an empty `only`, and a pattern with
+a `/`.
 `flib check-config` prints each input with the rules it ends up with.
 
 **`flib init`** offers two more inboxes, both answered no by default:
@@ -136,7 +138,8 @@ an input inside `output_root`, a `category` not in `categories`, `rename`,
   not offered when that folder is your home or a standard folder (Desktop,
   Documents, Downloads...); init then says how to pick one (Cmd+Shift+5 >
   Options > Other Location). Once you add it, and after you choose the AI,
-  init asks whether to [name screenshots by what they show](#naming-files-by-what-they-show)
+  init asks whether to
+  [name screenshots by what they show](#naming-files-by-what-they-show)
   (`name: content`): it says where the text goes and that it costs one call
   per screenshot. The answer is yes by default when the model runs on this Mac,
   no otherwise; demo mode does not ask. `--screenshots original` or
@@ -175,14 +178,17 @@ and `privacy.descriptions` like every other.
   match) keeps its name with no call, as without the option.
 - The description is indexed, so search finds a screenshot by what it shows.
   The index marks these files `filed_by_rule` too, with the AI's answer:
-  `flib reprocess` asks again for a name, never for a category, and a
-  category you corrected stays (a correction clears the mark). `--apply-layout` leaves these files in the
-  input's layout.
+  while the input names by content, `flib reprocess` asks again for a name,
+  never for a category. `--apply-layout` leaves these files in the input's
+  layout.
 - `naming.keep_original`, or setting the input back to `name: original`,
   turns the option off (`flib check-config` warns about the first): files of
   the input are filed with no call again, and `flib reprocess` leaves the
-  ones already named alone, as it does files filed by rule (one you corrected
-  is treated like any corrected file).
+  ones already named out, with no call, as it does files filed by rule. So
+  does removing the input from the configuration.
+- A correction (`flib fix`, or Review) clears the mark: the file becomes an
+  ordinary one, the category you chose stays, and `flib reprocess` treats it
+  like any corrected file.
 
 ## Sub-folders inside a category
 
