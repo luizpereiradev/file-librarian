@@ -85,7 +85,7 @@ leaves it depends on the provider and on two optional features.
 
 Files of an input with a fixed `category` are not sent at all, unless that
 input names them by what they show
-([`name: content`](guide.md#naming-by-content)): then each one with
+([`name: content`](guide.md#naming-files-by-what-they-show)): then each one with
 recognised text, or an image the provider reads with vision on, is sent as
 above to be named, its category staying the input's.
 

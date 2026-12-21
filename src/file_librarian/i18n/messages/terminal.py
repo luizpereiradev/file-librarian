@@ -1721,6 +1721,13 @@ EN: dict[str, Entry] = {
     ),
     "term.init.shots_question": "File screenshots too?",
     "term.init.shots_flag": "Screenshots folder: added (--screenshots).",
+    "term.init.shots_flag_unused": "Screenshots folder: not added (--screenshots has no effect).",
+    "term.init.shots_not_found": (
+        "--screenshots has no effect: macOS saves screenshots to a folder that does not "
+        "exist or cannot be read, so no screenshots folder is added. Choose a folder just "
+        "for them in the Screenshot app (Cmd+Shift+5 > Options > Other Location), then run "
+        "`flib init` again or add it to `inputs` (see {example})."
+    ),
     "term.init.shots_names": (
         "flib can also name each screenshot by what it shows "
         "(2026-12-20_login-error-on-the-admin-panel.png) instead of the name macOS gives it. "
@@ -4182,6 +4189,16 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.init.shots_question": "Organizar as capturas de tela também?",
     "term.init.shots_flag": "Pasta de capturas de tela: incluída (--screenshots).",
+    "term.init.shots_flag_unused": (
+        "Pasta de capturas de tela: não incluída (o --screenshots não tem efeito)."
+    ),
+    "term.init.shots_not_found": (
+        "O --screenshots não tem efeito: o macOS salva as capturas de tela numa pasta que "
+        "não existe ou não pode ser lida, então nenhuma pasta de capturas é incluída. "
+        "Escolha uma pasta só para elas no app Captura de Tela (Cmd+Shift+5 > Opções > "
+        "Outro Local), depois rode `flib init` de novo ou a adicione em `inputs` "
+        "(veja {example})."
+    ),
     "term.init.shots_names": (
         "O flib também pode dar a cada captura de tela um nome pelo que ela mostra "
         "(2026-12-20_erro-de-login-no-painel-admin.png) em vez do nome que o macOS dá. "

@@ -165,15 +165,35 @@ def shots_answers(shots: Path, provider: str, **kw: Any) -> onboarding.Answers:
 
 
 def test_the_screenshot_names_question_defaults_to_yes_only_on_this_mac(
-    downloads: Path, shots: Path, capsys: pytest.CaptureFixture[str]
+    downloads: Path,
+    shots: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from file_librarian.cli import _ask_screenshot_names, _Asker
+    from file_librarian.providers import ollama
 
+    asked: list[str] = []
+
+    def runs_here(config: object) -> None:
+        asked.append("show")  # Ollama is never really asked in a test
+        return None
+
+    monkeypatch.setattr(ollama, "remote_host", runs_here)
     local = _ask_screenshot_names(_Asker(True), shots_answers(shots, "ollama", model_name="m"))
     out = capsys.readouterr().out
     assert local.screenshot_names and local.content_names
     assert "goes to the model on this Mac: nothing leaves it" in out
     assert "Name screenshots by what they show? [Y/n]: y" in out
+    assert asked == ["show"]
+
+    # A model Ollama sends on to ollama.com (a renamed copy of a cloud model): no.
+    monkeypatch.setattr(ollama, "remote_host", lambda _config: "https://ollama.com:443")
+    cloud = _ask_screenshot_names(_Asker(True), shots_answers(shots, "ollama", model_name="m"))
+    out = capsys.readouterr().out
+    assert not cloud.screenshot_names
+    assert "to Ollama (ollama.com): one AI call per screenshot" in out
+    assert "Name screenshots by what they show? [y/N]: n" in out
 
     remote = _ask_screenshot_names(_Asker(True), shots_answers(shots, "anthropic", vision=True))
     out = capsys.readouterr().out
@@ -225,6 +245,42 @@ def test_yes_with_screenshots_original_keeps_macos_names(
     assert cfg.inputs[1].name == "original"
     text = path.read_text(encoding="utf-8")
     assert "name: content" not in text and "with no AI call (and no cost)" in text
+
+
+def test_screenshots_flag_says_when_no_folder_can_be_added(
+    downloads: Path, fake_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (fake_home / "Pictures").mkdir()
+    monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", "~/Pictures")  # shared with other files
+    path = tmp_path / "config.yaml"
+    args = ["init", "--yes", "--screenshots", "content", "-c", str(path), "--sample", "0"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "which holds other files too" in result.stdout
+    assert "Screenshots folder: not added (--screenshots has no effect)." in result.stdout
+    assert load_config(path).input_paths == [downloads]
+
+    monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", "~/does-not-exist")
+    other = tmp_path / "other.yaml"
+    args = ["init", "--yes", "--screenshots", "original", "-c", str(other), "--sample", "0"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "--screenshots has no effect: macOS saves screenshots to a folder" in result.stdout
+    assert load_config(other).input_paths == [downloads]
+
+
+def test_screenshots_flag_with_a_folder_that_would_overlap_is_not_added(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (downloads / "Screens").mkdir()
+    monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", str(downloads / "Screens"))
+    path = tmp_path / "config.yaml"
+    args = ["init", "--yes", "--screenshots", "content", "-c", str(path), "--sample", "0"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Not adding the screenshots folder" in result.stderr
+    assert "Screenshots folder: not added (--screenshots has no effect)." in result.stdout
+    assert "Screenshots folder: added" not in result.stdout
 
 
 def test_demo_mode_asks_nothing_about_screenshot_names(

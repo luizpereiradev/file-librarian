@@ -641,6 +641,9 @@ def _plan_one(
 
     if decision.by_rule:
         return _plan_by_rule(ctx, answer, category, config, placement, today, keep_name, fixed)
+    if pin is not None and answer.category != category.name:
+        # The index keeps the answer's category: it must be the folder's.
+        answer = answer.model_copy(update={"category": category.name})
     if pin is not None and pin.layout is not None:
         category = category.model_copy(update={"layout": pin.layout})
     # A file of an input named by content is dated like any file of a fixed category:

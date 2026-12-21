@@ -140,8 +140,9 @@ inputs:
     min_age_days: 7                   # só o que não mudou há uma semana
     folders: ignore
   - path: ~/Pictures/Screenshots     # uma pasta só para capturas de tela
-    category: Capturas de tela        # uma categoria configurada; sem IA, sem custo
+    category: Capturas de tela        # uma categoria configurada, nunca escolhida pela IA
     name: content                     # opcional: a IA dá nome a cada uma pelo que mostra
+                                      # (uma chamada cada); sem ele, sem IA e sem custo
     layout: "{year}/{month}"
     only: ["Screenshot*.png", "Screen Recording*.mov"]
     folders: ignore
@@ -177,10 +178,16 @@ inputs:
   `naming.pattern`, com a data do próprio arquivo (a da captura), mesmo numa
   categoria com `rename: false`; o layout é o da entrada. Um arquivo sem nada
   para enviar (uma gravação de tela, uma captura sem texto com a visão
-  desligada, um arquivo do `never_send`) mantém o nome, sem chamada. A
-  descrição vai para o índice, então a busca acha uma captura pelo que ela
-  mostra, e o `flib reprocess` pede de novo um nome, nunca uma categoria. O
-  `naming.keep_original` desliga a opção (o `flib check-config` avisa).
+  desligada ou cuja imagem não pôde ser preparada, um arquivo do
+  `never_send`) mantém o nome, sem chamada. A descrição vai para o índice,
+  então a busca acha uma captura pelo que ela mostra. O `flib reprocess` pede
+  de novo um nome, nunca uma categoria, e uma categoria que você corrigiu
+  fica; o `--apply-layout` deixa esses arquivos no layout da entrada. O
+  `naming.keep_original`, ou a entrada de volta a `name: original`, desliga a
+  opção (o `flib check-config` avisa sobre o primeiro): os arquivos da entrada
+  voltam a ser organizados sem chamada, e o `flib reprocess` deixa de lado os
+  que já ganharam nome, como faz com os organizados pela regra (um que você
+  corrigiu é tratado como qualquer arquivo corrigido).
 - As entradas não podem se sobrepor, ser a sua pasta pessoal nem ficar dentro
   de `output_root`; `rename`, `layout` e `name` precisam de `category`, e um padrão não
   pode ter `/`. O `flib check-config` mostra cada entrada com as regras com que

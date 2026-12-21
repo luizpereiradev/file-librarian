@@ -219,10 +219,12 @@ EN: dict[str, Entry] = {
         "Every file goes to {category} ({layout}), without AI, and keeps its name."
     ),
     "settings.rules.fixed_content": (
-        "Every file goes to {category}; the AI names it from what it shows."
+        "Every file goes to {category}, named by the AI from what it shows; one with "
+        "nothing to send keeps its name."
     ),
     "settings.rules.fixed_layout_content": (
-        "Every file goes to {category} ({layout}); the AI names it from what it shows."
+        "Every file goes to {category} ({layout}), named by the AI from what it shows; "
+        "one with nothing to send keeps its name."
     ),
     "settings.rules.ai": "flib classifies each file.",
     # the schedule
@@ -776,10 +778,12 @@ PT_BR: dict[str, Entry] = {
         "Todo arquivo vai para {category} ({layout}), sem IA, e mantém o nome."
     ),
     "settings.rules.fixed_content": (
-        "Todo arquivo vai para {category}; a IA dá o nome pelo que ele mostra."
+        "Todo arquivo vai para {category}, com o nome que a IA dá pelo que ele mostra; "
+        "um sem nada para enviar mantém o nome."
     ),
     "settings.rules.fixed_layout_content": (
-        "Todo arquivo vai para {category} ({layout}); a IA dá o nome pelo que ele mostra."
+        "Todo arquivo vai para {category} ({layout}), com o nome que a IA dá pelo que "
+        "ele mostra; um sem nada para enviar mantém o nome."
     ),
     "settings.rules.ai": "O flib classifica cada arquivo.",
     "settings.schedule.unreadable": (

@@ -3089,8 +3089,8 @@ def init(
             "--screenshots",
             help="Add the folder macOS saves screenshots to without asking (with --yes, the "
             "only way): original keeps their names, with no AI; content names each by what "
-            "it shows, sending the text read from it (one AI call per screenshot; not in "
-            "demo mode).",
+            "it shows, sending the text read from it and, with vision on, the image itself "
+            "(one AI call per screenshot; not in demo mode).",
         ),
     ] = None,
 ) -> None:
@@ -3272,9 +3272,12 @@ def _ask_screenshot_names(ask: _Asker, answers: onboarding.Answers) -> onboardin
     if answers.screenshots is None:
         return answers
     cfg = onboarding.check_answers(dataclasses.replace(answers, screenshot_names=True))
+    # A model of Ollama on this Mac that is a renamed copy of a cloud model is sent on to
+    # ollama.com: only Ollama knows (asked with the model's name only, as check-config does).
+    forwarded = locality.forwarded_host(cfg)
     leaving = [
         item
-        for item in locality.what_leaves(cfg)
+        for item in locality.what_leaves(cfg, forwarded=forwarded)
         if getattr(item.what, "msg_id", None) == "term.local.to_classify"
     ]
     compat = cfg.provider.name in ("openai-compat", "ollama")
@@ -3284,7 +3287,8 @@ def _ask_screenshot_names(ask: _Asker, answers: onboarding.Answers) -> onboardin
     shown = t("term.init.shots_names_image") if image else ""
     _echo("")
     if leaving:
-        _echo(t("term.init.shots_names", image=shown, where=locality.destination(cfg)))
+        where = locality.destination(cfg, forwarded)
+        _echo(t("term.init.shots_names", image=shown, where=where))
     else:
         _echo(t("term.init.shots_names_local", image=shown))
     if ask.screenshots is not None:
@@ -3470,27 +3474,31 @@ def _ask_more_inboxes(ask: _Asker, answers: onboarding.Answers) -> onboarding.An
             )
     shots = onboarding.screenshot_folder()
     if shots is None:
+        if ask.screenshots is not None:
+            _echo("")
+            _echo(t("term.init.shots_not_found", example=setup_hints.example_config()))
         return answers
     category = LOCALES[answers.language].screenshots_category
     where = onboarding.display_path(shots)
     if onboarding.shared_folder(shots):
         _echo("")
         _echo(t("term.init.shots_shared", where=where, example=setup_hints.example_config()))
+        if ask.screenshots is not None:
+            _echo(t("term.init.shots_flag_unused"))
         return answers
     found = onboarding.count_matching(shots, onboarding.SCREENSHOT_ONLY)
     _echo("")
     _echo(t("term.init.shots", where=where, count=found, category=category))
     if not found:
         _echo(t("term.init.shots_none"))
-    if ask.screenshots is not None:
-        _echo(t("term.init.shots_flag"))
-        add = True
-    else:
-        add = ask.confirm(t("term.init.shots_question"), default=False)
+    add = ask.screenshots is not None or ask.confirm(t("term.init.shots_question"), default=False)
     if add:
         answers = _with_inbox(
             answers, dataclasses.replace(answers, screenshots=shots), t("term.init.the_shots")
         )
+    if ask.screenshots is not None:
+        added = answers.screenshots is not None
+        _echo(t("term.init.shots_flag" if added else "term.init.shots_flag_unused"))
     return answers
 
 

@@ -24,6 +24,7 @@ from file_librarian.config import Config, ConfigError
 from file_librarian.context import build_context
 from file_librarian.db.store import Store
 from file_librarian.doctor import redacted_config, redactor_for
+from file_librarian.fix import fix_file
 from file_librarian.models import FileStatus
 from file_librarian.pipeline import rules_for
 from file_librarian.providers.base import Usage
@@ -297,7 +298,94 @@ def test_settings_and_doctor_say_how_its_files_are_named(downloads: Path, shots:
     cfg = config(downloads, shots)
     entry = cfg.inputs[1]
     summary = cfg.input_summary(entry)
-    assert "the AI names it from what it shows" in summary
+    assert "named by the AI from what it shows; one with nothing to send keeps its name" in summary
     assert "without AI" not in summary
     dumped = "\n".join(redacted_config(cfg, redactor_for(cfg)))
     assert "name: content" in dumped
+
+
+# --- reprocess, layouts and turning the option off ------------------------------------------
+
+
+def named_shot(downloads: Path, shots: Path, **rules: Any) -> tuple[Config, Path]:
+    """A screenshot named by content in a run; the configuration and where it is now."""
+    cfg = config(downloads, shots, **rules)
+    scan_shot(shots, TEXT)
+    pipeline.run(cfg, FakeProvider({SHOT: NAMED}), simulate=False)
+    return cfg, row_for(cfg, SHOT).current_path
+
+
+def test_a_corrected_category_wins_over_the_input_with_rename(downloads: Path, shots: Path) -> None:
+    cfg, path = named_shot(downloads, shots)
+    with Store.open(cfg.database) as store:
+        fix_file(cfg, store, path, category="Other")
+    moved = row_for(cfg, SHOT).current_path
+    assert moved.parent == cfg.output_root / "Other"
+
+    again = FakeProvider(default=answer("Screenshots", "a better name", 0.95))
+    with Store.open(cfg.database) as store:
+        selection = rp.select(cfg, store, rename=True)
+        [target] = selection.targets
+        assert target.context.input is None  # not pinned back to the input's category
+        planned = rp.plan_reprocess(selection.targets, again, cfg, store)
+        rp.apply(planned, cfg, store, provider="fake", model="x")
+
+    row = row_for(cfg, SHOT)
+    assert row.category == "Other"
+    assert row.current_path.parent == cfg.output_root / "Other"  # the index and the disk agree
+    assert row.current_path.exists()
+
+
+def test_apply_layout_keeps_files_in_the_inputs_layout(downloads: Path, shots: Path) -> None:
+    """The configuration `flib init` writes: the layout is the input's, not the category's."""
+    cfg, path = named_shot(downloads, shots)
+    assert path.parent.parent.parent == cfg.output_root / "Screenshots"
+    for name in ("content", "original"):  # also once the option is turned off
+        now = config(downloads, shots, name=name)
+        with Store.open(now.database) as store:
+            selection = rp.select_layout(now, store)
+            planned = rp.plan_layout(selection, now, store)
+        assert selection.ready == [] and [p for p, _ in selection.left] == [path]
+        assert planned.moves() == []
+
+
+def test_with_the_option_turned_off_reprocess_asks_nothing(downloads: Path, shots: Path) -> None:
+    _, path = named_shot(downloads, shots)
+    for now in (
+        config(downloads, shots, name="original"),
+        config(downloads, shots, overrides={"naming": {"keep_original": True}}),
+    ):
+        provider = FakeProvider(default=answer("Other", "x", 0.95))
+        with Store.open(now.database) as store:
+            for selection in (
+                rp.select(now, store),
+                rp.select(now, store, rename=True),
+                rp.select_fields(now, store),
+            ):
+                assert selection.targets == []
+                # Left out; with keep_original, --rename gives back its first name, no AI.
+                restored = [t.context.path for t in selection.restore]
+                assert [p for p, _ in selection.left] + restored == [path]
+                rp.plan_reprocess(
+                    selection.targets, provider, now, store, restore=selection.restore
+                )
+        assert provider.calls == []
+
+
+def test_an_image_that_cannot_be_prepared_is_filed_by_rule_with_no_call(
+    downloads: Path, shots: Path
+) -> None:
+    cfg = config(downloads, shots, overrides={"vision": {"enabled": True}})
+    # No text, and an image the (fake) sips cannot convert.
+    when = born(put(shots, SHOT, b"not an image sips can read"))
+    provider = FakeProvider({SHOT: NAMED}, attachments=frozenset({"image/jpeg"}))
+
+    outcome = pipeline.run(cfg, provider, simulate=False)
+
+    assert provider.calls == []
+    assert outcome.sent == 0
+    [item] = outcome.plan.items
+    assert item.by_rule
+    assert (month_folder(cfg, when) / SHOT).exists()
+    row = row_for(cfg, SHOT)
+    assert row.description is None and row.filed_by_rule

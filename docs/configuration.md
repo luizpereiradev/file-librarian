@@ -133,8 +133,9 @@ inputs:
     min_age_days: 7                   # only what has not changed for a week
     folders: ignore
   - path: ~/Pictures/Screenshots     # a folder just for screenshots
-    category: Screenshots             # a configured category; no AI, no cost
+    category: Screenshots             # a configured category, never chosen by the AI
     name: content                     # optional: the AI names each by what it shows
+                                      # (one call each); without it, no AI and no cost
     layout: "{year}/{month}"
     only: ["Screenshot*.png", "Screen Recording*.mov"]
     folders: ignore

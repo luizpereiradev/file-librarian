@@ -445,6 +445,11 @@ def classify_all(
             progress(done, total, ctx)
         done += 1
         pin, asked, base_key = per_input.of(ctx)
+        if pin is not None and not shows_content(ctx, config, provider):
+            # Nothing to name it from (``flib reprocess`` does not set such files apart
+            # first): filed by its input's rule, with no call.
+            result.decisions.append(rule_decision(ctx, pin))
+            continue
         vision = wants_attachment(ctx, provider, config)
         key = answer_key(ctx, base_key, config, vision=vision) if cache is not None else ""
         if cache is not None:
@@ -466,6 +471,11 @@ def classify_all(
                 sent = replace(ctx, attachment=prepare(ctx, config.vision))
             except Exception as exc:
                 incomplete(exc)  # pypdf missing is no trouble with the PDF
+                if pin is not None and not ctx.text:
+                    # Named by content, and nothing left to send: its name would come
+                    # from its old name alone. Filed by its input's rule, with no call.
+                    result.decisions.append(rule_decision(ctx, pin))
+                    continue
                 # Any trouble with the image or PDF: classify from metadata (RF-27).
                 vision = False
                 key = answer_key(ctx, base_key, config, vision=False) if cache is not None else ""
@@ -605,10 +615,13 @@ def estimate_contexts(
     files = cached = to_ask = 0
     cost = most = 0.0
     for ctx in contexts:
+        pin, asked, base_key = per_input.of(ctx)
+        unsent = ctx.sensitive or ctx.metadata.too_slow
+        if pin is not None and not unsent and not shows_content(ctx, config, provider):
+            continue  # filed by its input's rule, with no call (``classify_all``)
         files += 1
         if ctx.sensitive or ctx.metadata.too_slow:
             continue  # never sent
-        _, asked, base_key = per_input.of(ctx)
         vision = wants_attachment(ctx, provider, config)
         key = answer_key(ctx, base_key, config, vision=vision)
         if cache is not None and cache.cached_answer(ctx.sha256, key, max_age_days=CACHE_DAYS):
@@ -691,17 +704,23 @@ def rule_decisions(
         if ctx.metadata.too_slow:
             decided.append(slow_decision(ctx))
             continue
-        stem = ctx.path.stem if not ctx.is_unit else ctx.path.name
-        answer = Classification(
-            category=rules.category,
-            suggested_name=(stem.strip() or "unnamed")[:200],
-            description=RULE_DESCRIPTION,
-            tags=name_tags(ctx.path.name),
-            confidence=1.0,
-            name_choice="original",
-        )
-        decided.append(Decision(ctx, answer, by_rule=True))
+        decided.append(rule_decision(ctx, rules.category))
     return decided, rest
+
+
+def rule_decision(ctx: FileContext, category: str) -> Decision:
+    """``ctx`` filed into its input's ``category`` with no AI: confidence 1, its own
+    name, tags from the words of its name, a description that is never stored."""
+    stem = ctx.path.stem if not ctx.is_unit else ctx.path.name
+    answer = Classification(
+        category=category,
+        suggested_name=(stem.strip() or "unnamed")[:200],
+        description=RULE_DESCRIPTION,
+        tags=name_tags(ctx.path.name),
+        confidence=1.0,
+        name_choice="original",
+    )
+    return Decision(ctx, answer, by_rule=True)
 
 
 def shows_content(ctx: FileContext, config: Config, provider: Provider | None) -> bool:

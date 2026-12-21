@@ -54,7 +54,7 @@ flib init [OPTIONS]
 | `--sample` | integer | `30` | Recent items to try it on; 0 skips the trial. |
 | `--local` | flag |  | Keep everything on this Mac: a local model through Ollama, local text recognition and local semantic search. |
 | `--categories` | one of `existing`, `default`, `both` |  | When the output folder already holds folders: existing takes them as the categories, default keeps flib's own, both takes the two. Without it, init asks (at a keyboard, without --yes) or keeps the defaults. |
-| `--screenshots` | one of `original`, `content` |  | Add the folder macOS saves screenshots to without asking (with --yes, the only way): original keeps their names, with no AI; content names each by what it shows, sending the text read from it (one AI call per screenshot; not in demo mode). |
+| `--screenshots` | one of `original`, `content` |  | Add the folder macOS saves screenshots to without asking (with --yes, the only way): original keeps their names, with no AI; content names each by what it shows, sending the text read from it and, with vision on, the image itself (one AI call per screenshot; not in demo mode). |
 
 More: [Getting started](getting-started.md#first-run-flib-init).
 
