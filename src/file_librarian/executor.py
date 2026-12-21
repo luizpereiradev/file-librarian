@@ -236,6 +236,8 @@ def file_record(
         else None,
         **answer_fields(answer),
         source_input=ctx.input,
+        # Named by content, its category its input's: marked so for ``flib reprocess``.
+        by_rule=item.pinned and status is FileStatus.ORGANIZED,
     )
 
 

@@ -172,7 +172,10 @@ Uma execução cujos preços de provedor o flib não conhece (um servidor
 `openai-compat` sem `price_input_per_mtok`/`price_output_per_mtok`) fica sem
 custo registrado, em vez de custo zero; o `flib status` e a ferramenta MCP
 `get_stats` contam essas execuções à parte. Duplicados e arquivos de uma
-entrada com categoria fixa nunca são enviados, então não custam nada.
+entrada com categoria fixa nunca são enviados, então não custam nada, a não
+ser que essa entrada dê nome aos arquivos pelo que eles mostram
+(`name: content`: uma chamada por arquivo com texto, ou com imagem e a visão
+ligada).
 
 No modelo padrão, uma foto ou captura de tela custa cerca de US$ 0,0005 com
 vision ligado, e um escaneamento de três páginas, cerca de US$ 0,001; então

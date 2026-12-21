@@ -132,7 +132,8 @@ class FileRow:
     source_input: Path | None = None
     """The input folder it was taken from; ``None`` for rows from before #89."""
     filed_by_rule: bool = False
-    """Filed by its input's fixed category, with no AI answer (#89)."""
+    """Filed by its input's fixed category (#89): with no AI answer, or (``confidence``
+    set) named by the AI with ``name: content``. A correction clears it."""
     sensitive_by: str | None = None
     """For a sensitive file: ``name`` or ``content``; ``None`` on older rows."""
     sensitive_reason: str | None = None

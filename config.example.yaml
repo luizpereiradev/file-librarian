@@ -28,6 +28,10 @@ language: en
 #   category: Name       a fixed, configured category: no AI call, no cost; the name is
 #                        kept, no description is stored, tags are words of the name
 #   rename: true         with category: apply naming.pattern to the original name
+#   name: content        with category: the AI names each file by what it shows (the
+#                        text read from it on this Mac; the image too with vision on),
+#                        one call per file, the category staying this one; a file
+#                        with nothing to send keeps its name. Default: original
 #   layout: "{year}"     with category: its sub-folders, instead of the category's layout
 #   folders: ignore      as_unit | ignore, instead of the global `folders`
 #   duplicates: leave    move | leave, instead of the global `duplicates`
@@ -41,6 +45,7 @@ inputs:
   # - path: ~/Pictures/Screenshots    # a folder just for screenshots: macOS
   #                                   # Cmd+Shift+5 > Options > Other Location
   #   category: Screenshots           # must be in `categories` below
+  #   name: content                   # optional: named by what each one shows
   #   layout: "{year}/{month}"
   #   only: ["Screenshot*.png", "Screen Recording*.mov"]   # a fixed category files
   #   folders: ignore                 # everything it takes unseen: always give `only`
