@@ -491,9 +491,12 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
     status, category = op.previous if op.previous is not None else _restored_place(config, src)
     if op.spotlight_comment is not None:
         # Before the entry is marked undone: a crash after it cannot leave flib's comment
-        # behind with nothing to retry it. What this move wrote, or what flib changed it
-        # to since with the description (exact match only, so doing it twice is harmless).
-        ours = (op.spotlight_comment, comment_text(row.description))
+        # behind with nothing to retry it. What this move wrote, or what flib wrote since
+        # for the description the file has or had (a change that never reached the file,
+        # say on a locked file, leaves an earlier one there). Exact match only, so doing
+        # it twice is harmless.
+        descriptions = {row.description, *store.past_descriptions(op.file_id)}
+        ours = {op.spotlight_comment, *(comment_text(d) for d in descriptions)}
         if warning := uncomment_restored(src, ours):
             warnings.append(warning)
     with store.transaction():

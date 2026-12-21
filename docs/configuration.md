@@ -130,10 +130,11 @@ typing words of it into Spotlight finds the file even when its name says
 nothing: a scan saved as `untitled.pdf` turns up for `lease renewal`. The
 text is the description exactly as the index keeps it, already through
 [`privacy.descriptions`](privacy.md#what-the-index-stores), on one line and at
-most 600 characters. A sensitive file, a file or folder whose content is
-withheld by `never_send` (its name, or a name inside it), a duplicate and a
-file filed by its input's fixed category get no comment, and neither does
-anything filed in demo mode (provider `fake`).
+most 600 characters. A sensitive file, a file or folder whose name (or the
+name of an entry inside the folder) looks sensitive, even with
+`sensitive.detect_secrets: false`, one whose content is withheld by
+`never_send`, a duplicate and a file filed by its input's fixed category get
+no comment, and neither does anything filed in demo mode (provider `fake`).
 
 - A comment you wrote is never changed: flib writes one only where there is
   none, and later changes or removes only a comment that is still exactly the

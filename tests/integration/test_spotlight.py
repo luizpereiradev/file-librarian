@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import plistlib
+import stat
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
 from file_librarian import executor, pipeline
 from file_librarian import reprocess as rp
+from file_librarian.cli import app
 from file_librarian.config import Config
 from file_librarian.db.store import Store
 from file_librarian.executor import recover
@@ -374,3 +378,85 @@ def test_demo_mode_writes_no_comment(downloads: Path) -> None:
     [filed] = [p for p in library(downloads).rglob("*.pdf")]
     assert row_for(demo, "a.pdf").description is not None
     assert read_comment(filed) is None
+
+
+def test_a_comment_scrubbing_could_not_reach_is_reported_and_undo_still_removes_it(
+    downloads: Path, tmp_path: Path
+) -> None:
+    raw = "Flyer, call (00) 90000-0000."
+    verbatim = config(downloads, privacy={"descriptions": "verbatim"})
+    put(downloads, "flyer.pdf", b"F")
+    pipeline.run(verbatim, FakeProvider(default=answer("Other", description=raw)), simulate=False)
+    flyer = library(downloads) / "Other" / "flyer.pdf"
+    cfg = config(downloads)
+    os.chflags(flyer, stat.UF_IMMUTABLE)  # chflags uchg: the comment cannot change
+    try:
+        with Store.open(cfg.database) as store:
+            report = rp.apply_scrub(store, cfg)
+    finally:
+        os.chflags(flyer, 0)
+    [(path, warning)] = report.warnings
+    assert path == flyer and warning.startswith("Spotlight comment not updated:")
+    assert read_comment(flyer) == raw  # the index and the journal hold the scrubbed text
+    # Undo the first run only: the move it made still removes the stranded raw text.
+    first = int(rows(cfg, "SELECT min(id) FROM runs")[0][0])
+    with Store.open(cfg.database) as store:
+        undone = undo_run(store, first, config=cfg)
+    assert undone.warnings == []
+    assert read_comment(downloads / "flyer.pdf") is None
+
+
+def test_the_cli_prints_a_comment_scrubbing_could_not_reach(
+    downloads: Path, tmp_path: Path
+) -> None:
+    raw = "Flyer, call (00) 90000-0000."
+    verbatim = config(downloads, privacy={"descriptions": "verbatim"})
+    put(downloads, "flyer.pdf", b"F")
+    pipeline.run(verbatim, FakeProvider(default=answer("Other", description=raw)), simulate=False)
+    flyer = library(downloads) / "Other" / "flyer.pdf"
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        f"inputs: [{downloads}]\n"
+        "provider: {name: anthropic, model: claude-haiku-5-5}\n"
+        "categories: [{name: Finance}, {name: Contracts}, {name: Other}]\n",
+        encoding="utf-8",
+    )
+    os.chflags(flyer, stat.UF_IMMUTABLE)
+    try:
+        result = CliRunner().invoke(
+            app, ["reprocess", "--scrub-descriptions", "-y", "-c", str(config_file)]
+        )
+    finally:
+        os.chflags(flyer, 0)
+    assert result.exit_code == 0, result.output
+    assert "Spotlight comment not updated" in result.output
+
+
+def test_a_sensitive_name_gets_no_comment_even_with_detection_off(downloads: Path) -> None:
+    cfg = config(downloads, sensitive={"detect_secrets": False})
+    put(downloads, "id_rsa.txt", b"K")
+    put(downloads, "plain.txt", b"P")
+    pipeline.run(cfg, FakeProvider(default=answer("Other", description="Text.")), simulate=False)
+    lib = library(downloads)
+    [secret] = [p for p in lib.rglob("id_rsa*")]
+    assert read_comment(secret) is None
+    assert read_comment(lib / "Other" / "plain.txt") == "Text."
+    # Scrubbing and undo apply the same rule: neither writes it either.
+    raw = config(
+        downloads, sensitive={"detect_secrets": False}, privacy={"descriptions": "verbatim"}
+    )
+    put(downloads, "id_rsa_backup.txt", b"B")
+    put(downloads, "flyer.txt", b"F")
+    pipeline.run(
+        raw,
+        FakeProvider(default=answer("Other", description="Call (00) 90000-0000.")),
+        simulate=False,
+    )
+    with Store.open(cfg.database) as store:
+        rp.apply_scrub(store, cfg)
+    [backup] = [p for p in lib.rglob("id_rsa_backup*")]
+    assert read_comment(backup) is None
+    assert read_comment(lib / "Other" / "flyer.txt") == row_for(cfg, "flyer.txt").description
+    _undo_everything(cfg)
+    assert read_comment(downloads / "flyer.txt") is None
+    assert read_comment(downloads / "plain.txt") is None

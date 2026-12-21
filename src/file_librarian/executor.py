@@ -411,7 +411,13 @@ def _place(
             store.set_file_identity(file_id, unit)
     tagged = _tag(item, destination, config, store, op_id)
     commented = _comment(
-        config, store, op_id, destination, item.status, record.description, content_withheld(ctx)
+        config,
+        store,
+        op_id,
+        destination,
+        item.status,
+        record.description,
+        content_withheld(ctx, config),
     )
     warnings = [w for w in (kept, tagged, commented) if w]
     return ItemResult(ctx.path, item.status, destination, item.reason, "; ".join(warnings) or None)
@@ -509,7 +515,7 @@ def _relocate_one(
                 row.description,
                 record.description,
                 config=config,
-                withheld=content_withheld(ctx),
+                withheld=content_withheld(ctx, config, (row.original_name, row.current_name)),
             )
         return ItemResult(ctx.path, item.status, None, item.reason, warning)
     identity = _unchanged(ctx)
@@ -546,7 +552,7 @@ def _relocate_one(
         item.category,
         record,
         review=item.review,
-        withheld=content_withheld(ctx),
+        withheld=content_withheld(ctx, config, (row.original_name, row.current_name)),
     )
     if kept:
         warnings.insert(0, kept)

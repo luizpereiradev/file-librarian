@@ -4258,6 +4258,8 @@ def _scrub_descriptions(cfg: Config, *, simulate: bool, yes: bool) -> None:
         _fatal(str(exc))
     if report.cached:
         _echo(t("term.reprocess.scrub_cached", count=report.cached))
+    for path, warning in report.warnings:
+        _echo(_warning_row(_short(path, cfg), warning))
     if report.run_id is None:
         _echo(t("term.reprocess.nothing_to_scrub"))
         return

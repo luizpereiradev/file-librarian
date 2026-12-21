@@ -1890,6 +1890,16 @@ class Store:
     def set_operation_tag(self, op_id: int, tag: str) -> None:
         self.conn.execute("UPDATE operations SET finder_tag = ? WHERE id = ?", (tag, op_id))
 
+    def past_descriptions(self, file_id: int) -> set[str]:
+        """Every description the file had, by its journaled changes (undone ones too):
+        a Spotlight comment flib wrote for any of them may still be on the file."""
+        rows = self.conn.execute(
+            """SELECT old_value, new_value FROM index_changes
+               WHERE target = 'files.description' AND row_id = ?""",
+            (file_id,),
+        )
+        return {str(v) for r in rows for v in r if v is not None}
+
     def operation_comments(self) -> list[tuple[int, str]]:
         """Every journaled Spotlight comment, by operation id (for scrubbing)."""
         rows = self.conn.execute(

@@ -1225,6 +1225,8 @@ class ScrubReport:
     """Vectors removed, made again from the scrubbed text by the next refresh."""
     cached: int = 0
     """Cached answers scrubbed in place."""
+    warnings: tuple[tuple[Path, str], ...] = ()
+    """Files whose Spotlight comment could not follow the scrubbed description."""
 
 
 def plan_scrub(store: Store) -> list[Scrubbed]:
@@ -1257,7 +1259,8 @@ def apply_scrub(store: Store, config: Config | None = None) -> ScrubReport:
     The Spotlight comments journaled on moves are scrubbed with the cache. Then a
     filed file's comment that is still the one flib wrote follows the scrubbed
     description, or goes where ``spotlight.may_comment`` no longer allows one (one that
-    cannot be changed is left as it is, silently). Without ``config``, it only goes.
+    cannot be changed is left as it is, and listed in ``warnings``). Without ``config``,
+    it only goes.
     """
     with store.transaction():
         cached = _scrub_cache(store)
@@ -1281,8 +1284,10 @@ def apply_scrub(store: Store, config: Config | None = None) -> ScrubReport:
                 values += 1
         removed = store.delete_embeddings([r.id for r in rows])
         store.finish_run(run_id, seen=len(rows), moved=0, review=0, errors=0, cost_usd=0.0)
+    warnings: list[tuple[Path, str]] = []
     for row in rows:
-        # Now that the index holds the scrubbed text, flib's comment follows it.
+        # Now that the index holds the scrubbed text, flib's comment follows it. One that
+        # cannot (a locked file) is reported; undo still knows the text it holds.
         new = _scrubbed_values(row).get("description")
         if new is not None and row.status in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
             path = row.current_path
@@ -1290,8 +1295,9 @@ def apply_scrub(store: Store, config: Config | None = None) -> ScrubReport:
             hidden = config is not None and withheld_by_names(
                 path, names, config, is_unit=row.is_unit
             )
-            follow(path, row.description, new, config=config, withheld=hidden)
-    return ScrubReport(run_id, len(rows), values, removed, cached)
+            if warning := follow(path, row.description, new, config=config, withheld=hidden):
+                warnings.append((path, warning))
+    return ScrubReport(run_id, len(rows), values, removed, cached, tuple(warnings))
 
 
 def _scrub_operation_comments(store: Store) -> None:

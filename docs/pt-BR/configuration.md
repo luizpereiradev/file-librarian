@@ -137,11 +137,12 @@ quando o nome não diz nada: um escaneamento salvo como `sem titulo.pdf`
 aparece para `renovação do aluguel`. O texto é a descrição exatamente como o
 índice a guarda, já passada pelo
 [`privacy.descriptions`](privacy.md#what-the-index-stores), numa linha só e com
-no máximo 600 caracteres. Um arquivo sensível, um arquivo ou pasta cujo
-conteúdo é retido pelo `never_send` (o nome dele, ou um nome dentro dele), um
-duplicado e um arquivo arquivado pela categoria fixa da sua entrada não
-recebem comentário, nem nada arquivado no modo demonstração (provedor
-`fake`).
+no máximo 600 caracteres. Um arquivo sensível, um arquivo ou pasta cujo nome
+(ou o nome de um item dentro da pasta) parece sensível, mesmo com
+`sensitive.detect_secrets: false`, um cujo conteúdo é retido pelo
+`never_send`, um duplicado e um arquivo arquivado pela categoria fixa da sua
+entrada não recebem comentário, nem nada arquivado no modo demonstração
+(provedor `fake`).
 
 - Um comentário seu nunca é alterado: o flib só grava um onde não há nenhum, e
   depois só altera ou remove um comentário que ainda seja exatamente o que ele
