@@ -160,11 +160,15 @@ nomeado pelo conteúdo (`name: content`) tem descrição e recebe comentário co
   depois só altera ou remove um comentário que ainda seja exatamente o que ele
   gravou.
 - Quando a descrição muda (`flib reprocess`, `--scrub-descriptions`), o
-  comentário acompanha, e um arquivo que ganha a primeira descrição ganha
-  também o comentário; o `flib undo` devolve o anterior, e o remove quando o
-  arquivo volta para onde veio. Um arquivo que não pode mais levar a
-  descrição (agora casa com `never_send` ou parece sensível) perde o
-  comentário do flib.
+  comentário acompanha; o `flib undo` devolve o anterior, e o remove quando o
+  arquivo sai da biblioteca, de volta para onde veio. Um arquivo que não pode
+  mais levar a descrição (agora casa com `never_send` ou parece sensível)
+  perde o comentário do flib.
+- O `flib reprocess`, quando classifica os arquivos de novo, também dá o
+  comentário a um arquivo descrito que não tem nenhum: um que acabou de ganhar a primeira descrição, ou cujo
+  comentário não pôde ser gravado antes. Então um comentário do flib que você
+  apaga volta nessa hora; para evitar, escreva o seu no lugar ou desligue a
+  opção.
 - `spotlight.comment: false` significa que o flib não grava descrição em
   lugar nenhum: nem comentários novos, nem atualizações. Um comentário que o
   flib já gravou fica enquanto a descrição do arquivo não muda; quando ela

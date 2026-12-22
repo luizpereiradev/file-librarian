@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import socket
 from datetime import datetime
 from pathlib import Path
@@ -10,20 +11,22 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import pipeline, scheduler, status
+from file_librarian import executor, pipeline, scheduler, status
 from file_librarian import reprocess as rp
 from file_librarian.cli import app
 from file_librarian.config import Config, load_config
 from file_librarian.db.store import Store
+from file_librarian.executor import write_comments
 from file_librarian.fix import fix_file
 from file_librarian.locales import KINDS, LOCALES
 from file_librarian.models import FileStatus, RunMode, RunTrigger
 from file_librarian.providers.by_type import ByTypeProvider
 from file_librarian.providers.fake import FakeProvider
-from file_librarian.spotlight import read_comment
+from file_librarian.spotlight import FINDER_COMMENT, read_comment
 from file_librarian.ui import suggested
-from file_librarian.undo import undo_run
+from file_librarian.undo import undo_file, undo_run
 from tests._helpers import (
+    Crash,
     FakeClaude,
     answer,
     fake_config,
@@ -34,6 +37,7 @@ from tests._helpers import (
     row_for,
     rows,
     write_config,
+    write_xattr,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.demo]  # demo: the real ``cli.demo_mode``
@@ -336,6 +340,132 @@ def test_undo_leaves_no_comment_of_a_first_description(
         first = int(rows(ai, "SELECT min(id) FROM runs")[0][0])
         assert undo_run(store, first, config=ai).warnings == []
     assert source.is_file() and read_comment(source) is None
+
+
+AI = {"name": "anthropic", "model": "claude-haiku-5-5"}
+"""A real provider's name (demo mode writes no comment); the answers are the fake's."""
+
+
+def moved_twice(downloads: Path, cfg: Config) -> Path:
+    """``scan.txt`` filed by its type, moved to Other by a fix and back by another."""
+    put(downloads, "scan.txt", b"scan")
+    run(cfg)
+    lib = library(downloads)
+    with Store.open(cfg.database) as store:
+        fix_file(cfg, store, lib / "Documents" / "scan.txt", category="Other")
+        fix_file(cfg, store, lib / "Other" / "scan.txt", category="Documents")
+    filed = lib / "Documents" / "scan.txt"
+    assert filed.is_file()
+    return filed
+
+
+def described(cfg: Config, category: str = "Documents") -> None:
+    said = answer(category, "x", 0.95, description="A printer manual.")
+    with Store.open(cfg.database) as store:
+        targets = rp.select(cfg, store, override_corrections=True).targets
+        planned = rp.plan_reprocess(targets, FakeProvider({"scan.txt": said}), cfg, store)
+        rp.apply(planned, cfg, store, provider="anthropic", model="x")
+
+
+@pytest.mark.parametrize("described_before", [False, True])
+def test_a_file_replaced_before_applying_gets_nothing_of_the_old_one(
+    described_before: bool, downloads: Path
+) -> None:
+    filed = moved_twice(downloads, config(downloads))
+    cfg = config(downloads, provider=AI)
+    if described_before:  # only its comment is missing
+        described(config(downloads, provider=AI, spotlight={"comment": False}))
+    before = row_for(cfg, "scan.txt")
+    said = answer("Documents", "x", 0.95, description="A garden plan.")
+    with Store.open(cfg.database) as store:
+        targets = rp.select(cfg, store, override_corrections=True).targets
+        planned = rp.plan_reprocess(targets, FakeProvider({"scan.txt": said}), cfg, store)
+        assert len(planned.changes) == 1 and planned.moves() == []
+        assert len(planned.uncommented) == int(described_before)
+        filed.unlink()
+        filed.write_bytes(b"something else")
+        report = rp.apply(planned, cfg, store, provider="anthropic", model="x").report
+        [item] = report.items
+        assert (item.status, item.note) == (FileStatus.SKIPPED, "changed since it was checked")
+        written, problems = write_comments([c.relocation for c in planned.uncommented], cfg, store)
+    assert written == 0 and len(problems) == int(described_before)
+    assert read_comment(filed) is None
+    after = row_for(cfg, "scan.txt")
+    assert (after.description, after.provider) == (before.description, before.provider)
+
+
+def test_undoing_the_first_move_alone_removes_a_comment_written_after_later_ones(
+    downloads: Path,
+) -> None:
+    filed = moved_twice(downloads, config(downloads))
+    cfg = config(downloads, provider=AI)
+    described(cfg)
+    assert read_comment(filed) == "A printer manual."
+    with Store.open(cfg.database) as store:
+        first = int(rows(cfg, "SELECT min(run_id) FROM operations")[0][0])
+        report = undo_run(store, first, config=cfg)
+    assert len(report.restored) == 1 and report.warnings == []
+    assert read_comment(downloads / "scan.txt") is None
+
+
+def test_undoing_a_move_within_the_library_keeps_the_comment(downloads: Path) -> None:
+    filed = moved_twice(downloads, config(downloads))
+    cfg = config(downloads, provider=AI)
+    described(cfg)
+    other = library(downloads) / "Other" / "scan.txt"
+    with Store.open(cfg.database) as store:
+        assert len(undo_file(store, filed, config=cfg).restored) == 1
+        assert row_for(cfg, "scan.txt").description == "A printer manual."
+        assert read_comment(other) == "A printer manual."
+        assert len(undo_file(store, other, config=cfg).restored) == 1
+        assert read_comment(filed) == "A printer manual."
+        assert len(undo_file(store, filed, config=cfg).restored) == 1
+    assert read_comment(downloads / "scan.txt") is None
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_a_comment_a_crash_left_out_is_written_by_the_next_reprocess(
+    own: bool,
+    tmp_path: Path,
+    downloads: Path,
+    fake_claude: FakeClaude,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = write(tmp_path, downloads)
+    filed = moved_twice(downloads, load_config(path))
+    switch(path)
+    cfg = load_config(path)
+    again = ["reprocess", "--override-corrections", "-c", str(path)]
+
+    def crash(*_args: object, **_kwargs: object) -> None:
+        raise Crash
+
+    with monkeypatch.context() as patch:
+        patch.setattr(executor, "_comment", crash)
+        with pytest.raises(Crash):
+            runner.invoke(app, [*again, "--yes"])
+    before = row_for(cfg, "scan.txt")
+    assert before.description == "An electricity invoice." and read_comment(filed) is None
+    if own:
+        text = plistlib.dumps("my own note", fmt=plistlib.FMT_BINARY)
+        write_xattr(filed, FINDER_COMMENT, text)
+
+    runs = rows(cfg, "SELECT count(*) FROM runs")[0][0]
+    code, out = flib(*again, stdin="y\ny\n")
+    assert code == 0, out
+    if own:
+        assert "Spotlight" not in out
+        assert read_comment(filed) == "my own note"
+        return
+    assert "Write the missing Spotlight comments?" in out, out
+    assert "1 Spotlight comment written." in out
+    assert read_comment(filed) == "An electricity invoice."
+    assert row_for(cfg, "scan.txt") == before
+    assert rows(cfg, "SELECT count(*) FROM runs")[0][0] == runs  # not a run: undo is as it was
+    with Store.open(cfg.database) as store:
+        first = int(rows(cfg, "SELECT min(run_id) FROM operations")[0][0])
+        assert undo_run(store, first, config=cfg).warnings == []
+    assert read_comment(downloads / "scan.txt") is None
 
 
 def test_going_back_to_by_type_keeps_what_an_ai_said(downloads: Path) -> None:

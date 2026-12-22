@@ -1496,6 +1496,17 @@ EN: dict[str, Entry] = {
         other="Nothing moves. Record the descriptions of {count} files that had none? `flib "
         "undo` reverts it",
     ),
+    "term.reprocess.comments_missing": Plural(
+        one="{count} file already described has no Spotlight comment and gets its description "
+        "as one.",
+        other="{count} files already described have no Spotlight comment and get their "
+        "descriptions as one.",
+    ),
+    "term.reprocess.comment_question": "Nothing moves. Write the missing Spotlight comments?",
+    "term.reprocess.comments_written": Plural(
+        one="{count} Spotlight comment written.",
+        other="{count} Spotlight comments written.",
+    ),
     "term.reprocess.needs_ai": (
         "{option} asks an AI, and provider.name is by-type, which has none. Set an AI "
         "provider first (Settings in `flib ui`, or `provider:` in the configuration)."
@@ -4005,6 +4016,21 @@ PT_BR: dict[str, Entry] = {
         "undo` desfaz",
         other="Nada é movido. Gravar as descrições de {count} arquivos que não tinham uma? "
         "`flib undo` desfaz",
+    ),
+    "term.reprocess.comments_missing": Plural(
+        zero="Nenhum arquivo descrito está sem comentário do Spotlight.",
+        one="{count} arquivo já descrito está sem comentário do Spotlight e recebe a sua "
+        "descrição como comentário.",
+        other="{count} arquivos já descritos estão sem comentário do Spotlight e recebem as "
+        "suas descrições como comentário.",
+    ),
+    "term.reprocess.comment_question": (
+        "Nada é movido. Gravar os comentários do Spotlight que faltam?"
+    ),
+    "term.reprocess.comments_written": Plural(
+        zero="Nenhum comentário do Spotlight gravado.",
+        one="{count} comentário do Spotlight gravado.",
+        other="{count} comentários do Spotlight gravados.",
     ),
     "term.reprocess.needs_ai": (
         "{option} pergunta a uma IA, e provider.name é by-type, que não usa nenhuma. Escolha "

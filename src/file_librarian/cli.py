@@ -77,7 +77,7 @@ from file_librarian.config import (
     stays_on_this_mac,
 )
 from file_librarian.db.store import GROUPS, FileRow, MigrationError, Store
-from file_librarian.executor import ItemResult, RunReport, recover
+from file_librarian.executor import ItemResult, RunReport, recover, write_comments
 from file_librarian.extractors import ocr
 from file_librarian.extractors.origin import download_origin
 from file_librarian.fields import KINDS, format_decimal
@@ -4646,12 +4646,18 @@ def _reprocess(
         _echo(t("term.reprocess.simulation_nothing_moved"))
         return None, planned
     first = planned.first_answers()
-    if not planned.moves() and not planned.same_folder and not first:
+    # Described files with no comment of their own; with moves, the run writes them too.
+    missing = [] if planned.moves() else [c.relocation for c in planned.uncommented]
+    if not planned.moves() and not planned.same_folder and not first and not missing:
         _echo(t("term.reprocess.rules_nothing"))
         return None, planned
     question = t("term.reprocess.move_question", count=len(planned.moves()))
     if not planned.moves():  # filed by type and already in place: their first description
         question = t("term.reprocess.describe_question", count=len(first))
+        if missing:
+            _echo(t("term.reprocess.comments_missing", count=len(missing)))
+            if not first:
+                question = t("term.reprocess.comment_question")
         if not planned.same_folder:
             planned = planned.only_first_answers()
     if planned.same_folder:
@@ -4664,13 +4670,20 @@ def _reprocess(
         recovered = recover(store, cfg)
         if recovered:
             _echo(t("term.recovered", count=recovered))
-        applied = reprocess_mod.apply(
-            planned,
-            cfg,
-            store,
-            provider=provider.name if provider is not None else None,
-            model=cfg.provider.model if provider is not None else None,
-        )
+        applied = None
+        if planned.moves() or planned.same_folder or first:
+            applied = reprocess_mod.apply(
+                planned,
+                cfg,
+                store,
+                provider=provider.name if provider is not None else None,
+                model=cfg.provider.model if provider is not None else None,
+            )
+        written, problems = write_comments(missing, cfg, store)
+    if missing:
+        _echo(t("term.reprocess.comments_written", count=written))
+        for path, problem in problems:
+            _echo(_warning_row(_short(path, cfg), problem))
     return applied, planned
 
 
@@ -4821,6 +4834,8 @@ def _print_reprocess_report(
                 rows.append(_warning_row(_short(item.destination, cfg), item.warning))
         elif item.status in {FileStatus.FAILED, FileStatus.SKIPPED}:
             rows.append(_status_row(item.status, _short(item.source, cfg), item.note))
+        elif item.warning:  # it stayed, but its Spotlight comment could not be set
+            rows.append(_warning_row(_short(item.source, cfg), item.warning))
     _echo_rows(rows, every=every, logged=report.run_id is not None)
     lines: list[Msg] = []
     counts = {

@@ -17,6 +17,11 @@ gets its own, and ``may_comment`` decides for every described file: never with
 ``spotlight.comment`` off, in demo mode, or for an item whose content is withheld
 (sensitive, ``never_send``).
 
+A reprocess that read the file gives a described one with no comment at all its own,
+so one that could not be written before (a crash, a locked file) is not lost for good;
+one the user deleted comes back the same way. Undo removes flib's comment only when
+the file leaves the library.
+
 The text is journaled before the file carries it (on the move, or as the
 index's description), so undo and recovery always recognise flib's own.
 Callers use ``comment_filed``, ``uncomment_restored``, ``recomment`` and

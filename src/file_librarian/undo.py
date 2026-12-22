@@ -11,8 +11,8 @@ library (``fsops.copy_move``), each phase journaled on the entry, which stays
 back an undo a crash cut off. Restored files are marked
 ``skipped`` in the index, so the next run leaves them where you put them (a
 duplicate too: its row lists it in ``FileState.kept``), and
-lose the Finder tag the move added (if any), keeping every other tag, and the
-Spotlight comment it wrote, if that is still flib's.
+lose the Finder tag the move added (if any), keeping every other tag. One that
+leaves the library also loses its Spotlight comment, if that is still flib's.
 Given the configuration, a file restored into the library (undoing ``flib
 fix`` or ``flib reprocess``) gets back the status and category of the folder
 it returns to, and the Finder tag flib had given it there. An undone entry
@@ -498,16 +498,20 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
     row = store.file_by_id(op.file_id)
     identity = unit_identity(src, row.sha256) if row.is_unit else None
     status, category = op.previous if op.previous is not None else _restored_place(config, src)
-    if op.spotlight_comment is not None:
-        # Before the entry is marked undone: a crash after it cannot leave flib's comment
-        # behind with nothing to retry it. What this move wrote, or what flib wrote since
-        # for the description the file has or had (a change that never reached the file,
-        # say on a locked file, leaves an earlier one there). Exact match only, so doing
-        # it twice is harmless.
-        descriptions = {row.description, *store.past_descriptions(op.file_id)}
-        ours = {op.spotlight_comment, *(comment_text(d) for d in descriptions)}
-        if warning := uncomment_restored(src, ours):
-            warnings.append(warning)
+    if status is FileStatus.SKIPPED and not _in_library(src, config):
+        # Out of the library: flib's comment goes, whichever move it was journaled on (a
+        # move undone within the library leaves it, as the description stays). Before
+        # the entry is marked undone: a crash after it cannot leave the comment behind
+        # with nothing to retry it. What flib journaled for the file, or wrote since for
+        # a description it has or had (a change that never reached the file, say on a
+        # locked file, leaves an earlier one there). Exact match only, so doing it twice
+        # is harmless; a file flib never gave a comment is not looked at.
+        journaled = store.comments_of(op.file_id)
+        if journaled:
+            descriptions = {row.description, *store.past_descriptions(op.file_id)}
+            ours = {*journaled, *(comment_text(d) for d in descriptions)}
+            if warning := uncomment_restored(src, ours):
+                warnings.append(warning)
     with store.transaction():
         store.set_operation(op.id, OperationStatus.UNDONE)
         store.drop_corrections(op.id)  # an undone fix teaches nothing

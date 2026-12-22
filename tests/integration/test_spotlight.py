@@ -177,7 +177,7 @@ def test_a_new_description_follows_into_the_comment_and_undo_gives_it_back(
     assert row_for(cfg, "moves.pdf").description == "Old lease."
 
 
-def test_a_reprocess_move_comments_a_file_that_had_none_and_undo_removes_it(
+def test_a_reprocess_move_comments_a_file_that_had_none_until_it_leaves_the_library(
     downloads: Path,
 ) -> None:
     off = config(downloads, spotlight={"comment": False})
@@ -195,8 +195,11 @@ def test_a_reprocess_move_comments_a_file_that_had_none_and_undo_removes_it(
 
     with Store.open(cfg.database) as store:
         report = undo_file(store, moved, config=cfg)
-    assert report.warnings == []
-    assert read_comment(lib / "Finance" / "a.pdf") is None
+        assert report.warnings == []
+        # Still in the library, with its earlier description.
+        assert read_comment(lib / "Finance" / "a.pdf") == "Old."
+        assert undo_run(store, 1, config=cfg).warnings == []
+    assert read_comment(downloads / "a.pdf") is None
 
 
 def test_scrubbing_descriptions_scrubs_flibs_comment_and_undo_puts_it_back(

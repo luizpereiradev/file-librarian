@@ -104,7 +104,7 @@ from file_librarian.classifier import (
     estimate_contexts,
 )
 from file_librarian.config import BY_TYPE, Config, folder_key, is_within, layout_segments
-from file_librarian.context import build_context_safely, withheld_by_names
+from file_librarian.context import build_context_safely, withheld, withheld_by_names
 from file_librarian.db.store import FIELD_COLUMNS, FileRow, Store
 from file_librarian.executor import Relocation, RunReport, answer_fields, relocate
 from file_librarian.finder_tags import tag_moved, untag_restored
@@ -135,7 +135,7 @@ from file_librarian.providers.prompt import clean_issuer
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
-from file_librarian.spotlight import comment_text, follow
+from file_librarian.spotlight import comment_text, follow, has_comment, may_comment
 
 _REPROCESSABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 # What a reprocess may write where the index has nothing yet (``ReprocessPlan.learned``).
@@ -211,6 +211,10 @@ class ReprocessPlan:
     value, for values the index did not have yet: from the cache, the provider
     (``--ask-issuer``) or the layout date resolved once. Written with the run
     (journaled, only where the index still has none), undone with it."""
+    uncommented: list[Change] = field(default_factory=list)
+    """Of ``changes``, the files that stay, are already described and have no Spotlight
+    comment, though they may: written with the run, or alone (``executor.write_comments``)
+    when nothing moves."""
     in_place: int = 0
     """For ``--apply-layout``: files already where their layout puts them."""
     respelled: dict[int, Path] = field(default_factory=dict)
@@ -627,8 +631,12 @@ def plan_reprocess(
             previous=(row.status, row.category),
             review_reason=item.review_reason,
             review_category=item.review_category,
+            read=True,
         )
-        result.changes.append(Change(row, relocation))
+        change = Change(row, relocation)
+        result.changes.append(change)
+        if not change.moves and _lacks_comment(row, item.context, config):
+            result.uncommented.append(change)
         # Not in ``dates``: the first AI to read the file dates it, as in a run.
         when, resolved = dates.get(path, (item.layout_date, True))
         if resolved and when and item.layout_date and item.status is FileStatus.ORGANIZED:
@@ -638,6 +646,17 @@ def plan_reprocess(
     for target in restore:
         _restore_name(target, placement, result)
     return result
+
+
+def _lacks_comment(row: FileRow, ctx: FileContext, config: Config) -> bool:
+    """The file is described, may carry its description, and has no Spotlight comment."""
+    return (
+        comment_text(row.description) is not None
+        and may_comment(
+            config, withheld=withheld(ctx, config, (row.original_name, row.current_name))
+        )
+        and not has_comment(ctx.path)[0]
+    )
 
 
 def _restore_name(target: Target, placement: Placement, result: ReprocessPlan) -> None:

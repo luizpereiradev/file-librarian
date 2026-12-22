@@ -33,9 +33,10 @@ All notable changes to this project are documented here. The format follows
   of it into Spotlight finds a scan saved as `untitled.pdf`. A comment you
   wrote is never changed; flib changes or removes only a comment that is still
   exactly the one it wrote. The comment follows a new description
-  (`flib reprocess`, `--scrub-descriptions`), a file filed by its type gets
-  one with its first description, and `flib undo` puts back the
-  earlier one or removes it, from what the operations journal records
+  (`flib reprocess`, `--scrub-descriptions`), a described file with no
+  comment gets one when `flib reprocess` classifies it again (its first
+  description, say), and `flib undo` puts back the earlier one, or removes it
+  when the file leaves the library, from what the operations journal records
   (migration 0025). Files with no AI description, whose content is withheld
   (sensitive, or `never_send` on their name or a name inside them), or filed
   in demo mode get none, and a file that may no longer carry its description

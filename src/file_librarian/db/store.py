@@ -220,7 +220,8 @@ class OperationRow:
     finder_tag: str | None = None
     """The Finder tag this move added, which undo removes; ``None`` if none."""
     spotlight_comment: str | None = None
-    """The Spotlight comment this move wrote, which undo removes; ``None`` if none."""
+    """The Spotlight comment written with this move, or while it was the file's last one;
+    undo removes it when the file leaves the library. ``None`` if none."""
     fix: tuple[FileStatus, str | None] | None = None
     """For a ``flib fix``, the (status, category) it gives the file; ``None`` for a run."""
     copy_phase: CopyPhase | None = None
@@ -1904,6 +1905,16 @@ class Store:
             (file_id,),
         )
         return {str(v) for r in rows for v in r if v is not None}
+
+    def comments_of(self, file_id: int) -> set[str]:
+        """Every Spotlight comment journaled for the file, on any of its moves (undone ones
+        too: the comment stays while the file does)."""
+        rows = self.conn.execute(
+            "SELECT spotlight_comment FROM operations "
+            "WHERE file_id = ? AND spotlight_comment IS NOT NULL",
+            (file_id,),
+        )
+        return {str(r[0]) for r in rows}
 
     def operation_comments(self) -> list[tuple[int, str]]:
         """Every journaled Spotlight comment, by operation id (for scrubbing)."""

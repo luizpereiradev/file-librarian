@@ -153,11 +153,14 @@ gets one like any other.
   none, and later changes or removes only a comment that is still exactly the
   one it wrote.
 - When the description changes (`flib reprocess`, `--scrub-descriptions`),
-  the comment follows, and a file that gets its first description gets its
-  comment too; `flib undo` puts the earlier one back, and removes it
-  when the file goes back to where it came from. A file that may no longer
-  carry its description (it now matches `never_send` or looks sensitive)
-  loses flib's comment instead.
+  the comment follows; `flib undo` puts the earlier one back, and removes it
+  when the file leaves the library, back to where it came from. A file that
+  may no longer carry its description (it now matches `never_send` or looks
+  sensitive) loses flib's comment instead.
+- `flib reprocess`, when it classifies files again, also gives a described
+  file that has no comment its own: one that just got its first description,
+  or whose comment could not be written before. So a flib comment you delete comes back then; write your
+  own in its place, or turn the option off, to keep it away.
 - `spotlight.comment: false` means flib writes no description anywhere: no
   new comments and no updates. A comment flib already wrote stays while its
   file's description stays the same; when the description changes, or when
