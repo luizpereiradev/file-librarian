@@ -98,16 +98,17 @@ As atualizações seguintes o mantêm; `--without-mcp` o remove. Sem ele, o
 
 ## 2. Adicione ao Claude Desktop { #2-add-it-to-claude-desktop }
 
-Instale o `flib.mcpb`, uma pequena extensão que inicia o flib que já está no
-seu Mac:
+O `flib.mcpb` é uma pequena extensão (um pacote MCP) que inicia o flib que já
+está no seu Mac:
 
-1. Baixe o `flib.mcpb` da
-   [versão](https://github.com/luizpereiradev/file-librarian/releases) do flib
-   que você tem (as versões depois da 0.1.0-rc4 o trazem), ou gere-o num
-   clone: `uv run python -m scripts.mcpb` grava `dist/flib.mcpb`.
-2. Dê dois cliques nele, ou arraste-o para a página de extensões dos ajustes
-   do Claude Desktop, e escolha **Install**. O arquivo não é assinado, então o
-   Claude Desktop pode avisar que ele vem de um desenvolvedor não verificado.
+1. Obtenha o `flib.mcpb`: baixe-o de uma
+   [versão](https://github.com/luizpereiradev/file-librarian/releases) que o
+   liste entre os arquivos, ou gere-o num clone:
+   `uv run python -m scripts.mcpb` grava `dist/flib.mcpb`.
+2. Instale-o como a documentação do Claude Desktop descreve para um arquivo
+   `.mcpb`:
+   [com dois cliques, ou arrastando-o para a janela do app](https://claude.com/docs/connectors/building/mcpb#understand-how-users-install-your-mcpb).
+   O arquivo não é assinado.
 
 A extensão não traz uma cópia do flib, só um iniciador. Ele procura o flib
 onde o Homebrew e o `./scripts/install.sh` o colocam: `/opt/homebrew/bin`,
@@ -119,17 +120,25 @@ resto (eles aparecem em inglês):
 | flib program | o flib está em outro lugar, ou você tem dois e quer o outro: o caminho completo que o `command -v flib` mostra |
 | flib configuration file | sua configuração não é `~/.config/file-librarian/config.yaml`: o caminho completo dela |
 
+**Se você define `$FLIB_CONFIG` só no seu shell, preencha o ajuste do arquivo
+de configuração.** Um app não lê os arquivos de inicialização do shell, então
+sem ele o flib procuraria o arquivo padrão.
+
 - **Ela não muda nada do que o assistente pode fazer.** A extensão inicia o
   mesmo `flib mcp`, que é só leitura até você definir `mcp.read_only: false`
-  na configuração do flib ([acima](#letting-the-assistant-change-files)); não
-  existe esse botão no Claude Desktop.
-- **Depois de mudar** a configuração do flib ou os ajustes da extensão, feche
-  o Claude Desktop por completo e abra-o de novo.
+  na configuração do flib ([acima](#letting-the-assistant-change-files)); a
+  extensão não tem ajuste para isso.
+- **O flib começa com o ambiente que o app dá à extensão**, incluindo as
+  chaves de provedor e o `FLIB_CONFIG`, sem as variáveis que fazem o Python, o
+  carregador do sistema ou o Node carregar outro código (`PYTHON*`, `DYLD_*`,
+  `NODE_OPTIONS`).
+- **O flib lê a configuração quando começa**: depois de mudá-la, ou os ajustes
+  da extensão, reinicie o Claude Desktop.
 - **Atualizar o flib** não exige outra extensão: ela inicia o flib que estiver
   instalado.
-- **Se ela não conectar**, o motivo (o flib não está instalado, um caminho
-  errado, ainda não há configuração) está no log da extensão, em
-  `~/Library/Logs/Claude`.
+- **Se ela não conectar**, o iniciador diz por quê (o flib não está instalado,
+  um caminho errado) na saída de erro e na resposta ao app. A documentação do
+  Claude Desktop diz [onde ficam os logs](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
 
 ## Ou ao Claude Code { #or-to-claude-code }
 

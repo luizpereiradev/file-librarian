@@ -79,7 +79,7 @@ O `flib search` procura na descrição que a IA escreveu, não só no nome: o `u
 <div markdown>
 **💬 Pergunte ao Claude onde está um arquivo**
 
-O [`flib mcp`](mcp.md) deixa o Claude (ou qualquer cliente MCP) buscar na sua biblioteca. Ele recebe caminhos e descrições, nunca o conteúdo dos arquivos, e é só leitura por padrão. O Claude Desktop se conecta a ele com uma [extensão de um clique](mcp.md#2-add-it-to-claude-desktop).
+O [`flib mcp`](mcp.md) deixa o Claude (ou qualquer cliente MCP) buscar na sua biblioteca. Ele recebe caminhos e descrições, nunca o conteúdo dos arquivos, e é só leitura por padrão. Para o Claude Desktop há um [arquivo de extensão](mcp.md#2-add-it-to-claude-desktop), o `flib.mcpb`.
 </div>
 </div>
 <div class="flib-feature" markdown>
