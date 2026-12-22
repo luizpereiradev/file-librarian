@@ -1127,7 +1127,10 @@ def to_json(status: Status, config: Config, *, now: datetime | None = None) -> s
         },
         "today": {
             "automatic_cost_usd": status.automatic_cost_today,
-            "max_cost_usd_per_day": config.limits.cost_cap_per_day,
+            # No cap applies by type: nothing is spent.
+            "max_cost_usd_per_day": config.limits.cost_cap_per_day
+            if config.provider.asks_ai
+            else None,
             "cap_reached": status.day_cap_reached,
         },
         "month": {

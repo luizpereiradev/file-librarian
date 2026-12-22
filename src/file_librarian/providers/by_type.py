@@ -17,13 +17,15 @@ Outros, in any language: ``rest_of``). A configuration with none sends them to r
 
 from __future__ import annotations
 
+import os
+import stat
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from file_librarian.classifier import name_tags
 from file_librarian.config import Config, folder_key, is_package_name, look_alike_key
 from file_librarian.locales import KINDS, LOCALES, FileKind, Language, Locale
-from file_librarian.models import Classification, FileContext, Rules
+from file_librarian.models import WITHHELD, Classification, FileContext, Rules
 from file_librarian.providers.base import Usage
 
 EXTENSIONS: dict[FileKind, str] = {
@@ -62,24 +64,35 @@ def kind_of(context: FileContext) -> FileKind | None:
     not say. A folder has one only when macOS shows it as a single item (``Notes.app``)
     or it is a document saved as a folder (``Plan.pages``): in any other folder's name
     the dot means nothing (``site.js``). A ``.key`` file is a presentation only when it is
-    one inside: key files of other programs have that ending too."""
+    one inside: key files of other programs have that ending too. One matching
+    ``never_send`` is never opened, so it has no kind."""
     extension = context.path.suffix.lower()
     if context.is_unit and not (
         is_package_name(context.path.name) or extension in DOCUMENT_PACKAGES
     ):
         return None
-    if extension == ".key" and not context.is_unit and not _is_zip(context.path):
-        return None
+    if extension == ".key" and not context.is_unit:
+        withheld = context.metadata.content == WITHHELD
+        return "presentations" if not withheld and _is_zip(context.path) else None
     return KIND_OF.get(extension)
 
 
 def _is_zip(path: Path) -> bool:
-    """``path`` starts like a zip container, as a Keynote file saved as one file does."""
+    """``path`` is a regular file (no link followed, no named pipe waited for) that starts
+    like a zip container, as a Keynote file saved as one file does."""
     try:
-        with path.open("rb") as fh:
-            return fh.read(4) == b"PK\x03\x04"
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return False
+        # A link or a pipe swapped in since: refused, and no wait.
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except OSError:
         return False
+    try:
+        return stat.S_ISREG(os.fstat(fd).st_mode) and os.read(fd, 4) == b"PK\x03\x04"
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
 
 
 DOCUMENT_PACKAGES = frozenset({".pages", ".numbers", ".key"})

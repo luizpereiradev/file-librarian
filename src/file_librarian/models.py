@@ -200,6 +200,10 @@ class PictureText:
     """The share of the image's area inside those lines' boxes, 0 to 1."""
 
 
+WITHHELD = "withheld (never_send)"
+"""``FileMetadata.content`` of a ``never_send`` match: nothing of its content is read."""
+
+
 @dataclass(frozen=True, slots=True)
 class FileMetadata:
     """What the extractor stage learned about a file besides its text.
@@ -210,7 +214,7 @@ class FileMetadata:
     """
 
     content: str | None = None
-    """Why no text is sent: ``"no readable text"``, ``"withheld (never_send)"``..."""
+    """Why no text is sent: ``"no readable text"``, ``WITHHELD``..."""
     extraction_error: str | None = None
     """Why reading the file failed (RF-27); it is then classified from metadata."""
     unscanned: bool = False

@@ -86,7 +86,14 @@ from file_librarian.extractors.base import (
 from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
-from file_librarian.models import BundleInfo, FileContext, FileMetadata, TextParts, VisualKind
+from file_librarian.models import (
+    WITHHELD,
+    BundleInfo,
+    FileContext,
+    FileMetadata,
+    TextParts,
+    VisualKind,
+)
 from file_librarian.privacy import safe_urls
 from file_librarian.scanner import Candidate
 from file_librarian.sensitive import (
@@ -359,7 +366,7 @@ def _withheld(base: FileContext, origin: Sequence[str]) -> FileContext:
     return replace(
         base,
         source_urls=safe_urls(origin, origin_only=True),
-        metadata=FileMetadata(content="withheld (never_send)"),
+        metadata=FileMetadata(content=WITHHELD),
     )
 
 

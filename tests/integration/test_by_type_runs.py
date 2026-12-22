@@ -201,6 +201,12 @@ def test_what_an_ai_spent_today_neither_caps_nor_is_shown(tmp_path: Path, downlo
     assert code == 0, out
     code, out = flib("status", "-c", str(path))
     assert code == 0 and "Automatic runs today" not in out and "cap" not in out, out
+    code, out = flib("status", "--json", "-c", str(path))
+    assert json.loads(out)["today"] == {
+        "automatic_cost_usd": 50.0,
+        "max_cost_usd_per_day": None,
+        "cap_reached": False,
+    }
     switch(path)  # with an AI again, both count
     assert status.collect(load_config(path)).day_cap_reached
     assert "Automatic runs today: US$ 50.0000 of" in flib("status", "-c", str(path))[1]

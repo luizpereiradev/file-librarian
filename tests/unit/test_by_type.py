@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -154,6 +156,34 @@ def test_a_key_file_is_a_presentation_only_when_it_is_one_inside(
     content: bytes, kind: str | None, tmp_path: Path
 ) -> None:
     assert kind_of(context_for(put(tmp_path, "x.key", content))) == kind
+
+
+def test_a_key_file_kept_by_never_send_is_not_opened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    talk = put(tmp_path, "talk.key", b"PK\x03\x04rest")
+    assert kind_of(context_for(talk, by_type())) == "presentations"
+    context = context_for(talk, by_type(never_send=["*.key"]))
+
+    def opened(*_args: object, **_kwargs: object) -> int:
+        raise AssertionError("opened a never_send file")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", opened)
+        patch.setattr(Path, "open", opened)
+        assert kind_of(context) is None
+
+
+def test_a_key_that_is_a_named_pipe_or_a_link_is_not_waited_for_or_followed(
+    tmp_path: Path,
+) -> None:
+    talk = put(tmp_path, "talk.key", b"PK\x03\x04rest")
+    context = context_for(talk)
+    pipe, link = tmp_path / "pipe.key", tmp_path / "link.key"
+    os.mkfifo(pipe)
+    link.symlink_to(talk)
+    for path in (pipe, link):
+        assert kind_of(replace(context, path=path)) is None
 
 
 def test_the_answer_is_a_category_and_nothing_made_up(tmp_path: Path) -> None:

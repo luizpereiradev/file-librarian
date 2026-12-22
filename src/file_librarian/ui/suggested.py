@@ -81,7 +81,7 @@ log = logging.getLogger(__name__)
 ROUTE = "/review/new-category"
 """The confirmation page (GET) and the action (POST)."""
 OFFERED = frozenset({ReviewReason.UNKNOWN_CATEGORY})
-"""The review reasons whose suggestion may be added: the AI chose a category that is not
+"""The review reasons whose suggestion may be added: the category chosen is not
 set up. (A low-confidence suggestion names a configured category; a removed category
 was removed on purpose.)"""
 DEFAULTS = {"new.rename": ["1"], "new.layout": ["none"]}

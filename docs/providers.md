@@ -176,8 +176,8 @@ provider:
 - Only the last extension counts, in any case: `backup.tar.gz` is an archive.
   A file with no extension, a dotfile and a plain folder go to `Other`; an
   application or a document that macOS shows as one item goes by its extension.
-  A `.key` file that is not a Keynote document (a private key, say) goes to
-  `Other`.
+  A `.key` file that is not a Keynote document (a private key, say), or one
+  that matches `never_send` and so is not opened, goes to `Other`.
 - The categories are found by their names, in either language, accents and case
   aside. A type with no category of its own goes to `Other` (video and audio to
   `Video and audio`, if there is one). With no `Other` or `Outros` either, the

@@ -189,7 +189,8 @@ provider:
   arquivo compactado. Um arquivo sem extensão, um cujo nome começa com ponto e
   uma pasta comum vão para `Outros`; um aplicativo ou documento que o macOS
   mostra como um item só vai pela extensão. Um arquivo `.key` que não é um
-  documento do Keynote (uma chave privada, por exemplo) vai para `Outros`.
+  documento do Keynote (uma chave privada, por exemplo), ou que combina com
+  `never_send` e por isso não é aberto, vai para `Outros`.
 - As categorias são achadas pelo nome, em qualquer dos dois idiomas, sem
   diferenciar acentos nem maiúsculas. Um tipo sem categoria própria vai para
   `Outros` (vídeo e áudio para `Vídeos e áudio`, se houver). Sem `Outros` nem
