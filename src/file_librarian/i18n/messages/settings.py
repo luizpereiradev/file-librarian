@@ -132,9 +132,18 @@ EN: dict[str, Entry] = {
         "Files are sorted by extension and keep their names. No AI, no key, no cost: nothing "
         "leaves this Mac."
     ),
+    "settings.leaves.by_type_index": (
+        "Files are sorted by extension and keep their names. No AI and no key. Semantic "
+        "search sends the index's names, categories and tags to {host}."
+    ),
     "settings.leaves.by_type_missing": (
-        "Files are sorted by extension and keep their names. No AI, no key, no cost: nothing "
-        "leaves this Mac. These types have no category here and go to {other}: {missing}."
+        "These types have no category here and go to {other}: {missing}."
+    ),
+    "settings.leaves.by_type_missing_review": (
+        "These types have no category here and wait in review: {missing}."
+    ),
+    "settings.leaves.by_type_no_rest": (
+        "There is no category for the rest ({other}): files of no known type wait in review."
     ),
     "settings.leaves.none": "Nothing leaves this Mac.",
     "settings.key.anthropic": "Anthropic API key",
@@ -699,10 +708,18 @@ PT_BR: dict[str, Entry] = {
         "Os arquivos são separados pela extensão e mantêm os nomes. Sem IA, sem chave, sem "
         "custo: nada sai deste Mac."
     ),
+    "settings.leaves.by_type_index": (
+        "Os arquivos são separados pela extensão e mantêm os nomes. Sem IA e sem chave. A "
+        "busca por significado envia os nomes, as categorias e as tags do índice para {host}."
+    ),
     "settings.leaves.by_type_missing": (
-        "Os arquivos são separados pela extensão e mantêm os nomes. Sem IA, sem chave, sem "
-        "custo: nada sai deste Mac. Estes tipos não têm categoria aqui e vão para {other}: "
-        "{missing}."
+        "Estes tipos não têm categoria aqui e vão para {other}: {missing}."
+    ),
+    "settings.leaves.by_type_missing_review": (
+        "Estes tipos não têm categoria aqui e esperam na revisão: {missing}."
+    ),
+    "settings.leaves.by_type_no_rest": (
+        "Não há categoria para o resto ({other}): arquivos de tipo desconhecido esperam na revisão."
     ),
     "settings.leaves.none": "Nada sai deste Mac.",
     "settings.key.anthropic": "Chave de API da Anthropic",

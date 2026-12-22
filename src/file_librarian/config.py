@@ -1162,8 +1162,11 @@ class Config(_Section):
     @property
     def recognizes_text(self) -> bool:
         """Text is recognised in images and scanned PDFs (``ocr.enabled``). With no AI to
-        read it (``by-type``), only for search inside files (``search.text.enabled``)."""
-        return self.ocr.enabled and (self.provider.asks_ai or self.search.text.enabled)
+        read it (``by-type``), still for the secret scan (``sensitive.detect_secrets``: a
+        screenshot of a password stays where it is) and for search inside files."""
+        return self.ocr.enabled and (
+            self.provider.asks_ai or self.sensitive.detect_secrets or self.search.text.enabled
+        )
 
     def fixed_naming(self, entry: InputConfig) -> Literal["content", "renamed", "kept"]:
         """How files from ``entry`` (a fixed category) are named, for the words that say
@@ -1174,8 +1177,9 @@ class Config(_Section):
 
     def renames_by_rule(self, entry: InputConfig) -> bool:
         """Files from ``entry`` (a fixed category) get ``naming.pattern`` applied to
-        their name: its ``rename: true``, unless ``naming.keep_original`` keeps every name."""
-        return entry.rename and not self.naming.keep_original
+        their name: its ``rename: true``, unless ``naming.keep_original`` or ``by-type``
+        keeps every name."""
+        return entry.rename and not self.naming.keep_original and self.provider.asks_ai
 
     def folders_for(self, entry: InputConfig) -> Literal["as_unit", "ignore"]:
         return entry.folders or self.folders

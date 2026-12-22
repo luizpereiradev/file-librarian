@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows
   item into a folder for its type (documents, spreadsheets, presentations,
   images, video, audio, archives, installers, code and data, and `Other` for
   the rest), decided from its extension alone. Names are kept, no description
-  is made up, nothing goes to review for lack of an AI, no connection is
+  is made up, nothing goes to review because no AI looked, no connection is
   opened, and there is no key, account or cost. Unlike demo mode it is a real
   way to use flib: automatic runs, the menu bar item, layouts, `flib fix` and
   `flib undo` work as usual, and files that look like secrets still stay where
@@ -22,8 +22,9 @@ All notable changes to this project are documented here. The format follows
   it, and with `--categories existing` or `both` the others stay as categories
   beside them. The Settings page offers it too, and `flib status`,
   `flib check-config`, `flib doctor` and **Organize now…** say that nothing
-  leaves the Mac; types with no category of their own are listed. Text in
-  images is recognised only when search inside files needs it. To move up:
+  leaves the Mac; types with no category of their own are listed, and a file
+  with neither that nor a catch-all category waits in review. Text in images
+  is still recognised on the Mac, for the secret scan. To move up:
   choose an AI, add the categories you want, and `flib reprocess --rename`
   shows the cost and asks before it sends the files already filed.
 - **Screenshots named by what they show.** An input with a fixed `category`

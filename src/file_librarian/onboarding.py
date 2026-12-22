@@ -69,7 +69,7 @@ from file_librarian.i18n import Msg, t
 from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, DefaultCategory, Language
 from file_librarian.models import FileStatus
 from file_librarian.providers.base import Provider
-from file_librarian.providers.by_type import category_of
+from file_librarian.providers.by_type import category_of, rest_of
 from file_librarian.scanner import DAY, IN_PROGRESS_PATTERNS, item_age
 from file_librarian.sensitive import sensitive_name, withheld_by_config
 from file_librarian.setup_hints import example_config
@@ -380,7 +380,8 @@ def _categories_block(answers: Answers) -> str:
             "",
             "# Files are sorted into the categories named after a type of file; the last one",
             "# takes the rest. Renamed, a type's category is no longer found and its files go to",
-            "# the last one. The hints and rename: false matter once an AI is set.",
+            "# the last one; with that one renamed, they wait in review. The hints and",
+            "# rename: false matter once an AI is set.",
         ]
     else:
         lines = [
@@ -823,25 +824,24 @@ def _taken_folder(name: str, same: DefaultCategory | None, language: Language) -
 def by_type_answers(answers: Answers) -> Answers:
     """``answers`` for ``by-type``: a category per type of file, whatever was chosen for
     the folders already there, since files are sorted into nothing else. A folder
-    taken that is a type's category (in any language) is that category, as spelled; the
-    others stay as categories after them, for files moved by hand and for an AI later.
-    The catch-all category comes last."""
+    taken that is a type's category (in any language, or looking like it) is that
+    category, as spelled, and one for video and audio together takes both. The others
+    stay as categories after them, for files moved by hand and for an AI later. The
+    catch-all category comes last."""
     language = answers.language
     names = answers.folders
     left = list(names)
+    known = _known_categories(language)
     found: list[DefaultCategory] = []
     for kind, category in LOCALES[language].kind_categories.items():
         spelled = category_of(kind, names, language)
-        if spelled in left:
-            left.remove(spelled)
-            found.append(DefaultCategory(spelled, category.hint, category.rename))
-        else:
+        if spelled is None:
             found.append(category)
+        elif spelled in left:  # not there: the folder already taken for another type
+            left.remove(spelled)
+            found.append(_taken_folder(spelled, known.get(look_alike_key(spelled)), language))
     fallback = LOCALES[language].starters[-1]
-    last = next(
-        (n for n in left if look_alike_key(n) == look_alike_key(fallback.name)), fallback.name
-    )
-    known = _known_categories(language)
+    last = rest_of(left, language) or fallback.name
     found += [_taken_folder(n, known.get(look_alike_key(n)), language) for n in left if n != last]
     found.append(DefaultCategory(last, fallback.hint, fallback.rename))
     return replace(

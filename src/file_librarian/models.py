@@ -94,7 +94,7 @@ class ReviewReason(StrEnum):
     LOW_CONFIDENCE = "low_confidence"
     """The model's confidence was below ``limits.confidence_threshold``."""
     UNKNOWN_CATEGORY = "unknown_category"
-    """The model chose a category the configuration does not have."""
+    """The category chosen for it (by the model, or by type with no AI) is not configured."""
     CATEGORY_REMOVED = "category_removed"
     """Its category was removed (``flib reprocess --remove-category --to-review``)."""
     MOVED_BY_HAND = "moved_by_hand"
@@ -114,7 +114,7 @@ def explain_review(
             text += f" (confidence {confidence:.2f})"
         return text + (f"; it suggested {suggested}" if suggested else "")
     if reason is ReviewReason.UNKNOWN_CATEGORY:
-        return f"the AI chose a category that is not configured: {suggested or '?'}"
+        return f"the category chosen for it is not configured: {suggested or '?'}"
     if reason is ReviewReason.CATEGORY_REMOVED:
         return "its category was removed from the configuration"
     if reason is ReviewReason.MOVED_BY_HAND:

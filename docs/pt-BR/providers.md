@@ -188,17 +188,24 @@ provider:
 - Só a última extensão conta, em maiúsculas ou minúsculas: `backup.tar.gz` é um
   arquivo compactado. Um arquivo sem extensão, um cujo nome começa com ponto e
   uma pasta comum vão para `Outros`; um aplicativo ou documento que o macOS
-  mostra como um item só vai pela extensão.
-- As categorias são achadas pelo nome, em qualquer dos dois idiomas. Um tipo sem
-  categoria própria vai para `Outros` (vídeo e áudio para `Vídeos e áudio`, se
-  houver); o `flib check-config` e a página Configurações listam esses tipos.
+  mostra como um item só vai pela extensão. Um arquivo `.key` que não é um
+  documento do Keynote (uma chave privada, por exemplo) vai para `Outros`.
+- As categorias são achadas pelo nome, em qualquer dos dois idiomas, sem
+  diferenciar acentos nem maiúsculas. Um tipo sem categoria própria vai para
+  `Outros` (vídeo e áudio para `Vídeos e áudio`, se houver). Sem `Outros` nem
+  `Other`, o arquivo espera na revisão, nunca em outra categoria qualquer, e a
+  Revisão oferece adicionar a que falta. O `flib check-config` e a página
+  Configurações dizem o que falta.
+- Os nomes são sempre mantidos: `rename: true` e `name: content` numa entrada não
+  fazem nada aqui, e o `flib check-config` avisa.
 - O resto funciona como com uma IA: execuções automáticas, layouts, entradas com
   categoria fixa, duplicados, `flib fix`, `flib undo` e busca por nome. Não há
   descrição, então a busca acha um arquivo pelo nome e pela categoria, e pelo
   texto com a [busca dentro dos arquivos](privacy.md#search-inside-files) ligada.
-- Arquivos que parecem segredos ficam onde estão. Só um arquivo que o flib não
-  conseguiu ler, e por isso não verificou se tem segredos, vai para a revisão.
-- O texto em imagens só é reconhecido com a busca dentro dos arquivos ligada.
+- Arquivos que parecem segredos ficam onde estão, inclusive a captura de tela de
+  uma senha: o texto em imagens e PDFs escaneados é reconhecido no seu Mac para
+  essa verificação (e para a busca dentro dos arquivos, quando ligada). Um arquivo
+  que o flib não conseguiu ler, e por isso não verificou, vai para a revisão.
 
 ### Passar para uma IA { #moving-up-to-an-ai }
 
@@ -220,6 +227,11 @@ Os arquivos novos vão para a IA a partir da próxima execução. O
 o que sobrar é feito rodando de novo; o limite diário é das execuções
 automáticas. O que você corrigiu à mão fica como deixou, e `flib undo` desfaz a
 etapa inteira.
+
+Arquivos de uma entrada com `category` fixa ficam de fora, como sempre. Então os
+que uma entrada com [`name: content`](configuration.md#more-than-one-inbox)
+recebeu durante o `by-type` mantêm os nomes, também com `--rename`: a IA só dá nome
+aos que ela receber dali em diante.
 
 ## Custos e limites { #costs-and-caps }
 

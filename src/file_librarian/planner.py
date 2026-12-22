@@ -71,8 +71,9 @@ layout.
 
 With ``provider.name: by-type`` (``Decision.by_type``) no AI was asked either: a file
 goes to the category of its kind under its own name, as with
-``naming.keep_original``, and no confidence can send it to review. A file that could
-not be read, so not checked for secrets, still goes there.
+``naming.keep_original``, and no confidence can send it to review. What goes there: a
+file that could not be read, so not checked for secrets, and one with neither a category
+for its type nor a catch-all one.
 
 ``flib simulate`` stops after this stage.
 """
@@ -643,6 +644,11 @@ def _plan_one(
     limits = config.limits
     pin = None if decision.by_rule else pinned_input(ctx, config)
     category = config.category(pin.category if pin and pin.category else answer.category)
+    if category is None and decision.by_type:
+        # No category for its type, nor one for the rest: never an arbitrary one.
+        reason = f"no category for its type: {answer.category}"
+        item = _to_review(ctx, answer, config, names, reason, ReviewReason.UNKNOWN_CATEGORY)
+        return replace(item, by_type=True)
     if category is None:
         reason = f"model chose unknown category {answer.category[:40]!r}"
         return _to_review(ctx, answer, config, names, reason, ReviewReason.UNKNOWN_CATEGORY)

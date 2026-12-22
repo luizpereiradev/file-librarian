@@ -82,6 +82,7 @@ from file_librarian.db.store import Store, load_migrations
 from file_librarian.extractors import ocr
 from file_librarian.locales import LOCALES
 from file_librarian.models import FileStatus
+from file_librarian.providers.by_type import rest_category
 from file_librarian.runlog import logs_dir
 from file_librarian.scanner import input_folder_risk
 
@@ -512,6 +513,8 @@ def _configuration(
             section.lines.append(f"input-{i} rules: {r.text(rules)}")
     output = _folder_state(config.output_root)
     section.lines.append(f"output: {output}")
+    if not config.provider.asks_ai and rest_category(config) is None:
+        section.lines.append("WARNING: no catch-all category: files of no known type go to review")
     section.lines.append(f"ocr: {_ocr_state(config, r)}")
     mode = "read-only" if config.mcp.read_only else "read and write (mcp.read_only: false)"
     section.lines.append(f"mcp: {mode}")
@@ -562,7 +565,7 @@ def _ocr_state(config: Config, r: Redactor) -> str:
     if not config.ocr.enabled:
         return "off"
     if not config.recognizes_text:
-        return "on, not used (no AI, and search.text is off)"
+        return "on, not used (no AI, and the secret scan and search.text are off)"
     found = ocr.availability()
     if not found.available:
         return f"on, unavailable ({r.text(found.reason or 'unknown')})"

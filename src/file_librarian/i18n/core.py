@@ -321,6 +321,7 @@ _detail(r"original name restored", "term.reason.name_restored")
 _detail(r"category (?P<name>.+)", "term.reason.category")
 _detail(r"confidence (?P<got>[0-9]+\.[0-9]+) < (?P<need>[0-9]+\.[0-9]+)",
         "term.reason.confidence", _confidence)  # fmt: skip
+_detail(r"no category for its type: (?P<name>.+)", "term.reason.no_category_by_type")
 _detail(r"model chose unknown category (?P<value>.*)", "term.reason.unknown_category")
 _detail(r"sensitive: (?P<why>.*)", "term.reason.sensitive", _nested)
 _detail(r"sensitive content", "term.reason.sensitive_content")

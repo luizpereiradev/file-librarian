@@ -11,19 +11,20 @@ The category of a kind is looked up by name among those configured
 first and then in any other, or the wider category of flib's AI set that holds the
 kind (``WIDER``). A kind with no such category, an extension not in the table, a
 file with no extension and a plain folder all go to the catch-all category (Other,
-Outros), or the last one when the configuration has none.
+Outros, in any language: ``rest_of``). A configuration with none sends them to review
+(``planner``), never to an arbitrary category.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from pathlib import Path
 
 from file_librarian.classifier import name_tags
-from file_librarian.config import Config, folder_key, is_package_name
-from file_librarian.locales import KINDS, LOCALES, FileKind, Language
+from file_librarian.config import Config, folder_key, is_package_name, look_alike_key
+from file_librarian.locales import KINDS, LOCALES, FileKind, Language, Locale
 from file_librarian.models import Classification, FileContext, Rules
 from file_librarian.providers.base import Usage
-from file_librarian.providers.fake import catch_all
 
 EXTENSIONS: dict[FileKind, str] = {
     "documents": "pdf doc docx docm dot dotx dotm odt ott pages rtf rtfd txt text md markdown "
@@ -60,13 +61,25 @@ def kind_of(context: FileContext) -> FileKind | None:
     """The kind of ``context`` by its extension, in any case; ``None`` when the table does
     not say. A folder has one only when macOS shows it as a single item (``Notes.app``)
     or it is a document saved as a folder (``Plan.pages``): in any other folder's name
-    the dot means nothing (``site.js``)."""
+    the dot means nothing (``site.js``). A ``.key`` file is a presentation only when it is
+    one inside: key files of other programs have that ending too."""
     extension = context.path.suffix.lower()
     if context.is_unit and not (
         is_package_name(context.path.name) or extension in DOCUMENT_PACKAGES
     ):
         return None
+    if extension == ".key" and not context.is_unit and not _is_zip(context.path):
+        return None
     return KIND_OF.get(extension)
+
+
+def _is_zip(path: Path) -> bool:
+    """``path`` starts like a zip container, as a Keynote file saved as one file does."""
+    try:
+        with path.open("rb") as fh:
+            return fh.read(4) == b"PK\x03\x04"
+    except OSError:
+        return False
 
 
 DOCUMENT_PACKAGES = frozenset({".pages", ".numbers", ".key"})
@@ -75,19 +88,42 @@ DOCUMENT_PACKAGES = frozenset({".pages", ".numbers", ".key"})
 
 def category_of(kind: FileKind, names: Sequence[str], language: str) -> str | None:
     """The configured category among ``names`` that ``kind`` goes to, or ``None``."""
-    by_key = {folder_key(name): name for name in names}
+    wanted = [locale.kind_categories[kind].name for locale in _locales(language)]
+    return _first_named((*wanted, *WIDER.get(kind, ())), names)
+
+
+def rest_of(names: Sequence[str], language: str) -> str | None:
+    """The catch-all category among ``names`` (Other, Outros), in ``language`` first and
+    then in any other; ``None`` when there is none."""
+    return _first_named([locale.starters[-1].name for locale in _locales(language)], names)
+
+
+def rest_category(config: Config) -> str | None:
+    """The catch-all category of ``config`` (``rest_of``)."""
+    return rest_of([c.name for c in config.categories], config.language)
+
+
+def _locales(language: str) -> list[Locale]:
     own = LOCALES.get(language)  # type: ignore[call-overload]
-    locales = ([own] if own is not None else []) + list(LOCALES.values())
-    wanted = [locale.kind_categories[kind].name for locale in locales]
-    for name in (*wanted, *WIDER.get(kind, ())):
-        if folder_key(name) in by_key:
-            return by_key[folder_key(name)]
+    return ([own] if own is not None else []) + list(LOCALES.values())
+
+
+def _first_named(wanted: Iterable[str], names: Sequence[str]) -> str | None:
+    """The first of ``wanted`` found among ``names``, as spelled there: the same name, else
+    one that looks like it (``Videos`` for ``Vídeos``)."""
+    same = {folder_key(name): name for name in reversed(names)}
+    alike = {look_alike_key(name): name for name in reversed(names)}
+    for name in wanted:
+        found = same.get(folder_key(name)) or alike.get(look_alike_key(name))
+        if found is not None:
+            return found
     return None
 
 
 def unplaced_kinds(config: Config) -> list[str]:
     """The kinds with no category in ``config``, by the name ``flib init`` gives their
-    category: such files go to the catch-all one (``flib check-config``, Settings)."""
+    category: such files go to the catch-all one, or to review without one
+    (``flib check-config``, Settings)."""
     names = [c.name for c in config.categories]
     language: Language = config.language
     return [
@@ -112,8 +148,13 @@ class ByTypeProvider:
         names = [c.name for c in rules.categories]
         kind = kind_of(context)
         category = category_of(kind, names, rules.language) if kind is not None else None
+        category = category or rest_of(names, rules.language)
+        if category is None:
+            # Not configured: the planner sends the file to review with this suggestion.
+            own = _locales(rules.language)[0]
+            category = (own.kind_categories[kind] if kind else own.starters[-1]).name
         return Classification(
-            category=category or catch_all(names, rules.language),
+            category=category,
             suggested_name=(context.path.stem.strip() or "unnamed")[:200],
             description="filed by its type",  # the schema wants one; never stored
             tags=name_tags(context.path.name),

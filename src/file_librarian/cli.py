@@ -375,19 +375,19 @@ def check_config(config: ConfigOption = None) -> None:
 
 def _report_by_type(cfg: Config) -> None:
     """No AI: how files are sorted, and the types that have no category of their own."""
-    from file_librarian.providers.by_type import unplaced_kinds
+    from file_librarian.providers.by_type import rest_category, unplaced_kinds
 
     _echo(t("term.check.by_type"))
-    missing = unplaced_kinds(cfg)
-    if missing:
-        _warn(
-            t(
-                "term.check.by_type_missing",
-                missing=", ".join(missing),
-                category=demo_category(cfg),
-            )
-        )
+    missing, rest = ", ".join(unplaced_kinds(cfg)), rest_category(cfg)
+    if missing and rest is not None:
+        _warn(t("term.check.by_type_missing", missing=missing, category=rest))
+    elif missing:
+        _warn(t("term.check.by_type_missing_review", missing=missing))
+    if rest is None:
+        _warn(t("term.check.by_type_no_rest", category=LOCALES[cfg.language].starters[-1].name))
     for entry in cfg.inputs:
+        if entry.rename and not cfg.naming.keep_original:
+            _warn(t("term.check.by_type_rename", path=str(entry.path)))
         if entry.name == "content" and not cfg.naming.keep_original:
             _warn(t("term.check.by_type_content", path=str(entry.path)))
 
@@ -4650,6 +4650,8 @@ def _reprocess(
     question = t("term.reprocess.move_question", count=len(planned.moves()))
     if not planned.moves():  # filed by type and already in place: their first description
         question = t("term.reprocess.describe_question", count=len(first))
+        if not planned.same_folder:
+            planned = planned.only_first_answers()
     if planned.same_folder:
         question = t("term.reprocess.rename_question")
     if not _agreed(question, yes=yes, command=REPROCESS):

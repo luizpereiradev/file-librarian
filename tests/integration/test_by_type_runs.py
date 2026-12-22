@@ -3,28 +3,31 @@
 from __future__ import annotations
 
 import json
+import socket
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import pipeline, scheduler
+from file_librarian import pipeline, scheduler, status
 from file_librarian import reprocess as rp
 from file_librarian.cli import app
 from file_librarian.config import Config, load_config
 from file_librarian.db.store import Store
 from file_librarian.fix import fix_file
 from file_librarian.locales import KINDS, LOCALES
-from file_librarian.models import FileStatus, RunTrigger
+from file_librarian.models import FileStatus, RunMode, RunTrigger
 from file_librarian.providers.by_type import ByTypeProvider
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.ui import suggested
 from tests._helpers import (
     FakeClaude,
     answer,
     fake_config,
     library,
-    make_image,
     make_old,
+    make_scan,
     put,
     row_for,
     rows,
@@ -99,7 +102,23 @@ def test_files_go_to_the_folder_of_their_type_with_their_names(downloads: Path) 
             assert not row.filed_by_rule
     (cost,) = rows(cfg, "SELECT cost_usd FROM runs")
     assert not cost[0]
-    assert flib("search", "beach")[0] in (0, 1)
+
+
+def test_a_run_and_a_search_open_no_socket(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("a socket was used")
+
+    for name in ("socket", "create_connection", "getaddrinfo", "gethostbyname"):
+        monkeypatch.setattr(socket, name, refused)
+    path = write(tmp_path, downloads)
+    make_old(make_scan(downloads / "beach.png", "a day at the beach"))
+    put(downloads, "notes.txt", b"notes")
+    code, out = flib("run", "-c", str(path))
+    assert code == 0 and "2 organized" in out, out
+    code, out = flib("search", "beach", "-c", str(path))
+    assert code == 0 and "beach.png" in out and "notes.txt" not in out, out
 
 
 def test_secrets_stay_in_place_and_undo_puts_the_rest_back(tmp_path: Path, downloads: Path) -> None:
@@ -114,15 +133,40 @@ def test_secrets_stay_in_place_and_undo_puts_the_rest_back(tmp_path: Path, downl
     assert photo.exists()
 
 
-def test_text_in_images_is_read_only_for_search_inside_files(
-    downloads: Path, fake_ocr: Path
+@pytest.mark.parametrize("fixed", [False, True])
+@pytest.mark.parametrize("name", ["shot.png", "scan.pdf"])
+def test_a_picture_of_a_key_stays_where_it_is(name: str, fixed: bool, downloads: Path) -> None:
+    shot = make_old(make_scan(downloads / name, "the key: sk-ant-api03-" + "q" * 40))
+    plain = make_old(make_scan(downloads / f"plain-{name}", "a day at the beach, with friends"))
+    rule = {"inputs": [{"path": str(downloads), "category": "Images"}]} if fixed else {}
+    cfg = config(downloads, **rule)
+    run(cfg)
+    assert shot.exists() and row_for(cfg, name).status is FileStatus.SENSITIVE
+    assert not plain.exists()
+    assert row_for(cfg, plain.name).status is FileStatus.ORGANIZED
+
+
+def test_with_no_category_for_the_rest_a_file_waits_in_review(
+    tmp_path: Path, downloads: Path
 ) -> None:
-    make_old(make_image(downloads / "one.png", 40, 30))
-    run(config(downloads))
-    assert not fake_ocr.exists()
-    make_old(make_image(downloads / "two.png", 50, 30))
-    run(config(downloads, search={"text": {"enabled": True}}))
-    assert fake_ocr.exists()
+    for name in ("beach.jpg", "thing.qqq", "song.mp3"):
+        put(downloads, name, name.encode())
+    path = write_config(
+        tmp_path, downloads, "{name: by-type}", "categories: [{name: Images}, {name: Contracts}]\n"
+    )
+    code, out = flib("simulate", "-c", str(path))
+    assert code == 0 and "no category for its type: Audio" in " ".join(out.split()), out
+    assert flib("run", "-c", str(path))[0] == 0
+    cfg = load_config(path)
+    lib = library(downloads)
+    assert (lib / "Images" / "beach.jpg").is_file() and not (lib / "Contracts").exists()
+    for name, lacks in (("thing.qqq", "Other"), ("song.mp3", "Audio")):
+        assert (lib / cfg.review_folder / name).is_file()
+        row = row_for(cfg, name)
+        assert (row.status, row.review_category) == (FileStatus.REVIEW, lacks)
+        assert (row.description, row.confidence) == (None, None)
+        # The Review page can add the category it lacks.
+        assert isinstance(suggested.judge(cfg, path, lacks), suggested.Proposal)
 
 
 @pytest.mark.parametrize("trigger", ["schedule", "watch"])
@@ -139,12 +183,27 @@ def test_automatic_runs_work_and_can_be_scheduled(
     assert scheduler.plist_path().exists()
 
 
-def test_the_days_caps_do_not_hold_back_files_that_cost_nothing(downloads: Path) -> None:
-    cfg = config(downloads, limits={"max_cost_usd_per_run": 0.01, "max_cost_usd_per_day": 0.01})
-    for i in range(3):
-        put(downloads, f"note-{i}.txt", f"note {i}".encode())
-        pipeline.run(cfg, ByTypeProvider(), simulate=False, trigger=RunTrigger.SCHEDULE)
-        assert row_for(cfg, f"note-{i}.txt").status is FileStatus.ORGANIZED
+def test_what_an_ai_spent_today_neither_caps_nor_is_shown(tmp_path: Path, downloads: Path) -> None:
+    """Switched from an AI the same day, with the daily cap reached."""
+    path = write(tmp_path, downloads)
+    cfg = load_config(path)
+    with Store.open(cfg.database) as store:
+        spent = store.start_run(RunMode.RUN, RunTrigger.SCHEDULE)
+        store.finish_run(spent, seen=1, moved=0, review=0, errors=0, cost_usd=50.0)
+    put(downloads, "note.txt", b"note")
+    outcome = pipeline.run(cfg, ByTypeProvider(), simulate=False, trigger=RunTrigger.SCHEDULE)
+    assert not outcome.day_cap_reached
+    assert row_for(cfg, "note.txt").status is FileStatus.ORGANIZED
+    with Store.open(cfg.database) as store:  # what the AI's run noted when it stopped
+        store.set_meta(status.DAY_CAP_KEY, datetime.now().astimezone().date().isoformat())
+    assert not status.collect(cfg).day_cap_reached
+    code, out = flib("schedule", "-c", str(path), "--no-check")
+    assert code == 0, out
+    code, out = flib("status", "-c", str(path))
+    assert code == 0 and "Automatic runs today" not in out and "cap" not in out, out
+    switch(path)  # with an AI again, both count
+    assert status.collect(load_config(path)).day_cap_reached
+    assert "Automatic runs today: US$ 50.0000 of" in flib("status", "-c", str(path))[1]
 
 
 def test_simulate_asks_nothing_and_says_why(tmp_path: Path, downloads: Path) -> None:
@@ -195,6 +254,31 @@ def test_an_ai_later_gives_names_descriptions_and_categories(downloads: Path) ->
     second = row_for(cfg, "scan2.txt")
     assert second.category == "Documents" and "garden-plan" in second.current_path.name
     assert row_for(cfg, "mine.txt").category == "Other"  # a correction wins
+
+
+def test_when_nothing_moves_only_files_with_no_description_get_one(
+    tmp_path: Path, downloads: Path, fake_claude: FakeClaude
+) -> None:
+    path = write(tmp_path, downloads)
+    put(downloads, "typed.txt", b"filed by type")
+    assert flib("run", "-c", str(path))[0] == 0
+    put(downloads, "read.txt", b"filed by an AI")
+    said = answer("Documents", "x", 0.75, description="Read by an AI.")
+    pipeline.run(load_config(path), FakeProvider({"read.txt": said}), simulate=False)
+    cfg = load_config(path)
+    with Store.open(cfg.database) as store, store.transaction():
+        store.conn.execute(
+            "UPDATE files SET description = 'Read by an AI.', confidence = 0.75, "
+            "provider = 'fake', model = 'x' WHERE original_name = 'read.txt'"
+        )
+    before = row_for(cfg, "read.txt")
+    switch(path)
+    code, out = flib("reprocess", "-c", str(path), stdin="y\ny\n")
+    assert code == 0 and "Record the description of 1 file that had none?" in out, out
+    assert row_for(cfg, "typed.txt").description == "An electricity invoice."
+    assert row_for(cfg, "read.txt") == before
+    assert flib("undo", "-c", str(path))[0] == 0
+    assert row_for(cfg, "typed.txt").description is None
 
 
 def test_going_back_to_by_type_keeps_what_an_ai_said(downloads: Path) -> None:

@@ -742,7 +742,8 @@ def _watch_lines(status: Status, config: Config) -> list[str]:
         )
     elif watching:
         lines.append(t("term.status.last_watch_none"))
-    if watching or status.schedule.installed or status.automatic_cost_today:
+    spends = watching or status.schedule.installed or status.automatic_cost_today
+    if spends and config.provider.asks_ai:  # by type nothing is spent, so nothing is capped
         if config.provider.cost_unknown:
             files = config.limits.files_cap_per_day
             seen = status.automatic_files_today

@@ -228,6 +228,14 @@ class ReprocessPlan:
             if not c.moves and c.relocation.answer is not None and c.row.description is None
         ]
 
+    def only_first_answers(self) -> ReprocessPlan:
+        """This plan with ``first_answers`` alone, for when nothing moves: a file an AI
+        described before keeps what the index says of it."""
+        first = self.first_answers()
+        ids = {c.row.id for c in first}
+        learned = {k: v for k, v in self.learned.items() if k in ids}
+        return replace(self, changes=first, learned=learned)
+
 
 @dataclass(frozen=True, slots=True)
 class Applied:

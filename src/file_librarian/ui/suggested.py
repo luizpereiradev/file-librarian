@@ -1,6 +1,6 @@
 """Add the suggested category from Review, and move the file there (#155).
 
-A file in review because the AI chose a category that is not set up ("Category not
+A file in review because the category chosen for it is not set up ("Category not
 set up: suggested Recipes") can be filed in it from the Review page: the category
 is added to the configuration file, then the file (or the group, as one run) is
 moved into it. Two files change, in this order, under one hold of the instance
@@ -408,7 +408,7 @@ def _read(
 
 
 def _waits(row: FileRow) -> bool:
-    """In review because the AI chose a category that is not set up, with that name."""
+    """In review because the category chosen for it is not set up, with that name."""
     return (
         row.status is FileStatus.REVIEW
         and row.review_reason in OFFERED

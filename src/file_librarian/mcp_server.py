@@ -1115,7 +1115,7 @@ def _explanation(row: FileRow) -> str:
     untrusted (``suggested_category``), and an unknown one is exactly what a hostile
     file would choose."""
     if row.review_reason is ReviewReason.UNKNOWN_CATEGORY:
-        return "the AI chose a category that is not configured (see suggested_category)"
+        return "the category chosen for it is not configured (see suggested_category)"
     return explain_review(row.review_reason, None, row.confidence)
 
 

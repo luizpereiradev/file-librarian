@@ -31,8 +31,8 @@ provider:
    secret scan of step 4 sees it, so a screenshot of a password or a key makes
    the file sensitive and nothing is sent. Text with fewer than
    ``ocr.min_chars`` letters and digits (a photo, not a document) is scanned
-   but not sent. With no AI (``provider.name: by-type``) this runs only when search
-   inside files needs the text (``Config.recognizes_text``).
+   but not sent. With no AI (``provider.name: by-type``) nothing is sent, but the secret
+   scan needs the text all the same (``Config.recognizes_text``).
 6. With ``vision.enabled``, an image, or a PDF with no text layer (scanned),
    is marked ``visual``: the classifier sends a downscaled image or the first
    pages to a provider that reads them (see ``extractors/visual.py``). When

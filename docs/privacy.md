@@ -50,8 +50,9 @@ becomes an action: the file goes to review.
 
 The index, the logs and the `flib doctor` report stay on your Mac. What
 leaves it depends on the provider and on two optional features. With
-[`by-type`](providers.md#no-ai-by-type) there is no AI and no request at all:
-files are sorted by their extension, on this Mac.
+[`by-type`](providers.md#no-ai-by-type) there is no AI: files are sorted by their
+extension, on this Mac, and nothing is sent to sort them. Only semantic search
+sends anything then, if you turn it on with a server elsewhere.
 
 **For each file classified**, an AI provider receives:
 
@@ -99,7 +100,7 @@ above to be named, its category staying the input's.
 | `claude-code` | Anthropic, through the `claude` CLI (the text through its input and a file only you can read, never its command line, which other accounts on the Mac can see) | never | never |
 | `openai-compat` | the server at `provider.base_url` | only with `provider.vision: true` | never |
 | `ollama` | the model on this Mac (nothing leaves it), unless `base_url` points elsewhere or the model is an Ollama cloud model (`gpt-oss:120b-cloud`, `…:cloud`): Ollama sends those to ollama.com | only with `provider.vision: true` | never |
-| `by-type` | nobody: no AI, no connection | never | never |
+| `by-type` | nobody: no AI, no connection to sort files | never | never |
 
 **With every request**, the software making it names itself in its headers:
 `User-Agent: file-librarian/<version>` to `openai-compat`, `ollama` and the

@@ -113,7 +113,6 @@ from file_librarian.onboarding import (
     display_path,
 )
 from file_librarian.providers import by_type
-from file_librarian.providers.fake import catch_all
 from file_librarian.scanner import input_folder_risk
 from file_librarian.setup_hints import example_config
 from file_librarian.ui import typed
@@ -719,14 +718,31 @@ def leaves(config: Config, name: str | None = None, *, forwarded: str | None = N
             return t("settings.leaves.local")
         return t("settings.leaves.remote", chars=chars, host=host_of(url))
     if name == BY_TYPE:
-        missing = by_type.unplaced_kinds(config)
-        if missing:
-            other = catch_all([c.name for c in config.categories], config.language)
-            return t(
-                "settings.leaves.by_type_missing", missing=", ".join(missing), other=shown(other)
-            )
-        return t("settings.leaves.by_type")
+        return _by_type_leaves(config)
     return t("settings.leaves.none")
+
+
+def _by_type_leaves(config: Config) -> Msg:
+    """``leaves`` with no AI: what the index's words do (semantic search may send them to
+    another machine), and where the files of a type with no category go."""
+    semantic = config.search.semantic
+    where = locality.remote_host(semantic.base_url, semantic.model) if semantic.enabled else None
+    first = t("settings.leaves.by_type")
+    if where is not None:
+        first = t("settings.leaves.by_type_index", host=where)
+    missing, rest = ", ".join(by_type.unplaced_kinds(config)), by_type.rest_category(config)
+    parts: list[Msg] = []
+    if missing and rest is not None:
+        parts.append(t("settings.leaves.by_type_missing", missing=missing, other=shown(rest)))
+    elif missing:
+        parts.append(t("settings.leaves.by_type_missing_review", missing=missing))
+    if rest is None:
+        other = LOCALES[config.language].starters[-1].name
+        parts.append(t("settings.leaves.by_type_no_rest", other=other))
+    result = first
+    for part in parts:
+        result = t("settings.list.sentences", first=result, rest=part)
+    return result
 
 
 KEY_LABELS = {

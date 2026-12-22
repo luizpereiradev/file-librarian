@@ -148,9 +148,7 @@ EN: dict[str, Entry] = {
     "term.explain.low_confidence_suggested": (
         "the AI was not sure enough; it suggested {suggested}"
     ),
-    "term.explain.unknown_category": (
-        "the AI chose a category that is not configured: {suggested}"
-    ),
+    "term.explain.unknown_category": ("the category chosen for it is not configured: {suggested}"),
     "term.explain.category_removed": "its category was removed from the configuration",
     "term.explain.moved_by_hand": "it was moved to the review folder outside flib",
     "term.status.rules_changed": (
@@ -757,6 +755,7 @@ EN: dict[str, Entry] = {
     "term.reason.name_restored": "original name restored",
     "term.reason.category": "category {name}",
     "term.reason.confidence": "confidence {got} < {need}",
+    "term.reason.no_category_by_type": "no category for its type: {name}",
     "term.reason.unknown_category": "model chose unknown category {value}",
     "term.reason.sensitive": "sensitive: {why}",
     "term.reason.sensitive_content": "sensitive content",
@@ -1145,6 +1144,18 @@ EN: dict[str, Entry] = {
         "no category for these types of file: {missing}. They go to {category}; add "
         "categories with those names to sort them."
     ),
+    "term.check.by_type_missing_review": (
+        "no category for these types of file: {missing}. They wait in review; add "
+        "categories with those names to sort them."
+    ),
+    "term.check.by_type_no_rest": (
+        "no category for the rest: files of no known type wait in review; add a category "
+        "named {category} for them."
+    ),
+    "term.check.by_type_rename": (
+        "input {path} has `rename: true`, which does nothing with provider by-type: its "
+        "files keep their names."
+    ),
     "term.check.by_type_content": (
         "input {path} has `name: content`, which does nothing with provider by-type: there "
         "is no AI to name its files, so they keep their names."
@@ -1223,7 +1234,8 @@ EN: dict[str, Entry] = {
         "  vision: off for this model (set provider.vision: true if it reads images)"
     ),
     "term.check.ocr_by_type": (
-        "  ocr: on, but not used: with no AI, only search inside files needs it, and that is off"
+        "  ocr: on, but not used: with no AI, only the secret scan and search inside files need "
+        "it, and both are off"
     ),
     "term.check.ocr_off": "  ocr: off",
     "term.check.ocr_unavailable": "  ocr: unavailable",
@@ -2423,7 +2435,7 @@ PT_BR: dict[str, Entry] = {
         "a IA não teve certeza suficiente; ela sugeriu {suggested}"
     ),
     "term.explain.unknown_category": (
-        "a IA escolheu uma categoria que não está configurada: {suggested}"
+        "a categoria escolhida para ele não está configurada: {suggested}"
     ),
     "term.explain.category_removed": "a categoria dele foi removida da configuração",
     "term.explain.moved_by_hand": "ele foi movido para a pasta de revisão por fora do flib",
@@ -3165,6 +3177,7 @@ PT_BR: dict[str, Entry] = {
     "term.reason.name_restored": "nome original de volta",
     "term.reason.category": "categoria {name}",
     "term.reason.confidence": "confiança {got} < {need}",
+    "term.reason.no_category_by_type": "não há categoria para o tipo dele: {name}",
     "term.reason.unknown_category": "o modelo escolheu a categoria desconhecida {value}",
     "term.reason.sensitive": "sensível: {why}",
     "term.reason.sensitive_content": "conteúdo sensível",
@@ -3595,6 +3608,18 @@ PT_BR: dict[str, Entry] = {
         "não há categoria para estes tipos de arquivo: {missing}. Eles vão para {category}; "
         "acrescente categorias com esses nomes para separá-los."
     ),
+    "term.check.by_type_missing_review": (
+        "não há categoria para estes tipos de arquivo: {missing}. Eles esperam na revisão; "
+        "acrescente categorias com esses nomes para separá-los."
+    ),
+    "term.check.by_type_no_rest": (
+        "não há categoria para o resto: arquivos de tipo desconhecido esperam na revisão; "
+        "acrescente uma categoria chamada {category} para eles."
+    ),
+    "term.check.by_type_rename": (
+        "a entrada {path} tem `rename: true`, que não faz nada com o provedor by-type: os "
+        "arquivos dela mantêm o nome."
+    ),
     "term.check.by_type_content": (
         "a entrada {path} tem `name: content`, que não faz nada com o provedor by-type: não há "
         "IA para dar nome aos arquivos dela, então eles mantêm o nome."
@@ -3674,8 +3699,8 @@ PT_BR: dict[str, Entry] = {
         "  vision: desligada para este modelo (defina provider.vision: true se ele lê imagens)"
     ),
     "term.check.ocr_by_type": (
-        "  ocr: ligado, mas sem uso: sem IA, só a busca dentro dos arquivos precisa dele, e ela "
-        "está desligada"
+        "  ocr: ligado, mas sem uso: sem IA, só a verificação de segredos e a busca dentro dos "
+        "arquivos precisam dele, e as duas estão desligadas"
     ),
     "term.check.ocr_off": "  ocr: desligado",
     "term.check.ocr_unavailable": "  ocr: indisponível",
