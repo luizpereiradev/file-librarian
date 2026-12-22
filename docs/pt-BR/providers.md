@@ -203,8 +203,9 @@ provider:
   categoria fixa, duplicados, `flib fix`, `flib undo` e busca por nome. Não há
   descrição, então a busca acha um arquivo pelo nome e pela categoria, e pelo
   texto com a [busca dentro dos arquivos](privacy.md#search-inside-files) ligada.
-  Pelo mesmo motivo, o flib não grava
-  [comentário do Spotlight](configuration.md#spotlight-comments) nele.
+  Um arquivo sem descrição também não recebe
+  [comentário do Spotlight](configuration.md#spotlight-comments); um que uma IA
+  já descreveu tem os dois.
 - Arquivos que parecem segredos ficam onde estão, inclusive a captura de tela de
   uma senha: o texto em imagens e PDFs escaneados é reconhecido no seu Mac para
   essa verificação (e para a busca dentro dos arquivos, quando ligada). Um arquivo

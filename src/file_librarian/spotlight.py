@@ -8,9 +8,9 @@ the description into Spotlight or ``mdfind`` finds a file whose name says
 nothing. Like a Finder tag it is stored on the file itself and goes wherever
 the file's extended attributes go.
 
-A comment is flib's only while it is exactly the text flib wrote for the
-description the index holds; any other comment (the user's, or one flib
-cannot parse) is never changed or removed. The rule is the description, not
+A comment is flib's only while it is exactly a text flib wrote for the file: the
+description the index holds, or an earlier one (``written_for``); any other comment
+(the user's, or one flib cannot parse) is never changed or removed. The rule is the description, not
 how the file was filed: one with none (filed by its input's fixed category under
 its own name, a duplicate) gets none, one named by content (``name: content``)
 gets its own, and ``may_comment`` decides for every described file: never with
@@ -24,7 +24,7 @@ the file leaves the library.
 
 The text is journaled before the file carries it (on the move, or as the
 index's description), so undo and recovery always recognise flib's own.
-Callers use ``comment_filed``, ``uncomment_restored``, ``recomment`` and
+Callers use ``comment_filed``, ``uncomment_restored`` and
 ``follow``, which never raise: a comment is a convenience and must never fail
 a move.
 """
@@ -35,10 +35,14 @@ import plistlib
 import unicodedata
 from collections.abc import Collection
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from file_librarian.config import Config
 from file_librarian.extractors.origin import read_xattr
 from file_librarian.finder_tags import write_xattr
+
+if TYPE_CHECKING:
+    from file_librarian.db.store import FileRow, Store
 
 FINDER_COMMENT = "com.apple.metadata:kMDItemFinderComment"
 
@@ -138,18 +142,15 @@ def uncomment_restored(path: Path, ours: Collection[str | None]) -> str | None:
     return None
 
 
-def recomment(path: Path, old: str | None, new: str | None) -> str | None:
-    """After a file's description changed from ``old`` to ``new`` (both as
-    ``comment_text`` gives them), change its comment the same way if it is still the
-    one flib wrote for ``old``; ``new`` ``None`` removes it. Returns a warning or ``None``."""
-    if old is None or old == new:
-        return None
-    try:
-        if read_comment(path) == old:
-            _write(path, new)
-    except (OSError, ValueError) as exc:
-        return f"Spotlight comment not updated: {_describe(exc)}"
-    return None
+def written_for(store: Store, row: FileRow) -> set[str]:
+    """Every text that is flib's own as the comment of ``row``'s file: what was journaled
+    for it, and each description it has or had (a crash or a locked file can leave an
+    earlier one there). Empty for a file flib never journaled a comment for."""
+    journaled = store.comments_of(row.id)
+    if not journaled:
+        return set()
+    texts = (comment_text(d) for d in {row.description, *store.past_descriptions(row.id)})
+    return journaled | {text for text in texts if text is not None}
 
 
 def follow(
@@ -157,19 +158,64 @@ def follow(
     old: str | None,
     new: str | None,
     *,
+    ours: Collection[str] = (),
     config: Config | None,
     withheld: bool,
 ) -> str | None:
     """After a file's description changed from ``old`` to ``new`` (as the index holds
-    them, already committed), flib's comment follows it when ``may_comment`` allows; when
-    it does not, flib's comment goes: at once if the item is withheld, else once the
-    description it says is no longer the index's. Returns a warning or ``None``."""
-    before, after = comment_text(old), comment_text(new)
-    if may_comment(config, withheld=withheld):
-        return recomment(path, before, after)
-    if withheld or before != after:
-        return recomment(path, before, None)
+    them, already committed), flib's comment (exactly ``old``'s text, or one of ``ours``,
+    from ``written_for``) follows it when ``may_comment`` allows; when it does not, flib's
+    comment goes: at once if the item is withheld, else once it no longer says the index's
+    description. Returns a warning or ``None``."""
+    mine = _mine(old, ours)
+    if not mine:
+        return None
+    try:
+        current = read_comment(path)
+        wanted = _followed(current, mine, new, config, withheld)
+        if wanted != current:
+            _write(path, wanted)
+    except (OSError, ValueError) as exc:
+        return f"Spotlight comment not updated: {_describe(exc)}"
     return None
+
+
+def due(
+    path: Path,
+    old: str | None,
+    new: str | None,
+    *,
+    ours: Collection[str] = (),
+    config: Config | None,
+    withheld: bool,
+) -> bool:
+    """Whether a reprocess that leaves the file with the description ``new`` has a comment
+    to write, change or remove: what ``follow`` would do, or a first comment. Reads the
+    comment alone, never the file's content; ``False`` when it cannot be read."""
+    try:
+        current = read_comment(path)
+    except (OSError, ValueError):
+        return False
+    if current is None:
+        return comment_text(new) is not None and may_comment(config, withheld=withheld)
+    return _followed(current, _mine(old, ours), new, config, withheld) != current
+
+
+def _mine(old: str | None, ours: Collection[str]) -> set[str]:
+    before = comment_text(old)
+    return {*ours} if before is None else {*ours, before}
+
+
+def _followed(
+    current: str | None, mine: set[str], new: str | None, config: Config | None, withheld: bool
+) -> str | None:
+    """What the comment ``current`` becomes under ``follow``'s rule."""
+    if current is None or current not in mine:
+        return current
+    after = comment_text(new)
+    if may_comment(config, withheld=withheld):
+        return after
+    return current if current == after and not withheld else None
 
 
 def _describe(exc: Exception) -> str:

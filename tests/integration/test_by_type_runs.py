@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from file_librarian import executor, pipeline, scheduler, status
+from file_librarian import executor, finder_tags, pipeline, scheduler, status
 from file_librarian import reprocess as rp
 from file_librarian.cli import app
 from file_librarian.config import Config, load_config
@@ -19,7 +19,7 @@ from file_librarian.db.store import Store
 from file_librarian.executor import write_comments
 from file_librarian.fix import fix_file
 from file_librarian.locales import KINDS, LOCALES
-from file_librarian.models import FileStatus, RunMode, RunTrigger
+from file_librarian.models import FileContext, FileStatus, RunMode, RunTrigger
 from file_librarian.providers.by_type import ByTypeProvider
 from file_librarian.providers.fake import FakeProvider
 from file_librarian.spotlight import FINDER_COMMENT, read_comment
@@ -466,6 +466,129 @@ def test_a_comment_a_crash_left_out_is_written_by_the_next_reprocess(
         first = int(rows(cfg, "SELECT min(run_id) FROM operations")[0][0])
         assert undo_run(store, first, config=cfg).warnings == []
     assert read_comment(downloads / "scan.txt") is None
+
+
+def uncommented(downloads: Path, path: Path) -> Path:
+    """A file an AI described while ``spotlight.comment`` was off."""
+    filed = moved_twice(downloads, load_config(path))
+    described(config(downloads, provider=AI, spotlight={"comment": False}))
+    assert row_for(load_config(path), "scan.txt").description and read_comment(filed) is None
+    return filed
+
+
+def test_only_comments_missing_without_a_keyboard_is_no_failure(
+    tmp_path: Path, downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write(tmp_path, downloads)
+    # By type: nothing to send, and what an AI said earlier is still the description.
+    filed = uncommented(downloads, path)
+    args = ("reprocess", "--override-corrections", "-c", str(path))
+    with monkeypatch.context() as patch:
+        patch.setattr("file_librarian.cli._at_terminal", lambda: False)
+        code, out = flib(*args)
+        assert code == 0, out
+        assert "1 file that stays where it is gets its description" in " ".join(out.split())
+        assert "nothing was written" in out and "--yes" in out
+        assert read_comment(filed) is None
+        code, out = flib(*args, "--yes")
+    assert code == 0 and "1 Spotlight comment written." in out, out
+    assert read_comment(filed) == "A printer manual."
+    code, out = flib(*args)
+    assert code == 0 and "Spotlight" not in out, out
+
+
+@pytest.mark.parametrize("comment", [True, False])
+def test_comments_on_files_that_stay_are_announced_when_others_move(
+    comment: bool, tmp_path: Path, downloads: Path
+) -> None:
+    path = write(tmp_path, downloads)
+    filed = uncommented(downloads, path)
+    # Filed while its type had no category: with one, it moves.
+    put(downloads, "sums.csv", b"1,2")
+    run(config(downloads, categories=[c for c in CATEGORIES if c["name"] != "Spreadsheets"]))
+    if not comment:
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text + "spotlight: {comment: false}\n", encoding="utf-8")
+    code, out = flib("reprocess", "--override-corrections", "-c", str(path), stdin="y\n")
+    assert code == 0 and "Move 1 file" in out, out
+    assert (library(downloads) / "Spreadsheets" / "sums.csv").is_file()
+    announced = "1 file that stays where it is gets its description" in " ".join(out.split())
+    assert announced is comment
+    assert read_comment(filed) == ("A printer manual." if comment else None)
+
+
+def test_a_comment_a_crash_left_out_of_date_follows_the_next_description(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filed = moved_twice(downloads, config(downloads))
+    cfg = config(downloads, provider=AI)
+
+    def says(text: str) -> None:
+        said = FakeProvider({"scan.txt": answer("Documents", "x", 0.95, description=text)})
+        with Store.open(cfg.database) as store:
+            store.conn.execute("DELETE FROM classification_cache")
+            targets = rp.select(cfg, store, override_corrections=True).targets
+            planned = rp.plan_reprocess(targets, said, cfg, store)
+            rp.apply(planned, cfg, store, provider="anthropic", model="x")
+
+    def crash(*_args: object, **_kwargs: object) -> None:
+        raise Crash
+
+    says("Old.")
+    with monkeypatch.context() as patch:
+        patch.setattr(executor, "follow", crash)
+        with pytest.raises(Crash):
+            says("New.")
+    assert row_for(cfg, "scan.txt").description == "New." and read_comment(filed) == "Old."
+    says("Newer.")
+    assert read_comment(filed) == "Newer."
+
+
+def test_a_file_whose_category_is_gone_loses_the_comment_with_the_description(
+    downloads: Path,
+) -> None:
+    cfg = config(downloads)
+    put(downloads, "scan.txt", b"scan")
+    run(cfg)
+    lib = library(downloads)
+    ai = config(downloads, provider=AI)
+    described(ai)
+    with Store.open(ai.database) as store:
+        fix_file(ai, store, lib / "Documents" / "scan.txt", category="Other")
+        # Its folder is no longer a category's when the fix is undone.
+        fewer = config(
+            downloads, provider=AI, categories=[c for c in CATEGORIES if c["name"] != "Documents"]
+        )
+        undo_file(store, lib / "Other" / "scan.txt", config=fewer)
+        assert row_for(ai, "scan.txt").status is FileStatus.SKIPPED
+        assert read_comment(lib / "Documents" / "scan.txt") == "A printer manual."
+        reprocessed = int(rows(ai, "SELECT id FROM runs WHERE trigger = 'reprocess'")[0][0])
+        assert undo_run(store, reprocessed, config=fewer).warnings == []
+    assert row_for(ai, "scan.txt").description is None
+    assert read_comment(lib / "Documents" / "scan.txt") is None
+
+
+def test_a_file_that_stays_with_nothing_to_write_is_not_read_again(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filed = moved_twice(downloads, config(downloads))
+    cfg = config(downloads, provider=AI)
+    checked: list[Path] = []
+    check = executor._unchanged
+
+    def counted(ctx: FileContext) -> tuple[int, int] | None:
+        checked.append(ctx.path)
+        return check(ctx)
+
+    monkeypatch.setattr(executor, "_unchanged", counted)
+    described(cfg)
+    assert checked == [filed]  # a first description and its comment
+    described(cfg)
+    assert checked == [filed]  # the same answer again
+    finder_tags.write_xattr(filed, FINDER_COMMENT, None)
+    described(cfg)
+    assert checked == [filed, filed]  # its comment alone
+    assert read_comment(filed) == "A printer manual."
 
 
 def test_going_back_to_by_type_keeps_what_an_ai_said(downloads: Path) -> None:

@@ -1496,11 +1496,15 @@ EN: dict[str, Entry] = {
         other="Nothing moves. Record the descriptions of {count} files that had none? `flib "
         "undo` reverts it",
     ),
-    "term.reprocess.comments_missing": Plural(
-        one="{count} file already described has no Spotlight comment and gets its description "
-        "as one.",
-        other="{count} files already described have no Spotlight comment and get their "
-        "descriptions as one.",
+    "term.reprocess.comments_due": Plural(
+        one="{count} file that stays where it is gets its description as its Spotlight "
+        "comment (now missing or out of date).",
+        other="{count} files that stay where they are get their descriptions as their "
+        "Spotlight comments (now missing or out of date).",
+    ),
+    "term.reprocess.comments_need_yes": (
+        "Nothing moves and nothing was written. To write them, run `flib reprocess` in a "
+        "terminal, or with --yes."
     ),
     "term.reprocess.comment_question": "Nothing moves. Write the missing Spotlight comments?",
     "term.reprocess.comments_written": Plural(
@@ -4017,12 +4021,16 @@ PT_BR: dict[str, Entry] = {
         other="Nada é movido. Gravar as descrições de {count} arquivos que não tinham uma? "
         "`flib undo` desfaz",
     ),
-    "term.reprocess.comments_missing": Plural(
-        zero="Nenhum arquivo descrito está sem comentário do Spotlight.",
-        one="{count} arquivo já descrito está sem comentário do Spotlight e recebe a sua "
-        "descrição como comentário.",
-        other="{count} arquivos já descritos estão sem comentário do Spotlight e recebem as "
-        "suas descrições como comentário.",
+    "term.reprocess.comments_due": Plural(
+        zero="Nenhum comentário do Spotlight a gravar em arquivos que ficam onde estão.",
+        one="{count} arquivo que fica onde está recebe a sua descrição como comentário do "
+        "Spotlight (hoje ausente ou desatualizado).",
+        other="{count} arquivos que ficam onde estão recebem as suas descrições como "
+        "comentários do Spotlight (hoje ausentes ou desatualizados).",
+    ),
+    "term.reprocess.comments_need_yes": (
+        "Nada é movido e nada foi gravado. Para gravá-los, rode `flib reprocess` num "
+        "terminal, ou com --yes."
     ),
     "term.reprocess.comment_question": (
         "Nada é movido. Gravar os comentários do Spotlight que faltam?"

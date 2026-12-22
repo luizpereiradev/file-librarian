@@ -159,8 +159,9 @@ gets one like any other.
   sensitive) loses flib's comment instead.
 - `flib reprocess`, when it classifies files again, also gives a described
   file that has no comment its own: one that just got its first description,
-  or whose comment could not be written before. So a flib comment you delete comes back then; write your
-  own in its place, or turn the option off, to keep it away.
+  or whose comment could not be written before. The plan says how many. So a
+  flib comment you delete comes back then; write your own in its place, or
+  turn the option off, to keep it away.
 - `spotlight.comment: false` means flib writes no description anywhere: no
   new comments and no updates. A comment flib already wrote stays while its
   file's description stays the same; when the description changes, or when

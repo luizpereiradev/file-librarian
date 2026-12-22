@@ -165,10 +165,10 @@ nomeado pelo conteúdo (`name: content`) tem descrição e recebe comentário co
   mais levar a descrição (agora casa com `never_send` ou parece sensível)
   perde o comentário do flib.
 - O `flib reprocess`, quando classifica os arquivos de novo, também dá o
-  comentário a um arquivo descrito que não tem nenhum: um que acabou de ganhar a primeira descrição, ou cujo
-  comentário não pôde ser gravado antes. Então um comentário do flib que você
-  apaga volta nessa hora; para evitar, escreva o seu no lugar ou desligue a
-  opção.
+  comentário a um arquivo descrito que não tem nenhum: um que acabou de ganhar
+  a primeira descrição, ou cujo comentário não pôde ser gravado antes. O plano
+  diz quantos são. Então um comentário do flib que você apaga volta nessa
+  hora; para evitar, escreva o seu no lugar ou desligue a opção.
 - `spotlight.comment: false` significa que o flib não grava descrição em
   lugar nenhum: nem comentários novos, nem atualizações. Um comentário que o
   flib já gravou fica enquanto a descrição do arquivo não muda; quando ela

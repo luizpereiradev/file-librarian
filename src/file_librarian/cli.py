@@ -4642,11 +4642,14 @@ def _reprocess(
     if planned is None:
         return None, None
     _print_reprocess_plan(planned, cfg, every=every)
+    comments = len(planned.comments) if planned.moves() else planned.comments_alone()
+    if comments:
+        _echo(t("term.reprocess.comments_due", count=comments))
     if simulate:
         _echo(t("term.reprocess.simulation_nothing_moved"))
         return None, planned
     first = planned.first_answers()
-    # Described files with no comment of their own; with moves, the run writes them too.
+    # Comments to write with nothing to move; with moves, the run writes them too.
     missing = [] if planned.moves() else [c.relocation for c in planned.uncommented]
     if not planned.moves() and not planned.same_folder and not first and not missing:
         _echo(t("term.reprocess.rules_nothing"))
@@ -4654,10 +4657,12 @@ def _reprocess(
     question = t("term.reprocess.move_question", count=len(planned.moves()))
     if not planned.moves():  # filed by type and already in place: their first description
         question = t("term.reprocess.describe_question", count=len(first))
-        if missing:
-            _echo(t("term.reprocess.comments_missing", count=len(missing)))
-            if not first:
-                question = t("term.reprocess.comment_question")
+        if not first and not planned.same_folder:
+            if not yes and not _at_terminal():
+                # Nothing else to do: not worth failing a script over.
+                _echo(t("term.reprocess.comments_need_yes"))
+                return None, planned
+            question = t("term.reprocess.comment_question")
         if not planned.same_folder:
             planned = planned.only_first_answers()
     if planned.same_folder:

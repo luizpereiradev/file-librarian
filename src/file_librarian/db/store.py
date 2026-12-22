@@ -1124,6 +1124,23 @@ class Store:
         undo puts it back; ``processed_at`` moves only when something changed.
         Returns how many values changed.
         """
+        old, new = self._answers(file_id, record)
+        changed = [c for c in _ANSWER_COLUMNS if old[c] != new[c]]
+        for column in changed:
+            self.change_index(
+                run_id, f"files.{column}", file_id, _as_text(old[column]), _as_text(new[column])
+            )
+        if changed:
+            self.change_index(run_id, "files.processed_at", file_id, old["processed_at"], _now())
+        return len(changed)
+
+    def answer_changes(self, file_id: int, record: FileRecord) -> bool:
+        """Whether ``set_file_answer`` would write anything."""
+        old, new = self._answers(file_id, record)
+        return any(old[c] != new[c] for c in _ANSWER_COLUMNS)
+
+    def _answers(self, file_id: int, record: FileRecord) -> tuple[sqlite3.Row, dict[str, object]]:
+        """What the index says of the file, and what ``record`` would make it say."""
         r = record
         new: dict[str, object] = {
             "description": r.description,
@@ -1146,14 +1163,7 @@ class Store:
             "WHERE id = ?",
             (file_id,),
         ).fetchone()
-        changed = [c for c in _ANSWER_COLUMNS if old[c] != new[c]]
-        for column in changed:
-            self.change_index(
-                run_id, f"files.{column}", file_id, _as_text(old[column]), _as_text(new[column])
-            )
-        if changed:
-            self.change_index(run_id, "files.processed_at", file_id, old["processed_at"], _now())
-        return len(changed)
+        return old, new
 
     def index_change_file(self, change: IndexChange) -> int | None:
         """The id of the file an index change is about (``None`` if it is gone)."""

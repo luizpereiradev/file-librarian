@@ -135,7 +135,7 @@ from file_librarian.providers.prompt import clean_issuer
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
-from file_librarian.spotlight import comment_text, follow, has_comment, may_comment
+from file_librarian.spotlight import comment_text, due, follow, may_comment, written_for
 
 _REPROCESSABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 # What a reprocess may write where the index has nothing yet (``ReprocessPlan.learned``).
@@ -212,9 +212,12 @@ class ReprocessPlan:
     (``--ask-issuer``) or the layout date resolved once. Written with the run
     (journaled, only where the index still has none), undone with it."""
     uncommented: list[Change] = field(default_factory=list)
-    """Of ``changes``, the files that stay, are already described and have no Spotlight
-    comment, though they may: written with the run, or alone (``executor.write_comments``)
-    when nothing moves."""
+    """Of ``changes``, the files that stay and whose Spotlight comment does not say the
+    description the index already has (none, or an earlier one of flib's), though it may:
+    written alone (``executor.write_comments``) when nothing moves."""
+    comments: set[int] = field(default_factory=set)
+    """The ids of the files that stay and get a Spotlight comment written if all of
+    ``changes`` is applied (their new descriptions included)."""
     in_place: int = 0
     """For ``--apply-layout``: files already where their layout puts them."""
     respelled: dict[int, Path] = field(default_factory=dict)
@@ -240,6 +243,12 @@ class ReprocessPlan:
         ids = {c.row.id for c in first}
         learned = {k: v for k, v in self.learned.items() if k in ids}
         return replace(self, changes=first, learned=learned)
+
+    def comments_alone(self) -> int:
+        """How many Spotlight comments are written when nothing moves: on
+        ``uncommented`` and on ``first_answers``."""
+        first = sum(c.row.id in self.comments for c in self.first_answers())
+        return len(self.uncommented) + first
 
 
 @dataclass(frozen=True, slots=True)
@@ -635,8 +644,16 @@ def plan_reprocess(
         )
         change = Change(row, relocation)
         result.changes.append(change)
-        if not change.moves and _lacks_comment(row, item.context, config):
-            result.uncommented.append(change)
+        if not change.moves:
+            answer = relocation.answer
+            if answer is not None and _comment_due(
+                store, row, answer.description, item.context, config
+            ):
+                result.comments.add(row.id)
+            if _comment_due(store, row, row.description, item.context, config):
+                result.uncommented.append(change)
+                if answer is None:
+                    result.comments.add(row.id)
         # Not in ``dates``: the first AI to read the file dates it, as in a run.
         when, resolved = dates.get(path, (item.layout_date, True))
         if resolved and when and item.layout_date and item.status is FileStatus.ORGANIZED:
@@ -648,14 +665,22 @@ def plan_reprocess(
     return result
 
 
-def _lacks_comment(row: FileRow, ctx: FileContext, config: Config) -> bool:
-    """The file is described, may carry its description, and has no Spotlight comment."""
+def _comment_due(
+    store: Store, row: FileRow, new: str | None, ctx: FileContext, config: Config
+) -> bool:
+    """Leaving the file described as ``new`` writes a Spotlight comment on it."""
+    hidden = withheld(ctx, config, (row.original_name, row.current_name))
     return (
-        comment_text(row.description) is not None
-        and may_comment(
-            config, withheld=withheld(ctx, config, (row.original_name, row.current_name))
+        comment_text(new) is not None
+        and may_comment(config, withheld=hidden)
+        and due(
+            ctx.path,
+            row.description,
+            new,
+            ours=written_for(store, row),
+            config=config,
+            withheld=hidden,
         )
-        and not has_comment(ctx.path)[0]
     )
 
 
@@ -1375,7 +1400,9 @@ def apply_scrub(store: Store, config: Config | None = None) -> ScrubReport:
             hidden = config is not None and withheld_by_names(
                 path, names, config, is_unit=row.is_unit
             )
-            if warning := follow(path, row.description, new, config=config, withheld=hidden):
+            ours = written_for(store, row)
+            warning = follow(path, row.description, new, ours=ours, config=config, withheld=hidden)
+            if warning:
                 warnings.append((path, warning))
     return ScrubReport(run_id, len(rows), values, removed, cached, tuple(warnings))
 
