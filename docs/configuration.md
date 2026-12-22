@@ -4,11 +4,12 @@ Everything you can tune lives in one YAML file,
 `~/.config/file-librarian/config.yaml` (or the path in `$FLIB_CONFIG`, or
 `--config PATH`). `flib init` writes a short one; the commented
 [`config.example.yaml`](#every-option) at the end of this page lists every
-option with its default. Only `provider.model` is required; everything else
-has a default. `flib check-config` validates the file, and an invalid one stops
-a run before any file is touched. API keys never go in this file. The
-interface's [Settings page](daily-use.md#the-interface) changes the essentials
-for you, with the same checks.
+option with its default. Only `provider.model` is required (not even that with
+`provider.name: by-type`); everything else has a default. `flib check-config`
+validates the file, and an invalid one stops a run before any file is touched.
+API keys never go in this file. The interface's [Settings
+page](daily-use.md#the-interface) changes the essentials for you, with the
+same checks.
 
 ## The options you are most likely to change
 
@@ -25,6 +26,7 @@ for you, with the same checks.
 | `naming.keep_original` | `false` | `true` files every file under the name it arrived with: sorted, never renamed ([Keeping the original names](#keeping-the-original-names)) |
 | `duplicates` | `move` | `leave` keeps copies where they are ([Duplicates](#duplicates)) |
 | `finder_tags.enabled` | `true` | Tag each filed item with its category in Finder ([Finder tags](#finder-tags)) |
+| `spotlight.comment` | `true` | Write each filed file's description into its Spotlight comment, so Spotlight finds it by what it is about ([Spotlight comments](#spotlight-comments)) |
 | `ocr.enabled` | `true` | Read the text in images and scanned PDFs on your Mac ([OCR](#text-in-images-and-scanned-pdfs-ocr)) |
 | `vision.enabled` | `false` | Let the model look at images and scanned PDFs ([Vision](#images-and-scanned-pdfs-vision)) |
 | `schedule.time` | `12:30` | When the daily run starts (applied by `flib schedule`) |
@@ -86,11 +88,19 @@ got a file (and so have no folder yet) are not lost. Otherwise it is
 asking; with `--yes`, or without a keyboard to answer, flib's own categories
 are kept and it says so in one line.
 
+With [`by-type`](providers.md#no-ai-by-type) (no AI) the categories of the types
+of file are always written, whatever the answer: files are sorted into nothing
+else. A folder that is already one of them, in either language (`images` or
+`Imagens` for `Images`), is used for it with your spelling. After `existing` or
+`both`, your other folders stay in the list as categories too, for files you move
+there yourself and for an AI later.
+
 What leaves this Mac, what is read and what is left alone:
 
 - **Category names go to the AI.** The folders you take become category
   names, and category names are sent with each file the AI classifies, from
-  the trial on, unless the AI runs on this Mac (Ollama, demo). `flib init` says
+  the trial on, unless the AI runs on this Mac (Ollama, demo) or
+  there is none (`by-type`). `flib init` says
   so before you answer. Making the list itself sends nothing.
 - Only the names of the folders at the top of that folder are read: at most
   2000 entries, at most 40 offered (it says when a folder holds more, so some
@@ -120,6 +130,48 @@ What leaves this Mac, what is read and what is left alone:
 Each item moved into a category folder also gets the category name as a
 Finder tag, so Finder's sidebar and Spotlight (`tag:Contracts`) find it too.
 Your own tags are kept, and `flib undo` removes only the tag flib added.
+
+## Spotlight comments
+
+A file filed with a description from the AI (the one-line description
+`flib search` shows) also gets that description as its Spotlight comment, so
+typing words of it into Spotlight finds the file even when its name says
+nothing: a scan saved as `untitled.pdf` turns up for `lease renewal`. The
+text is the description exactly as the index keeps it, already through
+[`privacy.descriptions`](privacy.md#what-the-index-stores), on one line and at
+most 600 characters. A sensitive file, a file or folder whose name (or the
+name of an entry inside the folder) looks sensitive, even with
+`sensitive.detect_secrets: false`, one whose content is withheld by
+`never_send`, a duplicate and a file filed by its input's fixed category
+under the name it arrived with or by its type (`by-type`; no AI was asked
+about either, so there is no description) get no comment,
+and neither does anything filed in demo mode (provider `fake`). A file of
+such an input named by its content (`name: content`) has a description and
+gets one like any other.
+
+- A comment you wrote is never changed: flib writes one only where there is
+  none, and later changes or removes only a comment that is still exactly the
+  one it wrote.
+- When the description changes (`flib reprocess`, `--scrub-descriptions`),
+  the comment follows; `flib undo` puts the earlier one back, and removes it
+  when the file leaves the library, back to where it came from. A file that
+  may no longer carry its description (it now matches `never_send` or looks
+  sensitive) loses flib's comment instead.
+- `flib reprocess`, when it classifies files again, also gives a described
+  file that has no comment its own: one that just got its first description,
+  or whose comment could not be written before. The plan says how many. So a
+  flib comment you delete comes back then; write your own in its place, or
+  turn the option off, to keep it away.
+- `spotlight.comment: false` means flib writes no description anywhere: no
+  new comments and no updates. A comment flib already wrote stays while its
+  file's description stays the same; when the description changes, or when
+  undo would put an earlier one back, that comment is removed rather than
+  left saying something the index no longer does. `flib undo` still removes
+  comments flib wrote when it moves files back.
+- Like a Finder tag, the comment is stored on the file itself, as an extended
+  attribute: it goes with the file when it is copied to another Mac disk,
+  AirDropped or put in an archive that keeps extended attributes, so whoever
+  gets the file can read its description.
 
 ## More than one inbox
 

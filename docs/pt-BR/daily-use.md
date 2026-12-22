@@ -114,8 +114,9 @@ Aceitar todos; uma receita cuja categoria sugerida não está
 configurada](assets/screenshots/pt-BR/review.webp)
 
 Cada arquivo na revisão diz por que está lá: a confiança da IA ficou abaixo de
-`limits.confidence_threshold` (com a categoria que ela sugeriu), a IA escolheu
-uma categoria que você não configurou, a categoria dele foi removida
+`limits.confidence_threshold` (com a categoria que ela sugeriu), a categoria
+escolhida para ele (pela IA, ou [pelo tipo](providers.md#no-ai-by-type), sem IA)
+não está configurada, a categoria dele foi removida
 (`flib reprocess --remove-category --to-review`), você mesmo o pôs lá, ou o
 flib não conseguiu lê-lo para procurar segredos. Para cada um: **Aceitar** a
 sugestão, escolher **outra categoria** ou um **nome novo** (como o `flib fix`,
@@ -125,15 +126,15 @@ todos** lista os arquivos de um grupo antes de movê-los (no máximo 500 de cada
 vez), numa execução que um Desfazer reverte. Pelo terminal, use o
 [`flib fix`](#teaching-it).
 
-Quando a IA escolheu uma categoria que não está configurada (“Categoria não
+Quando a categoria escolhida para um arquivo não está configurada (“Categoria não
 configurada: sugestão Receitas”), o cartão oferece **Adicionar Receitas como
 categoria e mover para lá…**. Uma página de confirmação diz o que acontece: a
 categoria entra no arquivo de configuração como pela página Configurações (sem
 dica, com o padrão de nomes, sem subpastas; o arquivo antigo guardado como
 cópia de segurança), e quais arquivos vão para lá. Desfazer devolve os
-arquivos para a revisão; a categoria fica. O nome é sempre a sugestão da IA,
-oferecida só quando é feita de letras de a a z (com ou sem acento), dígitos,
-espaços simples e `- & ' + ( ) ,` e não é parecida demais com uma das suas
+arquivos para a revisão; a categoria fica. O nome é sempre o sugerido,
+pela IA ou para o tipo do arquivo, oferecido só quando é feito de letras de a a z (com ou sem acento), dígitos,
+espaços simples e `- & ' + ( ) ,` e não é parecido demais com uma das suas
 categorias ou com as pastas do próprio flib; senão, o cartão diz por quê.
 
 Pelo terminal: acrescente a categoria em `categories:` na configuração, depois

@@ -164,7 +164,8 @@ def test_the_wizard_lists_local_and_never_defaults_to_it(
     line = next(x for x in result.stdout.splitlines() if x.startswith("  local "))
     assert "needs Ollama, which flib can install with Homebrew" in line
     assert (
-        "Provider (claude-code, anthropic, openai-compat, local, demo) [anthropic]" in result.stdout
+        "Provider (claude-code, anthropic, openai-compat, local, by-type, demo) [anthropic]"
+        in result.stdout
     )
     assert load_config(path).provider.name == "anthropic"
     assert brew.calls() == []

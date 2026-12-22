@@ -26,6 +26,9 @@ Wraps any ``Provider`` with what the provider itself should not decide:
   between them, stop the sending (``unreachable`` or ``failing``), leaving the
   files not sent yet untouched. One or two files the provider cannot handle
   never hold up the others;
+- with no AI (``provider.name: by-type``) each file gets the category of its kind at
+  once (``Decision.by_type``): no cache, no cap, no rate limit and nothing sent, but
+  a sensitive file stays in place all the same;
 - ``progress``, when given, hears of each file before it is looked at (the
   command line's progress line on a terminal);
 - the estimated cost of what was actually billed is tracked, and once it
@@ -444,6 +447,10 @@ def classify_all(
         if progress is not None:
             progress(done, total, ctx)
         done += 1
+        if not config.provider.asks_ai:
+            result.decisions.append(Decision(ctx, provider.classify(ctx, rules), by_type=True))
+            result.answered += 1
+            continue
         pin, asked, base_key = per_input.of(ctx)
         if pin is not None and not shows_content(ctx, config, provider):
             # Nothing to name it from (``flib reprocess`` does not set such files apart
@@ -620,7 +627,7 @@ def estimate_contexts(
         if pin is not None and not unsent and not shows_content(ctx, config, provider):
             continue  # filed by its input's rule, with no call (``classify_all``)
         files += 1
-        if ctx.sensitive or ctx.metadata.too_slow:
+        if ctx.sensitive or ctx.metadata.too_slow or not config.provider.asks_ai:
             continue  # never sent
         vision = wants_attachment(ctx, provider, config)
         key = answer_key(ctx, base_key, config, vision=vision)

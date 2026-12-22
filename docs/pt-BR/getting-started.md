@@ -11,7 +11,7 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
 - O [Homebrew](https://brew.sh); ou, a partir do código-fonte, o git e o
   [uv](https://docs.astral.sh/uv/) 0.13 ou mais recente (`brew install uv`),
   que instala o Python 3.11+ para você.
-- Um provedor de IA ([Provedores](providers.md) compara as opções): uma chave
+- Um provedor de IA, ou nenhum ([Provedores](providers.md) compara as opções): uma chave
   de API da Anthropic (`anthropic`, o padrão); o
   [Claude Code](https://code.claude.com) logado na sua assinatura
   (`claude-code`, sem chave); o [Ollama](https://ollama.com) com um modelo
@@ -19,17 +19,25 @@ mandar: a configuração testa o flib primeiro em *cópias* dos seus arquivos.
   `-cloud` rodam em ollama.com); ou qualquer API compatível com a da OpenAI
   (`openai-compat`).
 
-**Ainda sem conta?** Escolha `demo` quando o `flib init` perguntar qual IA
-classifica os seus arquivos. Nenhuma IA olha para eles e nada é enviado: todo
-arquivo vai para a categoria geral (`Outros`, `Other`), com a data e o próprio
-nome (`2026-11-01_notas.txt`), para você ver como `flib simulate`, `flib run`,
-a revisão e `flib undo` funcionam, não o quanto o flib acerta. O `flib run` move
-os arquivos de verdade. No modo de demonstração as execuções automáticas e o
-item da barra de menus ficam desligados, e o `flib status`, a barra de menus e
-o `flib ui` dizem "modo de demonstração". Para sair: `flib undo` devolve os
-arquivos, configure uma IA de verdade (`flib init` de novo, ou a página
-Configurações) e depois `flib retry`, para a próxima execução classificar esses
-arquivos de verdade.
+**Sem chave nem conta?** Escolha `by-type` quando o `flib init` perguntar qual
+IA classifica os seus arquivos (ou rode `flib init --by-type`). Os arquivos são
+separados por tipo (imagens, documentos, planilhas, instaladores...) e mantêm os
+nomes; nenhuma IA os lê, nada sai do seu Mac e é de graça. As execuções
+automáticas, o item da barra de menus, a busca e o desfazer funcionam
+normalmente, e
+[dá para ligar uma IA depois](providers.md#moving-up-to-an-ai), para nomes
+melhores e categorias mais finas.
+
+**Só quer olhar?** Escolha `demo`. Nenhuma IA olha para os seus arquivos e
+nada é enviado: todo arquivo vai para a categoria geral (`Outros`, `Other`),
+com a data e o próprio nome (`2026-11-01_notas.txt`), para você ver como `flib
+simulate`, `flib run`, a revisão e `flib undo` funcionam, não o quanto o flib
+acerta. O `flib run` move os arquivos de verdade. No modo de demonstração as
+execuções automáticas e o item da barra de menus ficam desligados, e o `flib
+status`, a barra de menus e o `flib ui` dizem "modo de demonstração". Para
+sair: `flib undo` devolve os arquivos, configure uma IA de verdade (`flib
+init` de novo, ou a página Configurações) e depois `flib retry`, para a
+próxima execução classificar esses arquivos de verdade.
 
 ## Experimente numa biblioteca de demonstração { #try-it-on-a-demo-library }
 
@@ -69,8 +77,8 @@ flib simulate             # mostra o que faria, sem mover nada
 O `flib simulate` mostra para onde cada arquivo iria, e nada se move. Mas ele
 classifica de verdade: o nome, os metadados e o trecho de texto de cada
 arquivo novo vão para o seu provedor, ao custo de uma execução (nada com o
-Ollama ou o demo; a execução seguinte reaproveita as respostas). Por padrão o
-flib também renomeia os arquivos (`Document1.docx` vira
+Ollama, o `by-type` ou o demo; a execução seguinte reaproveita as respostas).
+Por padrão o flib também renomeia os arquivos (`Document1.docx` vira
 `2026-11-16_notas-da-reuniao-de-equipe.docx`); para organizar sem renomear,
 veja [Manter os nomes originais](configuration.md#keeping-the-original-names).
 
@@ -146,8 +154,9 @@ dá uma configuração que funciona.
   aparecer). `openai-compat` pede a URL e o modelo. `local`
   (`flib init --local`) é a configuração totalmente local
   ([Nada sai deste Mac](privacy.md#nothing-leaves-this-mac)) e oferece instalar
-  e iniciar o Ollama com o Homebrew, só se você disser que sim. `demo` vem
-  sempre por último.
+  e iniciar o Ollama com o Homebrew, só se você disser que sim. `by-type`
+  (`flib init --by-type`) não usa IA e escreve uma categoria por tipo de arquivo
+  ([Sem IA](providers.md#no-ai-by-type)). `demo` vem sempre por último.
 - **Configuração:** gravada em `~/.config/file-librarian/config.yaml` (ou
   `--config PATH`), legível só por você. Uma que já exista é mantida, a menos
   que você confirme (`--force` a substitui).

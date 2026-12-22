@@ -71,7 +71,14 @@ from file_librarian import keychain
 from file_librarian import sensitive as sensitive_rules
 from file_librarian.config import Config
 from file_librarian.db.store import FileRow, Store
-from file_librarian.models import FileContext, FileMetadata, FileStatus, RunTrigger, TextParts
+from file_librarian.models import (
+    WITHHELD,
+    FileContext,
+    FileMetadata,
+    FileStatus,
+    RunTrigger,
+    TextParts,
+)
 from file_librarian.sensitive import sensitive_name, withheld_by_config
 
 if TYPE_CHECKING:
@@ -532,7 +539,7 @@ def unindexed(ctx: FileContext) -> tuple[State, str | None]:
     (a secret found in it, a name or setting) is ``excluded`` with no reason: the
     database never says which filed file holds something that looked like a secret."""
     meta = ctx.metadata
-    if ctx.sensitive or meta.content == "withheld (never_send)":
+    if ctx.sensitive or meta.content == WITHHELD:
         return "excluded", None
     if ctx.is_unit:
         return "none", "folder"

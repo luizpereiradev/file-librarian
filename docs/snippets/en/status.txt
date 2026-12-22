@@ -1,6 +1,6 @@
 Review: 5 files in _Review, the oldest for 2 days
     4  the AI was not sure enough; it suggested Work
-    1  the AI chose a category that is not configured: Recipes
+    1  the category chosen for it is not configured: Recipes
 Failed: 1 file
     1  classification failed (1 of 3 attempts; the next run tries again; for 1 day)
 Left in place as sensitive: 1 file

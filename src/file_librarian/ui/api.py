@@ -76,7 +76,8 @@ def status(config: Config, *, now: datetime | None = None) -> dict[str, Any]:
         },
         "today": {
             "automatic_cost_usd": state.automatic_cost_today,
-            "cap_usd": config.limits.cost_cap_per_day,
+            # By type nothing is spent, so no cap is shown.
+            "cap_usd": config.limits.cost_cap_per_day if config.provider.asks_ai else None,
             "cap_reached": state.day_cap_reached,
         },
         "month": {

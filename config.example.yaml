@@ -67,7 +67,7 @@ duplicates: move
 # database: ~/Library/Application Support/file-librarian/library.db
 
 provider:
-  name: anthropic            # anthropic | claude-code (your Claude subscription, no key) | ollama (a local model) | openai-compat (any OpenAI-compatible API) | fake (offline, for trying flib)
+  name: anthropic            # anthropic | claude-code (your Claude subscription, no key) | ollama (a local model) | openai-compat (any OpenAI-compatible API) | by-type (no AI: sorted by extension, names kept, no model needed) | fake (offline, for trying flib)
   # Fully local (`flib init --local`): name: ollama, model: gemma4:e4b (measured in
   # docs/quality.md), with search.semantic below turned on: nothing leaves this Mac.
   model: claude-haiku-5-5    # fast and cheap; for harder files try claude-sonnet-5-5 or claude-opus-5-5
@@ -150,6 +150,9 @@ folders: as_unit             # sub-folders and .app bundles: as_unit (move whole
 
 finder_tags:                 # RF-36: after a move, tag the file in Finder with its category
   enabled: true              # your own tags are kept; flib undo removes only the tag flib added
+
+spotlight:                   # after a move, write the file's description as its Spotlight comment
+  comment: true              # Spotlight finds the file by what it is about; a comment you wrote is kept
 
 ignore:
   - "*.crdownload"

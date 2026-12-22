@@ -182,6 +182,10 @@ _known(r"only in iCloud; download it in Finder and try again", "core.undo.cloud_
 # Finder tags (warnings of a fix or an undo)
 _known(r"Finder tag " + _QUOTED + r" not set: (?P<why>.*)", "core.tag.not_set")
 _known(r"Finder tag " + _QUOTED + r" not removed: (?P<why>.*)", "core.tag.not_removed")
+# Spotlight comments (warnings of a run, a reprocess or an undo)
+_known(r"Spotlight comment not set: (?P<why>.*)", "core.comment.not_set")
+_known(r"Spotlight comment not removed: (?P<why>.*)", "core.comment.not_removed")
+_known(r"Spotlight comment not updated: (?P<why>.*)", "core.comment.not_updated")
 
 
 def core(text: str) -> str:
@@ -314,12 +318,14 @@ _detail(r"layout not used \((?P<why>.*)\)", "term.reason.layout_not_used_alone")
 _detail(r"category (?P<name>.+) \(input rule, no AI\), original name kept",
         "term.reason.category_rule_kept")  # fmt: skip
 _detail(r"category (?P<name>.+) \(input rule, no AI\)", "term.reason.category_rule")
+_detail(r"category (?P<name>.+) \(by type, no AI\)", "term.reason.category_by_type")
 _detail(r"category (?P<name>.+), original name restored", "term.reason.category_restored")
 _detail(r"category (?P<name>.+), original name kept", "term.reason.category_kept")
 _detail(r"original name restored", "term.reason.name_restored")
 _detail(r"category (?P<name>.+)", "term.reason.category")
 _detail(r"confidence (?P<got>[0-9]+\.[0-9]+) < (?P<need>[0-9]+\.[0-9]+)",
         "term.reason.confidence", _confidence)  # fmt: skip
+_detail(r"no category for its type: (?P<name>.+)", "term.reason.no_category_by_type")
 _detail(r"model chose unknown category (?P<value>.*)", "term.reason.unknown_category")
 _detail(r"sensitive: (?P<why>.*)", "term.reason.sensitive", _nested)
 _detail(r"sensitive content", "term.reason.sensitive_content")

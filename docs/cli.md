@@ -35,7 +35,7 @@ Every command takes `--config PATH` (`-c`); without it, flib reads `$FLIB_CONFIG
 
 Set flib up step by step, then try it on copies of your recent files.
 
-Nothing in your folders moves: the trial runs on copies in a temporary folder, with a throwaway index. With --local, nothing leaves this Mac: it checks that Ollama is installed and running; if it is not, it offers to install or start it with Homebrew, and does so only if you say yes (never with --yes or without a terminal). It then offers to download the recommended models, and says what quality to expect.
+Nothing in your folders moves: the trial runs on copies in a temporary folder, with a throwaway index. With --local, nothing leaves this Mac: it checks that Ollama is installed and running; if it is not, it offers to install or start it with Homebrew, and does so only if you say yes (never with --yes or without a terminal). It then offers to download the recommended models, and says what quality to expect. With --by-type there is no AI at all: files are sorted by type and keep their names, and runs can be scheduled as usual.
 
 --yes never sends a file to a remote provider (the trial runs only with a provider on this Mac), never installs a launchd agent and never adds the menu bar item: --schedule and --menu ask for those, once the provider is ready and not in demo mode.
 
@@ -53,8 +53,9 @@ flib init [OPTIONS]
 | `--force` | flag |  | Replace an existing configuration without asking. |
 | `--sample` | integer | `30` | Recent items to try it on; 0 skips the trial. |
 | `--local` | flag |  | Keep everything on this Mac: a local model through Ollama, local text recognition and local semantic search. |
+| `--by-type` | flag |  | Use no AI: files are sorted by their type (images, documents, spreadsheets...) and keep their names. No key, no account, no cost, and nothing leaves this Mac. |
 | `--categories` | one of `existing`, `default`, `both` |  | When the output folder already holds folders: existing takes them as the categories, default keeps flib's own, both takes the two. Without it, init asks (at a keyboard, without --yes) or keeps the defaults. |
-| `--screenshots` | one of `original`, `content` |  | Add the folder macOS saves screenshots to without asking (with --yes, the only way): original keeps their names, with no AI; content names each by what it shows, sending the text read from it and, with vision on, the image itself (one AI call per screenshot; not in demo mode). |
+| `--screenshots` | one of `original`, `content` |  | Add the folder macOS saves screenshots to without asking (with --yes, the only way): original keeps their names, with no AI; content names each by what it shows, sending the text read from it and, with vision on, the image itself (one AI call per screenshot; not in demo mode or with --by-type). |
 
 More: [Getting started](getting-started.md#first-run-flib-init).
 

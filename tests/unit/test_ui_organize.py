@@ -197,6 +197,21 @@ def test_the_confirmation_says_what_will_be_moved_and_moves_nothing(
     assert launcher.started == [] and all(p.exists() for p in new_files)
 
 
+def test_by_type_says_no_ai_and_nothing_sent(
+    tmp_path: Path,
+    downloads: Path,
+    serve: list[Ui],
+    launcher: Launcher,
+    new_files: list[Path],
+) -> None:
+    c = start(serve, write_config(tmp_path, downloads, "{name: by-type}"), launcher)
+    page, _pin = confirm(c)
+    card = text_of(dialog_of(page))
+    assert "Sorted by type, with no AI: names are kept, nothing leaves this Mac" in card
+    assert "Leaves this Mac" not in card and "demo mode" not in card
+    assert "Organize 3 items" in card
+
+
 def test_the_confirmation_takes_no_query(client: UiClient) -> None:
     assert client.get("/organize?inputs=Desktop").status == 400
 

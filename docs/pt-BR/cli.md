@@ -35,7 +35,7 @@ Todo comando aceita `--config PATH` (`-c`); sem ele, o flib lê `$FLIB_CONFIG` o
 
 Configura o flib passo a passo e depois o testa em cópias dos seus arquivos recentes.
 
-Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar.
+Nada nas suas pastas sai do lugar: o teste roda em cópias numa pasta temporária, com um índice descartável. Com --local, nada sai deste Mac: ele verifica se o Ollama está instalado e rodando; se não estiver, oferece instalá-lo ou iniciá-lo com o Homebrew, e só o faz se você disser que sim (nunca com --yes nem sem um terminal). Depois oferece baixar os modelos recomendados e diz que qualidade esperar. Com --by-type não há IA nenhuma: os arquivos são separados por tipo e mantêm os nomes, e as execuções podem ser agendadas normalmente.
 
 Com --yes ele nunca envia um arquivo a um provedor remoto (o teste só roda com um provedor neste Mac), nunca instala um agente do launchd e nunca adiciona o item na barra de menus: --schedule e --menu pedem isso, quando o provedor estiver pronto e fora do modo de demonstração.
 
@@ -53,8 +53,9 @@ flib init [OPTIONS]
 | `--force` | flag |  | Substitui uma configuração existente sem perguntar. |
 | `--sample` | inteiro | `30` | Quantos itens recentes usar no teste; 0 pula o teste. |
 | `--local` | flag |  | Mantém tudo neste Mac: um modelo local pelo Ollama, reconhecimento de texto local e busca por significado local. |
+| `--by-type` | flag |  | Não usa IA nenhuma: os arquivos são separados pelo tipo (imagens, documentos, planilhas...) e mantêm os nomes. Sem chave, sem conta, sem custo, e nada sai deste Mac. |
 | `--categories` | um de `existing`, `default`, `both` |  | Quando a pasta de saída já tem pastas: existing as usa como as categorias, default mantém as do próprio flib, both usa as duas. Sem ela, o init pergunta (com um teclado, sem --yes) ou mantém os padrões. |
-| `--screenshots` | um de `original`, `content` |  | Inclui sem perguntar a pasta onde o macOS salva as capturas de tela (com --yes, o único jeito): original mantém os nomes delas, sem IA; content dá a cada uma um nome pelo que ela mostra, enviando o texto lido dela e, com a visão ligada, a própria imagem (uma chamada de IA por captura; não no modo de demonstração). |
+| `--screenshots` | um de `original`, `content` |  | Inclui sem perguntar a pasta onde o macOS salva as capturas de tela (com --yes, o único jeito): original mantém os nomes delas, sem IA; content dá a cada uma um nome pelo que ela mostra, enviando o texto lido dela e, com a visão ligada, a própria imagem (uma chamada de IA por captura; não no modo de demonstração nem com --by-type). |
 
 Mais: [Primeiros passos](getting-started.md#first-run-flib-init).
 

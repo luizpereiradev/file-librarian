@@ -36,7 +36,7 @@ from file_librarian.classifier import (
     prices_known,
     wants_attachment,
 )
-from file_librarian.config import Config, ConfigError, parse_config
+from file_librarian.config import BY_TYPE, Config, ConfigError, parse_config
 from file_librarian.context import build_context_safely
 from file_librarian.db.store import Store
 from file_librarian.evals import corpus
@@ -82,6 +82,8 @@ class SettingsError(ValueError):
 
 def eval_config(root: Path, settings: Settings, files: int) -> Config:
     """A configuration with every path inside ``root``: nothing real can be touched."""
+    if settings.provider == BY_TYPE:
+        raise SettingsError(f"{BY_TYPE} uses no AI: there is no classification to measure")
     model = settings.model_name
     if model is None:
         raise SettingsError(f"--model is required for the {settings.provider} provider")

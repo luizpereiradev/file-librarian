@@ -117,6 +117,10 @@ EN: dict[str, Entry] = {
         "the date and its own name. Automatic runs are paused; `flib run` works by hand. "
         "`flib init` again, or the Settings page of `flib ui`, sets up a real AI."
     ),
+    "term.status.by_type": (
+        "no AI: files are sorted by type and keep their names; nothing leaves this Mac to "
+        "sort them, at no cost"
+    ),
     "term.run.demo_paused": (
         "demo mode: automatic runs are paused, so nothing was looked at; `flib run` works by "
         "hand, and `flib init` sets up a real AI."
@@ -144,9 +148,7 @@ EN: dict[str, Entry] = {
     "term.explain.low_confidence_suggested": (
         "the AI was not sure enough; it suggested {suggested}"
     ),
-    "term.explain.unknown_category": (
-        "the AI chose a category that is not configured: {suggested}"
-    ),
+    "term.explain.unknown_category": ("the category chosen for it is not configured: {suggested}"),
     "term.explain.category_removed": "its category was removed from the configuration",
     "term.explain.moved_by_hand": "it was moved to the review folder outside flib",
     "term.status.rules_changed": (
@@ -746,12 +748,14 @@ EN: dict[str, Entry] = {
     "term.reason.layout_not_used": "{base}; layout not used ({why})",
     "term.reason.layout_not_used_alone": "layout not used ({why})",
     "term.reason.category_rule": "category {name} (input rule, no AI)",
+    "term.reason.category_by_type": "category {name} (by type, no AI)",
     "term.reason.category_kept": "category {name}, original name kept",
     "term.reason.category_rule_kept": "category {name} (input rule, no AI), original name kept",
     "term.reason.category_restored": "category {name}, original name restored",
     "term.reason.name_restored": "original name restored",
     "term.reason.category": "category {name}",
     "term.reason.confidence": "confidence {got} < {need}",
+    "term.reason.no_category_by_type": "no category for its type: {name}",
     "term.reason.unknown_category": "model chose unknown category {value}",
     "term.reason.sensitive": "sensitive: {why}",
     "term.reason.sensitive_content": "sensitive content",
@@ -1132,6 +1136,30 @@ EN: dict[str, Entry] = {
         "input {path} has `rename: true`, which does nothing while naming.keep_original "
         "is on: its files keep their names."
     ),
+    "term.check.by_type": (
+        "  provider: by-type (no AI: files are sorted by extension and keep their names; no "
+        "key, no cost)"
+    ),
+    "term.check.by_type_missing": (
+        "no category for these types of file: {missing}. They go to {category}; add "
+        "categories with those names to sort them."
+    ),
+    "term.check.by_type_missing_review": (
+        "no category for these types of file: {missing}. They wait in review; add "
+        "categories with those names to sort them."
+    ),
+    "term.check.by_type_no_rest": (
+        "no category for the rest: files of no known type wait in review; add a category "
+        "named {category} for them."
+    ),
+    "term.check.by_type_rename": (
+        "input {path} has `rename: true`, which does nothing with provider by-type: its "
+        "files keep their names."
+    ),
+    "term.check.by_type_content": (
+        "input {path} has `name: content`, which does nothing with provider by-type: there "
+        "is no AI to name its files, so they keep their names."
+    ),
     "term.check.keep_original_content": (
         "input {path} has `name: content`, which does nothing while naming.keep_original "
         "is on: its files keep their names and nothing is sent for them."
@@ -1204,6 +1232,10 @@ EN: dict[str, Entry] = {
     ),
     "term.check.vision_off": (
         "  vision: off for this model (set provider.vision: true if it reads images)"
+    ),
+    "term.check.ocr_by_type": (
+        "  ocr: on, but not used: with no AI, only the secret scan and search inside files need "
+        "it, and both are off"
     ),
     "term.check.ocr_off": "  ocr: off",
     "term.check.ocr_unavailable": "  ocr: unavailable",
@@ -1454,6 +1486,35 @@ EN: dict[str, Entry] = {
         one="Record in the index what {count} file is filed by? Nothing moves",
         other="Record in the index what {count} files are filed by? Nothing moves",
     ),
+    "term.reprocess.by_type": Plural(
+        one="{count} file to sort by type: no AI, nothing sent, no cost.",
+        other="{count} files to sort by type: no AI, nothing sent, no cost.",
+    ),
+    "term.reprocess.describe_question": Plural(
+        one="Nothing moves. Record the description of {count} file that had none? `flib undo` "
+        "reverts it",
+        other="Nothing moves. Record the descriptions of {count} files that had none? `flib "
+        "undo` reverts it",
+    ),
+    "term.reprocess.comments_due": Plural(
+        one="{count} file that stays where it is gets its description as its Spotlight "
+        "comment (now missing or out of date).",
+        other="{count} files that stay where they are get their descriptions as their "
+        "Spotlight comments (now missing or out of date).",
+    ),
+    "term.reprocess.comments_need_yes": (
+        "Nothing moves and nothing was written. To write them, run `flib reprocess` in a "
+        "terminal, or with --yes."
+    ),
+    "term.reprocess.comment_question": "Nothing moves. Write the missing Spotlight comments?",
+    "term.reprocess.comments_written": Plural(
+        one="{count} Spotlight comment written.",
+        other="{count} Spotlight comments written.",
+    ),
+    "term.reprocess.needs_ai": (
+        "{option} asks an AI, and provider.name is by-type, which has none. Set an AI "
+        "provider first (Settings in `flib ui`, or `provider:` in the configuration)."
+    ),
     "term.reprocess.rules_nothing": "Nothing to move: the library already follows the rules.",
     "term.reprocess.move_question": Plural(
         one="Move {count} file? `flib undo` reverts it",
@@ -1538,10 +1599,27 @@ EN: dict[str, Entry] = {
         "  flib run        organize now; `flib undo` reverts it\n"
         "  flib status     what waits for you in review or failed, and the last and next run"
     ),
+    "term.init.option.by_type": (
+        "  by-type        no AI, no key, no account, free: files are sorted by type (images, "
+        "documents,\n"
+        "                 spreadsheets...) and keep their names; nothing leaves this Mac. "
+        "An AI can be\n"
+        "                 turned on later, for better names and finer categories"
+    ),
     "term.init.option.demo": (
         "  demo           just try it: no AI and no account, sample results (every file goes "
         "to one folder); nothing leaves this Mac"
     ),
+    "term.init.by_type_explained": (
+        "By type: files are sorted by their extension and keep their names. No AI reads them, "
+        "nothing leaves this Mac and it costs nothing. A file that looks like a password or a "
+        "key is still left where it is.\n"
+        "For better names and finer categories later: choose an AI in Settings (`flib ui`) and "
+        "add the categories you want, then `flib reprocess --rename` shows the cost and asks "
+        "before it sends the files already filed."
+    ),
+    "term.init.by_type_categories": "Categories, by type: {names}.",
+    "term.init.local_or_by_type": "use --local (an AI on this Mac) or --by-type (no AI), not both",
     "term.init.demo_explained": (
         "Demo mode: no AI looks at your files, and nothing is sent anywhere. Every file is "
         "planned into {category}, named by the date and its own name (like "
@@ -1745,6 +1823,9 @@ EN: dict[str, Entry] = {
     "term.init.shots_names_image": ", and the screenshot itself (vision is on),",
     "term.init.shots_names_question": "Name screenshots by what they show?",
     "term.init.shots_names_flag": "Screenshot names: {choice} (--screenshots).",
+    "term.init.shots_names_by_type": (
+        "By type there is no AI: screenshots keep the names macOS gives them."
+    ),
     "term.init.shots_names_demo": (
         "Demo mode has no AI: screenshots keep the names macOS gives them."
     ),
@@ -1796,7 +1877,7 @@ EN: dict[str, Entry] = {
     "term.init.existing.sent": (
         "The folders you take become category names, and category names are sent to the AI "
         "with each file it classifies, from the trial on, unless the AI runs on this Mac "
-        "(Ollama, demo). Making this list sent nothing anywhere."
+        "(Ollama, demo) or there is none (by-type). Making this list sent nothing anywhere."
     ),
     "term.init.existing.like_a_library": (
         "This looks like a library flib already filed (its review folder, or folders like its "
@@ -2097,6 +2178,7 @@ EN: dict[str, Entry] = {
     "term.provider.claude_code": "Claude Code",
     "term.provider.ollama": "Ollama",
     "term.provider.server": "the server at {host}",
+    "term.provider.by_type": "sorting by type (no AI)",
     "term.provider.fake": "the fake provider",
     "term.library.disk": (
         "The library folder {root} is not available: {missing} does not exist (is the disk "
@@ -2329,6 +2411,10 @@ PT_BR: dict[str, Entry] = {
         "`flib run` funciona à mão. `flib init` de novo, ou a página Configurações do "
         "`flib ui`, configura uma IA de verdade."
     ),
+    "term.status.by_type": (
+        "sem IA: os arquivos são separados por tipo e mantêm os nomes; nada sai deste Mac para "
+        "isso, sem custo"
+    ),
     "term.run.demo_paused": (
         "modo de demonstração: as execuções automáticas estão pausadas, então nada foi "
         "olhado; o `flib run` funciona à mão, e o `flib init` configura uma IA de verdade."
@@ -2364,7 +2450,7 @@ PT_BR: dict[str, Entry] = {
         "a IA não teve certeza suficiente; ela sugeriu {suggested}"
     ),
     "term.explain.unknown_category": (
-        "a IA escolheu uma categoria que não está configurada: {suggested}"
+        "a categoria escolhida para ele não está configurada: {suggested}"
     ),
     "term.explain.category_removed": "a categoria dele foi removida da configuração",
     "term.explain.moved_by_hand": "ele foi movido para a pasta de revisão por fora do flib",
@@ -3097,6 +3183,7 @@ PT_BR: dict[str, Entry] = {
     "term.reason.layout_not_used": "{base}; layout não usado ({why})",
     "term.reason.layout_not_used_alone": "layout não usado ({why})",
     "term.reason.category_rule": "categoria {name} (regra da entrada, sem IA)",
+    "term.reason.category_by_type": "categoria {name} (pelo tipo, sem IA)",
     "term.reason.category_kept": "categoria {name}, nome original mantido",
     "term.reason.category_rule_kept": (
         "categoria {name} (regra da entrada, sem IA), nome original mantido"
@@ -3105,6 +3192,7 @@ PT_BR: dict[str, Entry] = {
     "term.reason.name_restored": "nome original de volta",
     "term.reason.category": "categoria {name}",
     "term.reason.confidence": "confiança {got} < {need}",
+    "term.reason.no_category_by_type": "não há categoria para o tipo dele: {name}",
     "term.reason.unknown_category": "o modelo escolheu a categoria desconhecida {value}",
     "term.reason.sensitive": "sensível: {why}",
     "term.reason.sensitive_content": "conteúdo sensível",
@@ -3527,6 +3615,30 @@ PT_BR: dict[str, Entry] = {
         "a entrada {path} tem `rename: true`, que não faz nada enquanto naming.keep_original "
         "está ligado: os arquivos dela mantêm o nome."
     ),
+    "term.check.by_type": (
+        "  provedor: by-type (sem IA: os arquivos são separados pela extensão e mantêm os "
+        "nomes; sem chave, sem custo)"
+    ),
+    "term.check.by_type_missing": (
+        "não há categoria para estes tipos de arquivo: {missing}. Eles vão para {category}; "
+        "acrescente categorias com esses nomes para separá-los."
+    ),
+    "term.check.by_type_missing_review": (
+        "não há categoria para estes tipos de arquivo: {missing}. Eles esperam na revisão; "
+        "acrescente categorias com esses nomes para separá-los."
+    ),
+    "term.check.by_type_no_rest": (
+        "não há categoria para o resto: arquivos de tipo desconhecido esperam na revisão; "
+        "acrescente uma categoria chamada {category} para eles."
+    ),
+    "term.check.by_type_rename": (
+        "a entrada {path} tem `rename: true`, que não faz nada com o provedor by-type: os "
+        "arquivos dela mantêm o nome."
+    ),
+    "term.check.by_type_content": (
+        "a entrada {path} tem `name: content`, que não faz nada com o provedor by-type: não há "
+        "IA para dar nome aos arquivos dela, então eles mantêm o nome."
+    ),
     "term.check.keep_original_content": (
         "a entrada {path} tem `name: content`, que não faz nada enquanto "
         "naming.keep_original está ligado: os arquivos dela mantêm o nome e nada é "
@@ -3600,6 +3712,10 @@ PT_BR: dict[str, Entry] = {
     ),
     "term.check.vision_off": (
         "  vision: desligada para este modelo (defina provider.vision: true se ele lê imagens)"
+    ),
+    "term.check.ocr_by_type": (
+        "  ocr: ligado, mas sem uso: sem IA, só a verificação de segredos e a busca dentro dos "
+        "arquivos precisam dele, e as duas estão desligadas"
     ),
     "term.check.ocr_off": "  ocr: desligado",
     "term.check.ocr_unavailable": "  ocr: indisponível",
@@ -3893,6 +4009,41 @@ PT_BR: dict[str, Entry] = {
         one="Registrar no índice como {count} arquivo está organizado? Nada é movido",
         other="Registrar no índice como {count} arquivos estão organizados? Nada é movido",
     ),
+    "term.reprocess.by_type": Plural(
+        zero="Nenhum arquivo para separar por tipo.",
+        one="{count} arquivo para separar por tipo: sem IA, nada enviado, sem custo.",
+        other="{count} arquivos para separar por tipo: sem IA, nada enviado, sem custo.",
+    ),
+    "term.reprocess.describe_question": Plural(
+        zero="Nenhuma descrição nova para gravar",
+        one="Nada é movido. Gravar a descrição de {count} arquivo que não tinha uma? `flib "
+        "undo` desfaz",
+        other="Nada é movido. Gravar as descrições de {count} arquivos que não tinham uma? "
+        "`flib undo` desfaz",
+    ),
+    "term.reprocess.comments_due": Plural(
+        zero="Nenhum comentário do Spotlight a gravar em arquivos que ficam onde estão.",
+        one="{count} arquivo que fica onde está recebe a sua descrição como comentário do "
+        "Spotlight (hoje ausente ou desatualizado).",
+        other="{count} arquivos que ficam onde estão recebem as suas descrições como "
+        "comentários do Spotlight (hoje ausentes ou desatualizados).",
+    ),
+    "term.reprocess.comments_need_yes": (
+        "Nada é movido e nada foi gravado. Para gravá-los, rode `flib reprocess` num "
+        "terminal, ou com --yes."
+    ),
+    "term.reprocess.comment_question": (
+        "Nada é movido. Gravar os comentários do Spotlight que faltam?"
+    ),
+    "term.reprocess.comments_written": Plural(
+        zero="Nenhum comentário do Spotlight gravado.",
+        one="{count} comentário do Spotlight gravado.",
+        other="{count} comentários do Spotlight gravados.",
+    ),
+    "term.reprocess.needs_ai": (
+        "{option} pergunta a uma IA, e provider.name é by-type, que não usa nenhuma. Escolha "
+        "antes um provedor de IA (Configurações no `flib ui`, ou `provider:` na configuração)."
+    ),
     "term.reprocess.rules_nothing": "Nada para mover: a biblioteca já segue as regras.",
     "term.reprocess.move_question": Plural(
         zero="Nenhum arquivo para mover",
@@ -3999,9 +4150,28 @@ PT_BR: dict[str, Entry] = {
         "  flib status     o que espera por você em revisão ou com falha, e a última e a "
         "próxima execução"
     ),
+    "term.init.option.by_type": (
+        "  by-type        sem IA, sem chave, sem conta, de graça: os arquivos são separados por "
+        "tipo\n"
+        "                 (imagens, documentos, planilhas...) e mantêm os nomes; nada sai "
+        "deste Mac. Dá\n"
+        "                 para ligar uma IA depois, para nomes melhores e categorias mais finas"
+    ),
     "term.init.option.demo": (
         "  demo           só experimentar: sem IA e sem conta, resultados de exemplo (todo "
         "arquivo vai para uma pasta só); nada sai deste Mac"
+    ),
+    "term.init.by_type_explained": (
+        "Por tipo: os arquivos são separados pela extensão e mantêm os nomes. Nenhuma IA lê os "
+        "arquivos, nada sai deste Mac e não custa nada. Um arquivo que parece senha ou chave "
+        "continua ficando onde está.\n"
+        "Para nomes melhores e categorias mais finas depois: escolha uma IA nas Configurações "
+        "(`flib ui`) e acrescente as categorias que quiser; então o `flib reprocess --rename` "
+        "mostra o custo e pergunta antes de enviar os arquivos já organizados."
+    ),
+    "term.init.by_type_categories": "Categorias, por tipo: {names}.",
+    "term.init.local_or_by_type": (
+        "use --local (uma IA neste Mac) ou --by-type (sem IA), não os dois"
     ),
     "term.init.demo_explained": (
         "Modo de demonstração: nenhuma IA olha os seus arquivos, e nada é enviado para lugar "
@@ -4216,6 +4386,9 @@ PT_BR: dict[str, Entry] = {
     "term.init.shots_names_image": ", e a própria captura (a visão está ligada),",
     "term.init.shots_names_question": "Dar nome às capturas pelo que elas mostram?",
     "term.init.shots_names_flag": "Nomes das capturas: {choice} (--screenshots).",
+    "term.init.shots_names_by_type": (
+        "Por tipo não há IA: as capturas mantêm o nome que o macOS dá."
+    ),
     "term.init.shots_names_demo": (
         "O modo de demonstração não tem IA: as capturas mantêm o nome que o macOS dá."
     ),
@@ -4270,7 +4443,8 @@ PT_BR: dict[str, Entry] = {
     "term.init.existing.sent": (
         "As pastas que você usar viram nomes de categoria, e os nomes das categorias vão para "
         "a IA com cada arquivo que ela classifica, a partir do teste, a menos que a IA rode "
-        "neste Mac (Ollama, demo). Montar esta lista não enviou nada a lugar nenhum."
+        "neste Mac (Ollama, demo) ou não haja nenhuma (by-type). Montar "
+        "esta lista não enviou nada a lugar nenhum."
     ),
     "term.init.existing.like_a_library": (
         "Isto parece uma biblioteca que o flib já organizou (a pasta de revisão dele, ou "
@@ -4610,6 +4784,7 @@ PT_BR: dict[str, Entry] = {
     "term.provider.claude_code": "Claude Code",
     "term.provider.ollama": "Ollama",
     "term.provider.server": "servidor em {host}",
+    "term.provider.by_type": "a separação por tipo (sem IA)",
     "term.provider.fake": "o provedor de teste",
     "term.library.disk": (
         "A pasta da biblioteca {root} não está disponível: {missing} não existe (o disco está "

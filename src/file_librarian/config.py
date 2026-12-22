@@ -45,7 +45,13 @@ CONFIG_ENV_VAR = "FLIB_CONFIG"
 NAMING_PLACEHOLDERS = frozenset({"date", "subject"})
 # Every provider name a configuration may use. Kept here, not imported from
 # providers/, so config does not depend on provider code; a test keeps the two in step.
-PROVIDER_NAMES = frozenset({"anthropic", "fake", "claude-code", "ollama", "openai-compat"})
+PROVIDER_NAMES = frozenset(
+    {"anthropic", "fake", "by-type", "claude-code", "ollama", "openai-compat"}
+)
+BY_TYPE = "by-type"
+"""The provider that files by extension, with no AI (``providers/by_type.py``)."""
+NO_MODEL = "none"
+"""``provider.model`` with ``by-type``, which has none: filled in when left out."""
 
 OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1"
 """Ollama on this Mac, by its IPv4 address: ``localhost`` can resolve to ``::1`` first,
@@ -409,6 +415,13 @@ class ProviderConfig(_Section):
     the files). Off, such a request is refused before anything is sent."""
 
     @property
+    def asks_ai(self) -> bool:
+        """``False`` for ``by-type``: files are sorted by extension, so nothing is prepared
+        for a model, sent, billed or named by one. Demo mode (``fake``) counts as asking:
+        it stands in for an AI."""
+        return self.name != BY_TYPE
+
+    @property
     def cost_unknown(self) -> bool:
         """A remote ``openai-compat`` server with no prices configured: its calls cost
         something, but nothing can tell how much, so no cost cap can stop it."""
@@ -422,6 +435,13 @@ class ProviderConfig(_Section):
     def _ollama_default_url(cls, data: Any) -> Any:
         if isinstance(data, dict) and data.get("name") == "ollama" and not data.get("base_url"):
             data = dict(data) | {"base_url": OLLAMA_BASE_URL}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_model_by_type(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("name") == BY_TYPE and data.get("model") is None:
+            data = dict(data) | {"model": NO_MODEL}
         return data
 
     @model_validator(mode="after")
@@ -690,6 +710,12 @@ class FinderTagsConfig(_Section):
     enabled: bool = True
 
 
+class SpotlightConfig(_Section):
+    comment: bool = True
+    """Write a filed file's description into its Spotlight comment (``spotlight.py``), so
+    Spotlight finds the file by what it is about. A comment the user wrote is kept."""
+
+
 class VisionConfig(_Section):
     """Images and scanned PDFs sent to the model (RF-05, RF-26). Off by default: opt in.
 
@@ -937,6 +963,7 @@ class Config(_Section):
     """Filled from ``language`` when omitted, like ``output_root`` and ``review_folder``."""
     folders: Literal["as_unit", "ignore"] = "as_unit"
     finder_tags: FinderTagsConfig = FinderTagsConfig()
+    spotlight: SpotlightConfig = SpotlightConfig()
     ignore: list[str] = Field(default_factory=list)
     never_send: list[str] = Field(default_factory=list)
     vision: VisionConfig = VisionConfig()
@@ -1120,15 +1147,32 @@ class Config(_Section):
             msg_id = FIXED_RULES[self.fixed_naming(entry), bool(layout)]
             parts.append(t(msg_id, category=entry.category, layout=layout or ""))
         else:
-            parts.append(t("settings.rules.ai"))
+            parts.append(t(self.unfixed_rule))
         return " ".join(parts)  # each rule is a sentence of its own
+
+    @property
+    def unfixed_rule(self) -> str:
+        """The message id for how files of an input with no fixed category are sorted."""
+        return "settings.rules.ai" if self.provider.asks_ai else "settings.rules.by_type"
 
     def names_by_content(self, entry: InputConfig) -> bool:
         """Files from ``entry`` (a fixed category) are named by the AI from what they show:
         its ``name: content``, unless ``naming.keep_original`` keeps every name (then
-        nothing is sent for them)."""
+        nothing is sent for them) or there is no AI (``by-type``)."""
         return (
-            entry.category is not None and entry.name == "content" and not self.naming.keep_original
+            entry.category is not None
+            and entry.name == "content"
+            and not self.naming.keep_original
+            and self.provider.asks_ai
+        )
+
+    @property
+    def recognizes_text(self) -> bool:
+        """Text is recognised in images and scanned PDFs (``ocr.enabled``). With no AI to
+        read it (``by-type``), still for the secret scan (``sensitive.detect_secrets``: a
+        screenshot of a password stays where it is) and for search inside files."""
+        return self.ocr.enabled and (
+            self.provider.asks_ai or self.sensitive.detect_secrets or self.search.text.enabled
         )
 
     def fixed_naming(self, entry: InputConfig) -> Literal["content", "renamed", "kept"]:
@@ -1140,8 +1184,9 @@ class Config(_Section):
 
     def renames_by_rule(self, entry: InputConfig) -> bool:
         """Files from ``entry`` (a fixed category) get ``naming.pattern`` applied to
-        their name: its ``rename: true``, unless ``naming.keep_original`` keeps every name."""
-        return entry.rename and not self.naming.keep_original
+        their name: its ``rename: true``, unless ``naming.keep_original`` or ``by-type``
+        keeps every name."""
+        return entry.rename and not self.naming.keep_original and self.provider.asks_ai
 
     def folders_for(self, entry: InputConfig) -> Literal["as_unit", "ignore"]:
         return entry.folders or self.folders

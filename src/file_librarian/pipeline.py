@@ -429,7 +429,7 @@ def _day_capped(
     """The configuration to classify with, and what the daily cap leaves today when that
     is less than the run's own cap (``None`` when the daily cap does not bind)."""
     cap = config.limits.cost_cap_per_day
-    if simulate or cap is None or not trigger.automatic:
+    if simulate or cap is None or not trigger.automatic or not config.provider.asks_ai:
         return config, None
     left = cap - store.automatic_cost_today()
     per_run = config.limits.max_cost_usd_per_run

@@ -11,22 +11,30 @@ the setup tries flib on *copies* of your files first.
 - [Homebrew](https://brew.sh); or, from source, git and
   [uv](https://docs.astral.sh/uv/) 0.13 or newer (`brew install uv`), which
   installs Python 3.11+ for you.
-- One AI provider ([Providers](providers.md) compares them): an Anthropic API
+- One AI provider, or none ([Providers](providers.md) compares them): an Anthropic API
   key (`anthropic`, the default); [Claude Code](https://code.claude.com)
   logged in to your subscription (`claude-code`, no key);
   [Ollama](https://ollama.com) with a model pulled (`ollama`; with a model on
   this Mac nothing leaves it, while `-cloud` models run at ollama.com); or any
   OpenAI-compatible API (`openai-compat`).
 
-**No account yet?** Choose `demo` when `flib init` asks which AI classifies
-your files. No AI looks at them and nothing is sent: every file goes to the
-catch-all category (`Other`, `Outros`), named by the date and its own name
-(`2026-11-01_notes.txt`), so you see how `flib simulate`, `flib run`, review
-and `flib undo` work, not how well flib sorts. `flib run` really moves files.
-Automatic runs and the menu bar item stay off in demo mode, and `flib status`,
-the menu bar and `flib ui` say "demo mode". To leave it: `flib undo` puts the
-files back, set up a real AI (`flib init` again, or the Settings page), then
-`flib retry` so the next run classifies those files for real.
+**No key or account?** Choose `by-type` when `flib init` asks which AI
+classifies your files (or run `flib init --by-type`). Files are sorted by type
+(images, documents, spreadsheets, installers...) and keep their names; no AI
+reads them, nothing leaves your Mac and it is free. Automatic runs, the menu bar
+item, search and undo work as usual, and
+[an AI can be turned on later](providers.md#moving-up-to-an-ai) for better names
+and finer categories.
+
+**Only looking?** Choose `demo`. No AI looks at your files and nothing is
+sent: every file goes to the catch-all category (`Other`, `Outros`), named by
+the date and its own name (`2026-11-01_notes.txt`), so you see how `flib
+simulate`, `flib run`, review and `flib undo` work, not how well flib sorts.
+`flib run` really moves files. Automatic runs and the menu bar item stay off
+in demo mode, and `flib status`, the menu bar and `flib ui` say "demo mode".
+To leave it: `flib undo` puts the files back, set up a real AI (`flib init`
+again, or the Settings page), then `flib retry` so the next run classifies
+those files for real.
 
 ## Try it on a demo library
 
@@ -63,9 +71,9 @@ flib simulate             # shows what it would do, without moving anything
 
 `flib simulate` prints where each file would go, and nothing moves. It does
 classify for real: each new file's name, metadata and text excerpt go to your
-provider, at a run's cost (nothing with Ollama or demo; the next run reuses
-the answers). By default flib also renames files (`Document1.docx` becomes
-`2026-11-16_team-meeting-notes.docx`); to sort without renaming, see
+provider, at a run's cost (nothing with Ollama, `by-type` or demo; the next
+run reuses the answers). By default flib also renames files (`Document1.docx`
+becomes `2026-11-16_team-meeting-notes.docx`); to sort without renaming, see
 [Keeping the original names](configuration.md#keeping-the-original-names).
 
 The Homebrew install is the `flib` command, the [MCP server](mcp.md)
@@ -136,8 +144,9 @@ gives a working setup.
   hidden). `openai-compat` asks for the URL and the model. `local`
   (`flib init --local`) is the fully local setup
   ([Nothing leaves this Mac](privacy.md#nothing-leaves-this-mac)) and offers
-  to install and start Ollama with Homebrew, only if you say yes. `demo` is
-  always last.
+  to install and start Ollama with Homebrew, only if you say yes. `by-type`
+  (`flib init --by-type`) uses no AI, and writes one category per type of file
+  ([No AI](providers.md#no-ai-by-type)). `demo` is always last.
 - **Configuration:** written to `~/.config/file-librarian/config.yaml` (or
   `--config PATH`), readable only by you. An existing one is kept unless you
   confirm (`--force` replaces it).

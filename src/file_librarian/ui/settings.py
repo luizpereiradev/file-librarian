@@ -78,7 +78,9 @@ from file_librarian import (
     scheduler,
 )
 from file_librarian.config import (
+    BY_TYPE,
     FIXED_RULES,
+    NO_MODEL,
     OLLAMA_BASE_URL,
     OLLAMA_CLOUD_HOST,
     Category,
@@ -110,6 +112,7 @@ from file_librarian.onboarding import (
     LOCAL_MODEL,
     display_path,
 )
+from file_librarian.providers import by_type
 from file_librarian.scanner import input_folder_risk
 from file_librarian.setup_hints import example_config
 from file_librarian.ui import typed
@@ -616,6 +619,10 @@ def host_of(url: str) -> Msg | str:
 # --- what the page offers --------------------------------------------------------------
 
 
+NO_AI = frozenset({"fake", BY_TYPE})
+"""The providers with no model to name."""
+
+
 @dataclass(frozen=True, slots=True)
 class ProviderChoice:
     name: str
@@ -632,6 +639,8 @@ def _provider_label(name: str, config: ProviderConfig) -> Msg:
         return t("settings.provider.ollama")
     if name == "openai-compat":
         return t("settings.provider.openai_compat", host=host_of(config.base_url or ""))
+    if name == BY_TYPE:
+        return t("settings.provider.by_type")
     return t("settings.provider.fake")
 
 
@@ -672,12 +681,13 @@ def provider_choices(config: Config) -> list[ProviderChoice]:
     ]
     if p.base_url is None or is_loopback_url(p.base_url):
         pairs += [("ollama", LOCAL_MODEL), ("ollama", DEFAULT_MODELS["ollama"])]
+    pairs.append((BY_TYPE, NO_MODEL) if p.name != BY_TYPE else (p.name, p.model))
     return [
         ProviderChoice(
             name,
             model,
-            t("settings.provider.fake")
-            if name == "fake"
+            _provider_label(name, p)
+            if name in NO_AI
             else t(
                 "settings.provider.choice",
                 provider=_provider_label(name, p),
@@ -707,7 +717,32 @@ def leaves(config: Config, name: str | None = None, *, forwarded: str | None = N
         if is_loopback_url(url):
             return t("settings.leaves.local")
         return t("settings.leaves.remote", chars=chars, host=host_of(url))
+    if name == BY_TYPE:
+        return _by_type_leaves(config)
     return t("settings.leaves.none")
+
+
+def _by_type_leaves(config: Config) -> Msg:
+    """``leaves`` with no AI: what the index's words do (semantic search may send them to
+    another machine), and where the files of a type with no category go."""
+    semantic = config.search.semantic
+    where = locality.remote_host(semantic.base_url, semantic.model) if semantic.enabled else None
+    first = t("settings.leaves.by_type")
+    if where is not None:
+        first = t("settings.leaves.by_type_index", host=where)
+    missing, rest = ", ".join(by_type.unplaced_kinds(config)), by_type.rest_category(config)
+    parts: list[Msg] = []
+    if missing and rest is not None:
+        parts.append(t("settings.leaves.by_type_missing", missing=missing, other=shown(rest)))
+    elif missing:
+        parts.append(t("settings.leaves.by_type_missing_review", missing=missing))
+    if rest is None:
+        other = LOCALES[config.language].starters[-1].name
+        parts.append(t("settings.leaves.by_type_no_rest", other=other))
+    result = first
+    for part in parts:
+        result = t("settings.list.sentences", first=result, rest=part)
+    return result
 
 
 KEY_LABELS = {
@@ -1350,7 +1385,7 @@ def _provider_section(view: _View, config: Config) -> Markup:
             ),
             el("span", c.label),
             # the model's id, small, under its name: what the configuration file says
-            el("code", c.model, class_="model-id") if c.name != "fake" else None,
+            el("code", c.model, class_="model-id") if c.name not in NO_AI else None,
             el(
                 "span",
                 leaves(config, forwarded=forwarded) if i == 0 else leaves(config, c.name),
@@ -1443,7 +1478,7 @@ def rules_text(config: Config, entry: InputConfig) -> Msg | str:
         layout_shown = shown(layout_value) if layout_value else ""
         parts.append(t(msg_id, category=shown(entry.category), layout=layout_shown))
     else:
-        parts.append(t("settings.rules.ai"))
+        parts.append(t(config.unfixed_rule))
     return listed(parts, "settings.list.sentences")  # one sentence each
 
 

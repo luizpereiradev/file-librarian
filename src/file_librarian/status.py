@@ -284,7 +284,11 @@ def _collect(
         backlog = _backlog(store) if version >= _META_SCHEMA else None
         files_today = store.automatic_files_today()
         cost_today = store.automatic_cost_today()
-        capped = version >= _META_SCHEMA and store.meta(DAY_CAP_KEY) == _today()
+        capped = (
+            config.provider.asks_ai  # nothing is sent by type, so no cap holds a file back
+            and version >= _META_SCHEMA
+            and store.meta(DAY_CAP_KEY) == _today()
+        )
         older_rules = version >= _META_SCHEMA and store.meta(RULES_KEY) not in (
             None,
             RULES_VERSION,
@@ -631,6 +635,8 @@ def render(
     lines: list[str] = []
     if config.provider.name == "fake":  # never left on by mistake: said first, every time
         lines.append(warning(demo_line(config)))
+    if not config.provider.asks_ai:
+        lines.append(t("term.status.by_type"))
     if not status.database_exists:
         lines.append(t("term.status.no_run"))
     else:
@@ -736,7 +742,8 @@ def _watch_lines(status: Status, config: Config) -> list[str]:
         )
     elif watching:
         lines.append(t("term.status.last_watch_none"))
-    if watching or status.schedule.installed or status.automatic_cost_today:
+    spends = watching or status.schedule.installed or status.automatic_cost_today
+    if spends and config.provider.asks_ai:  # by type nothing is spent, so nothing is capped
         if config.provider.cost_unknown:
             files = config.limits.files_cap_per_day
             seen = status.automatic_files_today
@@ -839,7 +846,10 @@ def _backlog(store: Store) -> tuple[int, str | None] | None:
 
 def cost_cap_lines(config: Config) -> list[str]:
     """The caps on what automatic runs spend, for ``check-config``, ``doctor`` and
-    ``flib schedule``; a warning (``is_warning``) when no cost cap can work."""
+    ``flib schedule``; a warning (``is_warning``) when no cost cap can work. None with
+    ``by-type``, which costs nothing."""
+    if not config.provider.asks_ai:
+        return []
     cap = config.limits.cost_cap_per_day
     lines: list[str] = [
         t("term.cost_cap_none")
@@ -1117,7 +1127,10 @@ def to_json(status: Status, config: Config, *, now: datetime | None = None) -> s
         },
         "today": {
             "automatic_cost_usd": status.automatic_cost_today,
-            "max_cost_usd_per_day": config.limits.cost_cap_per_day,
+            # No cap applies by type: nothing is spent.
+            "max_cost_usd_per_day": config.limits.cost_cap_per_day
+            if config.provider.asks_ai
+            else None,
             "cap_reached": status.day_cap_reached,
         },
         "month": {

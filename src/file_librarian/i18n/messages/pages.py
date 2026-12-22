@@ -113,6 +113,9 @@ EN: dict[str, Entry] = {
     "organize.skipped_locked": "A run while the Mac is unlocked takes them.",
     "organize.who": "Classified by {provider}.",
     "organize.local": "Classified by {provider}: nothing leaves this Mac.",
+    "organize.by_type": (
+        "Sorted by type, with no AI: names are kept, nothing leaves this Mac and it costs nothing."
+    ),
     "organize.what": (
         "Each item sent goes with its name, size and download date, the address it came "
         "from (without what follows `?` or `#`, anything that looks like a token replaced), "
@@ -329,6 +332,9 @@ PT_BR: dict[str, Entry] = {
     "organize.skipped_locked": "Uma execução com o Mac desbloqueado os pega.",
     "organize.who": "Classificado por {provider}.",
     "organize.local": "Classificado por {provider}: nada sai deste Mac.",
+    "organize.by_type": (
+        "Separados por tipo, sem IA: os nomes são mantidos, nada sai deste Mac e não custa nada."
+    ),
     "organize.what": (
         "Cada item enviado vai com o nome, o tamanho e a data de download, o endereço de onde "
         "veio (sem o que vem depois de `?` ou `#`, e com o que parece um token substituído) e "

@@ -26,7 +26,12 @@ ones whose answer now differs, in four steps the command line runs in order:
    the user corrected (``flib fix``, or a move by hand that ``flib
    reconcile`` recorded) is kept: a corrected category is not changed, a
    corrected name is not renamed, and a file with both is not even sent;
-   ``override_corrections`` lifts that. A ``never_send`` pattern or a
+   ``override_corrections`` lifts that. A file filed by its type with no AI
+   (``provider.name: by-type``) is a target like any other once an AI is
+   configured: its first answer gives it a description, and a date for its
+   layout unless its type's category had one already. With ``by-type``
+   configured nothing is asked: files go to the category of their type and what an AI
+   said about them earlier is kept. A ``never_send`` pattern or a
    sensitive name matching the file's original name counts as well as one
    matching its current name.
 4. ``apply`` moves through the executor (``executor.relocate``) as one run
@@ -89,7 +94,7 @@ import re
 import string
 import unicodedata
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -98,8 +103,8 @@ from file_librarian.classifier import (
     classify_all,
     estimate_contexts,
 )
-from file_librarian.config import Config, folder_key, is_within, layout_segments
-from file_librarian.context import build_context_safely
+from file_librarian.config import BY_TYPE, Config, folder_key, is_within, layout_segments
+from file_librarian.context import build_context_safely, withheld, withheld_by_names
 from file_librarian.db.store import FIELD_COLUMNS, FileRow, Store
 from file_librarian.executor import Relocation, RunReport, answer_fields, relocate
 from file_librarian.finder_tags import tag_moved, untag_restored
@@ -130,6 +135,7 @@ from file_librarian.providers.prompt import clean_issuer
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud
 from file_librarian.scanner import Candidate
 from file_librarian.search import SearchFilters
+from file_librarian.spotlight import comment_text, due, follow, may_comment, written_for
 
 _REPROCESSABLE = {FileStatus.ORGANIZED, FileStatus.REVIEW}
 # What a reprocess may write where the index has nothing yet (``ReprocessPlan.learned``).
@@ -205,6 +211,13 @@ class ReprocessPlan:
     value, for values the index did not have yet: from the cache, the provider
     (``--ask-issuer``) or the layout date resolved once. Written with the run
     (journaled, only where the index still has none), undone with it."""
+    uncommented: list[Change] = field(default_factory=list)
+    """Of ``changes``, the files that stay and whose Spotlight comment does not say the
+    description the index already has (none, or an earlier one of flib's), though it may:
+    written alone (``executor.write_comments``) when nothing moves."""
+    comments: set[int] = field(default_factory=set)
+    """The ids of the files that stay and get a Spotlight comment written if all of
+    ``changes`` is applied (their new descriptions included)."""
     in_place: int = 0
     """For ``--apply-layout``: files already where their layout puts them."""
     respelled: dict[int, Path] = field(default_factory=dict)
@@ -213,6 +226,29 @@ class ReprocessPlan:
 
     def moves(self) -> list[Change]:
         return [c for c in self.changes if c.moves]
+
+    def first_answers(self) -> list[Change]:
+        """Files that stay where they are and get their first description: filed with no
+        AI until now (``by-type``). Worth recording even when nothing moves."""
+        return [
+            c
+            for c in self.changes
+            if not c.moves and c.relocation.answer is not None and c.row.description is None
+        ]
+
+    def only_first_answers(self) -> ReprocessPlan:
+        """This plan with ``first_answers`` alone, for when nothing moves: a file an AI
+        described before keeps what the index says of it."""
+        first = self.first_answers()
+        ids = {c.row.id for c in first}
+        learned = {k: v for k, v in self.learned.items() if k in ids}
+        return replace(self, changes=first, learned=learned)
+
+    def comments_alone(self) -> int:
+        """How many Spotlight comments are written when nothing moves: on
+        ``uncommented`` and on ``first_answers``."""
+        first = sum(c.row.id in self.comments for c in self.first_answers())
+        return len(self.uncommented) + first
 
 
 @dataclass(frozen=True, slots=True)
@@ -354,6 +390,11 @@ def filed_by_rule(row: FileRow) -> bool:
     """``row`` was filed by its input's fixed category, with no AI (#89): the index
     marks it so (``files.filed_by_rule``). Reprocessing never asks the AI about it."""
     return row.filed_by_rule and row.status is FileStatus.ORGANIZED
+
+
+def filed_by_type(row: FileRow) -> bool:
+    """``row`` was filed by its extension, with no AI (``provider.name: by-type``)."""
+    return row.provider == BY_TYPE
 
 
 def asked_again(row: FileRow, config: Config) -> bool:
@@ -537,6 +578,7 @@ def plan_reprocess(
             born=t.context.downloaded,
         )
         for t in targets
+        if not (config.provider.asks_ai and filed_by_type(t.row) and t.row.layout_date is None)
     }  # fmt: skip
     layout_dates = {path: when for path, (when, _) in dates.items()}
     # With naming.keep_original, a file renamed gets back the name it came with.
@@ -593,21 +635,53 @@ def plan_reprocess(
             status=item.status,
             category=category,
             reason=_reason(item.reason, target),
-            answer=item.classification,
+            answer=None if item.by_type else item.classification,  # what an AI said stays
             name_choice=item.name_choice,
             previous=(row.status, row.category),
             review_reason=item.review_reason,
             review_category=item.review_category,
+            read=True,
         )
-        result.changes.append(Change(row, relocation))
-        when, resolved = dates[path]
-        if resolved and item.status is FileStatus.ORGANIZED:
+        change = Change(row, relocation)
+        result.changes.append(change)
+        if not change.moves:
+            answer = relocation.answer
+            if answer is not None and _comment_due(
+                store, row, answer.description, item.context, config
+            ):
+                result.comments.add(row.id)
+            if _comment_due(store, row, row.description, item.context, config):
+                result.uncommented.append(change)
+                if answer is None:
+                    result.comments.add(row.id)
+        # Not in ``dates``: the first AI to read the file dates it, as in a run.
+        when, resolved = dates.get(path, (item.layout_date, True))
+        if resolved and when and item.layout_date and item.status is FileStatus.ORGANIZED:
             result.learned.setdefault(row.id, {})["layout_date"] = when.isoformat()
     for ctx in classified.deferred:
         result.kept.append((ctx.path, t("term.reprocess.cost_limit")))
     for target in restore:
         _restore_name(target, placement, result)
     return result
+
+
+def _comment_due(
+    store: Store, row: FileRow, new: str | None, ctx: FileContext, config: Config
+) -> bool:
+    """Leaving the file described as ``new`` writes a Spotlight comment on it."""
+    hidden = withheld(ctx, config, (row.original_name, row.current_name))
+    return (
+        comment_text(new) is not None
+        and may_comment(config, withheld=hidden)
+        and due(
+            ctx.path,
+            row.description,
+            new,
+            ours=written_for(store, row),
+            config=config,
+            withheld=hidden,
+        )
+    )
 
 
 def _restore_name(target: Target, placement: Placement, result: ReprocessPlan) -> None:
@@ -640,7 +714,7 @@ def _respect_correction(decision: Decision, target: Target) -> Decision:
     category = target.row.category
     if not target.keep_category or answer is None or category is None:
         return decision
-    return Decision(decision.context, answer.model_copy(update={"category": category}))
+    return replace(decision, classification=answer.model_copy(update={"category": category}))
 
 
 def _reason(reason: str, target: Target) -> str:
@@ -1256,6 +1330,8 @@ class ScrubReport:
     """Vectors removed, made again from the scrubbed text by the next refresh."""
     cached: int = 0
     """Cached answers scrubbed in place."""
+    warnings: tuple[tuple[Path, str], ...] = ()
+    """Files whose Spotlight comment could not follow the scrubbed description."""
 
 
 def plan_scrub(store: Store) -> list[Scrubbed]:
@@ -1280,15 +1356,21 @@ def _scrubbed_values(row: FileRow) -> dict[str, str | None]:
     return values
 
 
-def apply_scrub(store: Store) -> ScrubReport:
+def apply_scrub(store: Store, config: Config | None = None) -> ScrubReport:
     """Scrub the index as one ``reprocess`` run that ``flib undo`` reverts.
 
     The caller holds the instance lock; the rows are read again here, so what
     changed since the plan is scrubbed as it is now.
+    The Spotlight comments journaled on moves are scrubbed with the cache. Then a
+    filed file's comment that is still the one flib wrote follows the scrubbed
+    description, or goes where ``spotlight.may_comment`` no longer allows one (one that
+    cannot be changed is left as it is, and listed in ``warnings``). Without ``config``,
+    it only goes.
     """
     with store.transaction():
         cached = _scrub_cache(store)
         _scrub_pending_records(store)
+        _scrub_operation_comments(store)
     rows = [r for r in store.all_files() if _scrubbed_values(r)]
     if not rows:
         return ScrubReport(None, cached=cached)
@@ -1307,7 +1389,29 @@ def apply_scrub(store: Store) -> ScrubReport:
                 values += 1
         removed = store.delete_embeddings([r.id for r in rows])
         store.finish_run(run_id, seen=len(rows), moved=0, review=0, errors=0, cost_usd=0.0)
-    return ScrubReport(run_id, len(rows), values, removed, cached)
+    warnings: list[tuple[Path, str]] = []
+    for row in rows:
+        # Now that the index holds the scrubbed text, flib's comment follows it. One that
+        # cannot (a locked file) is reported; undo still knows the text it holds.
+        new = _scrubbed_values(row).get("description")
+        if new is not None and row.status in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
+            path = row.current_path
+            names = (row.original_name, row.current_name)
+            hidden = config is not None and withheld_by_names(
+                path, names, config, is_unit=row.is_unit
+            )
+            ours = written_for(store, row)
+            warning = follow(path, row.description, new, ours=ours, config=config, withheld=hidden)
+            if warning:
+                warnings.append((path, warning))
+    return ScrubReport(run_id, len(rows), values, removed, cached, tuple(warnings))
+
+
+def _scrub_operation_comments(store: Store) -> None:
+    for op_id, comment in store.operation_comments():
+        new = comment_text(scrub(comment))
+        if new != comment:
+            store.set_operation_comment(op_id, new)
 
 
 def _scrub_cache(store: Store) -> int:

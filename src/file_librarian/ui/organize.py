@@ -229,6 +229,8 @@ def _digest(*parts: object) -> str:
 def _at_most_sent(config: Config, found: ScanResult) -> int:
     """How many new items may go to the provider (``Preview.sent``): an upper bound,
     known without reading a file."""
+    if not config.provider.asks_ai:
+        return 0
     count = 0
     for candidate in found.candidates:
         rules = config.input_rules(candidate.input) if candidate.input is not None else None
@@ -384,6 +386,8 @@ def _who(cfg: Config, found: Preview) -> Markup:
     """Who classifies, and, with nothing leaving the Mac, that nothing does."""
     if cfg.provider.name == "fake":
         return message(demo_line(cfg))
+    if not cfg.provider.asks_ai and not _leaving(cfg, found):
+        return message(t("organize.by_type"))
     label = settings.provider_choices(cfg)[0].label
     if _leaving(cfg, found):
         return el("p", t("organize.who", provider=label))

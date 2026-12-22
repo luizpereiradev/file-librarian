@@ -1,7 +1,9 @@
 # Providers
 
-`provider.name` picks who classifies. All of them get the same prompt and
-the same validation: a category outside your list fails the file.
+`provider.name` picks who classifies: an AI, or none
+([`by-type`](#no-ai-by-type) sorts files by their extension). Every AI gets the
+same prompt and the same validation: a category outside your list fails the
+file.
 [Privacy and safety](privacy.md#what-leaves-your-mac) says what each one
 receives.
 
@@ -11,6 +13,7 @@ receives.
 | `claude-code` | your Claude subscription, through `claude` | none | your plan's usage | no | no |
 | `ollama` | a model on this Mac | none | nothing | with `provider.vision` | no |
 | `openai-compat` | any OpenAI-compatible server | optional | per token, at the prices you give | with `provider.vision` | no |
+| `by-type` | no AI: a table of extensions | none | nothing | no | no |
 
 ## Anthropic (`anthropic`, the default)
 
@@ -141,6 +144,82 @@ provider:
   `provider.allow_key_over_http: true` (`search.semantic.allow_key_over_http`
   for the embeddings key). Only `localhost` itself and loopback addresses count
   as this Mac; another `.localhost` name is treated as a remote server.
+
+## No AI (`by-type`)
+
+A tidy folder with no AI, no key and no account: each file goes to the folder
+of its type, decided from its extension alone, and keeps its name. Nothing
+leaves your Mac and nothing is billed.
+
+```sh
+flib init --by-type        # or answer `by-type` when `flib init` asks
+```
+
+```yaml
+provider:
+  name: by-type              # no model
+```
+
+| Category (English, Portuguese) | Extensions, among others |
+| --- | --- |
+| Documents, Documentos | `pdf` `docx` `odt` `pages` `rtf` `txt` `md` `epub` `eml` |
+| Spreadsheets, Planilhas | `xlsx` `xls` `ods` `numbers` `csv` `tsv` |
+| Presentations, Apresentações | `pptx` `ppt` `odp` `key` |
+| Images, Imagens | `jpg` `png` `heic` `gif` `webp` `svg` `psd` `dng` |
+| Video, Vídeos | `mp4` `mov` `mkv` `webm` `avi` `srt` |
+| Audio, Áudio | `mp3` `m4a` `wav` `flac` `aac` `ogg` |
+| Archives, Arquivos compactados | `zip` `rar` `7z` `tar` `gz` `tgz` |
+| Installers, Instaladores | `dmg` `pkg` `app` `iso` `exe` |
+| Code and data, Código e dados | `py` `js` `sh` `html` `json` `xml` `yaml` `sqlite` |
+| Other, Outros | anything else |
+
+- Only the last extension counts, in any case: `backup.tar.gz` is an archive.
+  A file with no extension, a dotfile and a plain folder go to `Other`; an
+  application or a document that macOS shows as one item goes by its extension.
+  A `.key` file that is not a Keynote document (a private key, say), or one
+  that matches `never_send` and so is not opened, goes to `Other`.
+- The categories are found by their names, in either language, accents and case
+  aside. A type with no category of its own goes to `Other` (video and audio to
+  `Video and audio`, if there is one). With no `Other` or `Outros` either, the
+  file waits in review, never in some other category, and Review offers to add
+  the one it needs. `flib check-config` and the Settings page say what is missing.
+- Names are always kept: `rename: true` and `name: content` on an input do
+  nothing here, and `flib check-config` says so.
+- Everything else works as with an AI: automatic runs, layouts, inputs with a
+  fixed category, duplicates, `flib fix`, `flib undo` and search by name. There
+  is no description, so search finds a file by its name and category, and by its
+  text with [search inside files](privacy.md#search-inside-files) on.
+  A file with no description gets no
+  [Spotlight comment](configuration.md#spotlight-comments) either; one an AI
+  described earlier has both.
+- Files that look like secrets stay where they are, a screenshot of a password
+  included: the text in images and scanned PDFs is recognised on your Mac for
+  this check (and for search inside files, when on). A file flib could not read,
+  so could not check, goes to review.
+
+### Moving up to an AI
+
+For names that say what a file is and categories finer than its type:
+
+1. Choose an AI on the Settings page of `flib ui`, or change `provider.name`
+   and `provider.model` in the configuration file.
+2. Add the categories you want (`Contracts`, `Manuals`...) beside the types'.
+   Keep those: a removed one has to be
+   [migrated](guide.md#renaming-or-removing-a-category) first.
+3. `flib reprocess --simulate --rename` shows the cost, asks before it sends
+   anything, then shows the new names and folders. `flib reprocess --rename`
+   applies them; without `--rename`, files only get their category and
+   description.
+
+New files go to the AI from the next run on. `flib reprocess` is a run by hand:
+`limits.max_cost_usd_per_run` caps it, and what is left over is done by running
+it again; the daily cap is for automatic runs. What you corrected by hand stays
+as you left it, and `flib undo` reverts the whole step.
+
+Files of an input with a fixed `category` are left out, as always. So those an
+input with [`name: content`](guide.md#naming-files-by-what-they-show) took in
+while on `by-type` keep their names, also with `--rename`: only the files it takes
+in from then on are named by the AI.
 
 ## Costs and caps
 
