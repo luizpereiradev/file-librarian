@@ -403,6 +403,10 @@ Serve the library to AI assistants: a local MCP server over stdio.
 flib mcp [OPTIONS]
 ```
 
+| Option | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--print-config` | one of `claude-desktop`, `claude-code`, `generic` |  | Print how to add this server to a client, and exit; no file is changed. |
+
 More: [Use it from Claude](mcp.md).
 
 

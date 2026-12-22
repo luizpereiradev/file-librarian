@@ -1,0 +1,84 @@
+{
+  "manifest_version": "0.3",
+  "name": "file-librarian",
+  "display_name": "file-librarian",
+  "version": "0.1.0-rc4",
+  "description": "Find the files flib organized on this Mac: by name, subject, category or date.",
+  "long_description": "Connects Claude to the **flib** installed on this Mac, so it can find files in your library and say where each one is.\n\nThis extension does not include flib. Install it first with `brew install luizpereiradev/tap/flib`, then run `flib init`.\n\nThe assistant gets paths, names and descriptions, never the content of a file. It is read-only unless you set `mcp.read_only: false` in flib's own configuration.",
+  "author": {
+    "name": "file-librarian contributors",
+    "url": "https://github.com/luizpereiradev/file-librarian"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luizpereiradev/file-librarian"
+  },
+  "homepage": "https://luizpereiradev.github.io/file-librarian/",
+  "documentation": "https://luizpereiradev.github.io/file-librarian/mcp/",
+  "support": "https://github.com/luizpereiradev/file-librarian/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.mjs",
+        "--flib",
+        "${user_config.flib_path}",
+        "--config",
+        "${user_config.config_path}"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "search_files",
+      "description": "Find files by what they are about, with filters."
+    },
+    {
+      "name": "get_file",
+      "description": "Everything the index knows about one file."
+    },
+    {
+      "name": "list_recent",
+      "description": "The files organized most recently."
+    },
+    {
+      "name": "list_review",
+      "description": "What waits in review, and why."
+    },
+    {
+      "name": "get_stats",
+      "description": "Counts by status and category, the last run and this month's cost."
+    },
+    {
+      "name": "summarize_amounts",
+      "description": "Add up the amounts of matching documents per currency."
+    }
+  ],
+  "tools_generated": true,
+  "keywords": ["files", "search", "downloads", "organizer", "macos"],
+  "license": "MIT",
+  "privacy_policies": ["https://luizpereiradev.github.io/file-librarian/privacy/"],
+  "compatibility": {
+    "platforms": ["darwin"],
+    "runtimes": {
+      "node": ">=16.0.0"
+    }
+  },
+  "user_config": {
+    "flib_path": {
+      "type": "string",
+      "title": "flib program (optional)",
+      "description": "Only if flib is not where Homebrew or scripts/install.sh puts it: the full path that `command -v flib` prints in Terminal.",
+      "required": false
+    },
+    "config_path": {
+      "type": "string",
+      "title": "flib configuration file (optional)",
+      "description": "Only if it is not ~/.config/file-librarian/config.yaml: its full path.",
+      "required": false
+    }
+  }
+}

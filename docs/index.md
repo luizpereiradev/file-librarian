@@ -78,7 +78,7 @@ One file or a whole run, from the terminal or the page. Every move is written to
 <div markdown>
 **💬 Ask Claude where a file is**
 
-[`flib mcp`](mcp.md) lets Claude (or any MCP client) search your library. It gets paths and descriptions, never file content, and it is read-only by default.
+[`flib mcp`](mcp.md) lets Claude (or any MCP client) search your library. It gets paths and descriptions, never file content, and it is read-only by default. Claude Desktop connects to it with a [one-click extension](mcp.md#2-add-it-to-claude-desktop).
 </div>
 </div>
 <div class="flib-feature" markdown>

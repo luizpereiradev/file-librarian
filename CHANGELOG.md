@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Claude Desktop in one step.** `flib.mcpb` is an extension you install with
+  a double click instead of editing `claude_desktop_config.json`. It holds no
+  copy of flib: it finds the one installed by Homebrew or
+  `scripts/install.sh` (or at the path in its settings) and starts its
+  `flib mcp`, read-only unless flib's own configuration says otherwise. When
+  flib is not installed, it says how to install it. Built from the repository
+  with `python -m scripts.mcpb`, always to the same bytes.
+- **`flib mcp --print-config claude-desktop|claude-code|generic`** prints what
+  to paste to connect a client, with the full path of the flib that runs. It
+  only prints: no other program's configuration is changed.
 - **Screenshots named by what they show.** An input with a fixed `category`
   can add `name: content`: each file is then named by the AI from the text
   read from it on this Mac (and from the image itself with `vision.enabled`),

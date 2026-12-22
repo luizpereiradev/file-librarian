@@ -96,7 +96,42 @@ quando o `./scripts/install.sh` perguntar, ou:
 As atualizações seguintes o mantêm; `--without-mcp` o remove. Sem ele, o
 `flib mcp` explica como ativá-lo.
 
-## 2. Adicione ao Claude Code { #2-add-it-to-claude-code }
+## 2. Adicione ao Claude Desktop { #2-add-it-to-claude-desktop }
+
+Instale o `flib.mcpb`, uma pequena extensão que inicia o flib que já está no
+seu Mac:
+
+1. Baixe o `flib.mcpb` da
+   [versão](https://github.com/luizpereiradev/file-librarian/releases) do flib
+   que você tem (as versões depois da 0.1.0-rc4 o trazem), ou gere-o num
+   clone: `uv run python -m scripts.mcpb` grava `dist/flib.mcpb`.
+2. Dê dois cliques nele, ou arraste-o para a página de extensões dos ajustes
+   do Claude Desktop, e escolha **Install**. O arquivo não é assinado, então o
+   Claude Desktop pode avisar que ele vem de um desenvolvedor não verificado.
+
+A extensão não traz uma cópia do flib, só um iniciador. Ele procura o flib
+onde o Homebrew e o `./scripts/install.sh` o colocam: `/opt/homebrew/bin`,
+`/usr/local/bin` e depois `~/.local/bin`. Dois ajustes opcionais cobrem o
+resto (eles aparecem em inglês):
+
+| Ajuste | Quando preencher |
+| --- | --- |
+| flib program | o flib está em outro lugar, ou você tem dois e quer o outro: o caminho completo que o `command -v flib` mostra |
+| flib configuration file | sua configuração não é `~/.config/file-librarian/config.yaml`: o caminho completo dela |
+
+- **Ela não muda nada do que o assistente pode fazer.** A extensão inicia o
+  mesmo `flib mcp`, que é só leitura até você definir `mcp.read_only: false`
+  na configuração do flib ([acima](#letting-the-assistant-change-files)); não
+  existe esse botão no Claude Desktop.
+- **Depois de mudar** a configuração do flib ou os ajustes da extensão, feche
+  o Claude Desktop por completo e abra-o de novo.
+- **Atualizar o flib** não exige outra extensão: ela inicia o flib que estiver
+  instalado.
+- **Se ela não conectar**, o motivo (o flib não está instalado, um caminho
+  errado, ainda não há configuração) está no log da extensão, em
+  `~/Library/Logs/Claude`.
+
+## Ou ao Claude Code { #or-to-claude-code }
 
 ```sh
 claude mcp add --scope user file-librarian -- "$(command -v flib)" mcp
@@ -104,16 +139,27 @@ claude mcp add --scope user file-librarian -- "$(command -v flib)" mcp
 
 O `command -v flib` dá o caminho completo do `flib` que você roda:
 `/opt/homebrew/bin/flib` com o Homebrew, `~/.local/bin/flib` a partir do
-código-fonte.
+código-fonte. O `flib mcp --print-config claude-code` mostra esse comando com
+o caminho já preenchido.
 
-## Ou ao Claude Desktop { #or-to-claude-desktop }
+## Ou à mão, a qualquer cliente { #or-by-hand-to-any-client }
 
-Adicione isto a
+O `flib mcp --print-config` mostra o que colar, com o caminho completo do flib
+que está rodando (e `--config`, quando você o informa ou usa `$FLIB_CONFIG`).
+Ele só mostra: nenhum arquivo de outro programa é alterado.
+
+```sh
+flib mcp --print-config claude-desktop   # uma entrada de mcpServers
+flib mcp --print-config claude-code      # o comando claude mcp add
+flib mcp --print-config generic          # o comando e os argumentos, em JSON
+```
+
+Para o Claude Desktop sem a extensão, adicione a entrada a
 `~/Library/Application Support/Claude/claude_desktop_config.json` e reinicie
 o app. O Desktop não expande `~` nem lê o `PATH` do seu shell, então informe
 o caminho absoluto que o `command -v flib` mostra (`/opt/homebrew/bin/flib`
 com o Homebrew; a partir do código-fonte, o que o `./scripts/install.sh`
-mostrou):
+mostrou). Use isto ou a extensão, não os dois:
 
 ```json
 {
