@@ -11,8 +11,8 @@ library (``fsops.copy_move``), each phase journaled on the entry, which stays
 back an undo a crash cut off. Restored files are marked
 ``skipped`` in the index, so the next run leaves them where you put them (a
 duplicate too: its row lists it in ``FileState.kept``), and
-lose the Finder tag the move added (if any), keeping every other tag, and the
-Spotlight comment it wrote, if that is still flib's.
+lose the Finder tag the move added (if any), keeping every other tag. One that
+leaves the library also loses its Spotlight comment, if that is still flib's.
 Given the configuration, a file restored into the library (undoing ``flib
 fix`` or ``flib reprocess``) gets back the status and category of the folder
 it returns to, and the Finder tag flib had given it there. An undone entry
@@ -55,7 +55,7 @@ from file_librarian.i18n import t
 from file_librarian.models import CopyPhase, FileStatus, OperationStatus
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
-from file_librarian.spotlight import comment_text, follow, uncomment_restored
+from file_librarian.spotlight import follow, uncomment_restored, written_for
 
 if TYPE_CHECKING:
     from file_librarian import context
@@ -164,13 +164,25 @@ def _recomment(
         row = store.file_by_id(change.row_id)
     except LookupError:
         return
-    if row.status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
-        return
     path = row.current_path
+    if row.status is FileStatus.SKIPPED:
+        # Left in a library folder whose category is no longer configured, say: flib's
+        # comment must not outlive its description there either.
+        if not os.path.lexists(path):
+            return
+    elif row.status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
+        return
     hidden = config is not None and context.withheld_by_names(
         path, (row.original_name, row.current_name), config, is_unit=row.is_unit
     )
-    warning = follow(path, change.new_value, change.old_value, config=config, withheld=hidden)
+    warning = follow(
+        path,
+        change.new_value,
+        change.old_value,
+        ours=written_for(store, row),
+        config=config,
+        withheld=hidden,
+    )
     if warning:
         report.warnings.append((path, warning))
 
@@ -498,15 +510,13 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
     row = store.file_by_id(op.file_id)
     identity = unit_identity(src, row.sha256) if row.is_unit else None
     status, category = op.previous if op.previous is not None else _restored_place(config, src)
-    if op.spotlight_comment is not None:
-        # Before the entry is marked undone: a crash after it cannot leave flib's comment
-        # behind with nothing to retry it. What this move wrote, or what flib wrote since
-        # for the description the file has or had (a change that never reached the file,
-        # say on a locked file, leaves an earlier one there). Exact match only, so doing
-        # it twice is harmless.
-        descriptions = {row.description, *store.past_descriptions(op.file_id)}
-        ours = {op.spotlight_comment, *(comment_text(d) for d in descriptions)}
-        if warning := uncomment_restored(src, ours):
+    if status is FileStatus.SKIPPED and not _in_library(src, config):
+        # Out of the library: flib's comment goes, whichever move it was journaled on (a
+        # move undone within the library leaves it, as the description stays). Before
+        # the entry is marked undone: a crash after it cannot leave the comment behind
+        # with nothing to retry it. Exact match only, so doing it twice is harmless.
+        ours = written_for(store, row)
+        if ours and (warning := uncomment_restored(src, ours)):
             warnings.append(warning)
     with store.transaction():
         store.set_operation(op.id, OperationStatus.UNDONE)

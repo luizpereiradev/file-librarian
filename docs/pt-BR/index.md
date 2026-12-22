@@ -30,7 +30,9 @@ flib simulate    # o que ele faria, sem mover nada (trechos vão para o seu prov
 
 [Primeiros passos](getting-started.md) explica cada etapa, e também a
 instalação [a partir do código-fonte](getting-started.md#from-source).
-**Ainda sem chave de API?** Escolha `demo` no `flib init`: nada é enviado.
+**Não precisa de chave de API para começar:** escolha
+[`by-type`](providers.md#no-ai-by-type) no `flib init`, e os arquivos são
+separados por tipo, sem IA e sem enviar nada.
 
 | | |
 | --- | --- |

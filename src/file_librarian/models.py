@@ -94,7 +94,7 @@ class ReviewReason(StrEnum):
     LOW_CONFIDENCE = "low_confidence"
     """The model's confidence was below ``limits.confidence_threshold``."""
     UNKNOWN_CATEGORY = "unknown_category"
-    """The model chose a category the configuration does not have."""
+    """The category chosen for it (by the model, or by type with no AI) is not configured."""
     CATEGORY_REMOVED = "category_removed"
     """Its category was removed (``flib reprocess --remove-category --to-review``)."""
     MOVED_BY_HAND = "moved_by_hand"
@@ -114,7 +114,7 @@ def explain_review(
             text += f" (confidence {confidence:.2f})"
         return text + (f"; it suggested {suggested}" if suggested else "")
     if reason is ReviewReason.UNKNOWN_CATEGORY:
-        return f"the AI chose a category that is not configured: {suggested or '?'}"
+        return f"the category chosen for it is not configured: {suggested or '?'}"
     if reason is ReviewReason.CATEGORY_REMOVED:
         return "its category was removed from the configuration"
     if reason is ReviewReason.MOVED_BY_HAND:
@@ -200,6 +200,10 @@ class PictureText:
     """The share of the image's area inside those lines' boxes, 0 to 1."""
 
 
+WITHHELD = "withheld (never_send)"
+"""``FileMetadata.content`` of a ``never_send`` match: nothing of its content is read."""
+
+
 @dataclass(frozen=True, slots=True)
 class FileMetadata:
     """What the extractor stage learned about a file besides its text.
@@ -210,7 +214,7 @@ class FileMetadata:
     """
 
     content: str | None = None
-    """Why no text is sent: ``"no readable text"``, ``"withheld (never_send)"``..."""
+    """Why no text is sent: ``"no readable text"``, ``WITHHELD``..."""
     extraction_error: str | None = None
     """Why reading the file failed (RF-27); it is then classified from metadata."""
     unscanned: bool = False
@@ -336,6 +340,9 @@ class Decision:
     error: str | None = None
     by_rule: bool = False
     """The classification is its input's fixed category, made here without any AI (#89)."""
+    by_type: bool = False
+    """The classification is the category of the file's kind, from its extension alone
+    (``provider.name: by-type``): its description and confidence are never kept."""
     backoff: bool = False
     """The error may be the server's as much as the file's (a 5xx, a dropped connection, a
     timeout): once out of attempts, the file waits and is tried again later, not never."""

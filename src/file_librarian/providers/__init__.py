@@ -6,6 +6,7 @@
 | claude-code   | M2        | the logged-in ``claude`` CLI                      |
 | openai-compat | M3        | ``provider.base_url`` + optional key              |
 | ollama        | M3        | none, local model (Ollama's own API, #92)         |
+| by-type       | M6        | none, no AI: files are sorted by extension        |
 """
 
 from __future__ import annotations
@@ -44,8 +45,15 @@ def _ollama(config: ProviderConfig) -> Provider:
     return OllamaProvider(config)
 
 
+def _by_type(_config: ProviderConfig) -> Provider:
+    from file_librarian.providers.by_type import ByTypeProvider
+
+    return ByTypeProvider()
+
+
 REGISTRY: dict[str, ProviderFactory] = {
     "fake": lambda _cfg: FakeProvider(echo=True),
+    "by-type": _by_type,
     "anthropic": _anthropic,
     "claude-code": _claude_code,
     "openai-compat": _openai_compat,

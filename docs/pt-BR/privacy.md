@@ -53,9 +53,12 @@ uma confiança baixa nunca viram ação: o arquivo vai para a revisão.
 ## O que sai do seu Mac { #what-leaves-your-mac }
 
 O índice, os logs e o relatório do `flib doctor` ficam no seu Mac. O que sai
-dele depende do provedor e de dois recursos opcionais.
+dele depende do provedor e de dois recursos opcionais. Com o
+[`by-type`](providers.md#no-ai-by-type) não há IA: os arquivos são separados pela
+extensão, neste Mac, e nada é enviado para isso. Só a busca por significado envia
+algo nesse caso, se você a ligar com um servidor em outro lugar.
 
-**Para cada arquivo classificado**, o provedor recebe:
+**Para cada arquivo classificado**, um provedor de IA recebe:
 
 - o nome, a extensão, o tamanho, a data do download e o endereço de onde
   ele foi baixado, sem a parte depois de `?` ou `#`, sem nome de usuário, e
@@ -106,6 +109,7 @@ enviado como acima para ganhar um nome, e a categoria continua a da entrada.
 | `claude-code` | a Anthropic, pela CLI `claude` (o texto pela entrada dela e por um arquivo que só você pode ler, nunca pela linha de comando, que outras contas do Mac conseguem ver) | nunca | nunca |
 | `openai-compat` | o servidor em `provider.base_url` | só com `provider.vision: true` | nunca |
 | `ollama` | o modelo neste Mac (nada sai dele), a menos que `base_url` aponte para outro lugar ou o modelo seja um modelo de nuvem do Ollama (`gpt-oss:120b-cloud`, `…:cloud`): o Ollama envia esses para ollama.com | só com `provider.vision: true` | nunca |
+| `by-type` | ninguém: sem IA, sem conexão para separar os arquivos | nunca | nunca |
 
 **Em toda requisição**, o software que a faz se identifica nos cabeçalhos:
 `User-Agent: file-librarian/<versão>` para `openai-compat`, `ollama` e o

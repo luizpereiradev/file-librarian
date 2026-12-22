@@ -98,7 +98,15 @@ from file_librarian.naming import candidate_names
 from file_librarian.planner import Plan, PlannedItem
 from file_librarian.protection import LOCKED_NOW, LockedOutError
 from file_librarian.reconcile import content_at
-from file_librarian.spotlight import comment_filed, comment_text, follow, has_comment, may_comment
+from file_librarian.spotlight import (
+    comment_filed,
+    comment_text,
+    due,
+    follow,
+    has_comment,
+    may_comment,
+    written_for,
+)
 from file_librarian.undo import record_restored, unit_identity
 
 if TYPE_CHECKING:
@@ -216,6 +224,9 @@ def file_record(
             source_input=ctx.input,
             by_rule=True,
         )
+    # Filed by its extension: no AI said anything about it, so no description, confidence or
+    # model is kept; ``provider`` says how it was filed (``reprocess.filed_by_type``).
+    read = answer if not item.by_type else None
     return FileRecord(
         sha256=ctx.sha256,
         original_path=ctx.path,
@@ -226,13 +237,13 @@ def file_record(
         is_unit=ctx.is_unit,
         source_url=ctx.source_urls[0] if ctx.source_urls else None,
         category=answer.category if answer and status is FileStatus.ORGANIZED else None,
-        description=answer.description if answer else None,
+        description=read.description if read else None,
         tags=tuple(answer.tags) if answer else (),
-        confidence=answer.confidence if answer else None,
+        confidence=read.confidence if read else None,
         attempts=1 if status is FileStatus.FAILED else 0,
         last_error=error,
         provider=provider if answer else None,
-        model=model if answer else None,
+        model=model if read else None,
         name_choice=item.name_choice if answer else None,
         name_choice_reason=answer.name_choice_reason if answer and item.name_choice else None,
         review_reason=item.review_reason if status is FileStatus.REVIEW else None,
@@ -454,6 +465,9 @@ class Relocation:
     """Why it goes to (or stays in) review; ``None`` for ``organized``."""
     review_category: str | None = None
     """The category the model suggested, for a file in review."""
+    read: bool = False
+    """``context`` was built from the file's content, so whether it is withheld is known in
+    full. Without that the file gets no new Spotlight comment."""
 
     @property
     def review(self) -> tuple[ReviewReason | None, str | None]:
@@ -507,25 +521,9 @@ def _relocate_one(
         item.previous is not None and previous != item.previous
     ):
         return ItemResult(ctx.path, FileStatus.SKIPPED, None, "changed in the index since the plan")
+    hidden = _withheld(item, row, config)
     if item.destination is None or item.destination == ctx.path:
-        review = item.review if item.status is FileStatus.REVIEW else (None, None)
-        with store.transaction():
-            if record is not None:
-                store.set_file_answer(item.file_id, record, run_id=run_id)
-            if row.status is FileStatus.REVIEW and item.status is FileStatus.REVIEW:
-                store.set_review(run_id, item.file_id, review, old=row.review)
-        warning = None
-        if record is not None:
-            # Staying put, flib's comment follows the new description, now in the index
-            # (no move to journal a new comment on, so a file without one gets none here).
-            warning = follow(
-                ctx.path,
-                row.description,
-                record.description,
-                config=config,
-                withheld=context.withheld(ctx, config, (row.original_name, row.current_name)),
-            )
-        return ItemResult(ctx.path, item.status, None, item.reason, warning)
+        return _stay(item, row, record, config, store, run_id, hidden)
     identity = _unchanged(ctx)
     if identity is None:
         return ItemResult(ctx.path, FileStatus.SKIPPED, None, "changed since it was checked")
@@ -560,11 +558,108 @@ def _relocate_one(
         item.category,
         record,
         review=item.review,
-        withheld=context.withheld(ctx, config, (row.original_name, row.current_name)),
+        withheld=hidden,
     )
     if kept:
         warnings.insert(0, kept)
     return ItemResult(ctx.path, item.status, destination, item.reason, "; ".join(warnings) or None)
+
+
+def _stay(
+    item: Relocation,
+    row: FileRow,
+    record: FileRecord | None,
+    config: Config,
+    store: Store,
+    run_id: int,
+    withheld: bool | None,
+) -> ItemResult:
+    """A reprocessed file that does not move: its new answer, review reason and Spotlight
+    comment. It is checked again (which reads all of it) only when one of them changes."""
+    path = item.context.path
+    in_review = row.status is FileStatus.REVIEW and item.status is FileStatus.REVIEW
+    new = record.description if record is not None else row.description
+    if not (
+        (record is not None and store.answer_changes(row.id, record))
+        or (in_review and item.review != row.review)
+        or _comment_due(config, store, row, path, new, withheld)
+    ):
+        return ItemResult(path, item.status, None, item.reason)
+    if _unchanged(item.context) is None:
+        return ItemResult(path, FileStatus.SKIPPED, None, "changed since it was checked")
+    with store.transaction():
+        if record is not None:
+            store.set_file_answer(row.id, record, run_id=run_id)
+        if in_review:
+            store.set_review(run_id, row.id, item.review, old=row.review)
+    warning = _describe(
+        config, store, _last_move(store, row), row, path, item.status, new, withheld
+    )
+    return ItemResult(path, item.status, None, item.reason, warning)
+
+
+def _last_move(store: Store, row: FileRow) -> int | None:
+    """The move a comment written without one is journaled on: the file's last."""
+    last = store.last_done_operation(row.id)
+    return last.id if last is not None else None
+
+
+def _comment_due(
+    config: Config,
+    store: Store,
+    row: FileRow,
+    path: Path,
+    new: str | None,
+    withheld: bool | None,
+) -> bool:
+    """``_describe`` would write, change or remove the file's comment."""
+    return withheld is not None and due(
+        path,
+        row.description,
+        new,
+        ours=written_for(store, row),
+        config=config,
+        withheld=withheld,
+    )
+
+
+def _withheld(item: Relocation, row: FileRow, config: Config) -> bool | None:
+    """``context.withheld`` for a file of the library, under every name it had; ``None``
+    when its content was not read, so it cannot be told."""
+    if not item.read:
+        return None
+    return context.withheld(item.context, config, (row.original_name, row.current_name))
+
+
+def write_comments(
+    items: list[Relocation], config: Config, store: Store
+) -> tuple[int, list[tuple[Path, str]]]:
+    """Give files that stay the Spotlight comment for the description the index has, where
+    it is missing or says an earlier one. Each is checked again first, as ``relocate``
+    does; one that is no longer as planned is left alone. Not a run: nothing moves
+    and the index does not change. Each comment is journaled on the file's last move.
+    Returns how many were written, and what went wrong."""
+    written = 0
+    problems: list[tuple[Path, str]] = []
+    for item in items:
+        path = item.context.path
+        row = store.file_by_id(item.file_id)
+        if (row.current_path, row.sha256) != (path, item.context.sha256):
+            problems.append((path, "changed in the index since the plan"))
+            continue
+        hidden = _withheld(item, row, config)
+        if not _comment_due(config, store, row, path, row.description, hidden):
+            continue
+        if _unchanged(item.context) is None:
+            problems.append((path, "changed since it was checked"))
+            continue
+        op_id, new = _last_move(store, row), row.description
+        warning = _describe(config, store, op_id, row, path, row.status, new, hidden)
+        if warning:
+            problems.append((path, warning))
+        else:
+            written += 1
+    return written, problems
 
 
 def _answer_record(item: Relocation, provider: str | None, model: str | None) -> FileRecord | None:
@@ -601,10 +696,11 @@ def finish_relocation(
     record: FileRecord | None = None,
     *,
     review: tuple[ReviewReason | None, str | None] | None = None,
-    withheld: bool = False,
+    withheld: bool | None = None,
 ) -> list[str]:
     """Everything after a reprocess move: Finder tags, then the index and the journal,
-    then (with a new description, now in the index) flib's Spotlight comment.
+    then flib's Spotlight comment, for the description now in the index (``withheld``
+    ``None``, not known, as when recovery finishes the move: left to the next reprocess).
 
     The review reason follows the status: cleared out of review, ``review`` in
     it (``None``, when recovery finishes the move: the one the row has stays).
@@ -636,18 +732,12 @@ def finish_relocation(
         store.set_review(run_id, file_id, row.review if review is None else review, old=row.review)
         if unit is not None:
             store.set_file_identity(file_id, unit)
-    if record is not None:
-        # Only now that the index holds the new description may the file carry it: a
-        # crash before leaves flib's old comment, which the index still accounts for.
-        warning = follow(
-            destination, row.description, record.description, config=config, withheld=withheld
-        )
-        if config is not None:
-            warning = warning or _comment(
-                config, store, op_id, destination, status, record.description, withheld
-            )
-        if warning:
-            warnings.append(warning)
+    # Only now that the index holds the new description may the file carry it: a crash
+    # before leaves flib's old comment, which the index still accounts for.
+    new = record.description if record is not None else row.description
+    warning = _describe(config, store, op_id, row, destination, status, new, withheld)
+    if warning:
+        warnings.append(warning)
     return warnings
 
 
@@ -689,10 +779,33 @@ def _tag(item: PlannedItem, path: Path, config: Config, store: Store, op_id: int
     return warning
 
 
+def _describe(
+    config: Config | None,
+    store: Store,
+    op_id: int | None,
+    row: FileRow,
+    path: Path,
+    status: FileStatus,
+    new: str | None,
+    withheld: bool | None,
+) -> str | None:
+    """flib's Spotlight comment on a file a reprocess left at ``path``, its description
+    now ``new`` in the index (``row``: as it was before): flib's own follows it, and
+    a file with no comment at all gets one, whatever the reason it had none (filed by its
+    type, a crash before the comment was written). ``op_id`` as in ``_comment``;
+    ``withheld`` ``None`` (not known): nothing is done. Returns a warning or ``None``."""
+    if config is None or withheld is None:
+        return None
+    old, ours = row.description, written_for(store, row)
+    return follow(path, old, new, ours=ours, config=config, withheld=withheld) or _comment(
+        config, store, op_id, path, status, new, withheld
+    )
+
+
 def _comment(
     config: Config,
     store: Store,
-    op_id: int,
+    op_id: int | None,
     path: Path,
     status: FileStatus,
     description: str | None,
@@ -702,8 +815,9 @@ def _comment(
     ``spotlight.may_comment`` allows and the file has no comment. Returns a warning or
     ``None``.
 
-    Journaled on the move first, then written: a crash in between leaves a journal entry
-    for a comment that is not there, which undo (removing only an exact match) ignores.
+    Journaled on the move first (``op_id``; ``None``: no move of flib's to undo), then
+    written: a crash in between leaves a journal entry for a comment that is not there,
+    which undo (removing only an exact match) ignores.
     """
     if status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
         return None
@@ -713,8 +827,9 @@ def _comment(
     present, warning = has_comment(path)
     if present:
         return warning
-    with store.transaction():
-        store.set_operation_comment(op_id, text)
+    if op_id is not None:
+        with store.transaction():
+            store.set_operation_comment(op_id, text)
     _, warning = comment_filed(path, text)
     return warning
 

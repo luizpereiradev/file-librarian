@@ -144,6 +144,9 @@ class FileRow:
     """For a file in backoff (``Store.set_backoff``): when it may be tried again."""
     last_error: str | None = None
     """Why it failed last, for a failed file."""
+    provider: str | None = None
+    """Who classified it: a provider's name, ``by-type`` included; ``None`` for a file
+    that was not classified."""
 
     @property
     def review(self) -> tuple[ReviewReason | None, str | None]:
@@ -191,6 +194,7 @@ class FileRow:
             retry_requested_at=row["retry_requested_at"],
             retry_after=row["retry_after"],
             last_error=row["last_error"],
+            provider=row["provider"],
         )
 
 
@@ -216,7 +220,8 @@ class OperationRow:
     finder_tag: str | None = None
     """The Finder tag this move added, which undo removes; ``None`` if none."""
     spotlight_comment: str | None = None
-    """The Spotlight comment this move wrote, which undo removes; ``None`` if none."""
+    """The Spotlight comment written with this move, or while it was the file's last one;
+    undo removes it when the file leaves the library. ``None`` if none."""
     fix: tuple[FileStatus, str | None] | None = None
     """For a ``flib fix``, the (status, category) it gives the file; ``None`` for a run."""
     copy_phase: CopyPhase | None = None
@@ -1119,6 +1124,23 @@ class Store:
         undo puts it back; ``processed_at`` moves only when something changed.
         Returns how many values changed.
         """
+        old, new = self._answers(file_id, record)
+        changed = [c for c in _ANSWER_COLUMNS if old[c] != new[c]]
+        for column in changed:
+            self.change_index(
+                run_id, f"files.{column}", file_id, _as_text(old[column]), _as_text(new[column])
+            )
+        if changed:
+            self.change_index(run_id, "files.processed_at", file_id, old["processed_at"], _now())
+        return len(changed)
+
+    def answer_changes(self, file_id: int, record: FileRecord) -> bool:
+        """Whether ``set_file_answer`` would write anything."""
+        old, new = self._answers(file_id, record)
+        return any(old[c] != new[c] for c in _ANSWER_COLUMNS)
+
+    def _answers(self, file_id: int, record: FileRecord) -> tuple[sqlite3.Row, dict[str, object]]:
+        """What the index says of the file, and what ``record`` would make it say."""
         r = record
         new: dict[str, object] = {
             "description": r.description,
@@ -1141,14 +1163,7 @@ class Store:
             "WHERE id = ?",
             (file_id,),
         ).fetchone()
-        changed = [c for c in _ANSWER_COLUMNS if old[c] != new[c]]
-        for column in changed:
-            self.change_index(
-                run_id, f"files.{column}", file_id, _as_text(old[column]), _as_text(new[column])
-            )
-        if changed:
-            self.change_index(run_id, "files.processed_at", file_id, old["processed_at"], _now())
-        return len(changed)
+        return old, new
 
     def index_change_file(self, change: IndexChange) -> int | None:
         """The id of the file an index change is about (``None`` if it is gone)."""
@@ -1900,6 +1915,16 @@ class Store:
             (file_id,),
         )
         return {str(v) for r in rows for v in r if v is not None}
+
+    def comments_of(self, file_id: int) -> set[str]:
+        """Every Spotlight comment journaled for the file, on any of its moves (undone ones
+        too: the comment stays while the file does)."""
+        rows = self.conn.execute(
+            "SELECT spotlight_comment FROM operations "
+            "WHERE file_id = ? AND spotlight_comment IS NOT NULL",
+            (file_id,),
+        )
+        return {str(r[0]) for r in rows}
 
     def operation_comments(self) -> list[tuple[int, str]]:
         """Every journaled Spotlight comment, by operation id (for scrubbing)."""

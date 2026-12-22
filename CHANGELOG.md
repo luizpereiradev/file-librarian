@@ -8,14 +8,35 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Files sorted by type, with no AI.** The new provider `by-type` files each
+  item into a folder for its type (documents, spreadsheets, presentations,
+  images, video, audio, archives, installers, code and data, and `Other` for
+  the rest), decided from its extension alone. Names are kept, no description
+  is made up, nothing goes to review because no AI looked, no connection is
+  opened, and there is no key, account or cost. Unlike demo mode it is a real
+  way to use flib: automatic runs, the menu bar item, layouts, `flib fix` and
+  `flib undo` work as usual, and files that look like secrets still stay where
+  they are. `flib init` offers it beside the AI providers and writes a category
+  per type, in English or Portuguese; `--by-type` answers without asking.
+  Folders already in the output folder that are a type's category are used for
+  it, and with `--categories existing` or `both` the others stay as categories
+  beside them. The Settings page offers it too, and `flib status`,
+  `flib check-config`, `flib doctor` and **Organize now…** say that nothing
+  leaves the Mac; types with no category of their own are listed, and a file
+  with neither that nor a catch-all category waits in review. Text in images
+  is still recognised on the Mac, for the secret scan. To move up:
+  choose an AI, add the categories you want, and `flib reprocess --rename`
+  shows the cost and asks before it sends the files already filed.
 - **Spotlight finds a filed file by what it is about.** After a move, the
   file's description (the one the index keeps, already through
   `privacy.descriptions`) is written as its Spotlight comment, so typing words
   of it into Spotlight finds a scan saved as `untitled.pdf`. A comment you
   wrote is never changed; flib changes or removes only a comment that is still
   exactly the one it wrote. The comment follows a new description
-  (`flib reprocess`, `--scrub-descriptions`), and `flib undo` puts back the
-  earlier one or removes it, from what the operations journal records
+  (`flib reprocess`, `--scrub-descriptions`), a described file with no
+  comment gets one when `flib reprocess` classifies it again (its first
+  description, say), and `flib undo` puts back the earlier one, or removes it
+  when the file leaves the library, from what the operations journal records
   (migration 0025). Files with no AI description, whose content is withheld
   (sensitive, or `never_send` on their name or a name inside them), or filed
   in demo mode get none, and a file that may no longer carry its description

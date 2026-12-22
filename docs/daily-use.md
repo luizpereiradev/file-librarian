@@ -109,8 +109,9 @@ all; a recipe whose suggested category is not
 configured](assets/screenshots/en/review.webp)
 
 Each file in review says why it is there: the AI's confidence was below
-`limits.confidence_threshold` (with the category it suggested), the AI chose a
-category you have not configured, its category was removed (`flib reprocess
+`limits.confidence_threshold` (with the category it suggested), the category
+chosen for it (by the AI, or [by type](providers.md#no-ai-by-type) with no AI) is
+not configured, its category was removed (`flib reprocess
 --remove-category --to-review`), you moved it there yourself, or flib could
 not read it to check it for secrets. For each one: **Accept** the suggestion,
 pick **another category** or a **new name** (as `flib fix` does, so flib
@@ -119,13 +120,13 @@ Open and Show in Finder to look first. **Accept all** lists a group's files
 before moving them (at most 500 at a time), as one run one Undo reverts. From
 the terminal, use [`flib fix`](#teaching-it).
 
-When the AI chose a category that is not set up ("Category not set up:
+When the category chosen for a file is not set up ("Category not set up:
 suggested Recipes"), the card offers **Add Recipes as a category and move it
 there…**. A confirmation page says what happens: the category goes in the
 configuration file as from the Settings page (no hint, the naming pattern, no
 sub-folders; the old file kept as a backup), and which files move. Undo puts
-the files back in review; the category stays. The name is always the AI's
-suggestion, offered only when it is made of letters a to z (with or without
+the files back in review; the category stays. The name is always the one
+suggested, by the AI or for the file's type, offered only when it is made of letters a to z (with or without
 accents), digits, single spaces and `- & ' + ( ) ,` and is not too close to
 one of your categories or flib's own folders; otherwise the card says why.
 

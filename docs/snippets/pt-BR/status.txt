@@ -1,6 +1,6 @@
 Revisão: 5 arquivos em _Revisar, o mais antigo há 2 dias
     4  a IA não teve certeza suficiente; ela sugeriu Trabalho
-    1  a IA escolheu uma categoria que não está configurada: Receitas
+    1  a categoria escolhida para ele não está configurada: Receitas
 Com falha: 1 arquivo
     1  a classificação falhou (1 de 3 tentativas; a próxima execução tenta de novo; há 1 dia)
 Sensíveis, deixados onde estavam: 1 arquivo

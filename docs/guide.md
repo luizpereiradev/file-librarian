@@ -142,7 +142,7 @@ a `/`.
   [name screenshots by what they show](#naming-files-by-what-they-show)
   (`name: content`): it says where the text goes and that it costs one call
   per screenshot. The answer is yes by default when the model runs on this Mac,
-  no otherwise; demo mode does not ask. `--screenshots original` or
+  no otherwise; demo mode and `by-type` do not ask. `--screenshots original` or
   `--screenshots content` adds the folder and answers both questions without
   asking (with `--yes`, the only way).
 

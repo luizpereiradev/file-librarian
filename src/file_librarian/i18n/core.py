@@ -318,12 +318,14 @@ _detail(r"layout not used \((?P<why>.*)\)", "term.reason.layout_not_used_alone")
 _detail(r"category (?P<name>.+) \(input rule, no AI\), original name kept",
         "term.reason.category_rule_kept")  # fmt: skip
 _detail(r"category (?P<name>.+) \(input rule, no AI\)", "term.reason.category_rule")
+_detail(r"category (?P<name>.+) \(by type, no AI\)", "term.reason.category_by_type")
 _detail(r"category (?P<name>.+), original name restored", "term.reason.category_restored")
 _detail(r"category (?P<name>.+), original name kept", "term.reason.category_kept")
 _detail(r"original name restored", "term.reason.name_restored")
 _detail(r"category (?P<name>.+)", "term.reason.category")
 _detail(r"confidence (?P<got>[0-9]+\.[0-9]+) < (?P<need>[0-9]+\.[0-9]+)",
         "term.reason.confidence", _confidence)  # fmt: skip
+_detail(r"no category for its type: (?P<name>.+)", "term.reason.no_category_by_type")
 _detail(r"model chose unknown category (?P<value>.*)", "term.reason.unknown_category")
 _detail(r"sensitive: (?P<why>.*)", "term.reason.sensitive", _nested)
 _detail(r"sensitive content", "term.reason.sensitive_content")

@@ -31,7 +31,8 @@ provider:
    secret scan of step 4 sees it, so a screenshot of a password or a key makes
    the file sensitive and nothing is sent. Text with fewer than
    ``ocr.min_chars`` letters and digits (a photo, not a document) is scanned
-   but not sent.
+   but not sent. With no AI (``provider.name: by-type``) nothing is sent, but the secret
+   scan needs the text all the same (``Config.recognizes_text``).
 6. With ``vision.enabled``, an image, or a PDF with no text layer (scanned),
    is marked ``visual``: the classifier sends a downscaled image or the first
    pages to a provider that reads them (see ``extractors/visual.py``). When
@@ -85,7 +86,14 @@ from file_librarian.extractors.base import (
 from file_librarian.extractors.mail import EmailExtractor
 from file_librarian.extractors.origin import download_origin
 from file_librarian.extractors.visual import is_image
-from file_librarian.models import BundleInfo, FileContext, FileMetadata, TextParts, VisualKind
+from file_librarian.models import (
+    WITHHELD,
+    BundleInfo,
+    FileContext,
+    FileMetadata,
+    TextParts,
+    VisualKind,
+)
 from file_librarian.privacy import safe_urls
 from file_librarian.scanner import Candidate
 from file_librarian.sensitive import (
@@ -240,7 +248,7 @@ def build_context(
 
     recognized: ocr.Recognized | None = None
     ocr_error: str | None = None
-    if config.ocr.enabled and error is None and _needs_ocr(base, text):
+    if config.recognizes_text and error is None and _needs_ocr(base, text):
         try:
             recognized = ocr.recognize(path, config.ocr, SCAN_WINDOW)
         except ocr.OcrError as exc:
@@ -318,7 +326,7 @@ def _visual(
     An image whose recognised text makes it a document, and a scanned PDF with
     recognised text, send the text only; any other image is shown as well.
     """
-    if not config.vision.enabled:
+    if not (config.vision.enabled and config.provider.asks_ai):
         return None
     if is_image(base.path):
         return None if document else "image"
@@ -350,10 +358,6 @@ def _sniff_text(path: Path) -> str | None:
     if b"\0" in raw[:8192]:
         return None
     return raw.decode("utf-8", errors="replace")
-
-
-WITHHELD = "withheld (never_send)"
-"""``FileMetadata.content`` of an item classified from its metadata only (``never_send``)."""
 
 
 def withheld(ctx: FileContext, config: Config, names: Sequence[str] = ()) -> bool:

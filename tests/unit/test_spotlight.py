@@ -14,14 +14,16 @@ from file_librarian.spotlight import (
     MAX_CHARS,
     comment_filed,
     comment_text,
+    due,
     follow,
     has_comment,
     may_comment,
     read_comment,
-    recomment,
     uncomment_restored,
 )
 from tests._helpers import fake_config, write_xattr
+
+REAL = {"name": "anthropic", "model": "claude-haiku-5-5"}
 
 
 def made(folder: Path, name: str, comment: str | None = None) -> Path:
@@ -69,11 +71,12 @@ def test_folders_get_a_comment_too(tmp_path: Path) -> None:
 
 
 def test_the_users_comment_is_never_overwritten(tmp_path: Path) -> None:
+    real = fake_config(provider=REAL)
     path = made(tmp_path, "a.pdf", "my own note")
     assert comment_filed(path, "Lease renewal.") == (None, None)
     assert read_comment(path) == "my own note"
     # Nor changed or removed later: it is not what flib wrote.
-    assert recomment(path, "Lease renewal.", "Other.") is None
+    assert follow(path, "Lease renewal.", "Other.", config=real, withheld=False) is None
     assert uncomment_restored(path, ("Lease renewal.",)) is None
     assert read_comment(path) == "my own note"
 
@@ -95,19 +98,27 @@ def test_undo_removes_only_flibs_comment(tmp_path: Path) -> None:
 
 
 def test_a_new_description_replaces_only_flibs_comment(tmp_path: Path) -> None:
+    real = fake_config(provider=REAL)
     path = made(tmp_path, "a.pdf")
     comment_filed(path, "Old text.")
-    assert recomment(path, "Old text.", "New text.") is None
+    assert follow(path, "Old text.", "New text.", config=real, withheld=False) is None
     assert read_comment(path) == "New text."
-    assert recomment(path, "Old text.", "Newer.") is None  # no longer the old one
+    assert (
+        follow(path, "Old text.", "Newer.", config=real, withheld=False) is None
+    )  # no longer the old one
     assert read_comment(path) == "New text."
-    assert recomment(path, "New text.", None) is None  # no description now: removed
+    assert (
+        follow(path, "New text.", None, config=real, withheld=False) is None
+    )  # no description now: removed
     assert read_comment(path) is None
-    assert recomment(path, None, "Anything.") is None  # flib wrote none: none is made
+    assert (
+        follow(path, None, "Anything.", config=real, withheld=False) is None
+    )  # flib wrote none: none is made
     assert read_comment(path) is None
 
 
 def test_an_unreadable_comment_is_left_alone_with_a_warning(tmp_path: Path) -> None:
+    real = fake_config(provider=REAL)
     garbage = made(tmp_path, "a.pdf")
     write_xattr(garbage, FINDER_COMMENT, b"\x00not a plist")
     wrong = made(tmp_path, "b.pdf")
@@ -121,26 +132,24 @@ def test_an_unreadable_comment_is_left_alone_with_a_warning(tmp_path: Path) -> N
         assert written is None and warning is not None
         assert warning.startswith("Spotlight comment not set:")
         assert uncomment_restored(path, ("Text.",)) is not None
-        assert recomment(path, "Text.", "Other.") is not None
+        assert follow(path, "Text.", "Other.", config=real, withheld=False) is not None
         assert read_xattr(path, FINDER_COMMENT) == before
 
 
 def test_a_missing_file_gives_warnings_never_errors(tmp_path: Path) -> None:
+    real = fake_config(provider=REAL)
     gone = tmp_path / "gone.pdf"
     written, warning = comment_filed(gone, "Text.")
     assert written is None and warning is not None and "No such file" in warning
     removed = uncomment_restored(gone, ("Text.",))
     assert removed is not None and removed.startswith("Spotlight comment not removed:")
-    updated = recomment(gone, "Text.", "Other.")
+    updated = follow(gone, "Text.", "Other.", config=real, withheld=False)
     assert updated is not None and updated.startswith("Spotlight comment not updated:")
 
 
 def test_the_option_is_on_by_default_and_can_be_turned_off() -> None:
     assert fake_config().spotlight.comment is True
     assert fake_config(spotlight={"comment": False}).spotlight.comment is False
-
-
-REAL = {"name": "anthropic", "model": "claude-haiku-5-5"}
 
 
 def test_may_comment_needs_the_option_a_real_ai_and_nothing_withheld() -> None:
@@ -172,6 +181,28 @@ def test_follow_updates_or_removes_only_flibs_comment(tmp_path: Path) -> None:
     mine = made(tmp_path, "b.pdf", "my own note")
     assert follow(mine, "Old.", "New.", config=off, withheld=True) is None
     assert read_comment(mine) == "my own note"
+
+
+def test_follow_knows_an_earlier_text_of_flibs_and_due_says_what_it_would_do(
+    tmp_path: Path,
+) -> None:
+    real = fake_config(provider=REAL)
+    off = fake_config(provider=REAL, spotlight={"comment": False})
+    path = made(tmp_path, "a.pdf", "Old.")
+    ours = {"Old.", "New."}
+    assert not due(path, "New.", "Newer.", config=real, withheld=False)  # not known as flib's
+    assert due(path, "New.", "Newer.", ours=ours, config=real, withheld=False)
+    assert follow(path, "New.", "Newer.", ours=ours, config=real, withheld=False) is None
+    assert read_comment(path) == "Newer."
+    assert not due(path, "Newer.", "Newer.", ours=ours, config=real, withheld=False)
+    assert not due(path, "Newer.", "Newer.", ours=ours, config=off, withheld=False)
+    assert due(path, "Newer.", "Newer.", ours=ours, config=real, withheld=True)
+    mine = made(tmp_path, "b.pdf", "my own note")
+    assert not due(mine, "New.", "Newer.", ours=ours, config=real, withheld=True)
+    none = made(tmp_path, "c.pdf")
+    assert due(none, "New.", "New.", config=real, withheld=False)
+    assert not due(none, "New.", None, config=real, withheld=False)
+    assert not due(none, "New.", "New.", config=off, withheld=False)
 
 
 def test_withheld_by_names_looks_at_names_and_inside_folder_units(tmp_path: Path) -> None:

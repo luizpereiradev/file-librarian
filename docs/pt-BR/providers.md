@@ -1,7 +1,9 @@
 # Provedores
 
-`provider.name` escolhe quem classifica. Todos recebem o mesmo prompt e a
-mesma validação: uma categoria fora da sua lista faz o arquivo falhar.
+`provider.name` escolhe quem classifica: uma IA, ou nenhuma
+([`by-type`](#no-ai-by-type) separa os arquivos pela extensão). Toda IA recebe
+o mesmo prompt e a mesma validação: uma categoria fora da sua lista faz o
+arquivo falhar.
 [Privacidade e segurança](privacy.md#what-leaves-your-mac) diz o que cada um
 recebe.
 
@@ -11,6 +13,7 @@ recebe.
 | `claude-code` | sua assinatura do Claude, pelo `claude` | nenhuma | o uso do seu plano | não | não |
 | `ollama` | um modelo neste Mac | nenhuma | nada | com `provider.vision` | não |
 | `openai-compat` | qualquer servidor compatível com OpenAI | opcional | por token, aos preços que você informar | com `provider.vision` | não |
+| `by-type` | sem IA: uma tabela de extensões | nenhuma | nada | não | não |
 
 ## Anthropic (`anthropic`, o padrão) { #anthropic-anthropic-the-default }
 
@@ -153,6 +156,86 @@ provider:
   (`search.semantic.allow_key_over_http` para a chave dos embeddings). Só o
   próprio `localhost` e os endereços de loopback contam como este Mac; outro
   nome `.localhost` é tratado como um servidor remoto.
+
+## Sem IA (`by-type`) { #no-ai-by-type }
+
+Uma pasta arrumada sem IA, sem chave e sem conta: cada arquivo vai para a pasta
+do seu tipo, decidido só pela extensão, e mantém o nome. Nada sai do seu Mac e
+nada é cobrado.
+
+```sh
+flib init --by-type        # ou responda `by-type` quando o `flib init` perguntar
+```
+
+```yaml
+provider:
+  name: by-type              # sem modelo
+```
+
+| Categoria (português, inglês) | Extensões, entre outras |
+| --- | --- |
+| Documentos, Documents | `pdf` `docx` `odt` `pages` `rtf` `txt` `md` `epub` `eml` |
+| Planilhas, Spreadsheets | `xlsx` `xls` `ods` `numbers` `csv` `tsv` |
+| Apresentações, Presentations | `pptx` `ppt` `odp` `key` |
+| Imagens, Images | `jpg` `png` `heic` `gif` `webp` `svg` `psd` `dng` |
+| Vídeos, Video | `mp4` `mov` `mkv` `webm` `avi` `srt` |
+| Áudio, Audio | `mp3` `m4a` `wav` `flac` `aac` `ogg` |
+| Arquivos compactados, Archives | `zip` `rar` `7z` `tar` `gz` `tgz` |
+| Instaladores, Installers | `dmg` `pkg` `app` `iso` `exe` |
+| Código e dados, Code and data | `py` `js` `sh` `html` `json` `xml` `yaml` `sqlite` |
+| Outros, Other | todo o resto |
+
+- Só a última extensão conta, em maiúsculas ou minúsculas: `backup.tar.gz` é um
+  arquivo compactado. Um arquivo sem extensão, um cujo nome começa com ponto e
+  uma pasta comum vão para `Outros`; um aplicativo ou documento que o macOS
+  mostra como um item só vai pela extensão. Um arquivo `.key` que não é um
+  documento do Keynote (uma chave privada, por exemplo), ou que combina com
+  `never_send` e por isso não é aberto, vai para `Outros`.
+- As categorias são achadas pelo nome, em qualquer dos dois idiomas, sem
+  diferenciar acentos nem maiúsculas. Um tipo sem categoria própria vai para
+  `Outros` (vídeo e áudio para `Vídeos e áudio`, se houver). Sem `Outros` nem
+  `Other`, o arquivo espera na revisão, nunca em outra categoria qualquer, e a
+  Revisão oferece adicionar a que falta. O `flib check-config` e a página
+  Configurações dizem o que falta.
+- Os nomes são sempre mantidos: `rename: true` e `name: content` numa entrada não
+  fazem nada aqui, e o `flib check-config` avisa.
+- O resto funciona como com uma IA: execuções automáticas, layouts, entradas com
+  categoria fixa, duplicados, `flib fix`, `flib undo` e busca por nome. Não há
+  descrição, então a busca acha um arquivo pelo nome e pela categoria, e pelo
+  texto com a [busca dentro dos arquivos](privacy.md#search-inside-files) ligada.
+  Um arquivo sem descrição também não recebe
+  [comentário do Spotlight](configuration.md#spotlight-comments); um que uma IA
+  já descreveu tem os dois.
+- Arquivos que parecem segredos ficam onde estão, inclusive a captura de tela de
+  uma senha: o texto em imagens e PDFs escaneados é reconhecido no seu Mac para
+  essa verificação (e para a busca dentro dos arquivos, quando ligada). Um arquivo
+  que o flib não conseguiu ler, e por isso não verificou, vai para a revisão.
+
+### Passar para uma IA { #moving-up-to-an-ai }
+
+Para nomes que dizem o que o arquivo é e categorias mais finas que o tipo:
+
+1. Escolha uma IA na página Configurações do `flib ui`, ou mude `provider.name`
+   e `provider.model` no arquivo de configuração.
+2. Acrescente as categorias que quiser (`Contratos`, `Manuais`...) ao lado das
+   dos tipos. Mantenha estas: uma removida precisa antes ser
+   [migrada](https://luizpereiradev.github.io/file-librarian/guide/#renaming-or-removing-a-category)
+   (em inglês).
+3. `flib reprocess --simulate --rename` mostra o custo, pergunta antes de enviar
+   qualquer coisa e então mostra os novos nomes e pastas.
+   `flib reprocess --rename` os aplica; sem `--rename`, os arquivos só ganham
+   categoria e descrição.
+
+Os arquivos novos vão para a IA a partir da próxima execução. O
+`flib reprocess` é uma execução manual: `limits.max_cost_usd_per_run` a limita, e
+o que sobrar é feito rodando de novo; o limite diário é das execuções
+automáticas. O que você corrigiu à mão fica como deixou, e `flib undo` desfaz a
+etapa inteira.
+
+Arquivos de uma entrada com `category` fixa ficam de fora, como sempre. Então os
+que uma entrada com [`name: content`](configuration.md#more-than-one-inbox)
+recebeu durante o `by-type` mantêm os nomes, também com `--rename`: a IA só dá nome
+aos que ela receber dali em diante.
 
 ## Custos e limites { #costs-and-caps }
 

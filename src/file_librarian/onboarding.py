@@ -45,13 +45,14 @@ import unicodedata
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
 from file_librarian import hashing, pipeline
 from file_librarian.classifier import Estimate, Progress
 from file_librarian.config import (
+    BY_TYPE,
     DEFAULT_EMBEDDING_MODEL,
     Config,
     InputConfig,
@@ -68,6 +69,7 @@ from file_librarian.i18n import Msg, t
 from file_librarian.locales import DEFAULT_LANGUAGE, LOCALES, DefaultCategory, Language
 from file_librarian.models import FileStatus
 from file_librarian.providers.base import Provider
+from file_librarian.providers.by_type import category_of, rest_of
 from file_librarian.scanner import DAY, IN_PROGRESS_PATTERNS, item_age
 from file_librarian.sensitive import sensitive_name, withheld_by_config
 from file_librarian.setup_hints import example_config
@@ -268,17 +270,24 @@ class Answers:
     """Turn on semantic search with ``LOCAL_EMBEDDING_MODEL`` in Ollama (the local setup)."""
     categories: tuple[DefaultCategory, ...] | None = None
     """The categories to write instead of the language's starters: folders already in
-    ``output_root`` (``existing_categories``), alone or with the starters."""
+    ``output_root`` (``existing_categories``), alone or with the starters; the types'
+    categories for ``by-type`` (``by_type_answers``)."""
+    folders: tuple[str, ...] = ()
+    """The folders already in ``output_root`` taken as categories."""
 
     @property
     def model(self) -> str:
         return self.model_name or DEFAULT_MODELS.get(self.provider, "offline")
 
     @property
+    def asks_ai(self) -> bool:
+        return self.provider not in ("fake", BY_TYPE)
+
+    @property
     def content_names(self) -> bool:
         """Screenshots named by what they show: asked for, a screenshots folder added,
-        and not in demo mode (no AI there)."""
-        return self.screenshot_names and self.screenshots is not None and self.provider != "fake"
+        and an AI to name them (not in demo mode, nor by type)."""
+        return self.screenshot_names and self.screenshots is not None and self.asks_ai
 
 
 def _q(value: str) -> str:
@@ -366,13 +375,22 @@ def _categories_block(answers: Answers) -> str:
     if answers.screenshots is None and locale.starter_categories is None and chosen is None:
         return ""
     what = "plus one for screenshots" if answers.screenshots is not None else "written out"
-    lines = [
-        "",
-        f"# The categories the AI chooses from ({what}). A hint tells the AI what",
-        "# belongs in a category; rename: false keeps file names as they are. Add, rename",
-        "# or remove them here or on the Settings page of `flib ui`.",
-    ]
-    if chosen is not None:
+    if answers.provider == BY_TYPE:
+        lines = [
+            "",
+            "# Files are sorted into the categories named after a type of file; the last one",
+            "# takes the rest. Renamed, a type's category is no longer found and its files go to",
+            "# the last one; with that one renamed, they wait in review. The hints and",
+            "# rename: false matter once an AI is set.",
+        ]
+    else:
+        lines = [
+            "",
+            f"# The categories the AI chooses from ({what}). A hint tells the AI what",
+            "# belongs in a category; rename: false keeps file names as they are. Add, rename",
+            "# or remove them here or on the Settings page of `flib ui`.",
+        ]
+    if chosen is not None and (answers.folders or answers.provider != BY_TYPE):
         lines += [
             "# Folders already in output_root are categories here, each with a hint made",
             "# from its name only: a better hint helps the AI choose.",
@@ -408,6 +426,7 @@ search:
 
 def render_config(answers: Answers) -> str:
     """The configuration ``init`` writes: the answers, with a comment on each."""
+    model = f"\n  model: {answers.model}" if answers.provider != BY_TYPE else ""
     command = (
         f"\n  command: {_q(display_path(answers.command))}  # found by `flib init`"
         if answers.command is not None
@@ -448,10 +467,12 @@ provider:
   # ollama: a local model through Ollama, nothing leaves this Mac
   # openai-compat: any OpenAI-compatible API at base_url
   #   (key: `flib key set --provider openai-compat`)
+  # by-type: no AI and nothing sent: files are sorted by extension into the
+  #   categories below that name a type, and keep their names. For names and finer
+  #   categories later: set an AI above and its model, then `flib reprocess --rename`
   # fake: demo mode, no AI and nothing sent: every file goes to the catch-all
   #   category; automatic runs are paused (`flib init` again sets up a real AI)
-  name: {answers.provider}
-  model: {answers.model}{command}
+  name: {answers.provider}{model}{command}
 
 limits:
   max_cost_usd_per_run: 1.00  # estimated; files left over wait for the next run
@@ -765,7 +786,7 @@ def existing_categories(
     starters = LOCALES[language].starters
     fallback = starters[-1]
     by_key = {look_alike_key(name): name for name in names}
-    known = _starters_by_key()
+    known = _known_categories(language)
     found: list[DefaultCategory] = []
     if choice == "both":
         for starter in starters[:-1]:
@@ -778,14 +799,59 @@ def existing_categories(
         (by_key.pop(k) for k in map(look_alike_key, fallbacks) if k in by_key), fallback.name
     )
     for key, name in by_key.items():
-        place = known.get(key)
-        if place is None or place >= len(starters) - 1:  # not a starter, or the catch-all
-            found.append(DefaultCategory(name, folder_hint(name, language)))
-        else:
-            same = starters[place]
-            found.append(DefaultCategory(name, same.hint, same.rename))
+        found.append(_taken_folder(name, known.get(key), language))
     found.append(DefaultCategory(catch_all, fallback.hint, fallback.rename))
     return tuple(found)
+
+
+def _known_categories(language: Language) -> dict[str, DefaultCategory]:
+    """flib's own categories in every language (its AI set, then the types' ones), by
+    look-alike key, as ``language`` has them; the catch-all ones left out."""
+    own = LOCALES[language]
+    found: dict[str, DefaultCategory] = {}
+    for locale in LOCALES.values():
+        for theirs, ours in zip(locale.starters[:-1], own.starters[:-1], strict=True):
+            found.setdefault(look_alike_key(theirs.name), ours)
+    for locale in LOCALES.values():
+        for kind, category in locale.kind_categories.items():
+            found.setdefault(look_alike_key(category.name), own.kind_categories[kind])
+    return found
+
+
+def _taken_folder(name: str, same: DefaultCategory | None, language: Language) -> DefaultCategory:
+    """The folder ``name`` as a category: with the hint and ``rename`` of the flib category
+    it looks like (``same``), else a hint made from its name."""
+    if same is None:
+        return DefaultCategory(name, folder_hint(name, language))
+    return DefaultCategory(name, same.hint, same.rename)
+
+
+def by_type_answers(answers: Answers) -> Answers:
+    """``answers`` for ``by-type``: a category per type of file, whatever was chosen for
+    the folders already there, since files are sorted into nothing else. A folder
+    taken that is a type's category (in any language, or looking like it) is that
+    category, as spelled, and one for video and audio together takes both. The others
+    stay as categories after them, for files moved by hand and for an AI later. The
+    catch-all category comes last."""
+    language = answers.language
+    names = answers.folders
+    left = list(names)
+    known = _known_categories(language)
+    found: list[DefaultCategory] = []
+    for kind, category in LOCALES[language].kind_categories.items():
+        spelled = category_of(kind, names, language)
+        if spelled is None:
+            found.append(category)
+        elif spelled in left:  # not there: the folder already taken for another type
+            left.remove(spelled)
+            found.append(_taken_folder(spelled, known.get(look_alike_key(spelled)), language))
+    fallback = LOCALES[language].starters[-1]
+    last = rest_of(left, language) or fallback.name
+    found += [_taken_folder(n, known.get(look_alike_key(n)), language) for n in left if n != last]
+    found.append(DefaultCategory(last, fallback.hint, fallback.rename))
+    return replace(
+        answers, provider=BY_TYPE, model_name=None, categories=tuple(found), vision=False
+    )
 
 
 # --- The sample ----------------------------------------------------------------------

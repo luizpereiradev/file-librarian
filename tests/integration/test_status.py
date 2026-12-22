@@ -89,7 +89,7 @@ def test_status_shows_what_waits_without_naming_files(tmp_path: Path, downloads:
     out = result.stdout
     assert "Review: 3 files in _Review, the oldest for 10 days" in out
     assert "    2  the AI was not sure enough; it suggested Finance" in out
-    assert "    1  the AI chose a category that is not configured: Recipes" in out
+    assert "    1  the category chosen for it is not configured: Recipes" in out
     assert "Failed: 1 file" in out
     assert "    1  classification failed (1 of 3 attempts; the next run tries again" in out
     assert "Left in place as sensitive: 1 file" in out
