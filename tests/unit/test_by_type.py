@@ -360,6 +360,8 @@ def test_init_by_type_answers_without_a_keyboard(downloads: Path, tmp_path: Path
     out, cfg = init(tmp_path / "config.yaml", "--by-type", "--yes")
     assert cfg.provider.name == BY_TYPE
     assert [c.name for c in cfg.categories] == [*kinds(), "Other"]
+    text = (tmp_path / "config.yaml").read_text(encoding="utf-8")
+    assert "\nspotlight:\n" in text and "\n  comment: true\n" in text  # for an AI, later
     assert "Trial on 1 copy" in out  # nothing is sent, so --yes runs it
     assert (downloads / "beach.jpg").exists()
 

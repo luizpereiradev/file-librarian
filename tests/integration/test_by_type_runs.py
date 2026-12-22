@@ -20,7 +20,9 @@ from file_librarian.locales import KINDS, LOCALES
 from file_librarian.models import FileStatus, RunMode, RunTrigger
 from file_librarian.providers.by_type import ByTypeProvider
 from file_librarian.providers.fake import FakeProvider
+from file_librarian.spotlight import read_comment
 from file_librarian.ui import suggested
+from file_librarian.undo import undo_run
 from tests._helpers import (
     FakeClaude,
     answer,
@@ -285,6 +287,55 @@ def test_when_nothing_moves_only_files_with_no_description_get_one(
     assert row_for(cfg, "read.txt") == before
     assert flib("undo", "-c", str(path))[0] == 0
     assert row_for(cfg, "typed.txt").description is None
+
+
+def test_the_first_description_of_a_file_that_stays_is_its_spotlight_comment(
+    tmp_path: Path, downloads: Path, fake_claude: FakeClaude
+) -> None:
+    path = write(tmp_path, downloads)
+    put(downloads, "typed.txt", b"filed by type")
+    assert flib("run", "-c", str(path))[0] == 0
+    typed = library(downloads) / "Documents" / "typed.txt"
+    assert typed.is_file() and read_comment(typed) is None
+    assert flib("reprocess", "-c", str(path))[0] == 0  # still by type: still nothing to say
+    assert read_comment(typed) is None
+
+    switch(path)
+    code, out = flib("reprocess", "-c", str(path), stdin="y\ny\n")
+    assert code == 0, out
+    assert read_comment(typed) == row_for(load_config(path), "typed.txt").description
+    assert read_comment(typed) == "An electricity invoice."
+    code, out = flib("undo", "-c", str(path))
+    assert code == 0, out
+    assert typed.is_file() and read_comment(typed) is None
+
+
+@pytest.mark.parametrize("category", ["Documents", "Manuals"])
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_undo_leaves_no_comment_of_a_first_description(
+    category: str, newest_first: bool, downloads: Path
+) -> None:
+    source = put(downloads, "scan.txt", b"scan")
+    cfg = config(downloads)
+    run(cfg)
+    filed = library(downloads) / "Documents" / "scan.txt"
+    assert read_comment(filed) is None
+    assert rows(cfg, "SELECT spotlight_comment FROM operations")[0][0] is None
+
+    # A real provider's name (demo mode writes no comment); the answers are the fake's.
+    ai = config(downloads, provider={"name": "anthropic", "model": "claude-haiku-5-5"},
+                categories=[{"name": "Manuals"}, *CATEGORIES])  # fmt: skip
+    said = answer(category, "x", 0.95, description="A printer manual.")
+    reprocess(ai, FakeProvider({"scan.txt": said}))
+    assert read_comment(library(downloads) / category / "scan.txt") == "A printer manual."
+
+    with Store.open(ai.database) as store:
+        if newest_first or category != "Documents":  # a later move is undone first
+            assert undo_run(store, config=ai).warnings == []
+            assert filed.is_file() and read_comment(filed) is None
+        first = int(rows(ai, "SELECT min(id) FROM runs")[0][0])
+        assert undo_run(store, first, config=ai).warnings == []
+    assert source.is_file() and read_comment(source) is None
 
 
 def test_going_back_to_by_type_keeps_what_an_ai_said(downloads: Path) -> None:

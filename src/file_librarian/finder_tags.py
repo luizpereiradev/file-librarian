@@ -68,16 +68,22 @@ def read_tags(path: Path) -> list[str]:
     return value
 
 
-def _write_tags(path: Path, entries: list[str]) -> None:
+def write_xattr(path: Path, name: str, value: bytes | None) -> None:
+    """Set extended attribute ``name`` of ``path`` (not following a symlink); ``None``
+    removes it (already absent is fine). Raises ``OSError``."""
     lib = _libc()
-    cpath, cname = os.fsencode(path), USER_TAGS.encode()
-    if not entries:
+    cpath, cname = os.fsencode(path), name.encode()
+    if value is None:
         if lib.removexattr(cpath, cname, _XATTR_NOFOLLOW) != 0 and ctypes.get_errno() != _ENOATTR:
             _raise_errno(path)
         return
-    value = plistlib.dumps(entries, fmt=plistlib.FMT_BINARY)
     if lib.setxattr(cpath, cname, value, len(value), 0, _XATTR_NOFOLLOW) != 0:
         _raise_errno(path)
+
+
+def _write_tags(path: Path, entries: list[str]) -> None:
+    value = plistlib.dumps(entries, fmt=plistlib.FMT_BINARY) if entries else None
+    write_xattr(path, USER_TAGS, value)
 
 
 def add_tag(path: Path, name: str) -> bool:

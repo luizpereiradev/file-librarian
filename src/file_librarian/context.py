@@ -360,6 +360,36 @@ def _sniff_text(path: Path) -> str | None:
     return raw.decode("utf-8", errors="replace")
 
 
+def withheld(ctx: FileContext, config: Config, names: Sequence[str] = ()) -> bool:
+    """Nothing of the item's content may leave it: sensitive, or withheld by ``never_send``
+    (its name, or a name inside a folder, an archive or a message); or, whatever
+    ``sensitive.detect_secrets`` says, what ``withheld_by_names`` finds under its name or
+    ``names`` (other names it had). So an item ``withheld_by_names`` holds back is always
+    held back here too."""
+    if ctx.sensitive or ctx.metadata.content == WITHHELD:
+        return True
+    return withheld_by_names(ctx.path, (ctx.path.name, *names), config, is_unit=ctx.is_unit)
+
+
+def withheld_by_names(path: Path, names: Sequence[str], config: Config, *, is_unit: bool) -> bool:
+    """What ``withheld`` can tell of an indexed item without reading its content: one of
+    ``names`` looks sensitive or matches ``never_send``, or, for a folder unit, so does an
+    entry inside it. (An archive's or a message's inner names are not read here.)
+
+    Names that look sensitive count with ``sensitive.detect_secrets`` off too, as for
+    embeddings and correction examples: what is said about such a file stays in the index.
+    """
+    allow = config.sensitive.allow_names
+    if any(sensitive_name(n, allow) or withheld_by_config(n, config.never_send) for n in names):
+        return True
+    if not is_unit or path.is_symlink() or not path.is_dir():
+        return False
+    if _sensitive_inside(path, allow) is not None:
+        return True
+    inside, _ = _unit_listing(path)
+    return _never_send_inside(inside, config.never_send)
+
+
 def _withheld(base: FileContext, origin: Sequence[str]) -> FileContext:
     """``base`` classified from its metadata only, its origin as ``scheme://host``:
     a ``never_send`` match on its name or on a name inside it."""

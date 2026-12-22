@@ -189,6 +189,8 @@ provider:
   fixed category, duplicates, `flib fix`, `flib undo` and search by name. There
   is no description, so search finds a file by its name and category, and by its
   text with [search inside files](privacy.md#search-inside-files) on.
+  For the same reason flib writes no
+  [Spotlight comment](configuration.md#spotlight-comments) on it.
 - Files that look like secrets stay where they are, a screenshot of a password
   included: the text in images and scanned PDFs is recognised on your Mac for
   this check (and for search inside files, when on). A file flib could not read,

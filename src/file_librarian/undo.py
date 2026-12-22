@@ -11,7 +11,8 @@ library (``fsops.copy_move``), each phase journaled on the entry, which stays
 back an undo a crash cut off. Restored files are marked
 ``skipped`` in the index, so the next run leaves them where you put them (a
 duplicate too: its row lists it in ``FileState.kept``), and
-lose the Finder tag the move added (if any), keeping every other tag.
+lose the Finder tag the move added (if any), keeping every other tag, and the
+Spotlight comment it wrote, if that is still flib's.
 Given the configuration, a file restored into the library (undoing ``flib
 fix`` or ``flib reprocess``) gets back the status and category of the folder
 it returns to, and the Finder tag flib had given it there. An undone entry
@@ -27,7 +28,9 @@ import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from file_librarian._lazy import lazy
 from file_librarian.config import Config
 from file_librarian.db.store import IndexChange, OperationRow, Store
 from file_librarian.finder_tags import tag_moved, untag_restored
@@ -52,6 +55,14 @@ from file_librarian.i18n import t
 from file_librarian.models import CopyPhase, FileStatus, OperationStatus
 from file_librarian.protection import LOCKED_NOW
 from file_librarian.reconcile import in_cloud_only, partly_in_cloud, place
+from file_librarian.spotlight import comment_text, follow, uncomment_restored
+
+if TYPE_CHECKING:
+    from file_librarian import context
+else:
+    # Not on the path of `flib --version` (cli imports this module): its extractors are heavy.
+    context = lazy("file_librarian.context")
+
 
 CLOUD_ONLY_NOW = "only in iCloud; download it in Finder and try again"
 """Why undo leaves a filed item macOS evicted to iCloud: checking its content before
@@ -75,6 +86,7 @@ class UndoReport:
 def undo_run(
     store: Store, run_id: int | None = None, *, config: Config | None = None
 ) -> UndoReport:
+
     explicit = run_id is not None
     hint: str = "" if explicit else t("term.undo.hint")
     if run_id is None:
@@ -93,7 +105,7 @@ def undo_run(
     report = UndoReport()
     for op in reversed(ops):
         _undo_one(store, op, report, config)
-    _revert(store, list(reversed(changes)), report)
+    _revert(store, list(reversed(changes)), report, config)
     return report
 
 
@@ -102,9 +114,11 @@ REVERT_BATCH = 500
 reprocess of a large library (several changes per file) wait on the disk for minutes."""
 
 
-def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> None:
+def _revert(
+    store: Store, changes: list[IndexChange], report: UndoReport, config: Config | None = None
+) -> None:
     """Undo index changes (a renamed category, a new description), in this order, and
-    for a Finder tag, the file's tag.
+    for a Finder tag, the file's tag; for a description, flib's Spotlight comment.
 
     Each change is put back only if the value is still the one the run set, and is
     marked undone in the same transaction, so a crash leaves every change of a batch
@@ -118,7 +132,11 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
         if batch:
             with store.transaction():
                 # Not put back when it changed again since (a later fix, say): it stands.
-                report.reverted += sum(1 for c in batch if store.revert_index_change(c))
+                reverted = [c for c in batch if store.revert_index_change(c)]
+            report.reverted += len(reverted)
+            for change in reverted:
+                if change.target == "files.description":
+                    _recomment(store, change, report, config)
             batch.clear()
 
     for change in changes:
@@ -134,6 +152,27 @@ def _revert(store: Store, changes: list[IndexChange], report: UndoReport) -> Non
             report.reverted += 1
             _retag(store, change, report)
     flush()
+
+
+def _recomment(
+    store: Store, change: IndexChange, report: UndoReport, config: Config | None
+) -> None:
+    """A filed file's Spotlight comment, back to its old description (already back in
+    the index), if it is still the one flib wrote for the description the run set; or
+    removed, where ``spotlight.may_comment`` no longer allows a description on it."""
+    try:
+        row = store.file_by_id(change.row_id)
+    except LookupError:
+        return
+    if row.status not in {FileStatus.ORGANIZED, FileStatus.REVIEW}:
+        return
+    path = row.current_path
+    hidden = config is not None and context.withheld_by_names(
+        path, (row.original_name, row.current_name), config, is_unit=row.is_unit
+    )
+    warning = follow(path, change.new_value, change.old_value, config=config, withheld=hidden)
+    if warning:
+        report.warnings.append((path, warning))
 
 
 def _retag(store: Store, change: IndexChange, report: UndoReport) -> None:
@@ -194,7 +233,7 @@ def undo_file(
             for change in reversed(store.index_changes(op.run_id))
             if store.index_change_file(change) == row.id
         ]
-        _revert(store, mine, report)
+        _revert(store, mine, report, config)
     return report
 
 
@@ -459,6 +498,16 @@ def record_restored(store: Store, op: OperationRow, config: Config | None) -> li
     row = store.file_by_id(op.file_id)
     identity = unit_identity(src, row.sha256) if row.is_unit else None
     status, category = op.previous if op.previous is not None else _restored_place(config, src)
+    if op.spotlight_comment is not None:
+        # Before the entry is marked undone: a crash after it cannot leave flib's comment
+        # behind with nothing to retry it. What this move wrote, or what flib wrote since
+        # for the description the file has or had (a change that never reached the file,
+        # say on a locked file, leaves an earlier one there). Exact match only, so doing
+        # it twice is harmless.
+        descriptions = {row.description, *store.past_descriptions(op.file_id)}
+        ours = {op.spotlight_comment, *(comment_text(d) for d in descriptions)}
+        if warning := uncomment_restored(src, ours):
+            warnings.append(warning)
     with store.transaction():
         store.set_operation(op.id, OperationStatus.UNDONE)
         store.drop_corrections(op.id)  # an undone fix teaches nothing

@@ -26,6 +26,7 @@ essencial para você, com as mesmas verificações.
 | `naming.keep_original` | `false` | `true` guarda cada arquivo com o nome com que chegou: organizado, nunca renomeado ([Manter os nomes originais](#keeping-the-original-names)) |
 | `duplicates` | `move` | `leave` deixa as cópias onde estão ([Duplicados](#duplicates)) |
 | `finder_tags.enabled` | `true` | Marca cada item arquivado com a categoria como tag no Finder ([Tags do Finder](#finder-tags)) |
+| `spotlight.comment` | `true` | Grava a descrição de cada arquivo arquivado no comentário do Spotlight, para o Spotlight achá-lo pelo assunto ([Comentários do Spotlight](#spotlight-comments)) |
 | `ocr.enabled` | `true` | Lê o texto de imagens e PDFs escaneados no seu Mac ([OCR](#text-in-images-and-scanned-pdfs-ocr)) |
 | `vision.enabled` | `false` | Deixa o modelo olhar imagens e PDFs escaneados ([Visão](#images-and-scanned-pdfs-vision)) |
 | `schedule.time` | `12:30` | Quando a execução diária começa (aplicado pelo `flib schedule`) |
@@ -136,6 +137,45 @@ Cada item movido para uma pasta de categoria também recebe o nome da
 categoria como tag do Finder, então a barra lateral do Finder e o Spotlight
 (`tag:Contratos`) também o encontram. Suas próprias tags são mantidas, e o
 `flib undo` remove só a tag que o flib adicionou.
+
+## Comentários do Spotlight { #spotlight-comments }
+
+Um arquivo arquivado com uma descrição da IA (a descrição de uma linha que o
+`flib search` mostra) também recebe essa descrição como comentário do
+Spotlight, então digitar palavras dela no Spotlight acha o arquivo mesmo
+quando o nome não diz nada: um escaneamento salvo como `sem titulo.pdf`
+aparece para `renovação do aluguel`. O texto é a descrição exatamente como o
+índice a guarda, já passada pelo
+[`privacy.descriptions`](privacy.md#what-the-index-stores), numa linha só e com
+no máximo 600 caracteres. Um arquivo sensível, um arquivo ou pasta cujo nome
+(ou o nome de um item dentro da pasta) parece sensível, mesmo com
+`sensitive.detect_secrets: false`, um cujo conteúdo é retido pelo
+`never_send`, um duplicado e um arquivo arquivado pela categoria fixa da sua
+entrada com o nome com que chegou, ou pelo seu tipo (`by-type`; nenhuma IA foi
+consultada sobre eles, então não há descrição), não recebem comentário, nem
+nada arquivado no modo demonstração (provedor `fake`). Um arquivo dessa entrada
+nomeado pelo conteúdo (`name: content`) tem descrição e recebe comentário como qualquer outro.
+
+- Um comentário seu nunca é alterado: o flib só grava um onde não há nenhum, e
+  depois só altera ou remove um comentário que ainda seja exatamente o que ele
+  gravou.
+- Quando a descrição muda (`flib reprocess`, `--scrub-descriptions`), o
+  comentário acompanha, e um arquivo que ganha a primeira descrição ganha
+  também o comentário; o `flib undo` devolve o anterior, e o remove quando o
+  arquivo volta para onde veio. Um arquivo que não pode mais levar a
+  descrição (agora casa com `never_send` ou parece sensível) perde o
+  comentário do flib.
+- `spotlight.comment: false` significa que o flib não grava descrição em
+  lugar nenhum: nem comentários novos, nem atualizações. Um comentário que o
+  flib já gravou fica enquanto a descrição do arquivo não muda; quando ela
+  muda, ou quando o undo devolveria uma anterior, esse comentário é removido
+  em vez de ficar dizendo algo que o índice não diz mais. O `flib undo`
+  continua removendo os comentários que o flib gravou quando devolve os
+  arquivos.
+- Como uma tag do Finder, o comentário fica guardado no próprio arquivo, como
+  atributo estendido: vai junto quando o arquivo é copiado para outro disco
+  de Mac, enviado por AirDrop ou posto num arquivo compactado que mantém
+  atributos estendidos, então quem recebe o arquivo pode ler a descrição.
 
 ## Mais de uma caixa de entrada { #more-than-one-inbox }
 

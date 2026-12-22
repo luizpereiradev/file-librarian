@@ -204,7 +204,7 @@ def test_search_errors_from_the_core_are_known(
 
 
 SAMPLES = {
-    # texts as flib's core writes them (search, activity, fix, undo, finder_tags)
+    # texts as flib's core writes them (search, activity, fix, undo, finder_tags, spotlight)
     "1 file has no up-to-date embedding yet and may be found by words only; the next run "
     "or `flib search --reindex` embeds it": "1 arquivo ainda não tem",
     "3 files have no up-to-date embedding yet and may be found by words only; the next run "
@@ -237,6 +237,9 @@ SAMPLES = {
     "only in iCloud; download it in Finder and try again": "baixe-o no Finder",
     "Finder tag 'Finance' not set: denied": "Tag do Finder 'Finance' não aplicada: denied",
     "Finder tag 'Finance' not removed: denied": "não removida",
+    "Spotlight comment not set: denied": "Comentário do Spotlight não gravado: denied",
+    "Spotlight comment not removed: denied": "não removido",
+    "Spotlight comment not updated: denied": "não atualizado",
 }
 
 
