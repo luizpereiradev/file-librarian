@@ -26,7 +26,12 @@ ones whose answer now differs, in four steps the command line runs in order:
    the user corrected (``flib fix``, or a move by hand that ``flib
    reconcile`` recorded) is kept: a corrected category is not changed, a
    corrected name is not renamed, and a file with both is not even sent;
-   ``override_corrections`` lifts that. A ``never_send`` pattern or a
+   ``override_corrections`` lifts that. A file filed by its type with no AI
+   (``provider.name: by-type``) is a target like any other once an AI is
+   configured: its first answer gives it a description, and a date for its
+   layout unless its type's category had one already. With ``by-type``
+   configured nothing is asked: files go to the category of their type and what an AI
+   said about them earlier is kept. A ``never_send`` pattern or a
    sensitive name matching the file's original name counts as well as one
    matching its current name.
 4. ``apply`` moves through the executor (``executor.relocate``) as one run
@@ -89,7 +94,7 @@ import re
 import string
 import unicodedata
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -98,7 +103,7 @@ from file_librarian.classifier import (
     classify_all,
     estimate_contexts,
 )
-from file_librarian.config import Config, folder_key, is_within, layout_segments
+from file_librarian.config import BY_TYPE, Config, folder_key, is_within, layout_segments
 from file_librarian.context import build_context_safely
 from file_librarian.db.store import FIELD_COLUMNS, FileRow, Store
 from file_librarian.executor import Relocation, RunReport, answer_fields, relocate
@@ -213,6 +218,15 @@ class ReprocessPlan:
 
     def moves(self) -> list[Change]:
         return [c for c in self.changes if c.moves]
+
+    def first_answers(self) -> list[Change]:
+        """Files that stay where they are and get their first description: filed with no
+        AI until now (``by-type``). Worth recording even when nothing moves."""
+        return [
+            c
+            for c in self.changes
+            if not c.moves and c.relocation.answer is not None and c.row.description is None
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -354,6 +368,11 @@ def filed_by_rule(row: FileRow) -> bool:
     """``row`` was filed by its input's fixed category, with no AI (#89): the index
     marks it so (``files.filed_by_rule``). Reprocessing never asks the AI about it."""
     return row.filed_by_rule and row.status is FileStatus.ORGANIZED
+
+
+def filed_by_type(row: FileRow) -> bool:
+    """``row`` was filed by its extension, with no AI (``provider.name: by-type``)."""
+    return row.provider == BY_TYPE
 
 
 def asked_again(row: FileRow, config: Config) -> bool:
@@ -537,6 +556,7 @@ def plan_reprocess(
             born=t.context.downloaded,
         )
         for t in targets
+        if not (config.provider.asks_ai and filed_by_type(t.row) and t.row.layout_date is None)
     }  # fmt: skip
     layout_dates = {path: when for path, (when, _) in dates.items()}
     # With naming.keep_original, a file renamed gets back the name it came with.
@@ -593,15 +613,16 @@ def plan_reprocess(
             status=item.status,
             category=category,
             reason=_reason(item.reason, target),
-            answer=item.classification,
+            answer=None if item.by_type else item.classification,  # what an AI said stays
             name_choice=item.name_choice,
             previous=(row.status, row.category),
             review_reason=item.review_reason,
             review_category=item.review_category,
         )
         result.changes.append(Change(row, relocation))
-        when, resolved = dates[path]
-        if resolved and item.status is FileStatus.ORGANIZED:
+        # Not in ``dates``: the first AI to read the file dates it, as in a run.
+        when, resolved = dates.get(path, (item.layout_date, True))
+        if resolved and when and item.layout_date and item.status is FileStatus.ORGANIZED:
             result.learned.setdefault(row.id, {})["layout_date"] = when.isoformat()
     for ctx in classified.deferred:
         result.kept.append((ctx.path, t("term.reprocess.cost_limit")))
@@ -640,7 +661,7 @@ def _respect_correction(decision: Decision, target: Target) -> Decision:
     category = target.row.category
     if not target.keep_category or answer is None or category is None:
         return decision
-    return Decision(decision.context, answer.model_copy(update={"category": category}))
+    return replace(decision, classification=answer.model_copy(update={"category": category}))
 
 
 def _reason(reason: str, target: Target) -> str:

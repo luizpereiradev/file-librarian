@@ -31,7 +31,8 @@ provider:
    secret scan of step 4 sees it, so a screenshot of a password or a key makes
    the file sensitive and nothing is sent. Text with fewer than
    ``ocr.min_chars`` letters and digits (a photo, not a document) is scanned
-   but not sent.
+   but not sent. With no AI (``provider.name: by-type``) this runs only when search
+   inside files needs the text (``Config.recognizes_text``).
 6. With ``vision.enabled``, an image, or a PDF with no text layer (scanned),
    is marked ``visual``: the classifier sends a downscaled image or the first
    pages to a provider that reads them (see ``extractors/visual.py``). When
@@ -240,7 +241,7 @@ def build_context(
 
     recognized: ocr.Recognized | None = None
     ocr_error: str | None = None
-    if config.ocr.enabled and error is None and _needs_ocr(base, text):
+    if config.recognizes_text and error is None and _needs_ocr(base, text):
         try:
             recognized = ocr.recognize(path, config.ocr, SCAN_WINDOW)
         except ocr.OcrError as exc:
@@ -318,7 +319,7 @@ def _visual(
     An image whose recognised text makes it a document, and a scanned PDF with
     recognised text, send the text only; any other image is shown as well.
     """
-    if not config.vision.enabled:
+    if not (config.vision.enabled and config.provider.asks_ai):
         return None
     if is_image(base.path):
         return None if document else "image"

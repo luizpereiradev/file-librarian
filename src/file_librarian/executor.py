@@ -208,6 +208,9 @@ def file_record(
             source_input=ctx.input,
             by_rule=True,
         )
+    # Filed by its extension: no AI said anything about it, so no description, confidence or
+    # model is kept; ``provider`` says how it was filed (``reprocess.filed_by_type``).
+    read = answer if not item.by_type else None
     return FileRecord(
         sha256=ctx.sha256,
         original_path=ctx.path,
@@ -218,13 +221,13 @@ def file_record(
         is_unit=ctx.is_unit,
         source_url=ctx.source_urls[0] if ctx.source_urls else None,
         category=answer.category if answer and status is FileStatus.ORGANIZED else None,
-        description=answer.description if answer else None,
+        description=read.description if read else None,
         tags=tuple(answer.tags) if answer else (),
-        confidence=answer.confidence if answer else None,
+        confidence=read.confidence if read else None,
         attempts=1 if status is FileStatus.FAILED else 0,
         last_error=error,
         provider=provider if answer else None,
-        model=model if answer else None,
+        model=model if read else None,
         name_choice=item.name_choice if answer else None,
         name_choice_reason=answer.name_choice_reason if answer and item.name_choice else None,
         review_reason=item.review_reason if status is FileStatus.REVIEW else None,

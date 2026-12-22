@@ -144,6 +144,9 @@ class FileRow:
     """For a file in backoff (``Store.set_backoff``): when it may be tried again."""
     last_error: str | None = None
     """Why it failed last, for a failed file."""
+    provider: str | None = None
+    """Who classified it: a provider's name, ``by-type`` included; ``None`` for a file
+    that was not classified."""
 
     @property
     def review(self) -> tuple[ReviewReason | None, str | None]:
@@ -191,6 +194,7 @@ class FileRow:
             retry_requested_at=row["retry_requested_at"],
             retry_after=row["retry_after"],
             last_error=row["last_error"],
+            provider=row["provider"],
         )
 
 

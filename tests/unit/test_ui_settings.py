@@ -424,6 +424,23 @@ def test_the_provider_is_a_fixed_choice(client: UiClient, path: Path) -> None:
     assert "Anthropic API key: not set" in page(client)
 
 
+def test_by_type_can_be_chosen_and_left_for_an_ai(client: UiClient, path: Path) -> None:
+    def offered(text: str) -> dict[str, str]:
+        found = re.findall(r'name="choice" value="(\d+)"[^>]*><span>([^<]+)<', text)
+        return {label: value for value, label in found}
+
+    text = change(client, "provider", choice=offered(page(client))["By type (no AI)"])
+    assert load_config(path).provider.name == "by-type"
+    assert "Files are sorted by extension and keep their names" in text_of(text)
+    # A file written by `flib init --by-type` names no model: leaving adds the AI's.
+    written = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r"\n  model: [^\n]*", "", written, count=1), encoding="utf-8")
+    label = next(k for k in offered(page(client)) if "Anthropic" in k)
+    change(client, "provider", choice=offered(page(client))[label])
+    provider = load_config(path).provider
+    assert (provider.name, provider.model) == ("anthropic", "claude-haiku-5-5")
+
+
 def test_a_provider_choice_the_page_never_offered_is_refused(client: UiClient, path: Path) -> None:
     before = path.read_bytes()
     csrf, pin = form_values(client)

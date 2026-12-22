@@ -284,7 +284,11 @@ def _collect(
         backlog = _backlog(store) if version >= _META_SCHEMA else None
         files_today = store.automatic_files_today()
         cost_today = store.automatic_cost_today()
-        capped = version >= _META_SCHEMA and store.meta(DAY_CAP_KEY) == _today()
+        capped = (
+            config.provider.asks_ai  # nothing is sent by type, so no cap holds a file back
+            and version >= _META_SCHEMA
+            and store.meta(DAY_CAP_KEY) == _today()
+        )
         older_rules = version >= _META_SCHEMA and store.meta(RULES_KEY) not in (
             None,
             RULES_VERSION,
@@ -631,6 +635,8 @@ def render(
     lines: list[str] = []
     if config.provider.name == "fake":  # never left on by mistake: said first, every time
         lines.append(warning(demo_line(config)))
+    if not config.provider.asks_ai:
+        lines.append(t("term.status.by_type"))
     if not status.database_exists:
         lines.append(t("term.status.no_run"))
     else:
@@ -839,7 +845,10 @@ def _backlog(store: Store) -> tuple[int, str | None] | None:
 
 def cost_cap_lines(config: Config) -> list[str]:
     """The caps on what automatic runs spend, for ``check-config``, ``doctor`` and
-    ``flib schedule``; a warning (``is_warning``) when no cost cap can work."""
+    ``flib schedule``; a warning (``is_warning``) when no cost cap can work. None with
+    ``by-type``, which costs nothing."""
+    if not config.provider.asks_ai:
+        return []
     cap = config.limits.cost_cap_per_day
     lines: list[str] = [
         t("term.cost_cap_none")

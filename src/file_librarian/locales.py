@@ -12,11 +12,26 @@ To add a language, add an entry to ``LOCALES`` and a test in
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 Language = Literal["en", "pt-BR"]
 DEFAULT_LANGUAGE: Language = "en"
+
+FileKind = Literal[
+    "documents",
+    "spreadsheets",
+    "presentations",
+    "images",
+    "video",
+    "audio",
+    "archives",
+    "installers",
+    "code",
+]
+"""What the ``by-type`` provider tells apart, from a file's extension alone."""
+KINDS: tuple[FileKind, ...] = get_args(FileKind)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +51,10 @@ class Locale:
     output_folder: str
     review_folder: str
     categories: tuple[DefaultCategory, ...]
+    kind_categories: Mapping[FileKind, DefaultCategory]
+    """The category of each kind of file (``provider.name: by-type``), written by ``flib
+    init`` for that provider. The hints are for the AI, if one is turned on later: they
+    leave a file to a finer category when there is one."""
     duplicates_folder: str = "_Duplicates"
     ocr_languages: tuple[str, ...] = ("en-US",)
     """Text recognition languages (``ocr.languages``), most likely first."""
@@ -67,6 +86,32 @@ LOCALES: dict[Language, Locale] = {
             DefaultCategory("Images"),
             DefaultCategory("Other"),
         ),
+        kind_categories={
+            "documents": DefaultCategory(
+                "Documents", "PDFs, text documents and e-books that fit no more specific category"
+            ),
+            "spreadsheets": DefaultCategory(
+                "Spreadsheets", "spreadsheets and tables that fit no more specific category"
+            ),
+            "presentations": DefaultCategory(
+                "Presentations", "slide decks that fit no more specific category"
+            ),
+            "images": DefaultCategory(
+                "Images", "photos, screenshots, illustrations, logos, wallpapers"
+            ),
+            "video": DefaultCategory("Video", "videos, recordings, subtitles"),
+            "audio": DefaultCategory("Audio", "music, podcasts, voice recordings"),
+            "archives": DefaultCategory(
+                "Archives", "compressed files whose contents fit no more specific category"
+            ),
+            "installers": DefaultCategory(
+                "Installers", "applications, disk images and installer packages", rename=False
+            ),
+            "code": DefaultCategory(
+                "Code and data",
+                "source code, scripts, web pages, data exports (JSON, XML), databases",
+            ),
+        },
         # The same 15 as pt-BR, for a new configuration (``flib init``): study notes,
         # travel and health papers get their own folders instead of Other. They keep
         # the 5 above, so ``flib check-config`` finds none of the defaults left out.
@@ -135,6 +180,40 @@ LOCALES: dict[Language, Locale] = {
         duplicates_folder="_Duplicados",
         ocr_languages=("pt-BR", "en-US"),
         screenshots_category="Capturas de tela",
+        kind_categories={
+            "documents": DefaultCategory(
+                "Documentos",
+                "PDFs, documentos de texto e livros digitais que não cabem numa categoria mais "
+                "específica",
+            ),
+            "spreadsheets": DefaultCategory(
+                "Planilhas", "planilhas e tabelas que não cabem numa categoria mais específica"
+            ),
+            "presentations": DefaultCategory(
+                "Apresentações",
+                "apresentações de slides que não cabem numa categoria mais específica",
+            ),
+            "images": DefaultCategory(
+                "Imagens", "fotos, capturas de tela, ilustrações, logotipos, wallpapers"
+            ),
+            "video": DefaultCategory("Vídeos", "vídeos, gravações, legendas"),
+            "audio": DefaultCategory("Áudio", "músicas, podcasts, gravações de voz"),
+            "archives": DefaultCategory(
+                "Arquivos compactados",
+                "arquivos compactados cujo conteúdo não cabe numa categoria mais específica",
+            ),
+            "installers": DefaultCategory(
+                "Instaladores",
+                "aplicativos, imagens de disco (.dmg), pacotes de instalação (.pkg), atualizações "
+                "de software",
+                rename=False,
+            ),
+            "code": DefaultCategory(
+                "Código e dados",
+                "código-fonte, scripts, páginas web, exportações de dados (JSON, XML), bancos de "
+                "dados",
+            ),
+        },
         categories=(
             DefaultCategory(
                 "Financeiro",

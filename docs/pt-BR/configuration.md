@@ -4,11 +4,12 @@ Tudo o que dá para ajustar fica em um único arquivo YAML,
 `~/.config/file-librarian/config.yaml` (ou o caminho em `$FLIB_CONFIG`, ou
 `--config PATH`). O `flib init` escreve uma versão curta; o
 [`config.example.yaml`](#every-option) comentado, no fim desta página, lista
-todas as opções com o valor padrão. Só `provider.model` é obrigatório; todo o
-resto tem padrão. O `flib check-config` valida o arquivo, e um arquivo inválido
-interrompe a execução antes de qualquer arquivo ser tocado. Chaves de API nunca
-vão neste arquivo. A [página Configurações](daily-use.md#the-interface) da
-interface altera o essencial para você, com as mesmas verificações.
+todas as opções com o valor padrão. Só `provider.model` é obrigatório (e nem
+ele com `provider.name: by-type`); todo o resto tem padrão. O `flib
+check-config` valida o arquivo, e um arquivo inválido interrompe a execução
+antes de qualquer arquivo ser tocado. Chaves de API nunca vão neste arquivo. A
+[página Configurações](daily-use.md#the-interface) da interface altera o
+essencial para você, com as mesmas verificações.
 
 ## As opções que você mais deve querer mudar { #the-options-you-are-most-likely-to-change }
 
@@ -90,12 +91,21 @@ ainda não têm pasta) não se percam. Senão, é `existing`. O `flib init
 sem um teclado para responder, ficam as categorias do próprio flib, e ele diz
 isso numa linha.
 
+Com o [`by-type`](providers.md#no-ai-by-type) (sem IA), as categorias dos tipos
+de arquivo são sempre escritas, qualquer que seja a resposta: os arquivos não são
+separados em mais nada. Uma pasta que já é uma delas, em qualquer dos dois
+idiomas (`imagens` ou `Images` para `Imagens`), é usada para isso, com a sua
+grafia. Depois de `existing` ou `both`, as suas outras pastas também ficam na
+lista como categorias, para os arquivos que você mover para lá e para uma IA
+depois.
+
 O que sai deste Mac, o que é lido e o que fica em paz:
 
 - **Os nomes das categorias vão para a IA.** As pastas que você usar viram
   nomes de categoria, e os nomes das categorias vão com cada arquivo que a IA
   classifica, a partir do teste, a menos que a IA rode neste Mac (Ollama,
-  demo). O `flib init` diz isso antes de você responder. Montar a lista em si
+  demo) ou não haja nenhuma (`by-type`). O `flib init` diz isso antes de você
+  responder. Montar a lista em si
   não envia nada.
 - Só os nomes das pastas no primeiro nível dessa pasta são lidos: no máximo
   2000 entradas, no máximo 40 oferecidas (ele avisa quando a pasta tem mais,

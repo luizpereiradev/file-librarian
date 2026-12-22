@@ -60,6 +60,7 @@ from file_librarian import (
 from file_librarian import status as status_mod
 from file_librarian._lazy import lazy
 from file_librarian.config import (
+    BY_TYPE,
     Config,
     ConfigError,
     ProviderConfig,
@@ -295,7 +296,10 @@ def check_config(config: ConfigOption = None) -> None:
     _report_own_categories(cfg)
     if cfg.naming.keep_original:
         _echo(t("term.check.keep_original"))
-    _echo(f"  provider: {cfg.provider.name} ({cfg.provider.model})")
+    if cfg.provider.asks_ai:
+        _echo(f"  provider: {cfg.provider.name} ({cfg.provider.model})")
+    else:
+        _report_by_type(cfg)
     spec = credentials.key_spec(cfg.provider)
     if spec is not None:
         found = credentials.resolve(cfg.provider)
@@ -369,8 +373,29 @@ def check_config(config: ConfigOption = None) -> None:
         _warn(t("term.check.retired_option", option=option))
 
 
+def _report_by_type(cfg: Config) -> None:
+    """No AI: how files are sorted, and the types that have no category of their own."""
+    from file_librarian.providers.by_type import unplaced_kinds
+
+    _echo(t("term.check.by_type"))
+    missing = unplaced_kinds(cfg)
+    if missing:
+        _warn(
+            t(
+                "term.check.by_type_missing",
+                missing=", ".join(missing),
+                category=demo_category(cfg),
+            )
+        )
+    for entry in cfg.inputs:
+        if entry.name == "content" and not cfg.naming.keep_original:
+            _warn(t("term.check.by_type_content", path=str(entry.path)))
+
+
 def _report_own_categories(cfg: Config) -> None:
     """A ``categories:`` list replaces the language's defaults: say which are gone."""
+    if not cfg.provider.asks_ai:
+        return  # the types' categories are not meant to be those
     names = {c.name.casefold() for c in cfg.categories}
     missing = [c.name for c in LOCALES[cfg.language].categories if c.name.casefold() not in names]
     if missing:
@@ -462,6 +487,9 @@ def _report_ocr(cfg: Config) -> None:
     settings = cfg.ocr
     if not settings.enabled:
         _echo(t("term.check.ocr_off"))
+        return
+    if not cfg.recognizes_text:
+        _echo(t("term.check.ocr_by_type"))
         return
     found = ocr.availability()
     if not found.available:
@@ -1214,7 +1242,7 @@ def _agreed(question: str, *, yes: bool, command: str, err: bool | None = None) 
 def _provider_label(cfg: Config) -> str:
     """The AI provider, by its name, for a sentence about it."""
     name = cfg.provider.name
-    if name in ("anthropic", "claude-code", "ollama", "fake"):
+    if name in ("anthropic", "claude-code", "ollama", "fake", "by-type"):
         return t(f"term.provider.{name.replace('-', '_')}")
     return t("term.provider.server", host=locality.host(cfg.provider.base_url or "") or name)
 
@@ -2965,8 +2993,11 @@ class _Asker:
         menu: bool = False,
         categories: CategoriesFrom | None = None,
         screenshots: ScreenshotNames | None = None,
+        by_type: bool = False,
     ) -> None:
         self.yes = yes
+        self.by_type = by_type
+        """``--by-type``: no AI, so nothing about one is said or asked."""
         self.categories = categories
         """``--categories``: what to do with folders already in the output folder."""
         self.screenshots = screenshots
@@ -3074,6 +3105,15 @@ def init(
             "recognition and local semantic search.",
         ),
     ] = False,
+    by_type: Annotated[
+        bool,
+        typer.Option(
+            "--by-type",
+            help="Use no AI: files are sorted by their type (images, documents, "
+            "spreadsheets...) and keep their names. No key, no account, no cost, and nothing "
+            "leaves this Mac.",
+        ),
+    ] = False,
     categories: Annotated[
         CategoriesFrom | None,
         typer.Option(
@@ -3090,7 +3130,7 @@ def init(
             help="Add the folder macOS saves screenshots to without asking (with --yes, the "
             "only way): original keeps their names, with no AI; content names each by what "
             "it shows, sending the text read from it and, with vision on, the image itself "
-            "(one AI call per screenshot; not in demo mode).",
+            "(one AI call per screenshot; not in demo mode or with --by-type).",
         ),
     ] = None,
 ) -> None:
@@ -3101,7 +3141,9 @@ def init(
     it checks that Ollama is installed and running; if it is not, it offers to
     install or start it with Homebrew, and does so only if you say yes (never
     with --yes or without a terminal). It then offers to download the
-    recommended models, and says what quality to expect.
+    recommended models, and says what quality to expect. With --by-type there
+    is no AI at all: files are sorted by type and keep their names, and runs can
+    be scheduled as usual.
 
     --yes never sends a file to a remote provider (the trial runs only with a
     provider on this Mac), never installs a launchd agent and never adds the menu
@@ -3113,9 +3155,18 @@ def init(
     indexed or moved). --categories answers that without asking; without a
     keyboard or with --yes, flib's own categories are kept.
     """
-    ask = _Asker(yes, schedule=schedule, menu=menu, categories=categories, screenshots=screenshots)
+    ask = _Asker(
+        yes,
+        schedule=schedule,
+        menu=menu,
+        categories=categories,
+        screenshots=screenshots,
+        by_type=by_type,
+    )
     path = config or default_config_path()
     suggested = _init_language(path)
+    if local and by_type:
+        _fatal(t("term.init.local_or_by_type"))
     _echo(t("term.init.welcome"))
     _echo("")
     try:
@@ -3168,6 +3219,8 @@ def _init_steps(
         _say_schedule_paused()
         ready = True
     else:
+        if not cfg.provider.asks_ai:
+            _echo(t("term.init.by_type_explained"))
         ready = _provider_ready(cfg, ask)
     if ready and sample:
         _trial(cfg, sample, ask)
@@ -3228,7 +3281,12 @@ def _ask_answers(
             _echo(t("term.init.folders_again"), err=True)
     answers = _ask_categories(ask, answers)
     answers = _ask_more_inboxes(ask, answers)
-    choice = _ProviderChoice("local") if local else _ask_provider(ask)
+    if local:
+        choice = _ProviderChoice("local")
+    elif ask.by_type:
+        choice = _ProviderChoice(BY_TYPE)
+    else:
+        choice = _ask_provider(ask)
     while choice.provider == "local" and not local:
         local = _local_setup(ask)  # the "local" answer: set up as `flib init --local` does
         if not local:
@@ -3238,6 +3296,10 @@ def _ask_answers(
         if answers.screenshots is not None and ask.screenshots is ScreenshotNames.CONTENT:
             _echo(t("term.init.shots_names_demo"))
         return dataclasses.replace(answers, provider="fake", model_name="offline")
+    if choice.provider == BY_TYPE:
+        if answers.screenshots is not None and ask.screenshots is ScreenshotNames.CONTENT:
+            _echo(t("term.init.shots_names_by_type"))
+        return _by_type_answers(answers)
     if choice.provider == "local":
         answers = dataclasses.replace(
             answers,
@@ -3262,6 +3324,19 @@ def _ask_answers(
         base_url=choice.base_url,
     )
     return _ask_screenshot_names(ask, answers)
+
+
+def _by_type_answers(answers: onboarding.Answers) -> onboarding.Answers:
+    """The answers for ``by-type``, with a category per type (``onboarding.by_type_answers``)."""
+    found = onboarding.by_type_answers(answers)
+    try:
+        onboarding.check_answers(found)
+    except ConfigError as exc:  # the review folder has a type's name
+        _fatal(exc.text())
+    names = ", ".join(_folder_name(c.name) for c in found.categories or ())
+    _echo("")
+    _echo(t("term.init.by_type_categories", names=names))
+    return found
 
 
 def _ask_screenshot_names(ask: _Asker, answers: onboarding.Answers) -> onboarding.Answers:
@@ -3521,7 +3596,7 @@ def _category_choice(ask: _Asker, library: bool) -> CategoriesFrom:
     suggests ``both``, which keeps flib's categories that have no folder yet."""
     if ask.categories is not None:
         _echo(t("term.init.existing.flag", choice=ask.categories.value))
-        if ask.categories != CategoriesFrom.DEFAULT:
+        if ask.categories != CategoriesFrom.DEFAULT and not ask.by_type:
             _echo(t("term.init.existing.sent"))  # the names go to the AI from now on
         return ask.categories
     if ask.yes:
@@ -3532,7 +3607,8 @@ def _category_choice(ask: _Asker, library: bool) -> CategoriesFrom:
         return CategoriesFrom.DEFAULT
     _echo("")
     # Said before the answer: the names taken go to the AI with every file it classifies.
-    _echo(t("term.init.existing.sent"))
+    if not ask.by_type:
+        _echo(t("term.init.existing.sent"))
     _echo(t("term.init.existing.options"))
     suggested = CategoriesFrom.BOTH if library else CategoriesFrom.EXISTING
     if library:
@@ -3572,14 +3648,15 @@ def _ask_categories(ask: _Asker, answers: onboarding.Answers) -> onboarding.Answ
     if categories is None:
         _echo(t("term.init.existing.defaults"))
         return answers
-    candidate = dataclasses.replace(answers, categories=categories)
+    candidate = dataclasses.replace(answers, categories=categories, folders=found.names)
     try:
         written = onboarding.check_answers(candidate)
     except ConfigError as exc:
         _echo(t("term.init.existing.refused", error=exc.text()), err=True)
         return answers
-    _echo(t("term.init.existing.taken", count=len(categories)))
-    _echo(t("term.init.existing.renamed", pattern=written.naming.pattern))
+    if not ask.by_type:  # by type, the categories are listed next and names are kept
+        _echo(t("term.init.existing.taken", count=len(categories)))
+        _echo(t("term.init.existing.renamed", pattern=written.naming.pattern))
     _echo(t("term.init.existing.untouched"))
     return candidate
 
@@ -3657,6 +3734,8 @@ def _ask_provider(ask: _Asker) -> _ProviderChoice:
     lines.append(
         t("term.init.option.local", model=onboarding.LOCAL_MODEL, state=_local_label(ask, local))
     )
+    options.append(BY_TYPE)
+    lines.append(t("term.init.option.by_type"))
     options.append(DEMO)
     lines.append(t("term.init.option.demo"))
     _echo("")
@@ -4233,7 +4312,7 @@ def reprocess(
         ):  # fmt: skip
             _fatal(t("term.reprocess.fill_fields_alone"))
         _fill_fields(
-            _load(config, warn_orphans=False),
+            _load_with_ai(config, "--fill-fields"),
             (category, ext, since, until),
             simulate=simulate,
             yes=yes,
@@ -4248,7 +4327,9 @@ def reprocess(
         if others:
             _fatal(t("term.reprocess.apply_layout_alone"))
         _apply_layout(
-            _load(config, warn_orphans=False),
+            _load_with_ai(config, "--ask-issuer")
+            if ask_issuer
+            else _load(config, warn_orphans=False),
             search_mod.split_values(category),
             ask=ask_issuer,
             simulate=simulate,
@@ -4304,6 +4385,14 @@ def reprocess(
         _fatal(str(exc))
     if applied is not None and planned is not None:
         _print_reprocess_report(applied, cfg, planned, every=every)
+
+
+def _load_with_ai(config: Path | None, option: str) -> Config:
+    """The configuration for an ``option`` that asks an AI; refused with ``by-type``."""
+    cfg = _load(config, warn_orphans=False)
+    if not cfg.provider.asks_ai:
+        _fatal(t("term.reprocess.needs_ai", option=option))
+    return cfg
 
 
 def _scrub_descriptions(cfg: Config, *, simulate: bool, yes: bool) -> None:
@@ -4554,10 +4643,13 @@ def _reprocess(
     if simulate:
         _echo(t("term.reprocess.simulation_nothing_moved"))
         return None, planned
-    if not planned.moves() and not planned.same_folder:
+    first = planned.first_answers()
+    if not planned.moves() and not planned.same_folder and not first:
         _echo(t("term.reprocess.rules_nothing"))
         return None, planned
     question = t("term.reprocess.move_question", count=len(planned.moves()))
+    if not planned.moves():  # filed by type and already in place: their first description
+        question = t("term.reprocess.describe_question", count=len(first))
     if planned.same_folder:
         question = t("term.reprocess.rename_question")
     if not _agreed(question, yes=yes, command=REPROCESS):
@@ -4626,7 +4718,9 @@ def _reprocess_plan(
     estimate = reprocess_mod.estimate(selection.targets, provider, cfg, store)
     cap = cfg.limits.max_cost_usd_per_run
     parts = _estimate_parts(estimate, provider.name)
-    if cap is not None:
+    if not cfg.provider.asks_ai:
+        _echo(t("term.reprocess.by_type", count=estimate.files))
+    elif cap is not None:
         limit = formats.later(formats.usd, cap, 2)
         _echo(t("term.reprocess.estimate_cap", count=estimate.files, cap=limit, **parts))
     else:

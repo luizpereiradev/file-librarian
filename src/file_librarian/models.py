@@ -336,6 +336,9 @@ class Decision:
     error: str | None = None
     by_rule: bool = False
     """The classification is its input's fixed category, made here without any AI (#89)."""
+    by_type: bool = False
+    """The classification is the category of the file's kind, from its extension alone
+    (``provider.name: by-type``): its description and confidence are never kept."""
     backoff: bool = False
     """The error may be the server's as much as the file's (a 5xx, a dropped connection, a
     timeout): once out of attempts, the file waits and is tried again later, not never."""

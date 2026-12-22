@@ -314,6 +314,7 @@ _detail(r"layout not used \((?P<why>.*)\)", "term.reason.layout_not_used_alone")
 _detail(r"category (?P<name>.+) \(input rule, no AI\), original name kept",
         "term.reason.category_rule_kept")  # fmt: skip
 _detail(r"category (?P<name>.+) \(input rule, no AI\)", "term.reason.category_rule")
+_detail(r"category (?P<name>.+) \(by type, no AI\)", "term.reason.category_by_type")
 _detail(r"category (?P<name>.+), original name restored", "term.reason.category_restored")
 _detail(r"category (?P<name>.+), original name kept", "term.reason.category_kept")
 _detail(r"original name restored", "term.reason.name_restored")

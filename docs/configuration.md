@@ -4,11 +4,12 @@ Everything you can tune lives in one YAML file,
 `~/.config/file-librarian/config.yaml` (or the path in `$FLIB_CONFIG`, or
 `--config PATH`). `flib init` writes a short one; the commented
 [`config.example.yaml`](#every-option) at the end of this page lists every
-option with its default. Only `provider.model` is required; everything else
-has a default. `flib check-config` validates the file, and an invalid one stops
-a run before any file is touched. API keys never go in this file. The
-interface's [Settings page](daily-use.md#the-interface) changes the essentials
-for you, with the same checks.
+option with its default. Only `provider.model` is required (not even that with
+`provider.name: by-type`); everything else has a default. `flib check-config`
+validates the file, and an invalid one stops a run before any file is touched.
+API keys never go in this file. The interface's [Settings
+page](daily-use.md#the-interface) changes the essentials for you, with the
+same checks.
 
 ## The options you are most likely to change
 
@@ -86,11 +87,19 @@ got a file (and so have no folder yet) are not lost. Otherwise it is
 asking; with `--yes`, or without a keyboard to answer, flib's own categories
 are kept and it says so in one line.
 
+With [`by-type`](providers.md#no-ai-by-type) (no AI) the categories of the types
+of file are always written, whatever the answer: files are sorted into nothing
+else. A folder that is already one of them, in either language (`images` or
+`Imagens` for `Images`), is used for it with your spelling. After `existing` or
+`both`, your other folders stay in the list as categories too, for files you move
+there yourself and for an AI later.
+
 What leaves this Mac, what is read and what is left alone:
 
 - **Category names go to the AI.** The folders you take become category
   names, and category names are sent with each file the AI classifies, from
-  the trial on, unless the AI runs on this Mac (Ollama, demo). `flib init` says
+  the trial on, unless the AI runs on this Mac (Ollama, demo) or
+  there is none (`by-type`). `flib init` says
   so before you answer. Making the list itself sends nothing.
 - Only the names of the folders at the top of that folder are read: at most
   2000 entries, at most 40 offered (it says when a folder holds more, so some

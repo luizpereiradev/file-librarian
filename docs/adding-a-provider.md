@@ -7,6 +7,9 @@ CLI), `openai_compat.py` (plain HTTP with the standard library, through the
 shared client in `http.py`) and
 `ollama.py` (a subclass that lists models like `openai-compat` but classifies
 through Ollama's own API, with the handling small local models need).
+`by_type.py` is the one with no AI: `ProviderConfig.asks_ai` is false for it, so
+the pipeline prepares nothing for a model, applies no cost cap or confidence
+check and stores no description.
 
 ## What you will touch
 

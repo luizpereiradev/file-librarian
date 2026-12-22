@@ -561,6 +561,8 @@ def _load_error(error: Exception | None, r: Redactor) -> str:
 def _ocr_state(config: Config, r: Redactor) -> str:
     if not config.ocr.enabled:
         return "off"
+    if not config.recognizes_text:
+        return "on, not used (no AI, and search.text is off)"
     found = ocr.availability()
     if not found.available:
         return f"on, unavailable ({r.text(found.reason or 'unknown')})"
@@ -639,10 +641,11 @@ def _url(value: str | None, _r: Redactor) -> str | None:
 def _model(value: str, _r: Redactor) -> str:
     """A model flib names itself (a default, a priced Anthropic model) stays; any other
     id is replaced: a fine-tuned model's id names the organisation."""
+    from file_librarian.config import NO_MODEL
     from file_librarian.onboarding import DEFAULT_MODELS, LOCAL_MODEL
     from file_librarian.providers.anthropic import PRICES
 
-    known = {*DEFAULT_MODELS.values(), LOCAL_MODEL, DEFAULT_EMBEDDING_MODEL, *PRICES}
+    known = {*DEFAULT_MODELS.values(), LOCAL_MODEL, NO_MODEL, DEFAULT_EMBEDDING_MODEL, *PRICES}
     return value if value in known else "<model>"
 
 

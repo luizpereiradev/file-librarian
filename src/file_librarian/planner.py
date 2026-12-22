@@ -69,6 +69,11 @@ name), renamed from the answer even under a category with ``rename: false``,
 dated by the file's own date like any file of the input, under the same
 layout.
 
+With ``provider.name: by-type`` (``Decision.by_type``) no AI was asked either: a file
+goes to the category of its kind under its own name, as with
+``naming.keep_original``, and no confidence can send it to review. A file that could
+not be read, so not checked for secrets, still goes there.
+
 ``flib simulate`` stops after this stage.
 """
 
@@ -80,7 +85,7 @@ import stat
 import string
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from itertools import chain
 from pathlib import Path
@@ -141,6 +146,8 @@ class PlannedItem:
     pinned: bool = False
     """Filed into its input's fixed category, named by the AI (``name: content``): the
     index marks it filed by its input's rule all the same (``files.filed_by_rule``)."""
+    by_type: bool = False
+    """Filed by its extension, with no AI (``Decision.by_type``)."""
     backoff: bool = False
     """A failure that may be the server's: once out of attempts, tried again later."""
     pause: bool = False
@@ -630,7 +637,8 @@ def _plan_one(
     if unread(ctx, config):
         # Its secret scan never ran: someone looks at it before it is filed.
         reason = f"could not be read, so not checked for secrets: {ctx.metadata.extraction_error}"
-        return _to_review(ctx, answer, config, names, reason[:300], ReviewReason.UNREAD)
+        item = _to_review(ctx, answer, config, names, reason[:300], ReviewReason.UNREAD)
+        return replace(item, by_type=decision.by_type)
 
     limits = config.limits
     pin = None if decision.by_rule else pinned_input(ctx, config)
@@ -638,7 +646,7 @@ def _plan_one(
     if category is None:
         reason = f"model chose unknown category {answer.category[:40]!r}"
         return _to_review(ctx, answer, config, names, reason, ReviewReason.UNKNOWN_CATEGORY)
-    if pin is None and answer.confidence < limits.confidence_threshold:
+    if pin is None and not decision.by_type and answer.confidence < limits.confidence_threshold:
         reason = f"confidence {answer.confidence:.2f} < {limits.confidence_threshold:.2f}"
         return _to_review(ctx, answer, config, names, reason, ReviewReason.LOW_CONFIDENCE)
 
@@ -656,7 +664,7 @@ def _plan_one(
     original = ctx.path.name
     new_name = None
     choice: NameChoice | None = None
-    keep_original = config.naming.keep_original
+    keep_original = config.naming.keep_original or decision.by_type
     if keep_original and not keep_name and first_name:
         new_name = first_name  # back to the name it came with (reprocess --rename)
     if (
@@ -684,6 +692,8 @@ def _plan_one(
     reason = f"category {category.name}"
     if keep_original and new_name is not None and new_name != original:
         reason += ", original name restored"
+    elif decision.by_type:
+        reason += " (by type, no AI)"
     elif choice == "original" or keep_original:
         reason += ", original name kept"
     if note:
@@ -696,8 +706,11 @@ def _plan_one(
         answer,
         renamed=destination.name != original,
         name_choice=choice,
-        layout_date=layout_date,
+        # By type, a date is only worth keeping when it chose a folder: without one, the
+        # first AI to read the file (``flib reprocess``) dates it by what it says.
+        layout_date=layout_date if category.layout or not decision.by_type else None,
         pinned=pin is not None,
+        by_type=decision.by_type,
     )
 
 

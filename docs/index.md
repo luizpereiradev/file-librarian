@@ -28,8 +28,9 @@ flib simulate    # what it would do, without moving anything (excerpts go to you
 ```
 
 [Getting started](getting-started.md) walks through it, and through the
-install [from source](getting-started.md#from-source). **No API key yet?**
-Choose `demo` in `flib init`: nothing is sent.
+install [from source](getting-started.md#from-source). **No API key needed to
+start:** choose [`by-type`](providers.md#no-ai-by-type) in `flib init`, and
+files are sorted by type with no AI, and nothing sent.
 
 | | |
 | --- | --- |

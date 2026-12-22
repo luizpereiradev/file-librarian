@@ -106,6 +106,7 @@ EN: dict[str, Entry] = {
     "settings.provider.ollama": "on this Mac",
     "settings.provider.openai_compat": "via the API at {host}",
     "settings.provider.fake": "Demo mode (no AI, sample results)",
+    "settings.provider.by_type": "By type (no AI)",
     "settings.provider.choice": "{model}, {provider}",
     "settings.provider.field": "Provider and model",
     "settings.provider.help": (
@@ -127,6 +128,14 @@ EN: dict[str, Entry] = {
         "and up to {chars} characters of its text to ollama.com."
     ),
     "settings.leaves.local": "Nothing leaves this Mac: the model runs here.",
+    "settings.leaves.by_type": (
+        "Files are sorted by extension and keep their names. No AI, no key, no cost: nothing "
+        "leaves this Mac."
+    ),
+    "settings.leaves.by_type_missing": (
+        "Files are sorted by extension and keep their names. No AI, no key, no cost: nothing "
+        "leaves this Mac. These types have no category here and go to {other}: {missing}."
+    ),
     "settings.leaves.none": "Nothing leaves this Mac.",
     "settings.key.anthropic": "Anthropic API key",
     "settings.key.openai_compat": "openai-compat API key",
@@ -210,6 +219,7 @@ EN: dict[str, Entry] = {
     "settings.rules.folders.ignore": "Sub-folders are left alone.",
     "settings.rules.duplicates.move": "Duplicates are set aside.",
     "settings.rules.duplicates.leave": "Duplicates are left in place.",
+    "settings.rules.by_type": "Files are sorted by type, without AI, and keep their names.",
     "settings.rules.fixed_renamed": ("Every file goes to {category}, without AI, and is renamed."),
     "settings.rules.fixed_kept": ("Every file goes to {category}, without AI, and keeps its name."),
     "settings.rules.fixed_layout_renamed": (
@@ -662,6 +672,7 @@ PT_BR: dict[str, Entry] = {
     "settings.provider.ollama": "neste Mac",
     "settings.provider.openai_compat": "pela API em {host}",
     "settings.provider.fake": "Modo de demonstração (sem IA, resultados de exemplo)",
+    "settings.provider.by_type": "Por tipo (sem IA)",
     "settings.provider.choice": "{model}, {provider}",
     "settings.provider.field": "Provedor e modelo",
     "settings.provider.help": (
@@ -684,6 +695,15 @@ PT_BR: dict[str, Entry] = {
         "e até {chars} caracteres do texto de cada arquivo para ollama.com."
     ),
     "settings.leaves.local": "Nada sai deste Mac: o modelo roda aqui.",
+    "settings.leaves.by_type": (
+        "Os arquivos são separados pela extensão e mantêm os nomes. Sem IA, sem chave, sem "
+        "custo: nada sai deste Mac."
+    ),
+    "settings.leaves.by_type_missing": (
+        "Os arquivos são separados pela extensão e mantêm os nomes. Sem IA, sem chave, sem "
+        "custo: nada sai deste Mac. Estes tipos não têm categoria aqui e vão para {other}: "
+        "{missing}."
+    ),
     "settings.leaves.none": "Nada sai deste Mac.",
     "settings.key.anthropic": "Chave de API da Anthropic",
     "settings.key.openai_compat": "Chave de API do openai-compat",
@@ -769,6 +789,7 @@ PT_BR: dict[str, Entry] = {
     "settings.rules.folders.ignore": "Subpastas são ignoradas.",
     "settings.rules.duplicates.move": "Duplicados são separados.",
     "settings.rules.duplicates.leave": "Duplicados ficam no lugar.",
+    "settings.rules.by_type": "Os arquivos são separados por tipo, sem IA, e mantêm os nomes.",
     "settings.rules.fixed_renamed": ("Todo arquivo vai para {category}, sem IA, e é renomeado."),
     "settings.rules.fixed_kept": ("Todo arquivo vai para {category}, sem IA, e mantém o nome."),
     "settings.rules.fixed_layout_renamed": (
