@@ -24,8 +24,9 @@ be tested and replaced on its own.
       │                            layouts, low confidence → review.   `flib simulate` stops here
  5. Executor     executor.py,      record "planned" → move → mark "done"; crash recovery;
       │          fsops.py          another volume: copy → verify → place → delete, each journaled
- 6. Indexer      db/, search.py,   file record, FTS index, category as Finder tag;
-                 finder_tags.py,   with semantic search on, vectors for new and changed rows
+ 6. Indexer      db/, search.py,   file record, FTS index, category as Finder tag,
+                 finder_tags.py,   description as Spotlight comment; with semantic search on,
+                 spotlight.py,     vectors for new and changed rows
                  embeddings.py
 ```
 
@@ -638,7 +639,7 @@ Everything is in `src/file_librarian/`:
 | `planner.py`, `naming.py` | stage 4; file names, dates, layouts, issuer folder matching |
 | `executor.py`, `fsops.py` | stage 5 and crash recovery; `fsops.py` is the only code that moves, copies or deletes the user's files |
 | `db/store.py`, `db/migrations/` | the SQLite store and its migrations |
-| `search.py`, `embeddings.py`, `finder_tags.py`, `fields.py` | search, filters and totals; semantic search; Finder tags; structured fields |
+| `search.py`, `embeddings.py`, `finder_tags.py`, `spotlight.py`, `fields.py` | search, filters and totals; semantic search; Finder tags; the description as Spotlight comment; structured fields |
 | `lock.py`, `protection.py`, `catchup.py` | the locks; Data Protection; the wait for an unlock |
 | `undo.py`, `fix.py`, `reconcile.py`, `reprocess.py` | the commands of the same names |
 | `status.py`, `doctor.py`, `runlog.py`, `activity.py` | `flib status` and the summary; the redacted report; run logs; the Activity page's runs |

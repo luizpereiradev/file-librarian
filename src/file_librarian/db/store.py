@@ -215,6 +215,8 @@ class OperationRow:
     """The source's (st_dev, st_ino) when journaled; ``None`` for older rows."""
     finder_tag: str | None = None
     """The Finder tag this move added, which undo removes; ``None`` if none."""
+    spotlight_comment: str | None = None
+    """The Spotlight comment this move wrote, which undo removes; ``None`` if none."""
     fix: tuple[FileStatus, str | None] | None = None
     """For a ``flib fix``, the (status, category) it gives the file; ``None`` for a run."""
     copy_phase: CopyPhase | None = None
@@ -256,6 +258,7 @@ class OperationRow:
             status=OperationStatus(row["status"]),
             src_identity=None if dev is None or ino is None else (int(dev), int(ino)),
             finder_tag=row["finder_tag"],
+            spotlight_comment=row["spotlight_comment"] if "spotlight_comment" in keys else None,
             fix=None
             if row["fix_status"] is None
             else (FileStatus(row["fix_status"]), row["fix_category"]),
@@ -1887,6 +1890,29 @@ class Store:
 
     def set_operation_tag(self, op_id: int, tag: str) -> None:
         self.conn.execute("UPDATE operations SET finder_tag = ? WHERE id = ?", (tag, op_id))
+
+    def past_descriptions(self, file_id: int) -> set[str]:
+        """Every description the file had, by its journaled changes (undone ones too):
+        a Spotlight comment flib wrote for any of them may still be on the file."""
+        rows = self.conn.execute(
+            """SELECT old_value, new_value FROM index_changes
+               WHERE target = 'files.description' AND row_id = ?""",
+            (file_id,),
+        )
+        return {str(v) for r in rows for v in r if v is not None}
+
+    def operation_comments(self) -> list[tuple[int, str]]:
+        """Every journaled Spotlight comment, by operation id (for scrubbing)."""
+        rows = self.conn.execute(
+            "SELECT id, spotlight_comment FROM operations WHERE spotlight_comment IS NOT NULL"
+        )
+        return [(int(r[0]), str(r[1])) for r in rows]
+
+    def set_operation_comment(self, op_id: int, comment: str | None) -> None:
+        """Journal the Spotlight comment a move writes (before writing it)."""
+        self.conn.execute(
+            "UPDATE operations SET spotlight_comment = ? WHERE id = ?", (comment, op_id)
+        )
 
     def operations(
         self, *, run_id: int | None = None, status: OperationStatus | None = None

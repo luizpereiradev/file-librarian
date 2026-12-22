@@ -463,6 +463,11 @@ vision:
   # provider.vision: true, and read images only.
   enabled: {"true" if answers.vision else "false"}
 {_categories_block(answers)}{_search_block(answers)}
+spotlight:
+  # true writes each filed file's description into its Spotlight comment, so
+  # Spotlight finds it by what it is about; a comment you wrote is never changed
+  comment: true
+
 schedule:
   time: "12:30"  # the daily run, 24-hour local time; applied by `flib schedule`
 """

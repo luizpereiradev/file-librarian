@@ -690,6 +690,12 @@ class FinderTagsConfig(_Section):
     enabled: bool = True
 
 
+class SpotlightConfig(_Section):
+    comment: bool = True
+    """Write a filed file's description into its Spotlight comment (``spotlight.py``), so
+    Spotlight finds the file by what it is about. A comment the user wrote is kept."""
+
+
 class VisionConfig(_Section):
     """Images and scanned PDFs sent to the model (RF-05, RF-26). Off by default: opt in.
 
@@ -937,6 +943,7 @@ class Config(_Section):
     """Filled from ``language`` when omitted, like ``output_root`` and ``review_folder``."""
     folders: Literal["as_unit", "ignore"] = "as_unit"
     finder_tags: FinderTagsConfig = FinderTagsConfig()
+    spotlight: SpotlightConfig = SpotlightConfig()
     ignore: list[str] = Field(default_factory=list)
     never_send: list[str] = Field(default_factory=list)
     vision: VisionConfig = VisionConfig()

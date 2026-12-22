@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Spotlight finds a filed file by what it is about.** After a move, the
+  file's description (the one the index keeps, already through
+  `privacy.descriptions`) is written as its Spotlight comment, so typing words
+  of it into Spotlight finds a scan saved as `untitled.pdf`. A comment you
+  wrote is never changed; flib changes or removes only a comment that is still
+  exactly the one it wrote. The comment follows a new description
+  (`flib reprocess`, `--scrub-descriptions`), and `flib undo` puts back the
+  earlier one or removes it, from what the operations journal records
+  (migration 0025). Files with no AI description, whose content is withheld
+  (sensitive, or `never_send` on their name or a name inside them), or filed
+  in demo mode get none, and a file that may no longer carry its description
+  loses flib's comment. Like a Finder tag, it is stored on the file and
+  travels with it. On by default; with `spotlight.comment: false` flib writes
+  no description anywhere, and removes its own comment once the description
+  it says changes.
 - **Screenshots named by what they show.** An input with a fixed `category`
   can add `name: content`: each file is then named by the AI from the text
   read from it on this Mac (and from the image itself with `vision.enabled`),
