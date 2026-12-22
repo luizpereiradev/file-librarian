@@ -114,7 +114,7 @@ One file or a whole run, from the terminal or the page. Every move is written to
 
 ### 💬 Ask Claude where a file is
 
-`flib mcp` lets Claude (or any MCP client) search your library. It gets paths and descriptions, never file content, and it is read-only by default ([how to connect it]({SITE}/mcp/)).
+`flib mcp` lets Claude (or any MCP client) search your library. It gets paths and descriptions, never file content, and it is read-only by default. For Claude Desktop there is an extension file, `flib.mcpb` ([how to connect it](https://luizpereiradev.github.io/file-librarian/mcp/)).
 
 </td>
 </tr>

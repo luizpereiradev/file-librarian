@@ -90,7 +90,49 @@ The Homebrew install includes it: go to step 2. From source it is optional
 Later updates keep it; `--without-mcp` removes it. Without it, `flib mcp`
 says how to enable it.
 
-## 2. Add it to Claude Code
+## 2. Add it to Claude Desktop
+
+`flib.mcpb` is a small extension (an MCP bundle) that starts the flib already
+on your Mac:
+
+1. Get `flib.mcpb`: download it from a
+   [release](https://github.com/luizpereiradev/file-librarian/releases) that
+   lists it among its files, or build it in a clone:
+   `uv run python -m scripts.mcpb` writes `dist/flib.mcpb`.
+2. Install it as Claude Desktop's documentation describes for a `.mcpb` file:
+   [double-click it, or drag it into the app's window](https://claude.com/docs/connectors/building/mcpb#understand-how-users-install-your-mcpb).
+   The file is not signed.
+
+The extension holds no copy of flib, only a launcher. It looks for flib where
+Homebrew and `./scripts/install.sh` put it: `/opt/homebrew/bin`,
+`/usr/local/bin`, then `~/.local/bin`. Two optional settings cover the rest:
+
+| Setting | When to fill it in |
+| --- | --- |
+| flib program | flib is somewhere else, or you have two and want the other one: the full path `command -v flib` prints |
+| flib configuration file | your configuration is not `~/.config/file-librarian/config.yaml`: its full path |
+
+**If you set `$FLIB_CONFIG` only in your shell, fill in the configuration
+file setting.** An app does not read your shell's startup files, so without it
+flib would look for the default file.
+
+- **It changes nothing about what the assistant may do.** The extension starts
+  the same `flib mcp`, which is read-only until you set `mcp.read_only: false`
+  in flib's configuration ([above](#letting-the-assistant-change-files)); the
+  extension has no setting for it.
+- **flib starts with the environment the app gives the extension**, provider
+  keys and `FLIB_CONFIG` included, without the variables that make Python, the
+  system's loader or Node load other code (`PYTHON*`, `DYLD_*`,
+  `NODE_OPTIONS`).
+- **flib reads its configuration when it starts**: after changing it, or the
+  extension's settings, restart Claude Desktop.
+- **Updating flib** needs no new extension: it starts whichever flib is
+  installed.
+- **If it does not connect**, the launcher says why (flib is not installed, a
+  wrong path) on its error output and in its answer to the app. Claude
+  Desktop's documentation says [where its logs are](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+
+## Or to Claude Code
 
 ```sh
 claude mcp add --scope user file-librarian -- "$(command -v flib)" mcp
@@ -98,14 +140,27 @@ claude mcp add --scope user file-librarian -- "$(command -v flib)" mcp
 
 `command -v flib` gives the full path of the `flib` you run:
 `/opt/homebrew/bin/flib` with Homebrew, `~/.local/bin/flib` from source.
+`flib mcp --print-config claude-code` prints this command with the path
+filled in.
 
-## Or to Claude Desktop
+## Or by hand, to any client
 
-Add this to
+`flib mcp --print-config` prints what to paste, with the full path of the flib
+that runs (and `--config`, when you pass it or use `$FLIB_CONFIG`). It only
+prints: no other program's file is changed.
+
+```sh
+flib mcp --print-config claude-desktop   # an mcpServers entry
+flib mcp --print-config claude-code      # the claude mcp add command
+flib mcp --print-config generic          # the command and its arguments, as JSON
+```
+
+For Claude Desktop without the extension, add the entry to
 `~/Library/Application Support/Claude/claude_desktop_config.json` and restart
 it. Desktop does not expand `~` or read your shell's `PATH`, so give the
 absolute path that `command -v flib` prints (`/opt/homebrew/bin/flib` with
-Homebrew; from source, the one `./scripts/install.sh` printed):
+Homebrew; from source, the one `./scripts/install.sh` printed). Use this or
+the extension, not both:
 
 ```json
 {

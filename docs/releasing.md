@@ -39,6 +39,8 @@ before 1.0, a minor bump may break things and must say so).
    - Set `version = "X.Y.Z"` in `pyproject.toml` if it is not already, then
      `uv lock` so `uv.lock` records it (only the `file-librarian` entry may
      change; `uv lock --check` must pass).
+   - Set the same version in `packaging/mcpb/manifest.json`, written as in the
+     tag (`X.Y.Z`, or `X.Y.Z-rcN`): the tests fail until the two agree.
    - If the release ends a "Development Status" stage, update that classifier.
    - Title the pull request `chore: release vX.Y.Z`, wait for `CI passed`,
      and squash-merge it.
@@ -64,6 +66,19 @@ before 1.0, a minor bump may break things and must say so).
    where `notes.md` is the `## [X.Y.Z]` section without its heading. Add
    `--prerelease` while the version is below 1.0 if you want GitHub to flag
    it.
+
+   Then build the [Claude Desktop extension](mcp.md#2-add-it-to-claude-desktop)
+   from the tag and attach it:
+
+   ```sh
+   git switch --detach vX.Y.Z
+   uv run python -m scripts.mcpb   # prints the sha256 of dist/flib.mcpb
+   gh release upload vX.Y.Z dist/flib.mcpb
+   git switch main
+   ```
+
+   The same sources give the same bytes, so anyone can build it from the tag
+   and compare.
 6. **Move the Homebrew formula** to the tag: in
    [luizpereiradev/homebrew-tap](https://github.com/luizpereiradev/homebrew-tap),
    a pull request changing `url` and `sha256` in `Formula/flib.rb`, as its
@@ -89,14 +104,17 @@ before 1.0, a minor bump may break things and must say so).
   ([ADR 0003](decisions/0003-supply-chain.md)). Until then the install paths
   are the Homebrew tap, built from the release's source archive, and the
   repository with `scripts/install.sh`.
-- **Do not add a release workflow** or upload build artifacts to the release;
-  the source archive GitHub attaches is enough. The only built artifacts are
-  the Homebrew bottles, which the tap's own CI builds from that archive and
+- **Do not add a release workflow** or upload build artifacts to the release,
+  except `flib.mcpb`: it holds no copy of flib, only a launcher, a manifest,
+  the icon and the license, all from the repository. For flib itself the
+  source archive GitHub attaches is enough; its only built artifacts are the
+  Homebrew bottles, which the tap's own CI builds from that archive and
   attaches to the tap's releases, never to this repository's.
 - **Do not move or delete a pushed tag.** If a release is broken, fix it on
   `main` and release `X.Y.Z+1`.
 - **Do not bump dependencies in the release pull request.** It changes the
-  CHANGELOG, the version and the lock's own entry, nothing else.
+  CHANGELOG, the version (in `pyproject.toml` and the extension's manifest) and
+  the lock's own entry, nothing else.
 - **Do not release with the quarantine bypassed.** An `exclude-newer-package`
   exception from [Urgent security fixes](https://github.com/luizpereiradev/file-librarian/blob/main/SECURITY.md#urgent-security-fixes)
   may ship if the advisory needs it, but say so in the release notes.

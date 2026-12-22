@@ -404,6 +404,10 @@ Disponibiliza a biblioteca para assistentes de IA: um servidor MCP local via std
 flib mcp [OPTIONS]
 ```
 
+| Opção | Valor | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `--print-config` | um de `claude-desktop`, `claude-code`, `generic` |  | Mostra como adicionar este servidor a um cliente e sai; nenhum arquivo é alterado. |
+
 Mais: [Use pelo Claude](mcp.md).
 
 

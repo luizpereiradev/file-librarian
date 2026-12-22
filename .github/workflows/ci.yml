@@ -150,17 +150,51 @@ jobs:
       - name: Build English and Brazilian Portuguese
         run: uv run --no-sync python -m scripts.docs build
 
-  # The one required check: it passes only when every matrix entry passed and
-  # the docs site built, so the branch rules do not depend on which versions ran.
+  # The Claude Desktop bundle (packaging/mcpb), kept as an artifact of the run and
+  # published nowhere: docs/releasing.md says how a release gets one. The launcher
+  # inside it is tested with the rest of the suite, on macOS.
+  bundle:
+    name: Claude Desktop bundle (flib.mcpb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Install the locked dependencies (not flib)
+        run: uv sync --locked --no-install-project
+      - name: The manifest follows the published schema
+        run: |
+          uv run --no-sync python -m jsonschema -i packaging/mcpb/manifest.json \
+            tests/fixtures/mcpb-manifest/mcpb-manifest-v0.3.schema.json
+      - name: Build it twice, to the same bytes
+        run: |
+          uv run --no-sync python -m scripts.mcpb --out dist/flib.mcpb
+          uv run --no-sync python -m scripts.mcpb --out "$RUNNER_TEMP/again.mcpb"
+          cmp dist/flib.mcpb "$RUNNER_TEMP/again.mcpb"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flib.mcpb
+          path: dist/flib.mcpb
+          if-no-files-found: error
+          retention-days: 14
+
+  # The one required check: it passes only when every matrix entry passed, the docs
+  # site and the bundle built, so the branch rules do not depend on which versions ran.
   passed:
     name: CI passed
     if: always()
-    needs: [check, docs]
+    needs: [check, docs, bundle]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every version passed, and the docs built
+      - name: Every version passed, and the docs and the bundle built
         env:
           CHECK: ${{ needs.check.result }}
           DOCS: ${{ needs.docs.result }}
-        run: test "$CHECK" = success && test "$DOCS" = success
+          BUNDLE: ${{ needs.bundle.result }}
+        run: test "$CHECK" = success && test "$DOCS" = success && test "$BUNDLE" = success

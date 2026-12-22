@@ -50,6 +50,7 @@ from file_librarian import (
     i18n,
     keychain,
     locality,
+    mcp_setup,
     menubar,
     menubar_state,
     notifier,
@@ -94,6 +95,7 @@ from file_librarian.lock import (
     reprocess_lock,
     simulating,
 )
+from file_librarian.mcp_setup import Client as McpClient
 from file_librarian.models import FileContext, FileStatus, RunTrigger, explain_review
 from file_librarian.planner import Plan
 from file_librarian.providers import PLANNED, ProviderError, get_provider, is_implemented
@@ -3983,18 +3985,44 @@ def _offer_menu(path: Path, cfg: Config, ask: _Asker) -> None:
     _install_menu(path, cfg)
 
 
+def _no_mcp_sdk(why: str = "") -> NoReturn:
+    _fatal(
+        f"the MCP server is optional and is not installed{why}. Add it with "
+        f"{english(setup_hints.mcp_enable())}."
+    )
+
+
+def _print_mcp_config(client: McpClient, config: Path | None) -> None:
+    """Only the text to paste goes to stdout, so it can be piped to ``pbcopy``."""
+    if not setup_hints.mcp_installed():
+        _no_mcp_sdk()
+    flib = mcp_setup.program()
+    if flib is None:
+        _fatal("no flib command found for this installation: run it as `flib mcp`")
+    typer.echo(mcp_setup.render(client, flib, config))
+
+
 @app.command()
-def mcp(config: ConfigOption = None) -> None:
+def mcp(
+    print_config: Annotated[
+        McpClient | None,
+        typer.Option(
+            "--print-config",
+            help="Print how to add this server to a client, and exit; no file is changed.",
+        ),
+    ] = None,
+    config: ConfigOption = None,
+) -> None:
     """Serve the library to AI assistants: a local MCP server over stdio."""
+    if print_config is not None:
+        _print_mcp_config(print_config, config)
+        return
     cfg = _load(config, speak=False)  # its tool results and errors stay English
     try:
         # The SDK is an optional extra, and loads only for this command.
         from file_librarian.mcp_server import mode_line, serve
     except ImportError as exc:
-        _fatal(
-            f"the MCP server is optional and is not installed ({exc}). Add it with "
-            f"{english(setup_hints.mcp_enable())}."
-        )
+        _no_mcp_sdk(f" ({exc})")
     # stdout is the protocol; the client shows stderr in its log.
     typer.echo(mode_line(cfg, config or default_config_path()), err=True)
     serve(cfg)

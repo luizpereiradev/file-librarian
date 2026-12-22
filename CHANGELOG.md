@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **An extension for Claude Desktop.** `flib.mcpb` is an MCP bundle to install
+  instead of editing `claude_desktop_config.json`. It holds no copy of flib:
+  it finds the one installed by Homebrew or `scripts/install.sh` (or at the
+  path in its settings) and starts its `flib mcp`, read-only unless flib's own
+  configuration says otherwise. When flib is not installed, it says how to
+  install it. Built from the repository with `python -m scripts.mcpb`, always
+  to the same bytes.
+- **`flib mcp --print-config claude-desktop|claude-code|generic`** prints what
+  to paste to connect a client, with the full path of the flib that runs. It
+  only prints: no other program's configuration is changed.
 - **Files sorted by type, with no AI.** The new provider `by-type` files each
   item into a folder for its type (documents, spreadsheets, presentations,
   images, video, audio, archives, installers, code and data, and `Other` for
