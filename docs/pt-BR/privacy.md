@@ -92,6 +92,12 @@ dele depende do provedor e de dois recursos opcionais.
   classificados), e nunca de arquivos que casam com `never_send` ou marcados
   como sensíveis.
 
+Arquivos de uma entrada com `category` fixa não são enviados, a não ser que
+essa entrada dê nome a eles pelo que mostram
+([`name: content`](configuration.md#more-than-one-inbox)): aí cada um com
+texto reconhecido, ou com uma imagem que o provedor lê com a visão ligada, é
+enviado como acima para ganhar um nome, e a categoria continua a da entrada.
+
 **Para onde vai, por provedor:**
 
 | Provedor | Recebe o que está acima | Imagens (com vision) | Páginas de PDF escaneado (com vision) |

@@ -293,17 +293,18 @@ def select(
         # its input's rule or whose category and name you corrected: those stay as they
         # are, but one the rules now call sensitive is marked so, where it is (never
         # restored, renamed or moved).
-        context, problem = _check(row, config)
+        fields = corrected.get(row.id, set())
+        # A category the user chose wins over the input's: never pinned back to it.
+        context, problem = _check(row, config, pin="category" not in fields)
         if context is None:
             selection.unread += 1
         if context is not None and context.sensitive:
             selection.sensitive.append((row, context))
             selection.left.append((row.current_path, t("term.reprocess.now_sensitive")))
             continue
-        fields = corrected.get(row.id, set())
         nested = placed_by_hand(row, moves.get(row.id, []), config)
         keep_name = not rename or nested or "name" in fields
-        if removed is None and filed_by_rule(row):
+        if removed is None and filed_by_rule(row) and not asked_again(row, config):
             first = arrival_name(row)
             if keep_name or not config.naming.keep_original or first == row.current_name:
                 selection.left.append((row.current_path, RULE_FILED))
@@ -356,9 +357,20 @@ def filed_by_rule(row: FileRow) -> bool:
     return row.filed_by_rule and row.status is FileStatus.ORGANIZED
 
 
+def asked_again(row: FileRow, config: Config) -> bool:
+    """``row`` is filed by its input's rule but was named by the AI (``name: content``:
+    it has the AI's ``confidence``), and its input still names its files so: reprocessing asks
+    for its name again, its category pinned to the input's (``_pinning_input``). Once
+    the input stops (``name: original``, ``naming.keep_original``, the input removed),
+    it is left out like any file filed by rule: no AI is asked about it."""
+    if not filed_by_rule(row) or row.confidence is None or row.source_input is None:
+        return False
+    return config.names_by_content(config.input_rules(row.source_input))
+
+
 def own_layout(row: FileRow, config: Config) -> str | None:
-    """For a file filed by rule, the layout its input gives files (``None``: the
-    category's). ``--apply-layout`` leaves such a file alone."""
+    """For a file filed by rule (named by content or not), the layout its input gives
+    files (``None``: the category's). ``--apply-layout`` leaves such a file alone."""
     if not filed_by_rule(row) or row.source_input is None:
         return None
     return config.input_rules(row.source_input).layout
@@ -429,11 +441,15 @@ def _extension(row: FileRow) -> str:
     return row.current_path.suffix.lower()
 
 
-def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileContext | None, str]:
+def _check(
+    row: FileRow, config: Config, *, read: bool = True, pin: bool = True
+) -> tuple[FileContext | None, str]:
     """The file's context, or why it cannot be reprocessed now.
 
     ``read``: extract its text for the provider; otherwise only what a move needs
-    (content checked all the same)."""
+    (content checked all the same). ``pin``: a file of an input that names its files by
+    content keeps that input's category (``_pinning_input``); ``False`` for a file
+    whose category the user corrected."""
     path = row.current_path
     if in_cloud_only(path):
         return None, t("term.reprocess.cloud_only")
@@ -457,6 +473,7 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
         mtime_ns=st.st_mtime_ns,
         created=float(getattr(st, "st_birthtime", st.st_mtime)),
         inode=st.st_ino,
+        input=_pinning_input(row, config) if pin else None,
     )
     if not read:
         context = FileContext(
@@ -468,9 +485,21 @@ def _check(row: FileRow, config: Config, *, read: bool = True) -> tuple[FileCont
             inode=st.st_ino,
             downloaded=date.fromtimestamp(candidate.created) if candidate.created else None,
             is_unit=row.is_unit,
+            input=candidate.input,
         )
         return context, ""
     return build_context_safely(candidate, config, also_named=(row.original_name,)), ""
+
+
+def _pinning_input(row: FileRow, config: Config) -> Path | None:
+    """The input ``row`` came from when that input names its files by content
+    (``name: content``): asked again, the AI names the file and the category stays the
+    input's (``classifier.pinned_category``). ``None`` otherwise, as for any file
+    already in the library."""
+    source = row.source_input
+    if source is None or not config.names_by_content(config.input_rules(source)):
+        return None
+    return source
 
 
 # --- 2. estimating ------------------------------------------------------------------
@@ -537,6 +566,9 @@ def plan_reprocess(
             result.kept.append((path, t("term.reprocess.left_as_is", why=detail(item.reason))))
             continue
         if item.status is FileStatus.FAILED or item.classification is None:
+            result.kept.append((path, t("term.reprocess.left_as_is", why=detail(item.reason))))
+            continue
+        if item.by_rule:  # named by content, with nothing to send now: no answer to keep
             result.kept.append((path, t("term.reprocess.left_as_is", why=detail(item.reason))))
             continue
         if (
@@ -1043,7 +1075,7 @@ def select_fields(
     for row in store.all_files():
         if not _wanted(row, config, filters, None) or row.kind is not None:
             continue
-        if filed_by_rule(row):
+        if filed_by_rule(row) and not asked_again(row, config):
             selection.left.append((row.current_path, RULE_FILED))
             continue
         context, problem = _check(row, config)

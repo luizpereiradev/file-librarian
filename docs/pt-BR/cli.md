@@ -54,6 +54,7 @@ flib init [OPTIONS]
 | `--sample` | inteiro | `30` | Quantos itens recentes usar no teste; 0 pula o teste. |
 | `--local` | flag |  | Mantém tudo neste Mac: um modelo local pelo Ollama, reconhecimento de texto local e busca por significado local. |
 | `--categories` | um de `existing`, `default`, `both` |  | Quando a pasta de saída já tem pastas: existing as usa como as categorias, default mantém as do próprio flib, both usa as duas. Sem ela, o init pergunta (com um teclado, sem --yes) ou mantém os padrões. |
+| `--screenshots` | um de `original`, `content` |  | Inclui sem perguntar a pasta onde o macOS salva as capturas de tela (com --yes, o único jeito): original mantém os nomes delas, sem IA; content dá a cada uma um nome pelo que ela mostra, enviando o texto lido dela e, com a visão ligada, a própria imagem (uma chamada de IA por captura; não no modo de demonstração). |
 
 Mais: [Primeiros passos](getting-started.md#first-run-flib-init).
 

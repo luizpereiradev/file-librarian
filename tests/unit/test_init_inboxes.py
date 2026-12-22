@@ -6,8 +6,10 @@ Desktop is a folder in the fake home. Nothing real is read or moved.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -95,8 +97,8 @@ def test_accepting_both_adds_conservative_desktop_and_a_screenshots_category(
 ) -> None:
     path = tmp_path / "config.yaml"
     # language, folder, output, review: Enter; Desktop: y; screenshots: y;
-    # provider: Enter (Claude Code); schedule: n.
-    answers = "\n\n\n\ny\ny\n\nn\n"
+    # provider: Enter (Claude Code); screenshot names: Enter (no); schedule: n.
+    answers = "\n\n\n\ny\ny\n\n\nn\n"
     result = runner.invoke(app, ["init", "-c", str(path), "--sample", "0"], input=answers + MENU_NO)
 
     assert result.exit_code == 0, result.stdout + result.stderr
@@ -112,6 +114,10 @@ def test_accepting_both_adds_conservative_desktop_and_a_screenshots_category(
     assert cfg.folders_for(on_desktop) == "ignore"
     assert (screenshots.category, screenshots.layout) == ("Screenshots", "{year}/{month}")
     assert not screenshots.rename
+    # Claude Code sends to Anthropic: naming screenshots by content is offered, off by default.
+    assert "Name screenshots by what they show? [y/N]" in result.stdout
+    assert "to Anthropic, through Claude Code: one AI call per screenshot" in result.stdout
+    assert screenshots.name == "original" and not cfg.names_by_content(screenshots)
     assert screenshots.only == list(onboarding.SCREENSHOT_ONLY)
     assert cfg.folders_for(screenshots) == "ignore"
     assert "0 items there look like screenshots" in result.stdout
@@ -133,15 +139,180 @@ def test_pt_br_names_the_screenshots_category_in_portuguese(
     downloads: Path, shots: Path, tmp_path: Path
 ) -> None:
     path = tmp_path / "config.yaml"
-    # language: pt-BR; folder, output, review: Enter; screenshots: y; provider; schedule: n.
-    answers = "pt-BR\n\n\n\ny\n\nn\n"
+    # language: pt-BR; folder, output, review: Enter; screenshots: y; provider;
+    # screenshot names: s; schedule: n.
+    answers = "pt-BR\n\n\n\ny\n\ns\nn\n"
     result = runner.invoke(app, ["init", "-c", str(path), "--sample", "0"], input=answers + MENU_NO)
 
     assert result.exit_code == 0, result.stdout + result.stderr
     cfg = load_config(path)
     assert cfg.inputs[1].category == "Capturas de tela"
+    assert "Dar nome às capturas pelo que elas mostram? [s/N]" in result.stdout
+    assert cfg.inputs[1].name == "content"
     assert cfg.category("Capturas de tela") is not None
     assert cfg.category("Financeiro") is not None
+
+
+# --- naming screenshots by what they show ------------------------------------------------
+
+
+def shots_answers(shots: Path, provider: str, **kw: Any) -> onboarding.Answers:
+    downloads = shots.parents[1] / "Downloads"
+    base = onboarding.Answers(
+        "en", downloads, downloads / "Organized", "_Review", provider, screenshots=shots
+    )
+    return dataclasses.replace(base, **kw)
+
+
+def test_the_screenshot_names_question_defaults_to_yes_only_on_this_mac(
+    downloads: Path,
+    shots: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from file_librarian.cli import _ask_screenshot_names, _Asker
+    from file_librarian.providers import ollama
+
+    asked: list[str] = []
+
+    def runs_here(config: object) -> None:
+        asked.append("show")  # Ollama is never really asked in a test
+        return None
+
+    monkeypatch.setattr(ollama, "remote_host", runs_here)
+    local = _ask_screenshot_names(_Asker(True), shots_answers(shots, "ollama", model_name="m"))
+    out = capsys.readouterr().out
+    assert local.screenshot_names and local.content_names
+    assert "goes to the model on this Mac: nothing leaves it" in out
+    assert "Name screenshots by what they show? [Y/n]: y" in out
+    assert asked == ["show"]
+
+    # A model Ollama sends on to ollama.com (a renamed copy of a cloud model): no.
+    monkeypatch.setattr(ollama, "remote_host", lambda _config: "https://ollama.com:443")
+    cloud = _ask_screenshot_names(_Asker(True), shots_answers(shots, "ollama", model_name="m"))
+    out = capsys.readouterr().out
+    assert not cloud.screenshot_names
+    assert "to Ollama (ollama.com): one AI call per screenshot" in out
+    assert "Name screenshots by what they show? [y/N]: n" in out
+
+    remote = _ask_screenshot_names(_Asker(True), shots_answers(shots, "anthropic", vision=True))
+    out = capsys.readouterr().out
+    assert not remote.screenshot_names
+    assert (
+        "sends the text read from each screenshot on this Mac, and the screenshot itself "
+        "(vision is on), to Anthropic (api.anthropic.com): one AI call per screenshot"
+    ) in out
+    assert "Name screenshots by what they show? [y/N]: n" in out
+
+
+def test_yes_with_screenshots_content_adds_the_folder_named_by_content(
+    downloads: Path, shots: Path, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.yaml"
+    args = ["init", "--yes", "--screenshots", "content", "-c", str(path), "--sample", "0"]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Screenshots folder: added (--screenshots)." in result.stdout
+    assert "Screenshot names: content (--screenshots)." in result.stdout
+    assert "File screenshots too?" not in result.stdout
+    assert "Name screenshots by what they show?" not in result.stdout
+    cfg = load_config(path)
+    screenshots = cfg.inputs[1]
+    assert (screenshots.path, screenshots.category, screenshots.name) == (
+        shots,
+        "Screenshots",
+        "content",
+    )
+    assert cfg.names_by_content(screenshots)
+    text = path.read_text(encoding="utf-8")
+    assert "each named by what it shows" in text and "one call each" in text
+    assert "with no AI call" not in text
+    # The category still keeps the names of screenshots the AI files from elsewhere.
+    category = cfg.category("Screenshots")
+    assert category is not None and category.rename is False
+
+
+def test_yes_with_screenshots_original_keeps_macos_names(
+    downloads: Path, shots: Path, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.yaml"
+    args = ["init", "--yes", "--screenshots", "original", "-c", str(path), "--sample", "0"]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    cfg = load_config(path)
+    assert cfg.inputs[1].name == "original"
+    text = path.read_text(encoding="utf-8")
+    assert "name: content" not in text and "with no AI call (and no cost)" in text
+
+
+def test_screenshots_flag_says_when_no_folder_can_be_added(
+    downloads: Path, fake_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (fake_home / "Pictures").mkdir()
+    monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", "~/Pictures")  # shared with other files
+    path = tmp_path / "config.yaml"
+    args = ["init", "--yes", "--screenshots", "content", "-c", str(path), "--sample", "0"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "which holds other files too" in result.stdout
+    assert "Screenshots folder: not added (--screenshots has no effect)." in result.stdout
+    assert load_config(path).input_paths == [downloads]
+
+    monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", "~/does-not-exist")
+    other = tmp_path / "other.yaml"
+    args = ["init", "--yes", "--screenshots", "original", "-c", str(other), "--sample", "0"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "--screenshots has no effect: macOS saves screenshots to a folder" in result.stdout
+    assert load_config(other).input_paths == [downloads]
+
+
+def test_screenshots_flag_with_a_folder_that_would_overlap_is_not_added(
+    downloads: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (downloads / "Screens").mkdir()
+    monkeypatch.setenv("FAKE_SCREENSHOT_LOCATION", str(downloads / "Screens"))
+    path = tmp_path / "config.yaml"
+    args = ["init", "--yes", "--screenshots", "content", "-c", str(path), "--sample", "0"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Not adding the screenshots folder" in result.stderr
+    assert "Screenshots folder: not added (--screenshots has no effect)." in result.stdout
+    assert "Screenshots folder: added" not in result.stdout
+
+
+def test_demo_mode_asks_nothing_about_screenshot_names(
+    downloads: Path, shots: Path, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.yaml"
+    # language, folder, output, review: Enter; screenshots: y; provider: demo.
+    result = runner.invoke(
+        app, ["init", "-c", str(path), "--sample", "0"], input="\n\n\n\ny\ndemo\nn\n" + MENU_NO
+    )
+
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Name screenshots by what they show?" not in result.stdout
+    cfg = load_config(path)
+    assert cfg.provider.name == "fake"
+    assert cfg.inputs[1].name == "original"
+    # Asked for on the command line, it is said why it does not apply.
+    demo = tmp_path / "demo.yaml"
+    args = ["init", "--screenshots", "content", "-c", str(demo), "--sample", "0"]
+    result = runner.invoke(app, args, input="\n\n\n\ndemo\nn\n" + MENU_NO)
+    assert result.exit_code == 0, result.stdout + result.stderr
+    assert "Demo mode has no AI: screenshots keep the names macOS gives them." in result.stdout
+    assert load_config(demo).inputs[1].name == "original"
+
+
+def test_answers_never_write_content_names_in_demo_mode(downloads: Path, shots: Path) -> None:
+    answers = shots_answers(shots, "fake", screenshot_names=True)
+    assert not answers.content_names
+    assert "name: content" not in onboarding.render_config(answers)
+    named = shots_answers(shots, "ollama", screenshot_names=True)
+    assert "    name: content\n" in onboarding.render_config(named)
+    assert onboarding.check_answers(named).inputs[1].name == "content"
 
 
 def test_screenshots_saved_to_the_desktop_are_not_offered_as_an_input(
@@ -263,7 +434,7 @@ def test_check_config_warns_about_a_fixed_category_without_only(
     assert result.exit_code == 0
     assert (
         f"warning: input {desktop} has a fixed category and no `only`: everything in this "
-        "folder is filed as Images without being looked at."
+        "folder is filed as Images, whatever it is."
     ) in result.stderr
 
 

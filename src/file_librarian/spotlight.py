@@ -10,10 +10,12 @@ the file's extended attributes go.
 
 A comment is flib's only while it is exactly the text flib wrote for the
 description the index holds; any other comment (the user's, or one flib
-cannot parse) is never changed or removed. A file with no AI description (one
-filed by its input's fixed category, a duplicate) gets none, and ``may_comment``
-decides for every other: never with ``spotlight.comment`` off, in demo mode,
-or for an item whose content is withheld (sensitive, ``never_send``).
+cannot parse) is never changed or removed. The rule is the description, not
+how the file was filed: one with none (filed by its input's fixed category under
+its own name, a duplicate) gets none, one named by content (``name: content``)
+gets its own, and ``may_comment`` decides for every described file: never with
+``spotlight.comment`` off, in demo mode, or for an item whose content is withheld
+(sensitive, ``never_send``).
 
 The text is journaled before the file carries it (on the move, or as the
 index's description), so undo and recovery always recognise flib's own.

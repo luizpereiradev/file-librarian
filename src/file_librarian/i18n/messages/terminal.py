@@ -1132,9 +1132,13 @@ EN: dict[str, Entry] = {
         "input {path} has `rename: true`, which does nothing while naming.keep_original "
         "is on: its files keep their names."
     ),
+    "term.check.keep_original_content": (
+        "input {path} has `name: content`, which does nothing while naming.keep_original "
+        "is on: its files keep their names and nothing is sent for them."
+    ),
     "term.check.fixed_no_only": (
         "input {path} has a fixed category and no `only`: everything "
-        "in this folder is filed as {category} without being looked at."
+        "in this folder is filed as {category}, whatever it is."
     ),
     "term.check.env_file_open": "{path} is readable by other users; run chmod 600 on it",
     "term.check.later_milestone": "a later milestone",
@@ -1716,6 +1720,34 @@ EN: dict[str, Entry] = {
         "from it; the answer you probably want is no."
     ),
     "term.init.shots_question": "File screenshots too?",
+    "term.init.shots_flag": "Screenshots folder: added (--screenshots).",
+    "term.init.shots_flag_unused": "Screenshots folder: not added (--screenshots has no effect).",
+    "term.init.shots_not_found": (
+        "--screenshots has no effect: macOS saves screenshots to a folder that does not "
+        "exist or cannot be read, so no screenshots folder is added. Choose a folder just "
+        "for them in the Screenshot app (Cmd+Shift+5 > Options > Other Location), then run "
+        "`flib init` again or add it to `inputs` (see {example})."
+    ),
+    "term.init.shots_names": (
+        "flib can also name each screenshot by what it shows "
+        "(2026-12-20_login-error-on-the-admin-panel.png) instead of the name macOS gives it. "
+        "That sends the text read from each screenshot on this Mac{image} to {where}: one "
+        "AI call per screenshot, counted in the cost limits. Screen recordings, and "
+        "screenshots with no text to read, keep their names."
+    ),
+    "term.init.shots_names_local": (
+        "flib can also name each screenshot by what it shows "
+        "(2026-12-20_login-error-on-the-admin-panel.png) instead of the name macOS gives it. "
+        "The text read from each screenshot{image} goes to the model on this Mac: nothing "
+        "leaves it, and it takes one AI call per screenshot. Screen recordings, and "
+        "screenshots with no text to read, keep their names."
+    ),
+    "term.init.shots_names_image": ", and the screenshot itself (vision is on),",
+    "term.init.shots_names_question": "Name screenshots by what they show?",
+    "term.init.shots_names_flag": "Screenshot names: {choice} (--screenshots).",
+    "term.init.shots_names_demo": (
+        "Demo mode has no AI: screenshots keep the names macOS gives them."
+    ),
     "term.init.folder": "Folder to organize",
     "term.init.not_a_folder_yes": (
         "{folder} is not a folder; run `flib init` without --yes to pick another"
@@ -3495,9 +3527,14 @@ PT_BR: dict[str, Entry] = {
         "a entrada {path} tem `rename: true`, que não faz nada enquanto naming.keep_original "
         "está ligado: os arquivos dela mantêm o nome."
     ),
+    "term.check.keep_original_content": (
+        "a entrada {path} tem `name: content`, que não faz nada enquanto "
+        "naming.keep_original está ligado: os arquivos dela mantêm o nome e nada é "
+        "enviado por eles."
+    ),
     "term.check.fixed_no_only": (
         "a entrada {path} tem uma categoria fixa e nenhum `only`: tudo nesta pasta é "
-        "organizado como {category} sem ser examinado."
+        "organizado como {category}, seja o que for."
     ),
     "term.check.env_file_open": "{path} pode ser lido por outros usuários; rode chmod 600 nele",
     "term.check.later_milestone": "uma etapa futura",
@@ -4151,6 +4188,37 @@ PT_BR: dict[str, Entry] = {
         "dali; provavelmente a melhor resposta é não."
     ),
     "term.init.shots_question": "Organizar as capturas de tela também?",
+    "term.init.shots_flag": "Pasta de capturas de tela: incluída (--screenshots).",
+    "term.init.shots_flag_unused": (
+        "Pasta de capturas de tela: não incluída (o --screenshots não tem efeito)."
+    ),
+    "term.init.shots_not_found": (
+        "O --screenshots não tem efeito: o macOS salva as capturas de tela numa pasta que "
+        "não existe ou não pode ser lida, então nenhuma pasta de capturas é incluída. "
+        "Escolha uma pasta só para elas no app Captura de Tela (Cmd+Shift+5 > Opções > "
+        "Outro Local), depois rode `flib init` de novo ou a adicione em `inputs` "
+        "(veja {example})."
+    ),
+    "term.init.shots_names": (
+        "O flib também pode dar a cada captura de tela um nome pelo que ela mostra "
+        "(2026-12-20_erro-de-login-no-painel-admin.png) em vez do nome que o macOS dá. "
+        "Isso envia o texto lido de cada captura neste Mac{image} para {where}: uma "
+        "chamada de IA por captura, contada nos limites de custo. Gravações de tela, e "
+        "capturas sem texto para ler, mantêm o nome."
+    ),
+    "term.init.shots_names_local": (
+        "O flib também pode dar a cada captura de tela um nome pelo que ela mostra "
+        "(2026-12-20_erro-de-login-no-painel-admin.png) em vez do nome que o macOS dá. "
+        "O texto lido de cada captura{image} vai para o modelo neste Mac: nada sai dele, "
+        "e é uma chamada de IA por captura. Gravações de tela, e capturas sem texto para "
+        "ler, mantêm o nome."
+    ),
+    "term.init.shots_names_image": ", e a própria captura (a visão está ligada),",
+    "term.init.shots_names_question": "Dar nome às capturas pelo que elas mostram?",
+    "term.init.shots_names_flag": "Nomes das capturas: {choice} (--screenshots).",
+    "term.init.shots_names_demo": (
+        "O modo de demonstração não tem IA: as capturas mantêm o nome que o macOS dá."
+    ),
     "term.init.folder": "Pasta a organizar",
     "term.init.not_a_folder_yes": (
         "{folder} não é uma pasta; rode `flib init` sem --yes para escolher outra"

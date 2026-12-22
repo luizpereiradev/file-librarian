@@ -78,6 +78,7 @@ from file_librarian import (
     scheduler,
 )
 from file_librarian.config import (
+    FIXED_RULES,
     OLLAMA_BASE_URL,
     OLLAMA_CLOUD_HOST,
     Category,
@@ -1438,17 +1439,9 @@ def rules_text(config: Config, entry: InputConfig) -> Msg | str:
     if entry.category is not None:
         category = config.category(entry.category)
         layout_value = entry.layout or (category.layout if category else None)
-        renamed = config.renames_by_rule(entry)
-        if layout_value:
-            msg_id = (
-                "settings.rules.fixed_layout_renamed"
-                if renamed
-                else "settings.rules.fixed_layout_kept"
-            )
-            parts.append(t(msg_id, category=shown(entry.category), layout=shown(layout_value)))
-        else:
-            msg_id = "settings.rules.fixed_renamed" if renamed else "settings.rules.fixed_kept"
-            parts.append(t(msg_id, category=shown(entry.category)))
+        msg_id = FIXED_RULES[config.fixed_naming(entry), bool(layout_value)]
+        layout_shown = shown(layout_value) if layout_value else ""
+        parts.append(t(msg_id, category=shown(entry.category), layout=layout_shown))
     else:
         parts.append(t("settings.rules.ai"))
     return listed(parts, "settings.list.sentences")  # one sentence each

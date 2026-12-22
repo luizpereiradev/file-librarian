@@ -431,7 +431,8 @@ class FileRecord:
     source_input: Path | None = None
     """The input folder the file was taken from (#89); an existing row keeps its own."""
     by_rule: bool = False
-    """Filed by its input's fixed category, with no AI answer (#89)."""
+    """Filed by its input's fixed category (#89): with no AI answer, or named by the AI
+    (``name: content``), the category its input's either way."""
     sensitive_by: Literal["name", "content"] | None = None
     """For a sensitive file: whether its name or its content made it sensitive."""
     sensitive_reason: str | None = None

@@ -23,6 +23,26 @@ All notable changes to this project are documented here. The format follows
   travels with it. On by default; with `spotlight.comment: false` flib writes
   no description anywhere, and removes its own comment once the description
   it says changes.
+- **Screenshots named by what they show.** An input with a fixed `category`
+  can add `name: content`: each file is then named by the AI from the text
+  read from it on this Mac (and from the image itself with `vision.enabled`),
+  so `Screenshot 2026-12-20 at 14.32.11.png` becomes
+  `2026-12-20_login-error-on-the-admin-panel.png`, filed in the input's
+  category as before. The AI is offered that category alone and its answer
+  cannot change it; the name follows `naming.pattern` with the file's own
+  date and the input's layout. It goes through the normal classification, so
+  the cost caps, the cache, `never_send`, the secret scan and
+  `privacy.descriptions` apply, at one call per file. A file with nothing to
+  send (a screen recording, a screenshot with no text while vision is off)
+  keeps its name with no call; `naming.keep_original` turns the option off.
+  `flib init` asks about it once the screenshots folder is added, saying what
+  is sent where and that it costs one call per screenshot (yes by default
+  only when the model runs on this Mac, never asked in demo mode);
+  `--screenshots original|content` adds the folder and answers without
+  asking. `flib check-config`, `flib doctor`, the Settings page and the
+  disclosure of **Organize now…** say how such an input's files are named and
+  count them among what may be sent. Without the option nothing changes:
+  files of a fixed category are filed with no AI call.
 - **`flib init` can file into the folders you already have.** When the folder
   for organized files already holds folders (`Contracts`, `Photos`,
   `Manuals`, `Notes`...), it lists them and asks: `existing` makes them the

@@ -644,9 +644,14 @@ class InputConfig(_Section):
     min_age_days: Annotated[int, Field(ge=0, le=MAX_MIN_AGE_DAYS)] = 0
     """Only items that have not changed for this many days (see ``item_age``)."""
     category: SafeFolderName | None = None
-    """A fixed category: everything taken from here is filed there with no AI call."""
+    """A fixed category: everything taken from here is filed there, with no AI call
+    unless ``name`` is ``content``."""
     rename: bool = False
     """With ``category``: apply ``naming.pattern`` to the original name (no AI)."""
+    name: Literal["original", "content"] = "original"
+    """With ``category``: ``content`` asks the AI for a name and description from what
+    the file shows (its recognised text, the image with ``vision.enabled``); the category
+    stays the input's. A file with nothing to send is named as with ``original``."""
     layout: Annotated[str, AfterValidator(_layout)] | None = None
     """With ``category``: the sub-folders for files from here, instead of the category's."""
     folders: Literal["as_unit", "ignore"] | None = None
@@ -657,7 +662,11 @@ class InputConfig(_Section):
     @model_validator(mode="after")
     def _needs_a_category(self) -> InputConfig:
         if self.category is None:
-            for option, used in (("rename", self.rename), ("layout", self.layout is not None)):
+            for option, used in (
+                ("rename", self.rename),
+                ("layout", self.layout is not None),
+                ("name", self.name != "original"),
+            ):
                 if used:
                     raise ValueError(
                         t("term.config.input_option", path=str(self.path), option=option)
@@ -1115,20 +1124,26 @@ class Config(_Section):
         if entry.category is not None:
             category = self.category(entry.category)
             layout = entry.layout or (category.layout if category else None)
-            if layout:
-                kept = "renamed" if self.renames_by_rule(entry) else "kept"
-                msg_id = f"settings.rules.fixed_layout_{kept}"
-                parts.append(t(msg_id, category=entry.category, layout=layout))
-            else:
-                msg_id = (
-                    "settings.rules.fixed_renamed"
-                    if self.renames_by_rule(entry)
-                    else "settings.rules.fixed_kept"
-                )
-                parts.append(t(msg_id, category=entry.category))
+            msg_id = FIXED_RULES[self.fixed_naming(entry), bool(layout)]
+            parts.append(t(msg_id, category=entry.category, layout=layout or ""))
         else:
             parts.append(t("settings.rules.ai"))
         return " ".join(parts)  # each rule is a sentence of its own
+
+    def names_by_content(self, entry: InputConfig) -> bool:
+        """Files from ``entry`` (a fixed category) are named by the AI from what they show:
+        its ``name: content``, unless ``naming.keep_original`` keeps every name (then
+        nothing is sent for them)."""
+        return (
+            entry.category is not None and entry.name == "content" and not self.naming.keep_original
+        )
+
+    def fixed_naming(self, entry: InputConfig) -> Literal["content", "renamed", "kept"]:
+        """How files from ``entry`` (a fixed category) are named, for the words that say
+        so: by the AI from what they show, by ``naming.pattern``, or not at all."""
+        if self.names_by_content(entry):
+            return "content"
+        return "renamed" if self.renames_by_rule(entry) else "kept"
 
     def renames_by_rule(self, entry: InputConfig) -> bool:
         """Files from ``entry`` (a fixed category) get ``naming.pattern`` applied to
@@ -1146,6 +1161,17 @@ class Config(_Section):
     def category(self, name: str) -> Category | None:
         return next((c for c in self.categories if c.name == name), None)
 
+
+FIXED_RULES: dict[tuple[Literal["content", "renamed", "kept"], bool], str] = {
+    ("content", False): "settings.rules.fixed_content",
+    ("content", True): "settings.rules.fixed_layout_content",
+    ("renamed", False): "settings.rules.fixed_renamed",
+    ("renamed", True): "settings.rules.fixed_layout_renamed",
+    ("kept", False): "settings.rules.fixed_kept",
+    ("kept", True): "settings.rules.fixed_layout_kept",
+}
+"""The words for an input with a fixed category, by ``Config.fixed_naming`` and whether
+a layout applies (the Settings page's, also said by ``check-config`` and ``doctor``)."""
 
 # Options the configuration accepts but no code reads yet, as dotted paths
 # (``"limits.some_option"``) mapped to the milestone that activates them.

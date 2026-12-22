@@ -61,7 +61,13 @@ Inputs with a fixed ``category`` (#89): their files arrive with that
 category and no AI answer (``Decision.by_rule``). They are filed there,
 never sent to review, keeping their name unless the input has
 ``rename: true`` (the naming pattern applied to the original name), under
-the input's ``layout`` when it has one, else the category's.
+the input's ``layout`` when it has one, else the category's. An input with
+``name: content`` gets an AI answer for the files it had something to send
+for (``pinned_input``): filed in the input's category whatever the answer
+says and whatever its confidence (the confidence then decides only the
+name), renamed from the answer even under a category with ``rename: false``,
+dated by the file's own date like any file of the input, under the same
+layout.
 
 ``flib simulate`` stops after this stage.
 """
@@ -83,6 +89,7 @@ from typing import cast
 from file_librarian.config import (
     Category,
     Config,
+    InputConfig,
     folder_key,
     is_package_name,
     layout_segments,
@@ -131,6 +138,9 @@ class PlannedItem:
     come from; the index keeps it so the file never changes folders on its own."""
     by_rule: bool = False
     """Filed into its input's fixed category, with no AI (#89)."""
+    pinned: bool = False
+    """Filed into its input's fixed category, named by the AI (``name: content``): the
+    index marks it filed by its input's rule all the same (``files.filed_by_rule``)."""
     backoff: bool = False
     """A failure that may be the server's: once out of attempts, tried again later."""
     pause: bool = False
@@ -623,16 +633,25 @@ def _plan_one(
         return _to_review(ctx, answer, config, names, reason[:300], ReviewReason.UNREAD)
 
     limits = config.limits
-    category = config.category(answer.category)
+    pin = None if decision.by_rule else pinned_input(ctx, config)
+    category = config.category(pin.category if pin and pin.category else answer.category)
     if category is None:
         reason = f"model chose unknown category {answer.category[:40]!r}"
         return _to_review(ctx, answer, config, names, reason, ReviewReason.UNKNOWN_CATEGORY)
-    if answer.confidence < limits.confidence_threshold:
+    if pin is None and answer.confidence < limits.confidence_threshold:
         reason = f"confidence {answer.confidence:.2f} < {limits.confidence_threshold:.2f}"
         return _to_review(ctx, answer, config, names, reason, ReviewReason.LOW_CONFIDENCE)
 
     if decision.by_rule:
         return _plan_by_rule(ctx, answer, category, config, placement, today, keep_name, fixed)
+    if pin is not None and answer.category != category.name:
+        # The index keeps the answer's category: it must be the folder's.
+        answer = answer.model_copy(update={"category": category.name})
+    if pin is not None and pin.layout is not None:
+        category = category.model_copy(update={"layout": pin.layout})
+    # A file of an input named by content is dated like any file of a fixed category:
+    # by when it was made (a screenshot's capture), not by a date it shows.
+    dated = (fixed or ctx.downloaded or today) if pin is not None else None
 
     original = ctx.path.name
     new_name = None
@@ -646,10 +665,10 @@ def _plan_one(
         and not ctx.is_unit
         # a new name needs evidence from the content (text, or pixels the model saw)
         and (ctx.text or ctx.vision_used)
-        and category.rename
+        and (category.rename or pin is not None)
         and answer.confidence >= config.naming.rename_confidence_threshold
     ):
-        when = answer.document_date or ctx.downloaded or today
+        when = dated or answer.document_date or ctx.downloaded or today
         choice = answer.name_choice
         if choice == "original":
             new_name = build_name(original, original_subject(original), when, config.naming)
@@ -658,7 +677,7 @@ def _plan_one(
         if choice == "proposed":
             new_name = build_name(original, answer.suggested_name, when, config.naming)
     chosen = new_name or original
-    layout_date = fixed or answer.document_date or ctx.downloaded or today
+    layout_date = dated or fixed or answer.document_date or ctx.downloaded or today
     destination, note = placement.in_category(
         config, category, chosen, ctx, when=layout_date, issuer=answer.issuer
     )
@@ -678,7 +697,17 @@ def _plan_one(
         renamed=destination.name != original,
         name_choice=choice,
         layout_date=layout_date,
+        pinned=pin is not None,
     )
+
+
+def pinned_input(ctx: FileContext, config: Config) -> InputConfig | None:
+    """The input of ``ctx`` when it has a fixed category and names its files by content
+    (``Config.names_by_content``): the AI named the file, the input chose its category."""
+    if ctx.input is None:
+        return None
+    rules = config.input_rules(ctx.input)
+    return rules if config.names_by_content(rules) else None
 
 
 def unread(ctx: FileContext, config: Config) -> bool:

@@ -22,11 +22,13 @@ from file_librarian.providers.fake import FakeProvider
 from file_librarian.spotlight import FINDER_COMMENT, read_comment
 from file_librarian.undo import NothingToUndoError, undo_file, undo_run
 from tests._helpers import (
+    OLD,
     Crash,
     answer,
     fake_config,
     library,
     make_old,
+    make_scan,
     put,
     row_for,
     rows,
@@ -460,3 +462,57 @@ def test_a_sensitive_name_gets_no_comment_even_with_detection_off(downloads: Pat
     _undo_everything(cfg)
     assert read_comment(downloads / "flyer.txt") is None
     assert read_comment(downloads / "plain.txt") is None
+
+
+# --- screenshots named by content (an input with a fixed category) -----------------------
+
+SHOT = "Screenshot 2026-12-20 at 14.32.11.png"
+SHOT_TEXT = "Sign in failed\nThe admin panel could not verify your account. Try again later."
+
+
+def _screenshots(downloads: Path, fake_home: Path, name: str) -> tuple[Config, Path]:
+    shots = fake_home / "Pictures" / "Screenshots"
+    shots.mkdir(parents=True)
+    shot = make_scan(shots / SHOT, SHOT_TEXT)
+    os.utime(shot, (OLD, OLD))
+    entry = {"path": str(shots), "category": "Screenshots", "name": name}
+    cfg = fake_config(
+        inputs=[str(downloads), entry],
+        output_root=str(downloads.parent / "Organized"),
+        categories=[{"name": "Screenshots", "rename": False}, {"name": "Other"}],
+        provider=REAL,
+    )
+    return cfg, shots
+
+
+def _filed_shot(cfg: Config) -> Path:
+    [path] = [p for p in (cfg.output_root / "Screenshots").rglob("*.png")]
+    return path
+
+
+def test_a_screenshot_named_by_content_carries_its_description(
+    downloads: Path, fake_home: Path
+) -> None:
+    cfg, shots = _screenshots(downloads, fake_home, "content")
+    named = answer("Other", "Login error on the admin panel", 0.95, description="A sign-in error.")
+    pipeline.run(cfg, FakeProvider({SHOT: named}), simulate=False)
+    filed = _filed_shot(cfg)
+    assert row_for(cfg, SHOT).filed_by_rule is True
+    assert read_comment(filed) == "A sign-in error."
+    assert comments(cfg) == {filed.name: "A sign-in error."}
+
+    # Asked again for its name, the comment follows the new description.
+    again = FakeProvider(default=answer("Other", "a new name", 0.95, description="Login failed."))
+    _reprocess(cfg, again)
+    assert read_comment(_filed_shot(cfg)) == "Login failed."
+
+    _undo_everything(cfg)
+    assert read_comment(shots / SHOT) is None
+
+
+def test_a_screenshot_keeping_its_name_gets_no_comment(downloads: Path, fake_home: Path) -> None:
+    cfg, _ = _screenshots(downloads, fake_home, "original")
+    pipeline.run(cfg, FakeProvider(), simulate=False)
+    filed = _filed_shot(cfg)
+    assert row_for(cfg, SHOT).description is None
+    assert read_comment(filed) is None

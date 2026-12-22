@@ -11,7 +11,8 @@ An automatic run (the daily run, or watch mode) also keeps to
 ``limits.max_cost_usd_per_day``: what automatic runs cost today, local time,
 counts against it (``runs.cost_usd``), and the run's own cap is lowered to
 what is left. Once nothing is left, it sends no file to the provider; files of
-inputs with a fixed category, cached answers and duplicates still go ahead.
+inputs with a fixed category (but those it would ask a name for), cached answers and
+duplicates still go ahead.
 With a provider whose cost is unknown (``ProviderConfig.cost_unknown``) the
 cost cannot stop anything, so ``limits.max_files_per_day`` limits how many
 files today's automatic runs may see instead. If the provider stops the run
@@ -294,8 +295,9 @@ def _run(
             watch_mod.keep_hashes(store, hashes)
     contexts = [build_context_safely(c, config) for c in found.candidates]
     read = list(contexts)  # for search inside files, once the files are filed
-    # Files of inputs with a fixed category are never sent: no provider call, no cost (#89).
-    ruled, contexts = rule_decisions(contexts, config)
+    # Files of inputs with a fixed category are never sent: no provider call, no cost (#89),
+    # unless the input names them by content and they have something to send.
+    ruled, contexts = rule_decisions(contexts, config, provider)
     capped, left_today = _day_capped(config, store, trigger, simulate=simulate)
     rules = rules_for(config, store)
     if hooks.before_send is not None and contexts:
